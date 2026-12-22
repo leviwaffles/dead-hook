@@ -864,3 +864,29 @@ func edge() -> void:
 	print("MEASURE righted: up %.2f height %.2f" % [car.global_transform.basis.y.y, car.global_position.y])
 	var out: int = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not City.inside(v.global_position, 16.0)).size()
 	print("MEASURE cars outside %d, player at %s, hp %.0f" % [out, p.where().round(), p.hp])
+
+
+## Wheel arch before and after a hit, lit by a test lamp.
+func arch() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var car: Vehicle = main.session.traffic.target_car
+	var b := car.global_transform.basis
+	var wheel: Vector3 = car.global_transform * Vector3(-car.d.half_width, 0.5, car.d.axles[0])
+	var lamp := OmniLight3D.new()
+	lamp.light_energy = 6.0
+	lamp.omni_range = 8.0
+	main.add_child(lamp)
+	lamp.global_position = wheel - b.x * 2.2 + Vector3.UP * 1.4
+	var cam := Camera3D.new()
+	cam.fov = 45.0
+	main.add_child(cam)
+	cam.look_at_from_position(wheel - b.x * 2.4 + b.z * 0.9 + Vector3.UP * 0.7, wheel)
+	p.place(wheel - b.x * 5.0 + b.z * 4.0, 0.0)
+	cam.make_current()
+	await secs(1.5)
+	await snap("before")
+	for i in 3:
+		car.visual.dent(Vector3(-car.d.half_width, 0.62, car.d.axles[0]), 0.2)
+	await secs(0.5)
+	await snap("after")
