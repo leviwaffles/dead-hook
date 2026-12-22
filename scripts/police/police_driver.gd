@@ -8,6 +8,7 @@ var stuck := 0.0
 var reversing := 0.0
 var bail := 0.0
 var clear_run := false
+var beat := Vector3.INF       # where a quiet patrol is heading
 var search := Vector3.INF     # where to look once the trail goes cold
 
 
@@ -36,7 +37,7 @@ func _physics_process(dt: float) -> void:
 	elif active:
 		var trail := search if search != Vector3.INF else target
 		if here.distance_to(trail) < 10.0:
-			search = Vector3([-66.0, 0.0, 66.0].pick_random(), 0, [-40.0, 40.0].pick_random())
+			search = Vector3(City.avenue_x(trail.x) + randi_range(-1, 1) * City.PX, 0, City.street_z(trail.z) + randi_range(-1, 1) * City.PZ)
 		if search != Vector3.INF:
 			target = search
 	var gap := here.distance_to(target)
@@ -62,10 +63,9 @@ func _plan(here: Vector3, target: Vector3, active: bool) -> void:
 	var q := PhysicsRayQueryParameters3D.create(here + Vector3.UP * 0.8, target + Vector3.UP * 0.8, 1)
 	clear_run = active and here.distance_to(target) < 48.0 and v.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
 	if not active:
-		target = Vector3(signf(here.x) * 134.0, 0, signf(here.z) * City.CZ)
-		if absf(here.x) > 125.0:
-			path = []
-			return
+		if beat == Vector3.INF or here.distance_to(beat) < 25.0:
+			beat = Vector3(City.avenue_x(here.x) + randi_range(-2, 2) * City.PX, 0, City.street_z(here.z) + randi_range(-2, 2) * City.PZ)
+		target = beat
 	path = police.get_parent().traffic.route(here, target)
 	while path.size() > 1 and (path[0].distance_to(here) < _near(path[0]) or (path[1] - path[0]).dot(here - path[0]) > 0.0):
 		path.remove_at(0)

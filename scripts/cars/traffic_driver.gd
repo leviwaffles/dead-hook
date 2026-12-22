@@ -4,11 +4,11 @@ var v: Vehicle; var tr: Traffic; var heading: Vector3; var path: Array[Vector3] 
 func setup(vh: Vehicle, t: Traffic, h: Vector3) -> void: v = vh; tr = t; heading = h; cruise = randf_range(8., 11.5)
 func _lane(p: Vector3, h: Vector3) -> Vector3: # nearest point on the lane centre for this heading
 	var r := h.cross(Vector3.UP) * 1.8
-	return Vector3(p.x, 0, signf(p.z) * City.CZ + r.z) if absf(h.x) > .5 else Vector3(signf(p.x) * City.CX + r.x, 0, p.z)
+	return Vector3(p.x, 0, City.street_z(p.z) + r.z) if absf(h.x) > .5 else Vector3(City.avenue_x(p.x) + r.x, 0, p.z)
 func _next_cross(p: Vector3) -> Vector3:
-	var best := Vector3.INF; var bd := 1e9
-	for sx: float in [-1., 1.]: for sz: float in [-1., 1.]: var c := Vector3(sx * City.CX, 0, sz * City.CZ); var a := (c - p).dot(heading); var lat := absf((c - p).dot(heading.cross(Vector3.UP))); if a > -4. and a < bd and lat < 8.: bd = a; best = c
-	return best
+	var a := City.CX if absf(heading.x) > .5 else City.CZ; var s := City.PX if absf(heading.x) > .5 else City.PZ; var d := heading.x + heading.z; var q := p.x if absf(heading.x) > .5 else p.z
+	var line := a + s * (ceilf((q - 4. - a) / s) if d > 0 else floorf((q + 4. - a) / s))
+	return Vector3(line, 0, City.street_z(p.z)) if absf(heading.x) > .5 else Vector3(City.avenue_x(p.x), 0, line)
 func _physics_process(dt: float) -> void:
 	if v == null or v.driver == null: return
 	honk_cd -= dt; panic = maxf(0., panic - dt); var p := v.global_position; var f := -v.global_transform.basis.z; var want := cruise * (1.7 if panic > 0 else 1.)
@@ -23,7 +23,6 @@ func _physics_process(dt: float) -> void:
 			var dist := (c - p).dot(heading)
 			if dist < 16.5 and dist > 10.4 and tr.city.signal_state(absf(heading.z) > .5) != 2 and panic <= 0: want = minf(want, maxf(0., (dist - 13.) * 1.5)) if dist > 12.2 else want
 			elif dist <= 10.4 and dist > -2.: _choose(c)
-		elif absf(p.x) > 132. or absf(p.z) > 106.: done = true; want = 0.
 		goal = _lane(p + heading * look, heading)
 	# obstacles ahead
 	var ss := v.get_world_3d().direct_space_state; var reach := 3.5 + absf(v.speed) * .95; var o = p + Vector3(0, .65, 0) + f * (v.d.length * .5 - .1); var blocked := 1e9; var who: Object = null

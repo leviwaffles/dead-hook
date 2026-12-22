@@ -94,28 +94,26 @@ func spawn_unit(min_gap: float) -> Vehicle:
 	var score := 1e9
 	var car := Game.player().car if Game.player() else null
 	var ahead := -car.global_transform.basis.z if car else Vector3.ZERO
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			for c: Array in [[Vector3(sx * 128.0, 0, sz * City.CZ), Vector3(-sx, 0, 0)], [Vector3(sx * City.CX, 0, sz * 104.0), Vector3(0, 0, -sz)]]:
-				var at: Vector3 = c[0] + (c[1] as Vector3).cross(Vector3.UP) * 1.8
-				var gap := at.distance_to(pp) + randf() * 25.0
-				if ahead.dot((at - pp).normalized()) > 0.3: # come up behind a driver, not head-on out of the fog
-					gap += 110.0
-				var clear := not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o.global_position.distance_to(at) < 9.0)
-				if gap > min_gap and gap < score and clear:
-					score = gap
-					best = at
-					heading = c[1]
-	# mid-block spots, only where the player cannot see a car appear
-	for c: Array in [[Vector3(56, 0, City.CZ), Vector3.RIGHT], [Vector3(-56, 0, City.CZ), Vector3.RIGHT], [Vector3(56, 0, -City.CZ), Vector3.RIGHT], [Vector3(-56, 0, -City.CZ), Vector3.RIGHT], [Vector3(44, 0, City.CZ), Vector3.RIGHT], [Vector3(-44, 0, City.CZ), Vector3.RIGHT], [Vector3(44, 0, -City.CZ), Vector3.RIGHT], [Vector3(-44, 0, -City.CZ), Vector3.RIGHT], [Vector3(0, 0, City.CZ), Vector3.RIGHT], [Vector3(0, 0, -City.CZ), Vector3.RIGHT], [Vector3(City.CX, 0, 0), Vector3.BACK], [Vector3(-City.CX, 0, 0), Vector3.BACK], [Vector3(City.CX + 34.0, 0, City.CZ), Vector3.RIGHT], [Vector3(City.CX + 34.0, 0, -City.CZ), Vector3.RIGHT], [Vector3(-City.CX - 34.0, 0, City.CZ), Vector3.RIGHT], [Vector3(-City.CX - 34.0, 0, -City.CZ), Vector3.RIGHT]]:
+	# any stretch of street nearby, but never where the player can watch a car appear
+	var ax := City.avenue_x(pp.x)
+	var az := City.street_z(pp.z)
+	var spots := []
+	for i in range(-1, 2):
+		for j in range(-2, 3):
+			for f: float in [-48.0, -22.0, 22.0, 48.0]:
+				spots.append([Vector3(ax - City.PX * 0.5 + i * City.PX + f, 0, az + j * City.PZ), Vector3.RIGHT])
+			for f: float in [-16.0, 16.0]:
+				spots.append([Vector3(ax + i * City.PX, 0, az - City.PZ * 0.5 + j * City.PZ + f), Vector3.BACK])
+	spots.shuffle()
+	for c: Array in spots:
 		var way: Vector3 = c[1]
 		if way.dot(pp - (c[0] as Vector3)) < 0.0:
 			way = -way
 		var at: Vector3 = c[0] + way.cross(Vector3.UP) * 1.8
 		var gap := at.distance_to(pp) + randf() * 25.0
-		if ahead.dot((at - pp).normalized()) > 0.3:
+		if ahead.dot((at - pp).normalized()) > 0.3: # come up behind a driver, not head-on out of the fog
 			gap += 110.0
-		if at.distance_to(pp) < min_gap or gap > score or (at.distance_to(pp) < 80.0 and _open(pp, at)):
+		if at.distance_to(pp) < min_gap or gap > score or at.distance_to(pp) > 175.0 or (at.distance_to(pp) < 105.0 and _open(pp, at)):
 			continue
 		if not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o.global_position.distance_to(at) < 9.0):
 			score = gap
