@@ -37,6 +37,9 @@ var spoke := 0.0
 var down_age := 0.0
 var lod := 0
 var floor_y := 0.15
+var voice := 0               # which of the recorded voices this person has
+var breath := 0.0
+var keep := false            # the story needs this one
 
 
 func setup(c: Crowd, look: Array, r: String) -> void:
@@ -56,6 +59,7 @@ func setup(c: Crowd, look: Array, r: String) -> void:
 	add_child(human)
 	human.setup(look[0], look[1])
 	human.pose.hide_head = false
+	voice = 4 if (look[0] as String).begins_with("woman") else randi() % 4
 	pace = randf_range(1.15, 1.6)
 	courage = randf()
 	hp = randf_range(45.0, 70.0)
@@ -99,9 +103,13 @@ func _physics_process(dt: float) -> void:
 		down_age += dt
 		if down_age > 5.0 and down_age - dt <= 5.0:
 			human.settle()
+		for t: float in [2.2, 6.5]:
+			if down_age > t and down_age - dt <= t and dist_to_player() < 14.0 and voice < 4:
+				Sfx.voice("moan", voice, human.rag_pos(), -13.0)
 		return
 	lod += 1
 	spoke = maxf(0.0, spoke - dt)
+	breath = maxf(0.0, breath - dt)
 	timer -= dt
 	flinch = lerpf(flinch, 0.0, 1.0 - exp(-dt * 7.0))
 	human.pose.lean = Vector3(-flinch, 0, flinch * 0.3)
@@ -242,6 +250,8 @@ func _swing(p: Player, gap: float, dt: float) -> void:
 			swing_hit = false
 			swing_side = "L" if swing_side == "R" else "R"
 			Sfx.at("whoosh", eye(), -13.0, 0.8, 3.0)
+			if randf() < 0.7:
+				Sfx.voice("effort", voice, eye(), -9.0, 0.12)
 	for s: String in guard:
 		if s == "R" and human.umbrella:
 			continue
@@ -394,7 +404,10 @@ func take_hit(amount: float, from: Vector3, shove: bool) -> void:
 	knock = dir * (5.2 if shove else 2.2)
 	facing = atan2(dir.x, dir.z)
 	rotation.y = facing
-	Sfx.at(Sfx.rand("punch", 6), eye(), -1.0 if not shove else -7.0, 0.8 if shove else 1.0, 4.0)
+	Sfx.at(Sfx.rand("punch", 10), eye(), 0.0 if not shove else -7.0, 0.78 if shove else 1.0, 4.0)
+	if hp > 0.0 and breath <= 0.0 and randf() < (0.5 if shove else 0.9):
+		breath = 0.35
+		Sfx.voice("hurt", voice, eye(), -4.0, 0.05)
 	if role == "cop":
 		Game.add_heat(0.5)
 	else:
@@ -414,7 +427,7 @@ func hit_by_car(v: Vehicle) -> void:
 	if state == S.DOWN or state == S.DRIVE:
 		return
 	var vel := v.linear_velocity
-	Sfx.at(Sfx.rand("punch", 6), global_position, 3.0, 0.55, 8.0)
+	Sfx.at(Sfx.rand("punch", 10), global_position, 3.0, 0.55, 8.0)
 	Sfx.at(Sfx.rand("crash", 4), global_position, -12.0, 0.7)
 	v.visual.dent(v.to_local(global_position + Vector3.UP * 0.7), 0.08)
 	v.apply_central_impulse(-vel.normalized() * 75.0 * minf(vel.length(), 12.0))
@@ -434,6 +447,8 @@ func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 	collision_layer = 0
 	collision_mask = 0
 	human.ragdoll(vel, impulse, bone)
+	Sfx.voice("fall", voice, eye(), -3.0, 0.04)
+	Sfx.at(Sfx.rand("bodyfall", 3), global_position, -1.0, 1.0, 5.0, 0.55)
 	Game.stats.knockouts += 1
 	crowd.startle(global_position, 14.0)
 

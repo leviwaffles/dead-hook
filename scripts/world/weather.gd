@@ -3,6 +3,17 @@ class_name Weather extends Node3D
 var env: Environment; var flash_light: DirectionalLight3D; var flash := 0.; var next_bolt := 9.; var layers: Array[MultiMeshInstance3D] = []; var bolt_t := 9.; var enabled_lightning := true; var rain_level := 1.
 static var puff: Texture2D
 const AMBIENT := .52
+## Rain falling, how wet the ground is, fog, and whether there is lightning. Every kind stays dark; only the air changes.
+const KINDS := {
+	"rain": {"rain": 1., "wet": 1., "fog": 1., "bolts": 1., "name": "Rain"},
+	"storm": {"rain": 1.25, "wet": 1., "fog": 1.35, "bolts": 3., "name": "Thunderstorm"},
+	"drizzle": {"rain": .30, "wet": .85, "fog": 1.2, "bolts": 0., "name": "Drizzle"},
+	"after": {"rain": 0., "wet": .72, "fog": 1.1, "bolts": 0., "name": "After the rain"},
+	"fog": {"rain": 0., "wet": .45, "fog": 2.7, "bolts": 0., "name": "Fog"},
+	"overcast": {"rain": 0., "wet": .10, "fog": .72, "bolts": 0., "name": "Overcast"},
+}
+static var rain := 1.; static var wet := 1.
+var kind := "rain"; var fog := 1.; var bolts := 1.; var change := 0.; var roam := false; var dripping := true
 const SKY_FILL := .085 # cold glow of the city clouds; gives wet surfaces and roofs their shape
 
 func setup(city: City) -> void:
@@ -35,7 +46,7 @@ func _splashes(n: int) -> void: var m := ShaderMaterial.new(); m.shader = load("
 
 static func make_drip(d: Array) -> GPUParticles3D:
 	var p := GPUParticles3D.new(); p.amount = 26; p.lifetime = .7; p.position = d[0]; p.basis = d[1]; var pm := ParticleProcessMaterial.new(); pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; pm.emission_box_extents = Vector3(d[2] * .5, .01, .02); pm.gravity = Vector3(0, -9.8, 0); pm.direction = Vector3.DOWN; pm.initial_velocity_min = 0.; pm.initial_velocity_max = .4; pm.spread = 2; p.process_material = pm
-	var q := QuadMesh.new(); q.size = Vector2(.009, .11); var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color = Color(.85, .9, 1, .5); m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y; m.roughness = .1; q.material = m; p.draw_pass_1 = q; p.visibility_range_end = 30; p.layers = 2; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.visibility_aabb = AABB(Vector3(-4, -5, -2), Vector3(8, 6, 4)); return p
+	var q := QuadMesh.new(); q.size = Vector2(.009, .11); var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color = Color(.85, .9, 1, .5); m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y; m.roughness = .1; q.material = m; p.draw_pass_1 = q; p.add_to_group("drips", true); p.visibility_range_end = 30; p.layers = 2; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.visibility_aabb = AABB(Vector3(-4, -5, -2), Vector3(8, 6, 4)); return p
 
 static func puff_tex() -> Texture2D:
 	if puff: return puff
@@ -60,8 +71,25 @@ func bolt(strength := 1.) -> void:
 	flash = strength; bolt_t = randf_range(16., 38.); Sfx.thunder(randf_range(.5, 2.6), strength)
 
 func _process(dt: float) -> void:
-	if enabled_lightning: bolt_t -= dt
+	if enabled_lightning: bolt_t -= dt * bolts
 	if bolt_t <= 0: bolt(randf_range(.5, 1.))
 	flash = maxf(0., flash - dt * 1.15); var f := flash * (.45 + .55 * absf(sin(flash * 31.))) if flash > .02 else 0.
 	RenderingServer.global_shader_parameter_set("g_flash", f); flash_light.visible = true; flash_light.light_energy = SKY_FILL + f * 1.9; env.ambient_light_energy = AMBIENT + f * .35; env.volumetric_fog_emission_energy = 1. + f * 5.; env.fog_light_energy = 1. + f * 3.
-	RenderingServer.global_shader_parameter_set("g_rain", rain_level)
+	_drift(dt)
+
+## Sets the weather. At once when a night starts, otherwise it comes on over half a minute and the streets dry slowly.
+func set_kind(k: String, at_once := false) -> void:
+	kind = k; bolts = KINDS[k].bolts
+	if at_once: rain = KINDS[k].rain; wet = KINDS[k].wet; fog = KINDS[k].fog; rain_level = 1.; bolt_t = randf_range(5., 16.); _drift(0.)
+
+func _drift(dt: float) -> void:
+	var k: Dictionary = KINDS[kind]; rain = move_toward(rain, k.rain, dt / 28.); fog = move_toward(fog, k.fog, dt / 30.); wet = move_toward(wet, k.wet, dt / (20. if k.wet > wet else 110.))
+	if roam and Game.playing(): # out for a drive: something new every few minutes
+		change -= dt
+		if change <= 0.: change = randf_range(170., 330.); set_kind(["rain", "drizzle", "after", "fog", "overcast", "storm", "overcast", "drizzle"].filter(func(n: String) -> bool: return n != kind).pick_random())
+	RenderingServer.global_shader_parameter_set("g_rain", minf(1., rain) * rain_level); RenderingServer.global_shader_parameter_set("g_wet", wet)
+	for l in layers: l.visible = rain > .01
+	env.fog_density = .0085 * lerpf(1., fog, .8); env.volumetric_fog_density = .020 * fog
+	if dripping != (rain > .1):
+		dripping = rain > .1
+		for n in get_tree().get_nodes_in_group("drips"): n.emitting = dripping
