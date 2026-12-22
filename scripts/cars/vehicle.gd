@@ -87,7 +87,15 @@ func _physics_process(dt: float) -> void:
 		else: upside = 0.
 	var dv := (v - last_v).length()
 	if get_contact_count() > 0 and dv > 1.4 and hit_cd < 0: _impact(dv, (last_v - v).normalized())
+	if is_player: _dim_beams(dt)
 	last_v = v; visual.steering.rotation.z = -steer_now * 6.; _gearbox(dt, on); _fx(dt, on)
+
+## Eases the player's beams down when something fills them at close range, as an eye or a camera would.
+var near_dim := 1.
+func _dim_beams(dt: float) -> void:
+	var b := global_transform.basis; var from: Vector3 = global_position + Vector3.UP * .7 - b.z * (d.length * .5)
+	var q := PhysicsRayQueryParameters3D.create(from, from - b.z * 12., 1 | 2, [get_rid()]); var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	near_dim = lerpf(near_dim, clampf(from.distance_to(hit.position) / 12., .16, 1.) if hit else 1., 1. - exp(-dt * 7.))
 
 func _gearbox(dt: float, on: bool) -> void:
 	var a := absf(speed); var band := 9.5; gear = clampi(int(a / band) + 1, 1, 4); var t := (a - (gear - 1) * band) / band; var goal := 0. if not on else clampf(.13 + (t * .62 if gear == 1 else .32 + t * .48) * (1. if a > .6 else 0.) + throttle * .13, .12, 1.); rpm = lerpf(rpm, goal, 1. - exp(-dt * 6.))
@@ -110,7 +118,7 @@ func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1. if kind != "
 
 func _fx(dt: float, on: bool) -> void:
 	var fl := 0.; if alarm > 0: alarm -= dt; fl = 1. if fmod(clock, .8) < .4 else 0.; if alarm <= 0 and snd.has("alarm"): snd.alarm.queue_free(); snd.erase("alarm")
-	var lit := lights_on or fl > 0; visual.set_lights(lit, 1. if brake > .1 and not rev else 0., maxf(fl, blink)); for h in head_lights: h.visible = lit; h.light_energy = (34. if is_player else 14.) if lights_on else 7.
+	var lit := lights_on or fl > 0; visual.set_lights(lit, 1. if brake > .1 and not rev else 0., maxf(fl, blink)); for h in head_lights: h.visible = lit; h.light_energy = (34. * near_dim if is_player else 14.) if lights_on else 7.
 	tail_light.light_energy = (.55 if lit else 0.) + (2.3 if brake > .1 and on else 0.)
 	if is_police:
 		var ph := fmod(clock * 2.3, 1.)
