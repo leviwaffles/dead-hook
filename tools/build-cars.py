@@ -170,10 +170,24 @@ def build(name, c):
     fl = c['rock'] + .10; m.rbox('carpet', (0, fl - .02, (s1 + s4) / 2 - z0), (hw * 1.8, .04, s4 - s1 + .4), .01)
     iw = wb - .06; se = .98 if not truck and not solid else yb - .05; sy = fl + .23; sz = (s1 + .98 if not solid else s1 + .92) + (.08 if truck else 0)
     seats = [sz + .02] + ([sz + 1.0] if (s4 - sz) > 1.5 and not solid else [])
-    for q, z in enumerate(seats):
+    def corners(ce, size, rot): return (np.array([[a, b, d] for a in (-.5, .5) for b in (-.5, .5) for d in (-.5, .5)]) * size) @ rx(rot).T + ce
+    def inside(P):  # every corner clear of the roof lining, the side glass and the sloping front and rear glass
+        t = np.clip((P[:, 1] - yb) / (yr - .035 - yb), 0, 1); lim = np.where(P[:, 1] < yb, iw, wb + (wr - wb) * t**1.12) - .02; S_ = P[:, 2] + z0
+        return bool(np.all(P[:, 1] < yr - .075) and np.all(np.abs(P[:, 0]) < lim) and np.all(S_ < s4 + (s3 - s4) * t - .035) and np.all(S_ > s1 + (s2 - s1) * t + .035))
+    for q, z in enumerate(seats):  # same seat in every car, lowered, slimmed or moved forward only as far as the glass demands
+        best = None
+        for hb in np.arange(.60, .33, -.02):
+            for wd in np.arange(.90, .61, -.04):
+                for fw in np.arange(0, .17, .02):
+                    for head in ((True, False) if not truck else (False,)):
+                        cx = iw * .49 - (.90 - wd) * iw * .25; ba = ((cx, sy + .04 + hb / 2, z - fw + .229 + .238 * hb / 2 - z0), (iw * wd, hb, .17)); hr = ((cx, sy + .12 + hb, z - fw + .238 + .238 * (hb + .08) - z0), (.27, .17, .10))
+                        if inside(corners(*ba, .24)) and (not head or inside(corners(*hr, .2))):
+                            cost = (.60 - hb) + (.90 - wd) * .5 + fw * 1.2 + (0 if head or truck else .12 if q else .5)
+                            if best is None or cost < best[0]: best = (cost, hb, wd, fw, head, ba, hr)
+        assert best, f'{name}: no seat fits row {q}'; _, hb, wd, fw, head, ba, hr = best; print(f'  {name} row {q}: back {hb:.2f} m, width {wd:.2f}, forward {fw:.2f}, headrest {head}')
         for sx in (1, -1):
-            m.rbox('seat', (sx * iw * .49, sy, z - z0), (iw * .92, .17, .54), .07, k=5); m.rbox('seat', (sx * iw * .49, sy + .34, z + .30 - z0), (iw * .90, .60, .17), .07, rx(.24), 5)
-            if not truck: m.rbox('seat', (sx * iw * .49, sy + .72, z + .40 - z0), (.27, .17, .10), .045, rx(.2), 4)
+            mir = np.array([sx, 1, 1]); m.rbox('seat', (sx * iw * .49, sy, z - fw - z0), (iw * .92, .17, .54), .07, k=5); m.rbox('seat', tuple(np.array(ba[0]) * mir), ba[1], .07, rx(.24), 5)
+            if head: m.rbox('seat', tuple(np.array(hr[0]) * mir), hr[1], .045, rx(.2), 4)
     for sx in (1, -1):
         zz = np.linspace(s1 + .02, s4 - .03, 20); D = np.stack([np.stack([np.full(20, sx * (iw + .03 - .03 * np.sin(np.pi * h))), np.full(20, fl + (yb - .01 - fl) * h), zz - z0], -1) for h in np.linspace(0, 1, 9)], 0); m.grid('door', D, None, None, sx > 0)
         m.rbox('dash', (sx * (iw - .04), yb - .20, s1 + .95 - z0), (.09, .05, .42), .02); m.rbox('dash', (sx * (iw + .055), yb - .005, (s1 + s4) / 2 - z0), (.07, .03, s4 - s1 - .1), .012); m.rbox('chrome', (sx * (iw - .01), yb - .10, s1 + .72 - z0), (.02, .02, .10), .008)

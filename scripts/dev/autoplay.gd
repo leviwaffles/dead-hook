@@ -890,3 +890,31 @@ func arch() -> void:
 		car.visual.dent(Vector3(-car.d.half_width, 0.62, car.d.axles[0]), 0.2)
 	await secs(0.5)
 	await snap("after")
+
+
+## Every car type from behind and from the side, lit so the cabin shows through the glass.
+func seats() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var cam := Camera3D.new()
+	cam.fov = 38.0
+	main.add_child(cam)
+	var at := Vector3(18, 60, -15) # up in the clear air
+	p.place(Vector3(14.6, 0.1, -15), 0.0)
+	for o: Vector3 in [Vector3(-3, 4, 5), Vector3(4, 3, 3), Vector3(0, 2, -5)]:
+		var l := OmniLight3D.new()
+		l.light_energy = 7.0
+		l.omni_range = 14.0
+		main.add_child(l)
+		l.global_position = at + o
+	for kind: String in ["sedan", "coupe", "hatch", "suv", "van", "tow"]:
+		var v := CarVisual.new()
+		main.add_child(v)
+		v.setup(kind, Color(.5, .5, .52), 3, Color(0, 0, 0, 0), 0.1)
+		v.global_position = at
+		for o: Vector3 in [Vector3(2.6, 2.1, 6.2), Vector3(5.6, 1.7, 2.4)]:
+			cam.look_at_from_position(at + o, at + Vector3(0, 0.95, 0.5))
+			cam.make_current()
+			await secs(0.5)
+			await snap(kind)
+		v.queue_free()
