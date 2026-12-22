@@ -90,12 +90,12 @@ func _goal(here: Vector3, target: Vector3, p: Player) -> Vector3:
 func _speed(goal: Vector3, gap: float, p: Player, active: bool) -> float:
 	var to := v.to_local(goal)
 	var ang := absf(atan2(-to.x, -to.z))
-	var top := 24.0 if active else 9.0
+	var top := 30.0 if active else 9.0
 	if clear_run and p.car:
-		top = clampf(p.car.linear_velocity.length() + 1.5 + gap * 0.22, 8.0, 25.0)
+		top = clampf(p.car.linear_velocity.length() + 1.5 + gap * 0.22, 8.0, 46.0)
 	if path.size() > 2 and not clear_run:
 		var bend := (path[1] - path[0]).normalized().dot((path[0] - v.global_position).normalized())
-		if bend < 0.75 and path[0].distance_to(v.global_position) < 22.0:
+		if bend < 0.75 and path[0].distance_to(v.global_position) < maxf(22.0, v.speed * v.speed * 0.06):
 			top = minf(top, 8.5)
 	return lerpf(top, 6.0, clampf(ang / 1.0, 0.0, 1.0))
 

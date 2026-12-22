@@ -1,7 +1,7 @@
 class_name Vehicle extends RigidBody3D
 ## Raycast-suspension car. Weighty body roll, a friction circle per tyre that lets go on wet asphalt, impact damage, lamps and sound.
 signal crashed(force: float)
-const SPEC := {"sedan": [1680., 5200., 46.], "coupe": [1480., 6300., 54.], "hatch": [980., 3300., 42.], "suv": [1950., 5700., 43.], "van": [2150., 5500., 38.], "tow": [2900., 7600., 38.]}  # kg, N, top m/s
+const SPEC := {"sedan": [1680., 11200., 60.], "coupe": [1480., 12400., 74.], "hatch": [980., 6400., 56.], "suv": [1950., 11800., 55.], "van": [2150., 11000., 47.], "tow": [2900., 15500., 46.]}  # kg, N, top m/s
 var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
 var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
@@ -54,7 +54,7 @@ func _physics_process(dt: float) -> void:
 	if freeze and alarm <= 0. and clock > 1.: return # parked and settled: nothing to simulate
 	# lock is limited to what wet tyres can use at this speed, plus a little to let the nose push wide
 	var base: float = absf(d.axles[1] - d.axles[0])
-	var lim := minf(.62, atan(base * 9.5 / maxf(speed * speed, 1.)) + .055)
+	var lim := minf(.62, atan(base * 11. / maxf(speed * speed, 1.)) + .055)
 	if handbrake: lim = minf(.62, lim + .14)
 	steer_now = move_toward(steer_now, steer * lim, dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
 	var ss := get_world_3d().direct_space_state; var ground := 0; slip = 0.; rev = false; var drv := 0.
@@ -67,9 +67,9 @@ func _physics_process(dt: float) -> void:
 			if w.on:
 				ground += 1; var dist := o.distance_to(h.position) - r; comp = clampf(rest - dist, 0., rest + .1); var pv := v + angular_velocity.cross(o - xf * center_of_mass); var k := mass * 9.8 * .25 / .14; var c := mass * 1.55 if xf.basis.y.dot(pv) < 0 else mass * 2.1; var N := maxf(0., k * comp - c * .5 * pv.dot(xf.basis.y) * .55)
 				if comp > .27: N += mass * 120. * (comp - .27)
-				var st := steer_now if i < 2 else 0.; var wf := fwd.rotated(xf.basis.y, st); var n: Vector3 = h.normal; wf = (wf - n * wf.dot(n)).normalized(); var side := wf.cross(n); var vl := pv.dot(side); var vf := pv.dot(wf); var mu := (1.10 if i < 2 else 1.0)
+				var st := steer_now if i < 2 else 0.; var wf := fwd.rotated(xf.basis.y, st); var n: Vector3 = h.normal; wf = (wf - n * wf.dot(n)).normalized(); var side := wf.cross(n); var vl := pv.dot(side); var vf := pv.dot(wf); var mu := (1.10 if i < 2 else 1.04) + minf(absf(speed) * .007, .28)
 				var fl := -vl * mass * .25 / dt * .32; var ff := 0.
-				if i >= 2: ff += drv * .5
+				ff += drv * (.33 if i >= 2 else .17) # some drive to the front, so wet launches bite
 				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
 				if rev and throttle > .01: bk = throttle
 				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= .46
@@ -98,7 +98,7 @@ func _dim_beams(dt: float) -> void:
 	near_dim = lerpf(near_dim, clampf(from.distance_to(hit.position) / 12., .16, 1.) if hit else 1., 1. - exp(-dt * 7.))
 
 func _gearbox(dt: float, on: bool) -> void:
-	var a := absf(speed); var band := 9.5; gear = clampi(int(a / band) + 1, 1, 4); var t := (a - (gear - 1) * band) / band; var goal := 0. if not on else clampf(.13 + (t * .62 if gear == 1 else .32 + t * .48) * (1. if a > .6 else 0.) + throttle * .13, .12, 1.); rpm = lerpf(rpm, goal, 1. - exp(-dt * 6.))
+	var a := absf(speed); var band: float = SPEC[kind][2] * .19; gear = clampi(int(a / band) + 1, 1, 5); var t := (a - (gear - 1) * band) / band; var goal := 0. if not on else clampf(.13 + (t * .62 if gear == 1 else .32 + t * .48) * (1. if a > .6 else 0.) + throttle * .13, .12, 1.); rpm = lerpf(rpm, goal, 1. - exp(-dt * 6.))
 
 func _impact(dv: float, dir: Vector3) -> void:
 	hit_cd = .18; var lp := to_local(global_position + dir * 10.); var hw: float = d.half_width; var L: float = d.length * .5; var s := maxf(absf(lp.x) / hw, absf(lp.z) / L); var p := Vector3(clampf(lp.x / s, -hw, hw), clampf(d.belt * .72, .4, 1.), clampf(lp.z / s, -L, L)); var f := clampf((dv - 1.2) / 11., 0., 1.); if f <= .02: return
