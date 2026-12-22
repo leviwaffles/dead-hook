@@ -7,7 +7,7 @@ func setup(c: City) -> void:
 	city = c; rng.seed = 77; _graph(); var i := 0
 	for t in city.parking:
 		i += 1; if rng.randf() < .10: continue
-		if absf(t.origin.x + 29.) < 4. and t.origin.z > 30: continue
+		if t.origin.x > -43. and t.origin.x < -23. and t.origin.z > 30 and t.origin.z < City.CZ: continue # room to pull the target car out
 		var v := spawn(["sedan", "hatch", "coupe", "sedan", "suv", "van", "sedan", "hatch"][rng.randi() % 8], t.translated(Vector3(rng.randf_range(-.3, .3), .05, rng.randf_range(-.1, .1))), COLORS[rng.randi() % COLORS.size()]); v.has_alarm = rng.randf() < .55
 	target_car = spawn("coupe", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-29, .05, City.CZ - 4.75)), Color(.13, .008, .012), {"age": .02}); target_car.target_car = true; target_car.has_alarm = true
 	for w: Array in [["sedan", 7.6, -13.5, 1.45], ["hatch", 7.4, -19.4, 1.7], ["van", 26.4, -16.6, -1.5], ["coupe", 25.6, -21.8, -1.7]]: # impounded
@@ -41,7 +41,10 @@ func _process(dt: float) -> void:
 		elif v.ai == null and v.driver == null and v.stolen and v != target_car and v.global_position.distance_to(pp) > 120.: remove(v)
 	target = [5, 8, 11][Settings.quality]
 	if n < target: _spawn_traffic(pp)
-func remove(v: Vehicle) -> void: cars.erase(v); v.queue_free()
+func remove(v: Vehicle) -> void:
+	for c in v.get_children():
+		if c is Npc: Game.world.crowd.npcs.erase(c)
+	cars.erase(v); v.queue_free()
 
 func _spawn_traffic(pp: Vector3) -> void:
 	for tries in 6:

@@ -53,6 +53,7 @@ func _ready() -> void:
 	menus.keep_driving.connect(_keep_driving)
 	Game.mode_changed.connect(_on_mode)
 	Sfx.active = true
+	await _warm_up()
 	loading.queue_free()
 	if Settings.user_args.has("views"):
 		var shots: Node = load("res://scripts/dev/capture.gd").new()
@@ -62,6 +63,45 @@ func _ready() -> void:
 		add_child(bot)
 	else:
 		show_title()
+
+
+## Renders one of everything behind the black screen, so nothing loads or compiles mid-chase.
+func _warm_up() -> void:
+	for f in DirAccess.get_files_at("res://assets/audio"):
+		var n := f.trim_suffix(".import").trim_suffix(".remap")
+		if n.ends_with(".wav") or n.ends_with(".ogg"):
+			Sfx.stream(n.get_basename())
+	var stage := Node3D.new()
+	add_child(stage)
+	stage.position = Vector3(-20, 0, 38)
+	var cam := Camera3D.new()
+	stage.add_child(cam)
+	cam.position = Vector3(0, 3, 14)
+	cam.make_current()
+	var i := 0
+	for look: Array in Crowd.LOOKS + Crowd.THUGS + [Crowd.OWNER, Crowd.COP]:
+		var h := Human.new()
+		stage.add_child(h)
+		h.setup(look[0], look[1])
+		h.position = Vector3(i * 0.7 - 5.0, 0, 0)
+		i += 1
+	i = 0
+	for kind: String in Vehicle.SPEC:
+		var v := Vehicle.new()
+		v.setup(kind, Color(0.1, 0.1, 0.1), 3, {"police": kind == "sedan"})
+		stage.add_child(v)
+		v.position = Vector3(i * 3.0 - 7.5, 0.1, -5)
+		v.lights_on = true
+		v.police_lights = kind == "sedan"
+		v.audio_on()
+		v.make_spray()
+		v.make_wipers()
+		var puff := Weather.smoke(22, 2.6, 1.5, Color(0.16, 0.17, 0.18, 0.42), 1.4)
+		stage.add_child(puff)
+		i += 1
+	for frame in 12:
+		await get_tree().process_frame
+	stage.queue_free()
 
 
 func show_title() -> void:

@@ -38,6 +38,8 @@ func secs(t: float) -> void:
 
 
 func snap(label: String) -> void:
+	if Settings.user_args.has("nosnap"): # saving PNGs stalls frames, so measurements skip it
+		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s_%02d_%s.png" % [pre, shot, label])
 	shot += 1
@@ -86,6 +88,8 @@ func drive_to(at: Vector3, limit: float, top := 15.0, until := Callable()) -> bo
 		var goal := path[0] if path.size() > 0 else at
 		if v.global_position.distance_to(at) < 4.0:
 			break
+		if goal.distance_to(at) > 1.0 and goal.distance_to(v.global_position) > 1.0: # keep right
+			goal += (goal - v.global_position).normalized().cross(Vector3.UP) * 1.9
 		var l := v.to_local(goal)
 		var ang := atan2(-l.x, -l.z)
 		var want := lerpf(top, 5.0, clampf(absf(ang) * 1.4, 0.0, 1.0))
@@ -93,18 +97,52 @@ func drive_to(at: Vector3, limit: float, top := 15.0, until := Callable()) -> bo
 			want = minf(want, 8.0)
 		if v.global_position.distance_to(at) < 14.0:
 			want = minf(want, 5.0)
+		var gaps := _feel(v)
+		var reach: float = gaps[3]
+		if gaps[1] < reach * 0.9 or gaps[0] < reach * 0.5 or gaps[2] < reach * 0.5:
+			ang += 0.7 * signf(gaps[0] - gaps[2] + 0.001) * (1.0 - minf(gaps[0], minf(gaps[1], gaps[2])) / reach)
+			want = minf(want, 4.0 + gaps[1] * 1.2)
 		stuck = stuck + 1.0 / 60.0 if absf(v.speed) < 0.7 else 0.0
-		if stuck > 1.5:
-			back = 1.5
+		if stuck > 0.7:
+			back = 1.3
 			stuck = 0.0
 		back -= 1.0 / 60.0
 		var steer := clampf(ang * 2.0, -1.0, 1.0) * (-1.0 if back > 0.0 else 1.0)
+		if Settings.user_args.has("trace") and Engine.get_physics_frames() % 60 == 0:
+			var near := 999.0
+			for u: Node3D in main.session.police.units:
+				near = minf(near, u.global_position.distance_to(v.global_position))
+			print("  [trace] t %.0f pos (%.0f %.0f) goal (%.0f %.0f) want %.0f speed %.1f ang %.1f back %.1f gaps %.1f %.1f %.1f police %.0f" % [t, v.global_position.x, v.global_position.z, goal.x, goal.z, want, v.speed, ang, back, gaps[0], gaps[1], gaps[2], near])
+			if int(t) % 3 == 0:
+				await snap("t%02d" % int(t))
 		_axis("left", "right", steer)
 		_axis("gas", "brake", -1.0 if back > 0.0 else clampf((want - v.speed) * 0.5, -1.0, 1.0))
 		await get_tree().physics_frame
 		t += 1.0 / 60.0
 	release()
 	return t < limit
+
+
+## Distance to whatever is ahead: left, centre, right, and how far it looked.
+func _feel(v: Vehicle) -> Array:
+	var b := v.global_transform.basis
+	var nose: Vector3 = v.global_position + Vector3.UP * 0.7 - b.z * (v.d.length * 0.5)
+	var reach := 4.0 + absf(v.speed) * 0.9
+	var out := []
+	for a: float in [0.28, 0.0, -0.28]:
+		var q := PhysicsRayQueryParameters3D.create(nose, nose - b.z.rotated(Vector3.UP, a) * reach, 1 | 2, [v.get_rid()])
+		var hit := v.get_world_3d().direct_space_state.intersect_ray(q)
+		out.append(nose.distance_to(hit.position) if hit else reach)
+	out.append(reach)
+	return out
+
+
+func escape2() -> void:
+	await escape()
+
+
+func escape3() -> void:
+	await escape()
 
 
 func _axis(plus: String, minus: String, x: float) -> void:
@@ -393,6 +431,31 @@ func mayhem() -> void:
 			break
 
 
+## Times each step of bringing a car and a person into the world.
+func spawncost() -> void:
+	await begin(1)
+	var tr: Traffic = main.session.traffic
+	for i in 3:
+		for kind: String in ["sedan", "van"]:
+			var t0 := Time.get_ticks_usec()
+			var vis := CarVisual.new()
+			vis.setup(kind, Color.RED, 5)
+			var t1 := Time.get_ticks_usec()
+			vis.free()
+			var v := tr.spawn(kind, Transform3D(Basis.IDENTITY, Vector3(90 + i * 4, .1, 90)), Color.BLUE, {"police": kind == "sedan"})
+			var t2 := Time.get_ticks_usec()
+			v.audio_on()
+			v.make_spray()
+			var t3 := Time.get_ticks_usec()
+			var n := Npc.new()
+			n.setup(main.session.crowd, Crowd.COP, "cop")
+			var t4 := Time.get_ticks_usec()
+			n.ride(v)
+			var t5 := Time.get_ticks_usec()
+			print("MEASURE %s visual %.1f spawn %.1f audio+spray %.1f npc %.1f ride %.1f ms" % [kind, (t1 - t0) / 1e3, (t2 - t1) / 1e3, (t3 - t2) / 1e3, (t4 - t3) / 1e3, (t5 - t4) / 1e3])
+			await secs(0.3)
+
+
 ## Where does the frame go? Prints engine monitors for a few seconds of ordinary walking.
 func perf() -> void:
 	await begin(1)
@@ -438,3 +501,121 @@ func cabin() -> void:
 	p.cam.look = Vector2(-1.2, 0.0)
 	await secs(0.3)
 	await snap("passenger")
+
+
+## The real mission from theft to ending: outrun the police with no cheats, then deliver.
+func escape() -> void:
+	await begin(1)
+	p.place(Vector3(-29.0, 0.2, 32.2), PI)
+	await steal()
+	await secs(1.6)
+	Input.action_press("brake")
+	Input.action_press("left")
+	await secs(1.1)
+	release()
+	var laps := [Vector3(-66, 0, -40), Vector3(66, 0, -40), Vector3(66, 0, 40), Vector3(-66, 0, 40)]
+	var t0 := Time.get_ticks_msec()
+	for i in 14:
+		if Game.wanted == 0 or p.car == null or Game.mode != Game.Mode.PLAY:
+			break
+		await drive_to(laps[i % 4], 12.0, 22.0, func() -> bool: return Game.wanted == 0)
+		print("  [leg %d] t %.0f wanted %d heat %.2f unseen %.1f hp %.0f car %.0f speed %.0f units %d" % [i, main.session.mission.chase_time, Game.wanted, Game.heat, Game.unseen, p.hp, p.car.hp if p.car else 0.0, p.car.speed if p.car else 0.0, main.session.police.units.size()])
+	await snap("lost_them")
+	if p.car:
+		var ok := await drive_to(Vector3(0, 0, 2), 50.0, 12.0)
+		print("  reached door: ", ok, " mode ", Game.mode)
+		Input.action_press("brake")
+		await secs(0.5)
+		release()
+		await secs(1.4)
+		await snap("handover")
+		await secs(3.0)
+		await snap("handover2")
+
+
+## Numbers for the driving model on an empty street.
+func handling() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	for v: Vehicle in main.session.traffic.cars.duplicate():
+		if v != main.session.traffic.target_car:
+			main.session.traffic.remove(v)
+	main.session.traffic.set_process(false)
+	var car: Vehicle = main.session.traffic.target_car
+	car.locked = false
+	car.has_alarm = false
+	car.stolen = true
+	car.wake()
+	car.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(-120, 0.1, 41.8))
+	car.reset_physics_interpolation()
+	p.place(car.door_pos(-1.0), 0.0)
+	await secs(0.3)
+	p._enter(car)
+	await secs(0.6)
+	var x0 := car.global_position.x
+	Input.action_press("gas")
+	for i in 7:
+		await secs(1.0)
+		print("  [accel %ds] %.1f m/s, %.0f m, y %.2f, pitch %.1f" % [i + 1, car.speed, car.global_position.x - x0, car.global_position.y, rad_to_deg(car.rotation.x)])
+	Input.action_release("gas")
+	var b0 := car.global_position.x
+	var s0 := car.speed
+	Input.action_press("brake")
+	var t := 0.0
+	while car.speed > 0.5 and t < 8.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	release()
+	print("  [brake] from %.1f m/s: %.1f s, %.0f m" % [s0, t, car.global_position.x - b0])
+	for hb: bool in [false, true]:
+		car.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(20, 0.1, 41.8))
+		car.linear_velocity = Vector3(12, 0, 0)
+		car.angular_velocity = Vector3.ZERO
+		car.reset_physics_interpolation()
+		car.last_v = car.linear_velocity
+		await secs(0.1)
+		await drive_line(66.0 - 9.0)
+		Input.action_press("right")
+		Input.action_press("gas", 0.6)
+		if hb:
+			Input.action_press("handbrake")
+		for i in 6:
+			await secs(0.25)
+			var nose := -car.global_transform.basis.z
+			print("  [turn hb=%s %.2fs] heading %.0f slip angle %.0f speed %.1f pos (%.1f %.1f) roll %.1f" % [hb, (i + 1) * 0.25, rad_to_deg(atan2(nose.z, nose.x)), rad_to_deg(nose.signed_angle_to(car.linear_velocity.normalized(), Vector3.UP)), car.linear_velocity.length(), car.global_position.x, car.global_position.z, rad_to_deg(car.rotation.z)])
+			if hb and i == 1:
+				Input.action_release("handbrake")
+		await snap("turn")
+		release()
+
+
+func drive_line(x: float) -> void:
+	Input.action_press("gas", 0.35)
+	while p.car.global_position.x < x:
+		await get_tree().physics_frame
+	Input.action_release("gas")
+
+
+## Sweeps every lane at bumper height for colliders that should not be there.
+func lanes() -> void:
+	await begin(1)
+	for v: Vehicle in main.session.traffic.cars.duplicate():
+		main.session.traffic.remove(v)
+	await secs(0.2)
+	var space := main.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+	var probe := BoxShape3D.new()
+	probe.size = Vector3(1.6, 0.5, 1.6)
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = probe
+	q.collision_mask = 1
+	for s: float in [-1.0, 1.0]:
+		for off: float in [-3.6, -1.8, 1.8, 3.6]:
+			for i in range(-140, 141):
+				for spot: Vector3 in [Vector3(i, 0.6, s * City.CZ + off), Vector3(s * City.CX + off, 0.6, i * 0.8)]:
+					q.transform.origin = spot
+					var hit := space.get_rest_info(q)
+					if hit:
+						var id: int = hit.shape
+						var body: Object = instance_from_id(hit.collider_id)
+						var o: Object = body.shape_owner_get_owner(body.shape_find_owner(id))
+						print("  [blocked] at %s by %s %s size %s" % [spot, o.get("name"), o.get("position"), o.shape.get("size") if o.get("shape") else ""])

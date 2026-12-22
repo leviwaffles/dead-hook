@@ -87,6 +87,8 @@ func _physics_process(dt: float) -> void:
 	var w := Game.world
 	var p := w.player
 	var target := w.traffic.target_car
+	if step < Step.OVER and not is_instance_valid(target):
+		return
 	match step:
 		Step.CALL:
 			if p.car == null and p.global_position.distance_to(w.city.payphone_pos) < 2.0 and not talking:

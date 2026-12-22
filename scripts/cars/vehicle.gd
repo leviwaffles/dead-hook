@@ -52,7 +52,11 @@ func _physics_process(dt: float) -> void:
 	else: idle_frames = 0
 	if freeze and (driver != null or ai != null): freeze = false
 	if freeze and alarm <= 0. and clock > 1.: return # parked and settled: nothing to simulate
-	var lim := lerpf(.62, .13, clampf(absf(speed) / 32., 0., 1.)); steer_now = move_toward(steer_now, steer * lim, dt * (1.9 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 1.25))
+	# lock is limited to what wet tyres can use at this speed, plus a little to let the nose push wide
+	var base: float = absf(d.axles[1] - d.axles[0])
+	var lim := minf(.62, atan(base * 9.5 / maxf(speed * speed, 1.)) + .055)
+	if handbrake: lim = minf(.62, lim + .14)
+	steer_now = move_toward(steer_now, steer * lim, dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
 	var ss := get_world_3d().direct_space_state; var ground := 0; slip = 0.; rev = false; var drv := 0.
 	if on:
 		if throttle > .01: drv = throttle * sp[1] * clampf(1. - absf(speed) / sp[2], 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
@@ -63,18 +67,21 @@ func _physics_process(dt: float) -> void:
 			if w.on:
 				ground += 1; var dist := o.distance_to(h.position) - r; comp = clampf(rest - dist, 0., rest + .1); var pv := v + angular_velocity.cross(o - xf * center_of_mass); var k := mass * 9.8 * .25 / .14; var c := mass * 1.55 if xf.basis.y.dot(pv) < 0 else mass * 2.1; var N := maxf(0., k * comp - c * .5 * pv.dot(xf.basis.y) * .55)
 				if comp > .27: N += mass * 120. * (comp - .27)
-				var st := steer_now if i < 2 else 0.; var wf := fwd.rotated(xf.basis.y, st); var n: Vector3 = h.normal; wf = (wf - n * wf.dot(n)).normalized(); var side := wf.cross(n); var vl := pv.dot(side); var vf := pv.dot(wf); var mu := (1.02 if i < 2 else .93)
+				var st := steer_now if i < 2 else 0.; var wf := fwd.rotated(xf.basis.y, st); var n: Vector3 = h.normal; wf = (wf - n * wf.dot(n)).normalized(); var side := wf.cross(n); var vl := pv.dot(side); var vf := pv.dot(wf); var mu := (1.10 if i < 2 else 1.0)
 				var fl := -vl * mass * .25 / dt * .32; var ff := 0.
 				if i >= 2: ff += drv * .5
 				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
 				if rev and throttle > .01: bk = throttle
-				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= .52
+				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= .46
 				if driver == null and ai == null: bf = maxf(bf, mass * 1.6)
 				ff -= clampf(vf * mass * .25 / dt * .5, -bf, bf); var tot := Vector2(fl, ff); var mx := mu * N; var s_ := tot.length() / maxf(mx, 1.)
-				if s_ > 1.: var ov := clampf((s_ - 1.) * .5, 0., 1.); tot = tot.normalized() * mx * lerpf(1., .78, ov); if absf(vl) > 1.6 or (handbrake and absf(vf) > 3) or (i >= 2 and absf(ff) > mx and absf(vf) < 7. and throttle > .8): slip = maxf(slip, clampf(maxf(absf(vl) - 1.2, 2. if handbrake else 0.) / 5., .25, 1.))
+				if handbrake and i >= 2 and absf(vf) + absf(vl) > 1.2: # locked tyre: friction simply opposes the slide
+					tot = -Vector2(vl, vf).normalized() * mx; slip = maxf(slip, .7)
+				elif s_ > 1.: var ov := clampf((s_ - 1.) * .5, 0., 1.); tot = tot.normalized() * mx * lerpf(1., .78, ov); if absf(vl) > 1.6 or (handbrake and absf(vf) > 3) or (i >= 2 and absf(ff) > mx and absf(vf) < 7. and throttle > .8): slip = maxf(slip, clampf(maxf(absf(vl) - 1.2, 2. if handbrake else 0.) / 5., .25, 1.))
 				apply_force(xf.basis.y * N, o - xf.origin); apply_force(side * tot.x + wf * tot.y, (h.position + xf.basis.y * .16) - xf.origin); w.w = vf / r if not (handbrake and i >= 2) else 0.
 			else: w.w *= .99
 			w.c = comp; w.spin = fmod(w.spin + w.w * dt, TAU); susp_vis[i] = lerpf(susp_vis[i], (.14 - comp) * -1., .5); var node := visual.wheels[i]; node.position.y = d.wheel_radius + .0 + clampf(comp - .14, -.12, .10); node.rotation.y = steer_now if i < 2 else 0.; (node.get_child(0) as Node3D).rotation.x = -w.spin
+		if handbrake and ground > 2 and absf(speed) > 4.: apply_torque(xf.basis.y * steer * signf(speed) * mass * 3.2) # helps the tail step out
 		apply_central_force(-v * v.length() * .42 * (mass / 1600.)); if ground > 0: apply_central_force(-xf.basis.y * absf(speed) * mass * .012)
 		if xf.basis.y.y < .35: upside += dt; if upside > 2.2 and v.length() < 2.: global_transform = Transform3D(Basis(Vector3.UP, xf.basis.get_euler().y), xf.origin + Vector3.UP * .8); angular_velocity = Vector3.ZERO; upside = 0.
 		else: upside = 0.
@@ -87,7 +94,7 @@ func _gearbox(dt: float, on: bool) -> void:
 
 func _impact(dv: float, dir: Vector3) -> void:
 	hit_cd = .18; var lp := to_local(global_position + dir * 10.); var hw: float = d.half_width; var L: float = d.length * .5; var s := maxf(absf(lp.x) / hw, absf(lp.z) / L); var p := Vector3(clampf(lp.x / s, -hw, hw), clampf(d.belt * .72, .4, 1.), clampf(lp.z / s, -L, L)); var f := clampf((dv - 1.2) / 11., 0., 1.); if f <= .02: return
-	visual.dent(p, f * .30); hp -= f * 34. * (.75 if is_police or kind == "tow" else 1.); crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
+	visual.dent(p, f * .30); hp -= f * 21. * (.75 if is_police or kind == "tow" else 1.); crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
 	if f > .22: visual.body.set_instance_shader_parameter("cracked", minf(1., f + .3)); Sfx.at(Sfx.rand("glass", 2), global_position, -5.)
 	if alarm <= 0 and has_alarm and driver == null: start_alarm()
 	if hp < 35 and smoke == null: smoke = Weather.smoke(22, 2.6, 1.5, Color(.16, .17, .18, .42), 1.4); smoke.position = Vector3(0, d.belt, -L + .5); add_child(smoke)

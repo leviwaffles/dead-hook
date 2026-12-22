@@ -59,7 +59,7 @@ func _shell(k: Kit, m: Material, c: Vector3, r: Vector3, th0: float, th1: float,
 func _cloth(c: Color) -> Material: var m := Mat.std("denim", 9., c * 2.2, 0., .8).duplicate(); m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.albedo_texture = null; m.albedo_color = c; return m
 func _hood(c: Color) -> void: var k := Kit.new(); var h := _head() + Vector3(0, .075, .005); var m := _cloth(c); _shell(k, m, h, Vector3(.145, .168, .172), .80, TAU - .80, .02, 2.25, .018); _shell(k, m, h + Vector3(0, .012, .015), Vector3(.148, .167, .182), -.95, .95, .02, .86, .01); _shell(k, m, h + Vector3(0, -.15, -.03), Vector3(.150, .075, .125), 0, TAU, 1.1, 2.3, .02); _attach("Head", k)
 func _mask() -> void: var k := Kit.new(); _shell(k, _cloth(Color(.03, .03, .035)), _head() + Vector3(0, .055, .012), Vector3(.088, .118, .112), -1.7, 1.7, 1.42, 2.5, .008); _attach("Head", k)
-func _beanie(c: Color) -> void: var k := Kit.new(); var h := _head() + Vector3(0, .088, -.002); _shell(k, _cloth(c), h, Vector3(.103, .131, .128), 0, TAU, .02, 1.36, .012); _shell(k, _cloth(c * .8), h, Vector3(.108, .134, .133), 0, TAU, 1.16, 1.46, .006); _attach("Head", k)
+func _beanie(c: Color) -> void: var k := Kit.new(); var h := _head() + Vector3(0, .090, .007); _shell(k, _cloth(c), h, Vector3(.106, .131, .138), 0, TAU, .02, 1.36, .012); _shell(k, _cloth(c * .8), h, Vector3(.110, .134, .143), 0, TAU, 1.16, 1.46, .006); _attach("Head", k)
 func _umbrella(c: Color) -> void:
 	umbrella = Node3D.new(); add_child(umbrella); var k := Kit.new(); var m := _cloth(c); m.roughness = .35; m.backlight_enabled = true; m.backlight = c * .6; var N := 8; var R := .56
 	var rib := func(ang: float, t: float) -> Vector3:
