@@ -26,10 +26,10 @@ func _physics_process(dt: float) -> void:
 		elif absf(p.x) > 132. or absf(p.z) > 106.: done = true; want = 0.
 		goal = _lane(p + heading * look, heading)
 	# obstacles ahead
-	var ss := v.get_world_3d().direct_space_state; var reach := 3.5 + absf(v.speed) * .95; var o := p + Vector3(0, .65, 0) + f * (v.d.length * .5 - .1); var blocked := 1e9; var who: Object = null
+	var ss := v.get_world_3d().direct_space_state; var reach := 3.5 + absf(v.speed) * .95; var o = p + Vector3(0, .65, 0) + f * (v.d.length * .5 - .1); var blocked := 1e9; var who: Object = null
 	for sx: float in [-.75, 0., .75]:
-		var a := o + v.global_transform.basis.x * sx; var q := PhysicsRayQueryParameters3D.create(a, a + f.rotated(Vector3.UP, v.steer_now * .8) * reach, 2 | 4 | 8); q.exclude = [v.get_rid()]; var h := ss.intersect_ray(q)
-		if h: var dd := a.distance_to(h.position); if dd < blocked: blocked = dd; who = h.collider
+		var a = o + v.global_transform.basis.x * sx; var q := PhysicsRayQueryParameters3D.create(a, a + f.rotated(Vector3.UP, v.steer_now * .8) * reach, 2 | 4 | 8); q.exclude = [v.get_rid()]; var h := ss.intersect_ray(q)
+		if h: var dd = a.distance_to(h.position); if dd < blocked: blocked = dd; who = h.collider
 	if blocked < 1e8: want = minf(want, maxf(0., (blocked - 1.9) * 1.15))
 	if want < .6 and absf(v.speed) < .8 and blocked < 5.: stuck += dt
 	else: stuck = maxf(0., stuck - dt * 2.)

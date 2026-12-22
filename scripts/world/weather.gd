@@ -50,6 +50,12 @@ static func smoke(amount: int, life: float, size: float, col: Color, vel: float,
 
 func _steam(p: Vector3, s: float) -> void: var g := smoke(26, 4.2, 2.1 * s, Color(.72, .76, .82, .20), 1.25); g.position = p; g.preprocess = 4.; g.visibility_range_end = 75; g.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(9, 9, 8)); add_child(g)
 
+## Keeps rain out of the cabin and from under roofs the player is standing beneath.
+func set_shelter(in_car: bool, under_roof: bool) -> void:
+	var clip := 2.0 if in_car else (3.4 if under_roof else 0.25)
+	for i in 3:
+		(layers[i].multimesh.mesh.surface_get_material(0) as ShaderMaterial).set_shader_parameter("near_clip", clip)
+
 func bolt(strength := 1.) -> void:
 	flash = strength; bolt_t = randf_range(16., 38.); Sfx.thunder(randf_range(.5, 2.6), strength)
 

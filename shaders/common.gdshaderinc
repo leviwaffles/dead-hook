@@ -10,8 +10,8 @@ vec2 ripples(vec2 p, float t) {
 	vec2 s = vec2(0.);
 	for (int k = 0; k < 2; k++) {
 		vec2 q = p * (k == 0 ? 5.5 : 8.7) + float(k) * 3.7; vec2 id = floor(q); vec2 f = fract(q) - .5;
-		vec2 h = hash22(id + float(k) * 11.); float ph = fract(t * (1.1 + h.x * .6) + h.y); vec2 c = (h - .5) * .5 + (hash22(id + floor(t * (1.1 + h.x * .6) + h.y)) - .5) * .35;
-		vec2 d = f - c; float r = length(d); float w = r - ph * .42; float a = sin(w * 62.) * exp(-w * w * 520.) * (1. - ph) * smoothstep(.5, .4, r);
+		vec2 h = hash22(id + float(k) * 11.); float ph = fract(t * (1.1 + h.x * .6) + h.y); vec2 c = (h - .5) * .22 + (hash22(id + floor(t * (1.1 + h.x * .6) + h.y)) - .5) * .16;
+		vec2 d = f - c; float r = length(d); float w = r - ph * .36; float a = sin(w * 62.) * exp(-w * w * 520.) * (1. - ph) * smoothstep(.38, .26, r) * smoothstep(.5, .42, max(abs(f.x), abs(f.y)));
 		s += d / max(r, .001) * a;
 	}
 	return s;

@@ -1,0 +1,160 @@
+class_name PoliceDriver extends Node
+## Pursuit driving: follow the road graph until there is a clear run, then go straight at the player.
+var v: Vehicle
+var police: Police
+var path: PackedVector3Array = []
+var replan := 0.0
+var stuck := 0.0
+var reversing := 0.0
+var bail := 0.0
+var clear_run := false
+
+
+func setup(vehicle: Vehicle, p: Police) -> void:
+	v = vehicle
+	police = p
+
+
+func _physics_process(dt: float) -> void:
+	if v.driver == null:
+		_wait_for_officer()
+		return
+	if v.hp <= 0.0:
+		v.hold()
+		_step_out()
+		return
+	var p := Game.player()
+	if p == null:
+		return
+	var active := Game.wanted > 0
+	v.police_lights = active
+	var target := p.where() if police.sees_player or police.last_seen == Vector3.ZERO else police.last_seen
+	var here := v.global_position
+	var gap := here.distance_to(target)
+	replan -= dt
+	if replan <= 0.0:
+		replan = 0.7
+		_plan(here, target, active)
+	var goal := _goal(here, target, p)
+	var on_foot := p.car == null
+	var want := _speed(goal, gap, p, active)
+	if active and police.sees_player and gap < (13.0 if on_foot else 9.0) and (on_foot or absf(p.car.speed) < 1.5):
+		want = 0.0
+		bail += dt
+		if absf(v.speed) < 1.2 and bail > (0.25 if on_foot else 1.2):
+			_step_out()
+			return
+	else:
+		bail = 0.0
+	_steer(goal, want, dt)
+
+
+func _plan(here: Vector3, target: Vector3, active: bool) -> void:
+	var q := PhysicsRayQueryParameters3D.create(here + Vector3.UP * 0.8, target + Vector3.UP * 0.8, 1)
+	clear_run = active and here.distance_to(target) < 48.0 and v.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	if not active:
+		target = Vector3(signf(here.x) * 134.0, 0, signf(here.z) * City.CZ)
+		if absf(here.x) > 125.0:
+			path = []
+			return
+	path = police.get_parent().traffic.route(here, target)
+	while path.size() > 1 and (path[0].distance_to(here) < 7.0 or (path[1] - path[0]).dot(here - path[0]) > 0.0):
+		path.remove_at(0)
+
+
+func _goal(here: Vector3, target: Vector3, p: Player) -> Vector3:
+	if clear_run:
+		var lead := clampf(here.distance_to(target) / 26.0, 0.0, 0.9)
+		return target + p.velocity_now() * lead
+	if path.is_empty():
+		return target
+	if path[0].distance_to(here) < 7.5 and path.size() > 1:
+		path.remove_at(0)
+	return path[0]
+
+
+func _speed(goal: Vector3, gap: float, p: Player, active: bool) -> float:
+	var to := v.to_local(goal)
+	var ang := absf(atan2(-to.x, -to.z))
+	var top := 21.0 if active else 9.0
+	if clear_run and p.car:
+		top = clampf(p.car.linear_velocity.length() + 4.0 + gap * 0.18, 8.0, 25.0)
+	if path.size() > 2 and not clear_run:
+		var bend := (path[1] - path[0]).normalized().dot((path[0] - v.global_position).normalized())
+		if bend < 0.75 and path[0].distance_to(v.global_position) < 22.0:
+			top = minf(top, 8.5)
+	return lerpf(top, 6.0, clampf(ang / 1.0, 0.0, 1.0))
+
+
+func _steer(goal: Vector3, want: float, dt: float) -> void:
+	var to := v.to_local(goal)
+	var ang := atan2(-to.x, -to.z)
+	var space := v.get_world_3d().direct_space_state
+	var xf := v.global_transform
+	var nose = v.global_position + Vector3.UP * 0.7 - xf.basis.z * (v.d.length * 0.5)
+	var reach := 4.0 + absf(v.speed) * 0.75
+	var gaps := []
+	for a: float in [0.28, 0.0, -0.28]:
+		var q := PhysicsRayQueryParameters3D.create(nose, nose - xf.basis.z.rotated(Vector3.UP, a) * reach, 1 | 2 | 4, [v.get_rid()])
+		var hit := space.intersect_ray(q)
+		var ours: bool = hit and hit.collider is Vehicle and hit.collider.is_player
+		gaps.append(reach if not hit or ours else nose.distance_to(hit.position))
+	if gaps[1] < reach * 0.9 or gaps[0] < reach * 0.5 or gaps[2] < reach * 0.5:
+		ang += 0.65 * signf(gaps[0] - gaps[2] + 0.001) * (1.0 - minf(gaps[0], minf(gaps[1], gaps[2])) / reach)
+		want = minf(want, 3.0 + gaps[1] * 1.3)
+	if want > 2.0 and absf(v.speed) < 0.8:
+		stuck += dt
+	else:
+		stuck = maxf(0.0, stuck - dt * 2.0)
+	if stuck > 1.2:
+		stuck = 0.0
+		reversing = 1.5
+	if reversing > 0.0:
+		reversing -= dt
+		v.throttle = 0.0
+		v.brake = 1.0
+		v.steer = -signf(ang)
+		v.handbrake = false
+		return
+	v.steer = clampf(ang * 1.8, -1.0, 1.0)
+	var e := want - v.speed
+	v.throttle = clampf(e * 0.4, 0.0, 1.0)
+	v.brake = clampf(-e * 0.25, 0.0, 1.0) if v.speed > 0.6 else (1.0 if want < 0.3 and v.speed > 0.05 else 0.0)
+	v.handbrake = absf(ang) > 1.1 and v.speed > 9.0
+
+
+func _step_out() -> void:
+	bail = 0.0
+	v.hold()
+	var n := v.driver as Npc
+	if n == null:
+		return
+	n.step_out(v, -1.0)
+	Sfx.at("door_open", v.global_position, -3.0)
+	n.state = Npc.S.PURSUE
+	if Game.wanted >= 2:
+		var partner := Game.world.crowd.spawn_at(Crowd.COP, "cop", v.door_pos(1.0))
+		partner.state = Npc.S.PURSUE
+
+
+## The officer runs back when the player drives off.
+func _wait_for_officer() -> void:
+	v.hold()
+	if v.hp <= 0.0 or v.is_player:
+		return
+	var p := Game.player()
+	for n in police.officers():
+		if n.car != v or n.state == Npc.S.DRIVE:
+			continue
+		var leaving := p.car and n.dist_to_player() > 9.0 and absf(p.car.speed) > 3.0
+		if (leaving or Game.wanted == 0) and n.global_position.distance_to(v.global_position) < 30.0:
+			var to := v.door_pos(-1.0) - n.global_position
+			if to.length() < 1.6 or not leaving:
+				n.ride(v)
+				Sfx.at("door_close", v.global_position, -3.0)
+			else:
+				n.state = Npc.S.WALK
+				n.pace = 5.2
+				n.goal = v.door_pos(-1.0)
+		elif n.state == Npc.S.WALK and Game.wanted > 0:
+			n.state = Npc.S.PURSUE

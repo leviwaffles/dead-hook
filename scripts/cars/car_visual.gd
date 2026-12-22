@@ -10,8 +10,8 @@ func setup(k: String, color: Color, seed_ := 1, color2 := Color(0, 0, 0, 0), age
 	kind = k; Mat.car("paint", k); data = Mat.car_data[k]
 	if not scenes.has(k): scenes[k] = load("res://assets/cars/%s.glb" % k)
 	var src: Node = scenes[k].instantiate(); var r := RandomNumberGenerator.new(); r.seed = seed_ * 7919
-	body = src.get_node("body"); src.remove_child(body); add_child(body); body.owner = null; _materials(body)
-	var st: MeshInstance3D = src.get_node("steering"); src.remove_child(st); st.owner = null; _materials(st)
+	body = src.get_node("body"); body.owner = null; src.remove_child(body); add_child(body); _materials(body)
+	var st: MeshInstance3D = src.get_node("steering"); st.owner = null; src.remove_child(st); _materials(st)
 	steering = Node3D.new(); steering.position = st.position; steering.rotation.x = -.42; st.position = Vector3.ZERO; steering.add_child(st); add_child(steering)
 	var wm: MeshInstance3D = src.get_node("wheel"); _materials(wm)
 	for i in 4:

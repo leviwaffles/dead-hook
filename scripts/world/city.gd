@@ -44,7 +44,7 @@ func add_poster(t: Transform3D, i: int, s := 1.) -> void:
 func add_glass(c: Vector3, b: Basis, s: Vector2) -> void:
 	late.xf = Transform3D(b, c); late.quad(Mat.glass(.16), Vector3(-s.x * .5, -s.y * .5, 0), Vector3(s.x * .5, -s.y * .5, 0), Vector3(s.x * .5, s.y * .5, 0), Vector3(-s.x * .5, s.y * .5, 0)); late.xf = Transform3D.IDENTITY
 func add_light(p: Vector3, c: Color, e: float, range_: float, fx := "", shadow := false) -> OmniLight3D:
-	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e; l.omni_range = range_; l.omni_attenuation = 1.3; l.shadow_enabled = shadow; l.light_volumetric_fog_energy = .7; l.distance_fade_enabled = true; l.distance_fade_begin = 70; l.distance_fade_length = 15; l.light_specular = .8; static_root.add_child(l)
+	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e; l.omni_range = range_; l.omni_attenuation = 1.3; l.shadow_enabled = shadow; l.light_volumetric_fog_energy = .7; l.distance_fade_enabled = true; l.distance_fade_begin = 70; l.distance_fade_length = 15; l.light_specular = .4; static_root.add_child(l)
 	lights.append({"l": l, "e": e, "fx": fx, "s": rng.randf() * 100., "m": null, "me": 0.}); return l
 func add_wall_lamp(t: Transform3D, broken: bool) -> void:
 	add_model("industrial_wall_sconce", t); if broken: return

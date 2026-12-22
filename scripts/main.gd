@@ -1,20 +1,140 @@
 extends Node3D
-## Boots the game, or runs a scripted capture when started with --test.
-var city: City; var weather: Weather; var lens: ColorRect; var cam: Camera3D
+## Boots the city once, then runs title, play sessions and scripted test captures on top of it.
+var city: City
+var weather: Weather
+var lens: ColorRect
+var hud: Hud
+var menus: Menus
+var session: Session
+var title_cam: Camera3D
+var title_t := 0.0
+var fade := 1.0
+var fade_to := 0.0
+var loading: Label
+
 
 func _ready() -> void:
-	var t0 := Time.get_ticks_msec(); city = City.new(); add_child(city); city.build(); weather = Weather.new(); add_child(weather); weather.setup(city)
-	var cl := CanvasLayer.new(); cl.layer = 0; add_child(cl); lens = ColorRect.new(); lens.set_anchors_preset(Control.PRESET_FULL_RECT); lens.mouse_filter = Control.MOUSE_FILTER_IGNORE; var m := ShaderMaterial.new(); m.shader = load("res://shaders/lens.gdshader"); lens.material = m; cl.add_child(lens)
-	Settings.apply(); print("world built in ", Time.get_ticks_msec() - t0, " ms, decals ", city.decal_n, " lights ", city.lights.size())
-	if Settings.user_args.has("views"): _views()
+	Game.set_mode(Game.Mode.BOOT)
+	var ui := CanvasLayer.new()
+	ui.layer = 5
+	var glass := CanvasLayer.new()
+	glass.layer = 0
+	add_child(glass)
+	add_child(ui)
+	lens = ColorRect.new()
+	lens.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	lens.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	lens.material = ShaderMaterial.new()
+	lens.material.shader = load("res://shaders/lens.gdshader")
+	glass.add_child(lens)
+	loading = Style.label("Rain since Tuesday.", 34, "BarlowCond", Style.DIM)
+	loading.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 128)
+	_set_fade(1.0)
+	ui.add_child(loading)
+	await get_tree().process_frame
+	await get_tree().process_frame
 
-func _views() -> void:
-	cam = Camera3D.new(); add_child(cam); cam.make_current(); weather.enabled_lightning = false
-	var want: String = Settings.user_args["views"]; var pre: String = Settings.user_args.get("out", "shots/tmp/v")
-	for v in Views.LIST:
-		if want != "all" and not v[0] in want.split(","): continue
-		cam.position = v[1]; cam.look_at(v[2]); cam.fov = v[3]
-		for i in 45: await get_tree().process_frame
-		var g := 0.; var vp := get_viewport().get_viewport_rid(); RenderingServer.viewport_set_measure_render_time(vp, true); for i in 12: await get_tree().process_frame; g += RenderingServer.viewport_get_measured_render_time_gpu(vp)
-		get_viewport().get_texture().get_image().save_png("%s_%s.png" % [pre, v[0]]); print(v[0], " gpu %.1f ms draws %d prims %d" % [g / 12., RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)])
-	get_tree().quit()
+	var t0 := Time.get_ticks_msec()
+	city = City.new()
+	add_child(city)
+	city.build()
+	weather = Weather.new()
+	add_child(weather)
+	weather.setup(city)
+	Settings.apply()
+	print("world built in ", Time.get_ticks_msec() - t0, " ms, decals ", city.decal_n, " lights ", city.lights.size())
+	hud = Hud.new()
+	hud.visible = false
+	ui.add_child(hud)
+	menus = Menus.new()
+	ui.add_child(menus)
+	menus.start.connect(play)
+	menus.to_title.connect(show_title)
+	menus.keep_driving.connect(_keep_driving)
+	Game.mode_changed.connect(_on_mode)
+	Sfx.active = true
+	loading.queue_free()
+	if Settings.user_args.has("views"):
+		var shots: Node = load("res://scripts/dev/capture.gd").new()
+		add_child(shots)
+	elif Settings.user_args.has("play"):
+		var bot: Node = load("res://scripts/dev/autoplay.gd").new()
+		add_child(bot)
+	else:
+		show_title()
+
+
+func show_title() -> void:
+	_new_session(0)
+	Game.set_mode(Game.Mode.TITLE)
+	if title_cam == null:
+		title_cam = Camera3D.new()
+		title_cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		add_child(title_cam)
+	title_cam.make_current()
+	title_t = 0.0
+	menus.title()
+	fade_to = 0.0
+
+
+func play(checkpoint: int) -> void:
+	_set_fade(1.0)
+	menus.clear()
+	Game.set_mode(Game.Mode.BOOT)
+	await get_tree().process_frame
+	_new_session(checkpoint)
+	session.player.cam.make_current()
+	Game.set_mode(Game.Mode.PLAY)
+	hud.attach(session.mission)
+	fade_to = 0.0
+
+
+func _new_session(checkpoint: int) -> void:
+	if session:
+		session.queue_free()
+		remove_child(session)
+	session = Session.new()
+	add_child(session)
+	session.begin(city, weather, lens.material, checkpoint)
+
+
+func _keep_driving() -> void:
+	menus.clear()
+	session.mission.free_roam()
+
+
+func _on_mode(m: int) -> void:
+	if m == Game.Mode.DEAD or m == Game.Mode.BUSTED:
+		await get_tree().create_timer(1.6).timeout
+		if Game.mode == m:
+			menus.failed(m == Game.Mode.DEAD)
+	elif m == Game.Mode.ENDED:
+		menus.ended()
+
+
+func _set_fade(f: float) -> void:
+	fade = f
+	fade_to = f
+	(lens.material as ShaderMaterial).set_shader_parameter("fade", f)
+
+
+func _process(dt: float) -> void:
+	fade = move_toward(fade, fade_to, dt * 0.9)
+	var m := lens.material as ShaderMaterial
+	m.set_shader_parameter("fade", fade)
+	var down := Game.mode in [Game.Mode.DEAD, Game.Mode.BUSTED]
+	m.set_shader_parameter("gray", 0.8 if down else 0.0)
+	m.set_shader_parameter("bars", 0.09 if Game.mode == Game.Mode.CUTSCENE else 0.0)
+	if Game.playing():
+		Sfx.tension = move_toward(Sfx.tension, 1.0 if Game.wanted >= 2 else (0.7 if Game.wanted == 1 else (0.6 if session.player.combat > 1.0 else 0.0)), dt * 0.7)
+	else:
+		Sfx.tension = move_toward(Sfx.tension, 0.0, dt)
+	if Game.mode == Game.Mode.TITLE and title_cam:
+		title_t += dt
+		var k := 0.5 - 0.5 * cos(title_t * 0.05)
+		title_cam.fov = 40.0
+		title_cam.look_at_from_position(Vector3(-40.0 + k * 9.0, 1.35, 41.2), Vector3(-20.0, 3.3, 37.4))
+		for q: String in ["blur", "zoom_blur", "hurt"]:
+			m.set_shader_parameter(q, Vector2.ZERO if q == "blur" else 0.0)
+		m.set_shader_parameter("drops", 0.6)
+		m.set_shader_parameter("aspect", get_viewport().get_visible_rect().size.aspect())

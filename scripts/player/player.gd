@@ -1,0 +1,554 @@
+class_name Player extends CharacterBody3D
+## The tow driver: first-person walking and brawling, breaking into cars, and driving them.
+signal hurt_taken(amount: float)
+
+enum State { FOOT, BREAK_IN, CAR, DOWN }
+const EYE := 1.66
+const WALK := 1.75
+const JOG := 3.0
+const SPRINT := 5.6
+const PUNCH_TIME := 0.46
+const PUNCH_HIT := 0.17
+const SHOVE_TIME := 0.62
+
+var state := State.FOOT
+var body: Human
+var cam: PlayerCamera
+var car: Vehicle
+var hp := 100.0
+var since_hurt := 99.0
+var stamina := 1.0
+var arrest := 0.0
+var blocking := false
+var combat := 0.0           # seconds the guard stays up
+var action := ""            # punch / shove
+var action_t := 0.0
+var action_side := "R"
+var action_done := false
+var prompt := ""
+var prompt_action := "interact"
+var progress := 0.0
+var focus: Vehicle          # car the player could get into
+var hotwire := 0.0
+var stride := 0.0
+var last_step := 0
+var fall := 0.0
+var grounded := true
+var covered := 0.0
+var knock := Vector3.ZERO
+var break_side := -1.0
+var radio: AudioStreamPlayer3D
+var radio_i := -1
+var wheel_grip := 0.0
+var locked_input := false
+
+
+func setup() -> void:
+	collision_layer = 8
+	collision_mask = 1 | 2 | 4
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.27
+	cap.height = 1.36
+	cs.shape = cap
+	cs.position.y = 1.08 # floats above kerbs; the ground ray below does the stepping
+	add_child(cs)
+	body = Human.new()
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(body)
+	body.top_level = true
+	body.setup("hood", {"tint": Color(0.30, 0.31, 0.36)})
+	body.pose.hide_head = true
+	cam = PlayerCamera.new()
+	cam.player = self
+	add_child(cam)
+	cam.make_current()
+
+
+func where() -> Vector3:
+	return car.global_position if car else global_position
+
+
+func velocity_now() -> Vector3:
+	return car.linear_velocity if car else velocity
+
+
+func place(p: Vector3, yaw: float) -> void:
+	global_position = p
+	reset_physics_interpolation()
+	cam.yaw = yaw
+	cam.pitch = 0.0
+
+
+func forward() -> Vector3:
+	return Vector3(-sin(cam.yaw), 0, -cos(cam.yaw))
+
+
+func can_act() -> bool:
+	return Game.mode == Game.Mode.PLAY and not locked_input
+
+
+func _physics_process(dt: float) -> void:
+	if Game.mode == Game.Mode.PAUSE:
+		return
+	since_hurt += dt
+	if since_hurt > 7.0 and state != State.DOWN and hp < 60.0:
+		hp = minf(60.0, hp + dt * 4.0)
+	arrest = maxf(0.0, arrest - dt * 0.35)
+	combat = maxf(0.0, combat - dt)
+	prompt = ""
+	match state:
+		State.FOOT:
+			_walk(dt)
+			_fight(dt)
+			_look_for_car(dt)
+		State.BREAK_IN:
+			_break_in(dt)
+		State.CAR:
+			_drive(dt)
+		State.DOWN:
+			velocity = Vector3.ZERO
+	if arrest >= 1.0 and state != State.DOWN and Game.mode == Game.Mode.PLAY:
+		_go_down(false)
+
+
+# ---------------------------------------------------------------- on foot
+
+func _walk(dt: float) -> void:
+	var input := Vector2.ZERO
+	if can_act():
+		input = Input.get_vector("left", "right", "fwd", "back")
+	var fwd := forward()
+	var right := Vector3(-fwd.z, 0, fwd.x)
+	var wish := right * input.x - fwd * input.y
+	var sprinting := can_act() and Input.is_action_pressed("sprint") and input.y < -0.4 and stamina > 0.02 and not blocking
+	stamina = clampf(stamina + dt * (-0.11 if sprinting else 0.16), 0.0, 1.0)
+	var top := SPRINT if sprinting else (JOG if input.length() > 0.7 else WALK)
+	if blocking or action != "":
+		top = minf(top, 1.5)
+	if input.y > 0.3:
+		top = minf(top, 1.9)
+	var flat := Vector3(velocity.x, 0, velocity.z).move_toward(wish * top, dt * (9.0 if wish != Vector3.ZERO else 12.0))
+	knock = knock.move_toward(Vector3.ZERO, dt * 11.0)
+	velocity = flat + knock
+	velocity.y = 0.0
+	move_and_slide()
+	velocity -= knock
+	_ground(dt)
+	var spd := Vector3(velocity.x, 0, velocity.z).length()
+	stride += spd * dt / (0.78 if spd < 2.2 else (1.05 if spd < 4.0 else 1.45))
+	if int(stride) != last_step and grounded:
+		last_step = int(stride)
+		Sfx.at(Sfx.rand("step", 6), global_position, -15.0 if spd < 2.2 else -9.0, randf_range(0.9, 1.05), 4.0)
+		cam.step(spd)
+
+
+func _ground(dt: float) -> void:
+	var from := global_position + Vector3.UP * 0.75
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, 1 | 2, [get_rid()])
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	var floor_y: float = hit.position.y if hit else -10.0
+	if hit and global_position.y <= floor_y + 0.06:
+		global_position.y = lerpf(global_position.y, floor_y, 1.0 - exp(-dt * 16.0))
+		if not grounded and fall > 4.0:
+			cam.shake(0.3)
+		fall = 0.0
+		grounded = true
+	else:
+		fall += 9.8 * dt
+		global_position.y = maxf(floor_y, global_position.y - fall * dt)
+		grounded = false
+	if global_position.y < -4.0:
+		place(Vector3(5.6, 0.2, -33.0), 0.0)
+	var up := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 9.0, 1, [get_rid()])
+	covered = move_toward(covered, 1.0 if get_world_3d().direct_space_state.intersect_ray(up) else 0.0, dt * 2.0)
+
+
+func _fight(dt: float) -> void:
+	blocking = can_act() and Input.is_action_pressed("block") and action == ""
+	if blocking:
+		combat = 1.2
+	if can_act() and action == "":
+		if Input.is_action_just_pressed("punch"):
+			_start_action("punch")
+		elif Input.is_action_just_pressed("shove"):
+			_start_action("shove")
+	if action == "":
+		return
+	action_t += dt
+	combat = 4.5
+	if not action_done and action_t > PUNCH_HIT:
+		action_done = true
+		_strike()
+	if action_t > (PUNCH_TIME if action == "punch" else SHOVE_TIME):
+		action = ""
+
+
+func _start_action(kind: String) -> void:
+	action = kind
+	action_t = 0.0
+	action_done = false
+	if kind == "punch":
+		action_side = "L" if action_side == "R" else "R"
+		stamina = maxf(0.0, stamina - 0.05)
+	Sfx.at("whoosh", cam.global_position, -13.0, 0.9 if kind == "punch" else 0.7, 3.0)
+	cam.kick(Vector3(0.012, 0.02 * (1.0 if action_side == "L" else -1.0), 0.0))
+
+
+func _strike() -> void:
+	var target := Game.world.crowd.nearest_in_front(global_position, forward(), 1.75 if action == "punch" else 1.6, 0.62)
+	if target == null:
+		var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + forward() * 1.1, 1 | 2, [get_rid()])
+		var wall := get_world_3d().direct_space_state.intersect_ray(q)
+		if wall:
+			Sfx.at(Sfx.rand("block", 3), wall.position, -9.0)
+			cam.shake(0.16)
+			if wall.collider is Vehicle and action == "punch":
+				wall.collider.bump_alarm()
+		return
+	var power := 1.0 if stamina > 0.25 else 0.65
+	if action == "punch":
+		target.take_hit(randf_range(15.0, 22.0) * power, global_position, false)
+		cam.shake(0.26)
+		Game.freeze_frame(0.045)
+	else:
+		target.take_hit(6.0, global_position, true)
+		cam.shake(0.18)
+
+
+## A blow from someone. Returns true when it landed.
+func take_hit(amount: float, from: Vector3) -> bool:
+	if state == State.DOWN or Game.mode != Game.Mode.PLAY:
+		return false
+	var dir := (global_position - from)
+	dir.y = 0.0
+	dir = dir.normalized()
+	var guarded := blocking and dir.dot(forward()) < -0.35
+	if guarded:
+		Sfx.at(Sfx.rand("block", 3), cam.global_position, -4.0)
+		stamina = maxf(0.0, stamina - 0.12)
+		cam.shake(0.2)
+		knock += dir * 1.0
+		hurt(amount * 0.15)
+		return false
+	Sfx.at(Sfx.rand("punch", 6), cam.global_position, 0.0)
+	knock += dir * 2.6
+	var side := signf(dir.dot(Vector3(-forward().z, 0, forward().x)))
+	cam.kick(Vector3(0.10, side * 0.09, side * 0.13))
+	cam.shake(0.5)
+	hurt(amount)
+	return true
+
+
+func hurt(amount: float) -> void:
+	if state == State.DOWN or amount <= 0.0 or Game.mode != Game.Mode.PLAY:
+		return
+	hp -= amount
+	since_hurt = 0.0
+	hurt_taken.emit(amount)
+	if hp <= 0.0:
+		hp = 0.0
+		_go_down(true)
+
+
+func hit_by_car(v: Vehicle) -> void:
+	var impact := v.linear_velocity.length()
+	if since_hurt < 0.6:
+		return
+	Sfx.at(Sfx.rand("punch", 6), global_position, 4.0, 0.6)
+	knock += v.linear_velocity * 0.9
+	cam.shake(1.0)
+	cam.kick(Vector3(0.2, 0.2, 0.3))
+	hurt(impact * 4.2)
+
+
+func _go_down(dead: bool) -> void:
+	state = State.DOWN
+	if car:
+		car.throttle = 0.0
+		car.brake = 1.0
+	Game.set_mode(Game.Mode.DEAD if dead else Game.Mode.BUSTED)
+
+
+# ---------------------------------------------------------------- cars
+
+func _look_for_car(dt: float) -> void:
+	focus = null
+	if not can_act() or action != "" or blocking:
+		progress = 0.0
+		return
+	var best := 1.9
+	for v: Vehicle in Game.world.traffic.cars:
+		if not is_instance_valid(v) or v.hp <= 0.0 or v.linear_velocity.length() > 3.5:
+			continue
+		if v.global_position.distance_squared_to(global_position) > 25.0:
+			continue
+		for sx: float in [-1.0, 1.0]:
+			var gap := v.door_pos(sx).distance_to(global_position)
+			var facing := (v.global_position - global_position).normalized().dot(forward())
+			if gap < best and facing > 0.1:
+				best = gap
+				focus = v
+				break_side = sx
+	if focus == null:
+		progress = 0.0
+		return
+	if focus.driver:
+		prompt = "Hold to drag the driver out"
+	elif focus.locked:
+		prompt = "Hold to break in"
+	else:
+		prompt = "Get in"
+	if focus.driver or focus.locked:
+		if Input.is_action_pressed("interact"):
+			state = State.BREAK_IN
+			progress = 0.0
+	elif Input.is_action_just_pressed("interact"):
+		_enter(focus)
+
+
+func _break_in(dt: float) -> void:
+	velocity = Vector3.ZERO
+	if is_instance_valid(focus): # look down at the lock while working
+		var to := focus.door_pos(break_side).lerp(focus.global_position, 0.45) - global_position
+		cam.yaw = lerp_angle(cam.yaw, atan2(-to.x, -to.z), 1.0 - exp(-dt * 5.0))
+		cam.pitch = lerpf(cam.pitch, -0.55, 1.0 - exp(-dt * 5.0))
+	var held := can_act() and Input.is_action_pressed("interact")
+	var gone := not is_instance_valid(focus) or focus.linear_velocity.length() > 5.0 or focus.door_pos(break_side).distance_to(global_position) > 2.6
+	if not held or gone or knock.length() > 1.0:
+		state = State.FOOT
+		progress = 0.0
+		return
+	var occupied := focus.driver != null
+	prompt = "Dragging the driver out" if occupied else "Forcing the lock"
+	var before := progress
+	progress += dt / (1.15 if occupied else 2.3)
+	if int(before * 5.0) != int(progress * 5.0):
+		Sfx.at("lock", focus.door_pos(break_side), -9.0, randf_range(0.85, 1.2), 3.0)
+		cam.shake(0.1)
+	if occupied and focus.driver is Npc:
+		focus.hold()
+	if progress < 1.0:
+		return
+	progress = 0.0
+	if occupied:
+		var victim: Npc = focus.driver
+		victim.pulled_out(focus, break_side)
+		Sfx.at("door_open", global_position, -3.0)
+		Game.crime(0.8, global_position)
+	else:
+		Sfx.at(Sfx.rand("glass", 2), focus.door_pos(break_side), -2.0)
+		focus.locked = false
+		if focus.has_alarm:
+			focus.start_alarm()
+			Game.world.crowd.owner_alerted(focus)
+		Game.crime(0.55, global_position)
+	_enter(focus)
+
+
+func _enter(v: Vehicle) -> void:
+	car = v
+	state = State.CAR
+	focus = null
+	action = ""
+	blocking = false
+	velocity = Vector3.ZERO
+	if v.ai:
+		v.ai.queue_free()
+		v.ai = null
+	v.driver = self
+	v.is_player = true
+	v.freeze = false
+	v.audio_on()
+	v.make_spray()
+	v.make_wipers()
+	if not v.crashed.is_connected(_on_crash):
+		v.crashed.connect(_on_crash)
+	for l in v.head_lights:
+		l.shadow_enabled = Settings.quality > 0
+	v.tail_light.shadow_enabled = false
+	collision_layer = 0
+	collision_mask = 0
+	hotwire = 0.0 if v.engine_on or v.stolen or v == Game.world.traffic.tow else 1.7
+	if v == Game.world.traffic.tow or v.stolen:
+		_start_engine()
+	if not v.stolen and v != Game.world.traffic.tow:
+		v.stolen = true
+		Game.stats.cars += 1
+	body.top_level = false
+	body.reparent(v, false)
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+	body.sit_in(v)
+	cam.enter_car(v)
+	Sfx.at("door_close", v.global_position, -2.0)
+	_tune_radio(randi() % 3 if radio_i < 0 else radio_i)
+
+
+func _start_engine() -> void:
+	Sfx.at("starter", car.global_position, -4.0)
+	car.engine_on = true
+	car.lights_on = true
+	if car.alarm > 6.0:
+		car.alarm = 6.0
+
+
+func _exit_car() -> void:
+	var v := car
+	var spot := v.door_pos(-1.0)
+	for sx: float in [-1.0, 1.0]:
+		spot = v.door_pos(sx)
+		var q := PhysicsShapeQueryParameters3D.new()
+		var ball := SphereShape3D.new()
+		ball.radius = 0.28
+		q.shape = ball
+		q.transform.origin = spot + Vector3.UP * 0.95
+		q.collision_mask = 1 | 2
+		if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
+			break
+	release_car()
+	global_position = Vector3(spot.x, v.global_position.y + 0.1, spot.z)
+	reset_physics_interpolation()
+	collision_layer = 8
+	collision_mask = 1 | 2 | 4
+	state = State.FOOT
+	cam.leave_car(v)
+	Sfx.at("door_open", v.global_position, -3.0)
+
+
+func release_car() -> void:
+	var v := car
+	car = null
+	v.driver = null
+	v.is_player = false
+	v.hold()
+	v.engine_on = false
+	v.lights_on = false
+	if v.crashed.is_connected(_on_crash):
+		v.crashed.disconnect(_on_crash)
+	for l in v.head_lights:
+		l.shadow_enabled = false
+	if radio:
+		radio.queue_free()
+		radio = null
+	body.pose.sit = 0.0
+	body.pose.lean = Vector3.ZERO
+	body.pose.ik.clear()
+	body.reparent(self, false)
+	body.top_level = true
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+
+
+func _drive(dt: float) -> void:
+	global_position = car.global_position
+	if hotwire > 0.0:
+		hotwire -= dt
+		car.hold()
+		if hotwire <= 0.0:
+			_start_engine()
+		return
+	if not can_act():
+		car.hold()
+		return
+	car.throttle = Input.get_action_strength("gas")
+	car.brake = Input.get_action_strength("brake")
+	car.steer = Input.get_action_strength("left") - Input.get_action_strength("right")
+	car.handbrake = Input.is_action_pressed("handbrake")
+	if car.hp <= 0.0 and absf(car.speed) < 2.0:
+		prompt = "The engine is dead. Get out"
+	if Input.is_action_just_pressed("horn"):
+		car.honk()
+		Game.world.crowd.startle(car.global_position, 9.0)
+	if Input.is_action_just_pressed("camera"):
+		cam.toggle_view()
+	if Input.is_action_just_pressed("radio"):
+		_tune_radio((radio_i + 1) % 4)
+	if Input.is_action_just_pressed("interact") and absf(car.speed) < 3.0:
+		_exit_car()
+
+
+func _tune_radio(i: int) -> void:
+	radio_i = i
+	if radio:
+		radio.queue_free()
+		radio = null
+	if i < 3 and car:
+		radio = Sfx.loop3d("radio_%d" % i, car, -21.0, 2.0, 18.0)
+
+
+func _on_crash(force: float) -> void:
+	cam.shake(clampf(force / 9.0, 0.15, 1.2))
+	cam.kick(Vector3(0.05, 0, 0.04) * clampf(force / 6.0, 0.2, 1.5))
+	if force > 5.5:
+		hurt((force - 5.0) * 2.0)
+
+
+# ---------------------------------------------------------------- body and hands
+
+func _process(dt: float) -> void:
+	if state == State.CAR:
+		_hands_in_car(dt)
+		return
+	var at := get_global_transform_interpolated().origin
+	var yaw := Basis(Vector3.UP, cam.yaw)
+	body.global_transform = Transform3D(yaw, at + yaw * Vector3(0, 0, 0.13 + maxf(0.0, -cam.pitch) * 0.24))
+	var spd := Vector3(velocity.x, 0, velocity.z).length()
+	var back := velocity.dot(forward()) < -0.3
+	if spd < 0.25:
+		body.play("idle")
+	elif spd < 2.3:
+		body.play("walk", spd / 1.35 * (-1.0 if back else 1.0))
+	elif spd < 4.2:
+		body.play("run", spd / 3.1)
+	else:
+		body.play("sprint", spd / 5.0)
+	body.pose.lean = Vector3(clampf(-cam.pitch * 0.35, 0.0, 0.35), 0, 0)
+	_hands_on_foot(dt)
+
+
+func _hands_on_foot(dt: float) -> void:
+	if state == State.BREAK_IN and is_instance_valid(focus):
+		var t := Time.get_ticks_msec() * 0.001
+		var jig := Vector3(sin(t * 17.0), sin(t * 23.0), sin(t * 13.0)) * 0.012
+		_hand("L", Vector3(-0.17, -0.30, -0.52) + jig, 1.0, 0.7)
+		_hand("R", Vector3(0.12, -0.24, -0.56) - jig, 1.0, 0.8)
+		return
+	if combat <= 0.0 and action == "":
+		body.free_arm("L", dt * 3.0)
+		body.free_arm("R", dt * 3.0)
+		return
+	var sway := sin(Time.get_ticks_msec() * 0.0021) * 0.008
+	var guard := {"L": Vector3(-0.17, -0.21 + sway, -0.42), "R": Vector3(0.16, -0.23 - sway, -0.36)}
+	if blocking:
+		guard = {"L": Vector3(-0.10, -0.12, -0.38), "R": Vector3(0.10, -0.14, -0.34)}
+	if action == "punch":
+		var o: float = 1.0 if action_side == "R" else -1.0
+		var k := action_t / PUNCH_TIME
+		var reach := smoothstep(0.12, 0.36, k) * (1.0 - smoothstep(0.42, 1.0, k))
+		var wind := smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.12, 0.3, k))
+		var from: Vector3 = guard[action_side]
+		var tip := Vector3(o * 0.03, -0.10, -0.80)
+		guard[action_side] = from.lerp(tip, reach) + Vector3(o * 0.05, -0.03, 0.10) * wind
+	elif action == "shove":
+		var k := action_t / SHOVE_TIME
+		var reach := smoothstep(0.1, 0.32, k) * (1.0 - smoothstep(0.45, 1.0, k))
+		for s: String in ["L", "R"]:
+			guard[s] = (guard[s] as Vector3).lerp(Vector3(-0.13 if s == "L" else 0.13, -0.20, -0.74), reach)
+	var w := clampf(combat * 1.4, 0.0, 1.0)
+	for s: String in ["L", "R"]:
+		_hand(s, guard[s], w, 0.15 if action == "shove" else 1.0)
+
+
+## Places a hand relative to the camera.
+func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
+	var view := cam.global_transform
+	var o := 1.0 if s == "R" else -1.0
+	var dir := view.basis * (Vector3(-o * 0.12, 1.0, -0.3) if action == "shove" else (Vector3(-o * 0.2, 0.9, -0.55) if blocking else Vector3(-o * 0.10, 0.35, -1.0)))
+	var palm := view.basis * (Vector3(-o, 0.0, 0.35) if blocking else (Vector3(0, 0, -1.0) if action == "shove" else Vector3(-o * 0.8, -0.6, 0)))
+	var inv := body.global_transform.basis.inverse()
+	body.arm(s, body.to_local(view * at), w, {"fist": fist, "dir": inv * dir, "palm": inv * palm, "pole": Vector3(o * 0.75, -1.0, 0.25)})
+
+
+func _hands_in_car(_dt: float) -> void:
+	body.drive_pose(car, hotwire > 0.0)
+	body.pose.hide_head = cam.view == PlayerCamera.View.DASH
