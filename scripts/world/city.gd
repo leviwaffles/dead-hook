@@ -243,6 +243,7 @@ func _street_lamps() -> void:
 	for x: float in [-40., -10., 34.]: _lamp(Vector3(x, y, -33.4), Vector3(0, 0, -1), 0 if x == -10. else 1)
 	for x: float in [-52., 4., 52.]: _lamp(Vector3(x, y, -46.6), Vector3(0, 0, 1))
 	for z: float in [-18., 18.]: _lamp(Vector3(59.4, y, z), Vector3(1, 0, 0)); _lamp(Vector3(-59.4, y, z), Vector3(-1, 0, 0))
+	_lamp(Vector3(24.6, y, -33.4), Vector3(0, 0, 1)); _lamp(Vector3(-73.2, y, 47.2), Vector3(1, 0, -1).normalized()) # tow yard gate, diner junction
 	_lamp(Vector3(72.6, y, 0), Vector3(-1, 0, 0), 2); _lamp(Vector3(-72.6, y, 0), Vector3(1, 0, 0))
 	for s: float in [-1., 1.]: for t: float in [-1., 1.]: _lamp(Vector3(s * 95, y, t * 46.6), Vector3(0, 0, -t)); _lamp(Vector3(s * 122, y, t * 33.4), Vector3(0, 0, t)); _lamp(Vector3(s * 72.6, y, t * 72), Vector3(-s, 0, 0)); _lamp(Vector3(s * 59.4, y, t * 98), Vector3(s, 0, 0))
 
