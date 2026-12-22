@@ -27,7 +27,7 @@ func _graph() -> void:
 	for z in range(-40, 41, 8): pts.append(Vector3(0, 0, z))
 	for z in [-34, -24, -15]: pts.append(Vector3(18, 0, z))
 	pts.append(Vector3(18, 0, -Z))
-	for p in pts: astar.add_point(id, p); id += 1
+	for p in pts: astar.add_point(id, p, 5. if absf(p.x) < 1. and absf(p.z) < 38. else 1.); id += 1 # the alley is a last resort
 	for a in id: for b in range(a + 1, id): var pa: Vector3 = pts[a]; var pb: Vector3 = pts[b]; if pa.distance_to(pb) < 12.6 and (absf(pa.x - pb.x) < .5 or absf(pa.z - pb.z) < .5): astar.connect_points(a, b)
 func route(a: Vector3, b: Vector3) -> PackedVector3Array: return astar.get_point_path(astar.get_closest_point(a), astar.get_closest_point(b))
 

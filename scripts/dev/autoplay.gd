@@ -156,6 +156,10 @@ func release() -> void:
 
 
 func measure(on: bool, label := "") -> void:
+	if not on:
+		print("MEASURE police within 45 m for %.0f%% of the run" % (100.0 * near_ticks / maxf(1.0, all_ticks)))
+	near_ticks = 0.0
+	all_ticks = 0.0
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	measuring = on
 	if on:
@@ -619,3 +623,30 @@ func lanes() -> void:
 						var body: Object = instance_from_id(hit.collider_id)
 						var o: Object = body.shape_owner_get_owner(body.shape_find_owner(id))
 						print("  [blocked] at %s by %s %s size %s" % [spot, o.get("name"), o.get("position"), o.shape.get("size") if o.get("shape") else ""])
+
+
+## Bystanders see a crime, run, and phone it in; a patrol car should follow.
+func witness() -> void:
+	await begin(1)
+	p.place(Vector3(-10.0, 0.2, 32.0), PI)
+	for i in 2:
+		main.session.crowd.spawn_at(Crowd.LOOKS[i], "ped", Vector3(-6.0 + i * 1.5, 0.15, 31.5))
+	await secs(0.5)
+	Game.crime(1.0, p.global_position)
+	for i in 10:
+		await secs(3.0)
+		print("  [t%02d] heat %.2f wanted %d units %d sees %s" % [(i + 1) * 3, Game.heat, Game.wanted, main.session.police.units.size(), main.session.police.sees_player])
+		for u: Vehicle in main.session.police.units:
+			print("     unit at %s speed %.1f path %d clear %s driver %s" % [u.global_position.round(), u.speed, u.ai.path.size(), u.ai.clear_run, u.driver != null])
+
+
+var near_ticks := 0.0
+var all_ticks := 0.0
+func _physics_process(_dt: float) -> void:
+	if main == null or main.session == null or not is_instance_valid(main.session) or p == null:
+		return
+	all_ticks += 1.0
+	for u: Variant in main.session.police.units:
+		if is_instance_valid(u) and u.global_position.distance_to(p.where()) < 45.0:
+			near_ticks += 1.0
+			return

@@ -67,8 +67,13 @@ func _plan(here: Vector3, target: Vector3, active: bool) -> void:
 			path = []
 			return
 	path = police.get_parent().traffic.route(here, target)
-	while path.size() > 1 and (path[0].distance_to(here) < 7.0 or (path[1] - path[0]).dot(here - path[0]) > 0.0):
+	while path.size() > 1 and (path[0].distance_to(here) < _near(path[0]) or (path[1] - path[0]).dot(here - path[0]) > 0.0):
 		path.remove_at(0)
+
+
+## How close counts as reaching a waypoint. Turning into the alley needs a late, square entry.
+func _near(p: Vector3) -> float:
+	return 3.5 if absf(p.x) < 7.0 and absf(p.z) < 41.0 and path.size() > 1 and absf(path[1].x) < 1.0 and absf(path[1].z - p.z) > 1.0 else 7.0
 
 
 func _goal(here: Vector3, target: Vector3, p: Player) -> Vector3:
@@ -77,7 +82,7 @@ func _goal(here: Vector3, target: Vector3, p: Player) -> Vector3:
 		return target + p.velocity_now() * lead
 	if path.is_empty():
 		return target
-	if path[0].distance_to(here) < 7.5 and path.size() > 1:
+	if path[0].distance_to(here) < _near(path[0]) and path.size() > 1:
 		path.remove_at(0)
 	return path[0]
 
