@@ -60,7 +60,7 @@ func car(part: String, kind: String) -> Material:
 		"paint":
 			if car_data.is_empty(): car_data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/cars.json"))
 			var d: Dictionary = car_data[kind]; var s := ShaderMaterial.new(); s.shader = load("res://shaders/carpaint.gdshader"); s.set_shader_parameter("t_scr", tex("scratches_c"))
-			var dr: Array = d.doors; s.set_shader_parameter("doors", Vector4(dr[0], dr[1], dr[2] if dr.size() > 2 else 99.0, 99.0)); s.set_shader_parameter("hood_z", d.hood[0]); s.set_shader_parameter("deck_z", d.deck[0] if kind not in ["van", "suv", "tow"] else 50.0)
+			var dr: Array = d.doors; s.set_shader_parameter("doors", Vector4(dr[0], dr[1], dr[2] if dr.size() > 2 else 99.0, 99.0)); s.set_shader_parameter("hood_z", d.hood[0]); s.set_shader_parameter("deck_z", d.deck[0] if kind not in ["van", "suv", "tow", "wagon", "minivan", "pickup", "step"] else 50.0)
 			s.set_shader_parameter("belt", d.belt); s.set_shader_parameter("rock", d.rock); s.set_shader_parameter("half_w", d.half_width); s.set_shader_parameter("axles", Vector2(d.axles[0], d.axles[1])); s.set_shader_parameter("arch_r", d.wheel_radius + .075); m = s
 		"glass", "glass_f":
 			var s := ShaderMaterial.new(); s.shader = load("res://shaders/carglass.gdshader"); s.set_shader_parameter("screen", part == "glass_f"); m = s

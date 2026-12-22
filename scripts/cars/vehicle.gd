@@ -1,12 +1,13 @@
 class_name Vehicle extends RigidBody3D
 ## Raycast-suspension car. Weighty body roll, a friction circle per tyre that lets go on wet asphalt, impact damage, lamps and sound.
 signal crashed(force: float)
-const SPEC := {"sedan": [1680., 11200., 60.], "coupe": [1480., 12400., 74.], "hatch": [980., 6400., 56.], "suv": [1950., 11800., 55.], "van": [2150., 11000., 47.], "tow": [2900., 15500., 46.]}  # kg, N, top m/s
+const SPEC := {"sedan": [1680., 11200., 60.], "coupe": [1480., 12400., 74.], "hatch": [980., 6400., 56.], "suv": [1950., 11800., 55.], "van": [2150., 11000., 47.], "tow": [2900., 15500., 46.],
+	"wagon": [1820., 10800., 56.], "luxury": [1960., 12600., 62.], "compact": [1050., 6600., 54.], "euro": [1290., 10200., 69.], "sports": [1240., 12200., 80.], "muscle": [1610., 14200., 76.], "minivan": [1580., 8800., 51.], "pickup": [1760., 10600., 54.], "step": [3100., 12600., 38.]}  # kg, N, top m/s
 var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
 var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
 var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node = null; var stolen := false; var target_car := false; var wet_spray: Array[GPUParticles3D] = []; var smoke: GPUParticles3D
-var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.; var last_cam_v := Vector3.ZERO
+var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.; var last_cam_v := Vector3.ZERO; var hitch: TowHitch; var hitched := false; var keep := false; var coasting := false # keep: the story needs this car, so it is never cleaned away
 
 func setup(k: String, color: Color, seed_: int, opts := {}) -> void:
 	kind = k; visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = SPEC[k][0]; collision_layer = 2; collision_mask = 1 | 2 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = .015; angular_damp = .35
@@ -14,6 +15,7 @@ func setup(k: String, color: Color, seed_: int, opts := {}) -> void:
 	inertia = Vector3(mass * (L * L + 1.8) / 12., mass * (L * L + 4. * hw * hw) / 12. * 1.05, mass * (4. * hw * hw + 1.8) / 9.)
 	_shape(Vector3(hw * 1.96, d.belt - d.rock - .02, L - .05), Vector3(0, (d.belt + d.rock) * .5 + .05, 0)); var r0: float = d.roof[0] - .35; var r1: float = d.roof[1] + .25; _shape(Vector3(d.glass_half[1] * 2.1, d.height - d.belt, r1 - r0), Vector3(0, (d.height + d.belt) * .5, (r0 + r1) * .5))
 	for i in 4: wheels.append({"p": Vector3((-1. if i % 2 == 0 else 1.) * d.track, d.wheel_radius + .16, d.axles[i / 2]), "c": 0., "spin": 0., "w": 0., "on": false})
+	if k == "tow": hitch = TowHitch.new(); hitch.setup(self); add_child(hitch)
 	_lamps(); if opts.get("police", false): _police_kit(); if opts.get("taxi", false): _taxi_kit()
 
 func _shape(s: Vector3, p: Vector3) -> void: var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = s; b.margin = .03; c.shape = b; c.position = p; add_child(c)
@@ -38,11 +40,29 @@ func make_spray() -> void:
 	if not wet_spray.is_empty(): return
 	for i in 2: var g := Weather.smoke(30, .75, .95, Color(.75, .82, .92, .20), 2.6, 32., Vector3(0, -3., 0)); g.position = Vector3((-1. if i == 0 else 1.) * d.track, .12, d.axles[1] + .25); g.emitting = false; g.local_coords = false; add_child(g); wet_spray.append(g)
 
+## Two wipers whose blades follow the curve of the glass. They sweep the same arcs the glass shader keeps clear.
+const WIPER_AT := [-.30, .10]; const BLADE := 4; var wipe_t := 0.
 func make_wipers() -> void:
 	if not wiper_arms.is_empty(): return
-	var w: Array = d.windshield; var tilt := atan2(w[2] - w[0], w[3] - w[1])
-	for o: float in [-.44, .10]:
-		var n := Node3D.new(); n.position = Vector3(o / .75 * d.glass_half[0] * .98, w[1] + .015, w[0] - .125); n.rotation.x = tilt; var pv := Node3D.new(); n.add_child(pv); var k := Kit.new(); k.tube(Mat.car("trim", ""), PackedVector3Array([Vector3(0, 0, -.015), Vector3(.42, 0, -.035)]), .007, 6); k.cbox(Mat.car("trim", ""), Vector3(.42, 0, -.020), Vector3(.46, .011, .02)); k.commit(pv, "arm", false); add_child(n); wiper_arms.append(pv)
+	for i in 2: for n in BLADE + 1:
+		var m := BoxMesh.new(); m.size = Vector3(.018, .010, 1.) if n < BLADE else Vector3(.014, .012, 1.); m.material = Mat.car("trim", ""); var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); wiper_arms.append(mi)
+	_lay_wipers()
+## A point on the outside of the windscreen; q is in the shader's wiper units, out is how far off the glass.
+func _on_glass(q: Vector2, out := 0.) -> Vector3:
+	var w: Array = d.windshield; var g: Array = d.glass_half; var a := clampf(q.x / .75, -.95, .95); var t := q.y / float(d.glass_v); var u := clampf(t, 0., 1.)
+	return Vector3(a * (g[0] + (g[1] - g[0]) * pow(u, 1.12) + .016 * sin(PI * u)), w[1] + (w[3] - .035 - w[1]) * t + .035 * u * (1. - a * a) + .009 + out * .6, w[0] + (w[2] - w[0]) * t - .13 * (1. - a * a) * (1. - .5 * u) - .018 - out * .8)
+func _lay_wipers() -> void:
+	var a := PI * lerpf(.04, .72, wiper); var dir := Vector2(cos(a), sin(a))
+	for i in wiper_arms.size() / (BLADE + 1):
+		var o := Vector2(WIPER_AT[i], -.03); var at := i * (BLADE + 1)
+		for n in BLADE: _stretch(wiper_arms[at + n], _on_glass(o + dir * (.13 + .45 * n / BLADE)), _on_glass(o + dir * (.13 + .45 * (n + 1) / BLADE)))
+		_stretch(wiper_arms[at + BLADE], _on_glass(o, .012), _on_glass(o + dir * .36, .022))
+func _stretch(n: Node3D, a: Vector3, b: Vector3) -> void: n.transform = Transform3D(Basis.looking_at(b - a, Vector3(0, .6, -.8)).scaled_local(Vector3(1, 1, a.distance_to(b) * 1.04)), (a + b) * .5)
+## Sweeps while it rains, faster in a downpour, and parks when it is dry.
+func _wipe(dt: float) -> float:
+	if Weather.rain > .04 or fmod(wipe_t, TAU) > .12: wipe_t += dt * lerpf(2.4, 4.2, Weather.rain)
+	else: wipe_t = 0.
+	return .5 - .5 * cos(wipe_t)
 
 func _physics_process(dt: float) -> void:
 	hit_cd -= dt; clock += dt; var xf := global_transform; var fwd := -xf.basis.z; var v := linear_velocity; speed = v.dot(fwd); var sp = SPEC[kind]; var on := engine_on and hp > 0
@@ -76,7 +96,7 @@ func _physics_process(dt: float) -> void:
 				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
 				if rev and throttle > .01: bk = throttle
 				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= lerpf(.46, .62, drift)
-				if driver == null and ai == null: bf = maxf(bf, mass * 1.6)
+				if driver == null and ai == null: bf = maxf(bf, mass * (.42 if coasting else 1.6)) # left in gear with nobody at the wheel, it rolls to a stop
 				ff -= clampf(vf * mass * .25 / dt * .5, -bf, bf); var tot := Vector2(fl, ff); var mx := mu * N; var s_ := tot.length() / maxf(mx, 1.)
 				if handbrake and i >= 2 and absf(vf) + absf(vl) > 1.2: # locked tyre: friction simply opposes the slide
 					tot = -Vector2(vl, vf).normalized() * mx; slip = maxf(slip, .7)
@@ -92,6 +112,7 @@ func _physics_process(dt: float) -> void:
 	var dv := (v - last_v).length()
 	if get_contact_count() > 0 and dv > 1.4 and hit_cd < 0: _impact(dv, (last_v - v).normalized())
 	if is_player: _dim_beams(dt)
+	if coasting and v.length() < 1.5: coasting = false
 	last_v = v; visual.steering.rotation.z = -steer_now * 6.; _gearbox(dt, on); _fx(dt, on)
 
 # ---- drifting, for the player's car
@@ -147,8 +168,10 @@ func start_alarm() -> void: alarm = 28.; audio_on(); if not snd.has("alarm"): sn
 func bump_alarm() -> void:
 	wake()
 	if has_alarm and driver == null and alarm <= 0. and not stolen: start_alarm()
-func wake() -> void: freeze = false; idle_frames = 0
-func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1. if kind != "hatch" else 1.2, 8.)
+func wake() -> void:
+	if hitched: return
+	freeze = false; idle_frames = 0
+func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1.2 if kind in ["hatch", "compact"] else (.86 if kind in ["step", "tow", "luxury"] else 1.), 8.)
 
 func _fx(dt: float, on: bool) -> void:
 	var fl := 0.; if alarm > 0: alarm -= dt; fl = 1. if fmod(clock, .8) < .4 else 0.; if alarm <= 0 and snd.has("alarm"): snd.alarm.queue_free(); snd.erase("alarm")
@@ -158,16 +181,18 @@ func _fx(dt: float, on: bool) -> void:
 		var ph := fmod(clock * 2.3, 1.)
 		for i in 2: var a := 1. if police_lights and ((ph < .5) == (i == 0)) and fmod(ph * 6., 1.) < .72 else 0.; bar_mats[i].emission_energy_multiplier = a * 16. + .05; bar_lights[i].light_energy = a * 8.; bar_lights[i].visible = police_lights
 	if on or not snd.is_empty(): _sound(on)
-	if is_player: wiper = .5 - .5 * cos(clock * 3.6); visual.body.set_instance_shader_parameter("wiper", wiper); for a in wiper_arms: a.rotation.z = PI * lerpf(.05, .80, wiper)
+	if is_player: wiper = _wipe(dt); visual.body.set_instance_shader_parameter("wiper", wiper); _lay_wipers()
 	if is_player or is_police: visual.body.set_instance_shader_parameter("speed", clampf(absf(speed) * 2.237 / 120., 0, 1)); visual.body.set_instance_shader_parameter("rpm", rpm)
-	for g in wet_spray: g.emitting = absf(speed) > 5.5 or slip > .4; g.amount_ratio = clampf(absf(speed) / 22. + slip * .4, .1, 1.)
+	for g in wet_spray: g.emitting = Weather.wet > .3 and (absf(speed) > 5.5 or slip > .4); g.amount_ratio = clampf(absf(speed) / 22. + slip * .4, .1, 1.)
 
 func _sound(on: bool) -> void:
 	if snd.is_empty(): return
 	var m := 1. if is_player else .75; var a := .0 if not on else 1.; var load_ := .55 + throttle * .45; var r := rpm
 	snd.idle.pitch_scale = lerpf(.85, 1.9, clampf(r / .4, 0, 1)); snd.idle.volume_db = linear_to_db(maxf(.0001, a * m * clampf(1.15 - r * 2.3, 0., 1.) * .55)); snd.low.pitch_scale = lerpf(.62, 1.75, clampf(r / .8, 0, 1)); snd.low.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.16, .36, r) * (1. - smoothstep(.62, .95, r) * .6) * load_ * .8)); snd.high.pitch_scale = lerpf(.55, 1.15, r); snd.high.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.45, .9, r) * load_ * .7))
-	snd.skid.volume_db = linear_to_db(maxf(.0001, slip * .42)); snd.skid.pitch_scale = .8 + slip * .35; snd.road.volume_db = linear_to_db(maxf(.0001, clampf(absf(speed) / 24., 0, 1) * .55)); snd.road.pitch_scale = .75 + clampf(absf(speed) / 40., 0, .6)
+	snd.skid.volume_db = linear_to_db(maxf(.0001, slip * .42)); snd.skid.pitch_scale = .8 + slip * .35; snd.road.volume_db = linear_to_db(maxf(.0001, clampf(absf(speed) / 24., 0, 1) * lerpf(.16, .55, Weather.wet))); snd.road.pitch_scale = .75 + clampf(absf(speed) / 40., 0, .6)
 	if snd.has("siren"): var near := Game.wanted >= 2; snd.siren.volume_db = (-1. if police_lights and not near else -80.); snd.yelp.volume_db = (-1. if police_lights and near else -80.)
 
 func door_pos(sx := -1.) -> Vector3: return global_transform * Vector3(sx * (d.half_width + .55), 0, d.driver[2] - .1)
-func hold() -> void: throttle = 0.; brake = 1.; steer = 0.
+func hold() -> void: throttle = 0.; brake = 1.; steer = 0.; coasting = false
+## Nobody is driving any more: off the pedals, out of gear, wheels straight.
+func coast() -> void: throttle = 0.; brake = 0.; steer = 0.; handbrake = false; coasting = true

@@ -57,6 +57,9 @@ func populate() -> void:
 
 func _new(look: Array, role: String) -> Npc:
 	var n := Npc.new()
+	if Weather.rain < 0.12 and look[1].has("umbrella"): # nobody carries one open when it is dry
+		look = look.duplicate(true)
+		look[1].erase("umbrella")
 	n.setup(self, look, role)
 	add_child(n)
 	npcs.append(n)
@@ -260,7 +263,7 @@ func _process(dt: float) -> void:
 		if not is_instance_valid(n):
 			npcs.erase(n)
 			continue
-		if n.state == Npc.S.DRIVE:
+		if n.state == Npc.S.DRIVE or n.keep:
 			continue
 		var gap := player_gap(n.global_position)
 		var limit := 45.0 if n.state == Npc.S.DOWN else 90.0

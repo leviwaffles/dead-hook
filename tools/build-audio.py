@@ -90,3 +90,27 @@ for bar in range(16):
     for q in range(16): ev.append(((bar * 4 + q / 4) * b, (.07 if q % 4 == 2 else .035) * hat))
     if bar % 2 == 0: ev += [(bar * 4 * b, pad(root * 4, 8 * b, .1)), (bar * 4 * b, pad(root * 4 * 1.0595, 8 * b, .05))]
 save('music_chase', mix(64 * b, ev), True, .8); print(len(os.listdir(OUT)), 'files')
+# --- fights: four voices (CC0 recordings), pitched down, with short efforts, pain, going down, and lying there groaning
+Y = f'{C}/x_grunts/y/yelling sounds'
+def slow(x, k): return resample_poly(x, 100, int(round(100 * k)))
+def voice(f, k, cut=5200, most=9.): x = hp(lp(fade(trim(load(f), .04), 1200), cut), 90); x = slow(x, k)[:int(most * SR)]; return fade(np.tanh(norm(x) * 1.6), 2500)
+def exists(p): return os.path.exists(p)
+if exists(Y):
+    HURT = [['1yell1', '1yell16', '1yell9', '1yell7'], ['2yell1', '2yell7', '2yell9', '2yell2'], ['3grunt3', '3yell3', '3yell4', '3yell5'], ['yell12', 'yell13', 'yell6', 'yell7']]
+    FALL = [['1yell3', '1yell11'], ['2yell11', '2yell10'], ['3grunt6', '3yell11'], ['yell8', 'yell3']]; K = [.70, .72, .76, .82]
+    for v in range(4):
+        for i, n in enumerate(HURT[v]): save(f'hurt_{v}_{i}', voice(f'{Y}/{n}.wav', K[v]), p=.8)
+        for i, n in enumerate(FALL[v]): save(f'fall_{v}_{i}', voice(f'{Y}/{n}.wav', K[v] * .95), p=.8)
+        for i, n in enumerate(HURT[v][:2] if v != 2 else ['3grunt4', '3grunt5']):  # a breath pushed out behind the swing
+            x = voice(f'{Y}/{n}.wav', K[v] * .9, 2400, .26); t = np.arange(len(x)) / SR; save(f'effort_{v}_{i}', x * np.exp(-t * 7) + .22 * bp(noise(len(x)), 500, 2600) * np.exp(-t * 11), p=.6)
+    d = load(f'{C}/x_grunts/death.wav')
+    for i, (a, b) in enumerate([(14.40, 16.0), (35.9, 37.25), (27.5, 28.5)]): save(f'moan_{i}', lp(slow(fade(d[int(a * SR):int(b * SR)], 6000), .85), 3200), p=.6)
+    for i, k in enumerate([0, 3, 6, 9, 13, 17, 19, 23, 26, 30]):  # blows with weight behind them: knuckle, flesh, chest
+        x = lp(fade(trim(load(hits[k]))), 5200); n = max(len(x), int(.42 * SR)); t = np.arange(n) / SR; y = np.zeros(n); y[:len(x)] += norm(x) * .8
+        y += 1.15 * np.sin(2 * np.pi * (52 * t + (85 + 9 * i) * (1 - np.exp(-t * 34)) / 34)) * np.exp(-t * 15) + .55 * norm(bp(noise(n), 160, 620)) * np.exp(-t * 26) + .30 * norm(bp(noise(n), 1500, 3800)) * np.exp(-t * 85)
+        save(f'punch_{i}', np.tanh(y * 1.3))
+    for i in range(3):  # a body hitting wet pavement: hip, shoulder, cloth
+        n = int(.75 * SR); t = np.arange(n) / SR; y = np.zeros(n)
+        for at, g in ((0., 1.), (.11 + .03 * i, .7), (.24 + .04 * i, .35)):
+            u = np.clip(t - at, 0, None); y += (t >= at) * g * (np.sin(2 * np.pi * (46 + 6 * i) * u) * np.exp(-u * 17) + .5 * norm(bp(noise(n), 120, 700)) * np.exp(-u * 24) + .12 * norm(bp(noise(n), 1800, 6000)) * np.exp(-u * 13))
+        save(f'bodyfall_{i}', fade(y))

@@ -31,6 +31,11 @@ class Mesh:
                 if taper is not None: t = (G[..., 1] / size[1] + .5)[..., None]; G = G * np.concatenate([1 + (taper[0] - 1) * t, np.ones_like(t), 1 + (taper[1] - 1) * t], -1)
                 if rot is not None: G = G @ rot.T; N = N @ rot.T
                 UV = np.stack([Q[..., u], Q[..., v]], -1); s.grid(mat, G + np.array(c), UV, None, sg < 0, N if sg > 0 else -N)
+    def disc(s, mat, c, r, depth, seg=28):
+        """Round lamp facing forward (-Z), slightly domed."""
+        t = Mesh(); t.lathe(mat, [(0, r), (depth * .6, r * .98), (depth * .9, r * .75), (depth, .001)], seg)
+        for q, (P, N, U, I, _) in t.p.items():
+            f = lambda A: np.concatenate(A) @ np.array([[0, 0, -1.], [0, 1, 0], [1, 0, 0]]); s.add(q, f(P) + np.array(c), f(N), np.concatenate(U), np.concatenate(I))
     def tube(s, mat, path, r, seg=10, closed=False):
         P = np.asarray(path, float); T = np.gradient(P, axis=0) if not closed else np.roll(P, -1, 0) - np.roll(P, 1, 0); T /= np.linalg.norm(T, axis=1, keepdims=True); up = np.array([0, 1., 0]) if abs(T[:, 1]).mean() < .8 else np.array([1., 0, 0])
         if closed: P = np.vstack([P, P[:1]]); T = np.vstack([T, T[:1]])
@@ -66,9 +71,18 @@ CARS = dict(
     hatch=dict(L=4.05, hw=.82, yr=1.38, belt=.89, hood=.85, nose=.72, deck=.93, tail=.90, rock=.21, ax=(.76, 3.22), s=(1.22, 1.92, 3.35, 3.93), wr=.60, R=.285, doors=(1.36, 2.55), pill=(.55,), trim='black', lamps='quad'),
     suv=dict(L=4.85, hw=.94, yr=1.80, belt=1.12, hood=1.08, nose=.98, deck=1.12, tail=1.10, rock=.38, ax=(.88, 3.62), s=(1.50, 1.98, 4.62, 4.80), wr=.78, R=.375, doors=(1.62, 2.55, 3.40), pill=(.31, .60), trim='black', lamps='quad'),
     van=dict(L=5.30, hw=.99, yr=2.12, belt=1.20, hood=1.06, nose=.95, deck=1.20, tail=1.18, rock=.34, ax=(.82, 4.10), s=(.86, 1.48, 5.16, 5.26), wr=.86, R=.355, doors=(1.02, 2.02), pill=(.23,), trim='black', lamps='quad', panel=True),
-    tow=dict(L=6.50, hw=1.04, yr=2.02, belt=1.28, hood=1.22, nose=1.10, deck=1.02, tail=1.02, rock=.46, ax=(1.02, 4.78), s=(1.62, 2.12, 3.02, 3.14), wr=.84, R=.42, doors=(1.74, 2.82), pill=(), trim='chrome', lamps='quad', truck=True))
+    tow=dict(L=6.50, hw=1.04, yr=2.02, belt=1.28, hood=1.22, nose=1.10, deck=1.02, tail=1.02, rock=.46, ax=(1.02, 4.78), s=(1.62, 2.12, 3.02, 3.14), wr=.84, R=.42, doors=(1.74, 2.82), pill=(), trim='chrome', lamps='quad', truck=True),
+    wagon=dict(L=5.45, hw=.98, yr=1.46, belt=.96, hood=.92, nose=.82, deck=.96, tail=.94, rock=.25, ax=(1.00, 3.95), s=(1.80, 2.42, 5.02, 5.36), wr=.72, R=.335, doors=(1.88, 2.88, 3.82), pill=(.30, .60), trim='chrome', lamps='quad', grille='egg', tails='tall', hubs='cover'),
+    luxury=dict(L=5.72, hw=.99, yr=1.42, belt=.97, hood=.94, nose=.86, deck=.97, tail=.93, rock=.24, ax=(1.02, 4.12), s=(2.05, 2.66, 4.00, 4.42), wr=.73, R=.345, doors=(2.12, 3.10, 4.02), pill=(.47,), trim='chrome', lamps='wide', grille='tall', tails='tall', hubs='wire'),
+    compact=dict(L=4.28, hw=.83, yr=1.38, belt=.90, hood=.87, nose=.76, deck=.92, tail=.88, rock=.22, ax=(.80, 3.28), s=(1.30, 1.88, 3.14, 3.58), wr=.63, R=.290, doors=(1.42, 2.26, 3.02), pill=(.46,), trim='black', lamps='wide', grille='bars', tails='block', hubs='steel'),
+    euro=dict(L=4.52, hw=.86, yr=1.39, belt=.91, hood=.88, nose=.74, deck=.93, tail=.87, rock=.21, ax=(.78, 3.42), s=(1.42, 2.02, 3.26, 3.78), wr=.64, R=.305, doors=(1.52, 2.42, 3.18), pill=(.46,), trim='black', lamps='round4', grille='twin', tails='block', hubs='mesh'),
+    sports=dict(L=4.42, hw=.89, yr=1.24, belt=.83, hood=.80, nose=.64, deck=.88, tail=.86, rock=.17, ax=(.86, 3.34), s=(1.42, 2.30, 2.92, 3.96), wr=.58, R=.310, doors=(1.56, 2.78), pill=(.62,), trim='dark', lamps='popup', grille='slot', tails='full', hubs='star'),
+    muscle=dict(L=4.95, hw=.96, yr=1.33, belt=.90, hood=.89, nose=.80, deck=.94, tail=.88, rock=.23, ax=(.94, 3.72), s=(1.98, 2.62, 3.36, 4.22), wr=.66, R=.345, doors=(2.06, 3.30), pill=(.66,), trim='chrome', lamps='round2', grille='bars', tails='full', hubs='star'),
+    minivan=dict(L=4.48, hw=.90, yr=1.66, belt=1.02, hood=.96, nose=.84, deck=1.02, tail=1.00, rock=.27, ax=(.78, 3.62), s=(1.08, 1.76, 4.24, 4.44), wr=.76, R=.310, doors=(1.24, 2.16, 3.04), pill=(.30, .62), trim='black', lamps='wide', grille='bars', tails='tall', hubs='cover'),
+    pickup=dict(L=5.20, hw=.95, yr=1.72, belt=1.10, hood=1.06, nose=.97, deck=1.08, tail=1.08, rock=.40, ax=(.88, 3.98), s=(1.54, 2.02, 2.92, 3.04), wr=.78, R=.370, doors=(1.66, 2.76), pill=(), trim='chrome', lamps='quad', grille='bars', tails='tall', hubs='steel', bed=True),
+    step=dict(L=6.10, hw=1.06, yr=2.62, belt=1.34, hood=1.12, nose=1.02, deck=1.34, tail=1.32, rock=.44, ax=(.90, 4.62), s=(.74, 1.14, 5.98, 6.06), wr=.99, R=.385, doors=(.92, 1.86), pill=(.17,), trim='black', lamps='round2', grille='bars', tails='tall', hubs='steel', panel=True))
 def build(name, c):
-    m = Mesh(); L, hw, R = c['L'], c['hw'], c['R']; s1, s2, s3, s4 = c['s']; yb, yr, wr = c['belt'], c['yr'], c['wr']; wb = hw - .075; Ra = R + .075; z0 = L / 2; truck = c.get('truck', False)
+    m = Mesh(); L, hw, R = c['L'], c['hw'], c['R']; s1, s2, s3, s4 = c['s']; yb, yr, wr = c['belt'], c['yr'], c['wr']; wb = hw - .075; Ra = R + .075; z0 = L / 2; truck = c.get('truck', False); bed = c.get('bed', False); cabt = truck or bed
     S = np.unique(np.concatenate([np.linspace(0, .14, 9), np.linspace(.14, L - .14, 128), np.linspace(L - .14, L, 9), np.array([s1, s4])])); n = len(S)
     def width(s): e = np.minimum(s, L - s); return hw * (1 - .045 * (1 - sm(0, .9, s)) - .035 * (1 - sm(0, .9, L - s))) - .085 * (1 - np.sqrt(np.clip(1 - (1 - np.clip(e / .14, 0, 1))**2, 0, 1)))
     def top(s):
@@ -89,6 +103,11 @@ def build(name, c):
     truckbed = truck and True
     k2 = keep.copy()
     if truckbed: k2[S[:-1] >= s4 - 1e-6] = False
+    if bed:  # the load bed: cut the top open behind the cab and line it
+        k2[(S[:-1] >= s4 + .04) & (S[1:] <= L - .07), ns_ + nc + 1:] = False; b0, b1, bw, bf = s4 + .05 - z0, L - .08 - z0, hw - .135, c['rock'] + .26; bt = c['deck'] - .01
+        m.rbox('grate', (0, bf, (b0 + b1) / 2), (bw * 2, .03, b1 - b0), .008); m.rbox('paint', (0, (bf + bt) / 2, b0), (bw * 2, bt - bf, .03), .008); m.rbox('paint', (0, (bf + bt) / 2, b1), (bw * 2, bt - bf, .03), .008)
+        for sx in (1, -1):
+            m.rbox('paint', (sx * bw, (bf + bt) / 2, (b0 + b1) / 2), (.03, bt - bf, b1 - b0), .008); m.rbox('trim', (sx * (bw + .04), bt + .02, (b0 + b1) / 2), (.10, .02, b1 - b0 + .02), .008); m.rbox('grate', (sx * (bw - .10), bf + .12, c['ax'][1] - z0), (.22, .24, .84), .05)
     for sx in (1, -1): Q = G.copy(); Q[..., 0] *= sx; m.grid('paint', Q, None, k2, sx > 0)
     # nose and tail panels
     for e, i in ((0, 0), (1, n - 1)):
@@ -98,7 +117,7 @@ def build(name, c):
     # greenhouse
     def side(a, t, off=0.): zf = s1 + (s2 - s1) * t; zr = s4 + (s3 - s4) * t; x = wb + (wr - wb) * t**1.12 + .016 * np.sin(np.pi * t) - off; return np.stack([x, yb + (yr - .035 - yb) * t, zf + (zr - zf) * a - z0], -1)
     solid = c.get('panel', False); pw = .055 / (s4 - s1); cuts = [0, .11 if not solid else .10]; wins = []
-    edges = [.085] + [p for p in c['pill']] + [1 - (.10 if not truck else .09)]
+    edges = [.085] + [p for p in c['pill']] + [1 - (.10 if not cabt else .09)]
     for j in range(len(edges) - 1): wins.append((edges[j] + (pw * .9 if j else 0), edges[j + 1] - pw * .9 if j < len(edges) - 2 else edges[j + 1]))
     A = [0.]; kind = []
     for j, (a, b) in enumerate(wins): A += [a, a + .008, b - .008, b]; kind += ['paint', 'trim', 'glass' if not (solid and j > 0) else 'paint', 'trim' if not (solid and j > 0) else 'paint']
@@ -113,12 +132,13 @@ def build(name, c):
             if mat == 'paint':
                 for sx in (1, -1): m.grid('liner', side(a, t, .03) * [sx, 1, 1], None, None, sx < 0)
     def cross(front, a, t, off=0.): lo, hi = (s1, s2) if front else (s4, s3); z = lo + (hi - lo) * t; bow = (.13 if front else .09) * (1 - a * a) * (1 - .5 * t); x = a * (wb + (wr - wb) * t**1.12 + .016 * np.sin(np.pi * t)); return np.stack([x, yb + (yr - .035 - yb) * t + .035 * t * (1 - a * a) * 1. - off * .5, (z - bow + off if front else z + bow - off) - z0], -1)
+    gv = float(np.hypot(yr - .035 - yb, s2 - s1)) * .75 / wb
     for front in (True, False):
         X = [-1, -.945, -.93, .93, .945, 1]; Tt2 = [0, .04, .06, .92, .945, 1]
         if solid and not front: X = [-1, -.8, -.785, .785, .8, 1]; Tt2 = [0, .30, .32, .80, .82, 1]
         for q in range(5):
             for tq in range(5):
-                edge = q in (0, 4) or tq in (0, 4); mat = 'paint' if edge else ('glass_f' if front else 'glass') if (q == 2 and tq == 2) else 'trim'; a, t = np.meshgrid(np.linspace(X[q], X[q + 1], 15 if q == 2 else 3), np.linspace(Tt2[tq], Tt2[tq + 1], 11 if tq == 2 else 3), indexing='ij'); m.grid(mat, cross(front, a, t, .008 if 'glass' in mat else 0), np.stack([a, t], -1), None, not front)
+                edge = q in (0, 4) or tq in (0, 4); mat = 'paint' if edge else ('glass_f' if front else 'glass') if (q == 2 and tq == 2) else 'trim'; a, t = np.meshgrid(np.linspace(X[q], X[q + 1], 15 if q == 2 else 3), np.linspace(Tt2[tq], Tt2[tq + 1], 11 if tq == 2 else 3), indexing='ij'); m.grid(mat, cross(front, a, t, .008 if 'glass' in mat else 0), np.stack([a * .75, t * gv], -1), None, not front)
                 if mat == 'paint': m.grid('liner', cross(front, a, t, .03), None, None, front)
     a, v = np.meshgrid(np.linspace(-1, 1, 25), np.linspace(0, 1, 18), indexing='ij'); F = cross(True, a[:, 0], np.ones(25)); K = cross(False, a[:, 0], np.ones(25)); roof = F[:, None] * (1 - v[..., None]) + K[:, None] * v[..., None]; roof[..., 1] += .030 * np.sin(np.pi * v) * (1 - a**4); m.grid('paint', roof, None, None, True); m.grid('liner', roof - [0, .035, 0])
     for sx in (1, -1): zz = np.linspace(s2 + .05, s3 - .05, 14); m.tube('trim' if c['trim'] != 'chrome' else 'chrome', np.stack([np.full(14, sx * (wr + .004)), np.full(14, yr - .032), zz - z0], -1), .009, 6)
@@ -134,19 +154,37 @@ def build(name, c):
         for sx in (1, -1): m.rbox('trim', (sx * hw * .42, by, (z.min() if not e else z.max()) - z0 + sg * .07), (.07, .19, .06), .02)
     # front end
     ny = c['nose']; gy = (by + .11 + ny - .05) / 2; gh = ny - .06 - by - .11; zf = -z0; lamps = dict(head=[], tail=[], turn=[])
-    gw = hw * (.62 if c['lamps'] == 'quad' else .5)
-    m.rbox('trim', (0, gy, zf - .002), (gw * 2, gh, .03), .01); m.rbox('chrome', (0, gy + gh / 2 + .004, zf - .014), (gw * 2 + .03, .018, .035), .007); m.rbox('chrome', (0, gy - gh / 2 - .004, zf - .014), (gw * 2 + .03, .014, .035), .006)
-    for x in np.linspace(-gw + .03, gw - .03, 27): m.rbox('chrome', (x, gy, zf - .016), (.007, gh * .96, .018), .003, k=2)
-    for y in np.linspace(gy - gh / 2 + .03, gy + gh / 2 - .03, 3): m.rbox('chrome', (0, y, zf - .012), (gw * 2 - .02, .006, .02), .002, k=2)
-    m.rbox('chrome', (0, gy, zf - .03), (.075, gh * .6, .015), .007)
-    lw = (hw * .955 - gw - .03); nl = 2 if c['lamps'] == 'quad' else 1; lh = gh * (.92 if nl == 2 else .7)
+    lm, gr = c['lamps'], c.get('grille', 'egg'); gw = hw * dict(quad=.62, slim=.5, wide=.52, round4=.46, round2=.60, popup=.42)[lm]; g2 = gh
+    if gr == 'tall': g2 = gh + .06; gw = hw * .36
+    gc = gy + (g2 - gh) / 2
+    if gr == 'slot': m.rbox('trim', (0, gy - gh * .28, zf - .002), (hw * 1.1, gh * .34, .03), .01)
+    elif gr == 'twin':  # two narrow openings in the middle of a black panel
+        m.rbox('trim', (0, gy, zf - .002), (gw * 2, gh, .03), .01)
+        for sx in (1, -1):
+            m.rbox('chrome', (sx * .075, gy, zf - .016), (.125, gh * 1.02, .03), .022); m.rbox('trim', (sx * .075, gy, zf - .026), (.095, gh * .86, .022), .014)
+            for x in np.linspace(-.034, .034, 5): m.rbox('chrome', (sx * .075 + x, gy, zf - .036), (.005, gh * .82, .008), .002, k=2)
+            for y in np.linspace(gy - gh * .4, gy + gh * .4, 7): m.rbox('trim', (sx * (gw + .15) / 2 + sx * .01, y, zf - .018), (gw - .16, .008, .02), .003, k=2)
+    else:
+        m.rbox('trim', (0, gc, zf - .002), (gw * 2, g2, .03), .01); m.rbox('chrome', (0, gc + g2 / 2 + .004, zf - .014), (gw * 2 + .03, .018 if gr != 'tall' else .034, .035), .007); m.rbox('chrome', (0, gc - g2 / 2 - .004, zf - .014), (gw * 2 + .03, .014, .035), .006)
+        if gr in ('egg', 'tall'):
+            for x in np.linspace(-gw + .03, gw - .03, 27 if gr == 'egg' else 21): m.rbox('chrome', (x, gc, zf - .016), (.007, g2 * .96, .018), .003, k=2)
+        for y in np.linspace(gc - g2 / 2 + .03, gc + g2 / 2 - .03, 3 if gr != 'bars' else 6): m.rbox('chrome', (0, y, zf - .012), (gw * 2 - .02, .006 if gr != 'bars' else .011, .02), .002, k=2)
+        if gr == 'tall':
+            for sx in (1, -1): m.rbox('chrome', (sx * (gw + .008), gc, zf - .016), (.026, g2 + .03, .04), .008)
+        m.rbox('chrome', (0, gc, zf - .03), (.075, gh * .6, .015) if gr == 'egg' else (.05, .05, .015), .007)
+    lw = (hw * .955 - gw - .03); nl = 2 if lm in ('quad', 'round4') else 1; lh = gh * (.92 if nl == 2 or lm == 'wide' else .7)
     for sx in (1, -1):
         for q in range(nl):
-            x = sx * (gw + .03 + lw * (q + .5) / nl * .86); m.rbox('chrome', (x, gy, zf + .004), (lw / nl * .84, lh, .04), .012); m.rbox('reflector', (x, gy, zf - .012), (lw / nl * .74, lh * .84, .02), .01); m.rbox('lamp_head', (x, gy, zf - .022), (lw / nl * .74, lh * .84, .02), .009); lamps['head'].append([x, gy, zf - .03])
+            x = sx * (gw + .03 + lw * (q + .5) / nl * .86)
+            if lm.startswith('round'):
+                r = min(gh * .46, lw / nl * .43) * (1 if q or nl == 1 else .88); m.disc('trim', (x, gy, zf + .004), r * 1.22, .010); m.disc('chrome', (x, gy, zf - .004), r * 1.10, .012); m.disc('reflector', (x, gy, zf - .008), r * .96, .012); m.disc('lamp_head', (x, gy, zf - .013), r * .94, .022)
+            elif lm == 'popup': m.rbox('trim', (x, gy, zf + .004), (lw * .84, gh * .42, .04), .01); m.rbox('lamp_head', (x, gy, zf - .012), (lw * .78, gh * .34, .022), .009); m.rbox('trim', (x, c['nose'] + .045, zf + .33), (lw * .80, .006, .24), .002)
+            else: m.rbox('chrome', (x, gy, zf + .004), (lw / nl * .84, lh, .04), .012); m.rbox('reflector', (x, gy, zf - .012), (lw / nl * .74, lh * .84, .02), .01); m.rbox('lamp_head', (x, gy, zf - .022), (lw / nl * .74, lh * .84, .02), .009)
+            lamps['head'].append([x, gy, zf - .03])
         x = sx * (gw + .03 + lw * .94); m.rbox('lamp_turn', (x, gy, zf + .035), (lw * .13, lh, .07), .015); lamps['turn'].append([x, gy, zf])
     # tail
     if not truck:
-        ty = (by + .11 + c['tail'] - .06) / 2; th = c['tail'] - .07 - by - .11; zt = L - z0; tw = hw * (.40 if not solid else .14); tx = hw * .93 - tw / 2
+        ty = (by + .11 + c['tail'] - .06) / 2; th = c['tail'] - .07 - by - .11; zt = L - z0; tl = c.get('tails', 'block'); tw = hw * (.14 if solid or tl == 'tall' else .62 if tl == 'full' else .40); tx = hw * .93 - tw / 2
         for sx in (1, -1):
             m.rbox('trim', (sx * tx, ty, zt - .004), (tw + .02, th * .9, .03), .012); m.rbox('lamp_tail', (sx * (tx + tw * .14), ty, zt + .008), (tw * .68, th * .80, .028), .012); m.rbox('lamp_rev', (sx * (tx - tw * .35), ty, zt + .008), (tw * .26, th * .80, .028), .010); lamps['tail'].append([sx * tx, ty, zt + .03])
             for q in np.linspace(-.3, .3, 4): m.rbox('trim', (sx * (tx + tw * .14), ty + q * th, zt + .022), (tw * .68, .005, .006), .002, k=2)
@@ -168,8 +206,8 @@ def build(name, c):
     m.tube('chrome', [[-hw * .55, c['rock'] + .02, L - z0 - .5], [-hw * .55, c['rock'] + .015, L - z0 + .03]], .027, 12); m.tube('trim', [[hw * .72, yb - .01, s1 - z0 - .25], [hw * .735, yb + .8, s1 - z0 - .05]], .0025, 5)
     # interior
     fl = c['rock'] + .10; m.rbox('carpet', (0, fl - .02, (s1 + s4) / 2 - z0), (hw * 1.8, .04, s4 - s1 + .4), .01)
-    iw = wb - .06; se = .98 if not truck and not solid else yb - .05; sy = fl + .23; sz = (s1 + .98 if not solid else s1 + .92) + (.08 if truck else 0)
-    seats = [sz + .02] + ([sz + 1.0] if (s4 - sz) > 1.5 and not solid else [])
+    iw = wb - .06; se = .98 if not cabt and not solid else yb - .05; sy = fl + .23; sz = (s1 + .98 if not solid else s1 + .92) + (.08 if cabt else 0)
+    seats = [sz + .02] + ([sz + min(1.0, s4 - sz - .50)] if (s4 - sz) > 1.25 and not solid else [])
     def corners(ce, size, rot): return (np.array([[a, b, d] for a in (-.5, .5) for b in (-.5, .5) for d in (-.5, .5)]) * size) @ rx(rot).T + ce
     def inside(P):  # every corner clear of the roof lining, the side glass and the sloping front and rear glass
         t = np.clip((P[:, 1] - yb) / (yr - .035 - yb), 0, 1); lim = np.where(P[:, 1] < yb, iw, wb + (wr - wb) * t**1.12) - .02; S_ = P[:, 2] + z0
@@ -179,12 +217,14 @@ def build(name, c):
         for hb in np.arange(.60, .33, -.02):
             for wd in np.arange(.90, .61, -.04):
                 for fw in np.arange(0, .17, .02):
-                    for head in ((True, False) if not truck else (False,)):
+                    for head in ((True, False) if not cabt else (False,)):
                         cx = iw * .49 - (.90 - wd) * iw * .25; ba = ((cx, sy + .04 + hb / 2, z - fw + .229 + .238 * hb / 2 - z0), (iw * wd, hb, .17)); hr = ((cx, sy + .12 + hb, z - fw + .238 + .238 * (hb + .08) - z0), (.27, .17, .10))
                         if inside(corners(*ba, .24)) and (not head or inside(corners(*hr, .2))):
-                            cost = (.60 - hb) + (.90 - wd) * .5 + fw * 1.2 + (0 if head or truck else .12 if q else .5)
+                            cost = (.60 - hb) + (.90 - wd) * .5 + fw * 1.2 + (0 if head or cabt else .12 if q else .5)
                             if best is None or cost < best[0]: best = (cost, hb, wd, fw, head, ba, hr)
-        assert best, f'{name}: no seat fits row {q}'; _, hb, wd, fw, head, ba, hr = best; print(f'  {name} row {q}: back {hb:.2f} m, width {wd:.2f}, forward {fw:.2f}, headrest {head}')
+        assert best or q, f'{name}: no seat fits row {q}'
+        if not best: continue
+        _, hb, wd, fw, head, ba, hr = best; print(f'  {name} row {q}: back {hb:.2f} m, width {wd:.2f}, forward {fw:.2f}, headrest {head}')
         for sx in (1, -1):
             mir = np.array([sx, 1, 1]); m.rbox('seat', (sx * iw * .49, sy, z - fw - z0), (iw * .92, .17, .54), .07, k=5); m.rbox('seat', tuple(np.array(ba[0]) * mir), ba[1], .07, rx(.24), 5)
             if head: m.rbox('seat', tuple(np.array(hr[0]) * mir), hr[1], .045, rx(.2), 4)
@@ -228,8 +268,24 @@ def build(name, c):
     t = Mesh(); hwid = .105 if not truck else .13; rr = R * .63
     t.lathe('tire', [(-hwid + .02, rr), (-hwid, rr + .02), (-hwid - .004, (R + rr) / 2), (-hwid + .008, R - .022), (-hwid + .028, R - .003), (-hwid * .5, R), (0, R + .001), (hwid * .5, R), (hwid - .028, R - .003), (hwid - .008, R - .022), (hwid + .004, (R + rr) / 2), (hwid, rr + .02), (hwid - .02, rr)], 48, flip=True)
     cap = [(hwid - .02, rr), (hwid - .004, rr - .004), (hwid - .012, rr - .022), (hwid - .045, rr - .034), (hwid - .055, rr * .72), (hwid - .030, rr * .50), (hwid - .018, rr * .34), (hwid - .012, rr * .30), (hwid - .004, rr * .16), (hwid - .002, 0)]; t.lathe('rim', cap, 48, flip=True); t.lathe('under', [(hwid - .05, rr), (-hwid + .02, rr), (-hwid + .03, 0)], 32, flip=True); t.lathe('under', [(-hwid + .025, rr), (-hwid + .025, 0)], 32, flip=True)
-    for q in range(10): g = q / 10 * 2 * np.pi; t.rbox('under', (hwid - .048, np.cos(g) * rr * .76, np.sin(g) * rr * .76), (.012, .034, .05), .008, rx(g))
-    for q in range(5): g = q / 5 * 2 * np.pi; t.rbox('chrome', (hwid - .010, np.cos(g) * rr * .23, np.sin(g) * rr * .23), (.014, .017, .017), .005)
+    hub = c.get('hubs', 'slot')
+    ring = lambda n: [q / n * 2 * np.pi for q in range(n)]
+    if hub in ('slot', 'steel'):
+        for g in ring(10 if hub == 'slot' else 8): t.rbox('under', (hwid - .048, np.cos(g) * rr * .76, np.sin(g) * rr * .76), (.012, .034, .05), .008, rx(g))
+    elif hub == 'cover':  # full plastic cover with radial fins
+        for g in ring(28): t.rbox('rim', (hwid - .030, np.cos(g) * rr * .68, np.sin(g) * rr * .68), (.022, rr * .44, .010), .004, rx(g), 2)
+        t.lathe('chrome', [(hwid - .02, rr * .36), (hwid - .002, rr * .33), (hwid + .002, .001)], 32, flip=True)
+    elif hub == 'wire':
+        for g in ring(36): t.rbox('chrome', (hwid - .026, np.cos(g) * rr * .62, np.sin(g) * rr * .62), (.007, rr * .60, .006), .002, rx(g + .22), 2); t.rbox('chrome', (hwid - .034, np.cos(g) * rr * .62, np.sin(g) * rr * .62), (.007, rr * .60, .006), .002, rx(g - .22), 2)
+        t.lathe('chrome', [(hwid - .03, rr * .30), (hwid + .004, rr * .24), (hwid + .010, .001)], 32, flip=True)
+    elif hub == 'mesh':
+        for g in ring(16): t.rbox('rim', (hwid - .024, np.cos(g) * rr * .62, np.sin(g) * rr * .62), (.016, rr * .66, .013), .004, rx(g + .30), 2); t.rbox('rim', (hwid - .028, np.cos(g) * rr * .62, np.sin(g) * rr * .62), (.016, rr * .66, .013), .004, rx(g - .30), 2)
+        t.lathe('trim', [(hwid - .054, rr * .95), (hwid - .054, rr * .3)], 32, flip=True)
+    elif hub == 'star':
+        for g in ring(5): t.rbox('rim', (hwid - .026, np.cos(g) * rr * .58, np.sin(g) * rr * .58), (.030, rr * .78, .060), .012, rx(g), 4)
+        t.lathe('trim', [(hwid - .050, rr * .95), (hwid - .050, rr * .3)], 32, flip=True)
+    if hub not in ('wire', 'cover'):
+        for q in range(5): g = q / 5 * 2 * np.pi; t.rbox('chrome', (hwid - .010, np.cos(g) * rr * .23, np.sin(g) * rr * .23), (.014, .017, .017), .005)
     tris = write_glb(f'{OUT}/{name}.glb', [('body', m, (0, 0, 0)), ('steering', w, st), ('wheel', t, (0, 0, 0))])
-    print(name, tris, 'tris'); return dict(length=L, half_width=hw, height=yr, belt=yb, rock=c['rock'], wheel_radius=R, axles=[a - z0 for a in c['ax']], track=hw - hwid - .035, doors=[d - z0 for d in c['doors']], hood=[s1 - z0], deck=[s4 - z0], roof=[s2 - z0, s3 - z0], steering=st, driver=[drv, sy + .02, sz - z0], passenger=[-drv, sy + .02, sz - z0], lamps=lamps, windshield=[s1 - z0, yb, s2 - z0, yr], glass_half=[wb, wr], wheel_half_width=hwid)
+    print(name, tris, 'tris'); return dict(length=L, half_width=hw, height=yr, belt=yb, rock=c['rock'], wheel_radius=R, axles=[a - z0 for a in c['ax']], track=hw - hwid - .035, doors=[d - z0 for d in c['doors']], hood=[s1 - z0], deck=[s4 - z0], roof=[s2 - z0, s3 - z0], steering=st, driver=[drv, sy + .02, sz - z0], passenger=[-drv, sy + .02, sz - z0], lamps=lamps, windshield=[s1 - z0, yb, s2 - z0, yr], glass_v=gv, glass_half=[wb, wr], wheel_half_width=hwid)
 json.dump({k: build(k, v) for k, v in CARS.items()}, open(f'{OUT}/cars.json', 'w'), indent=1)

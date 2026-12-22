@@ -26,6 +26,7 @@ var action_t := 0.0
 var action_side := "R"
 var action_done := false
 var prompt := ""
+const VOICE := 2             # the recorded voice Nick has
 var prompt_action := "interact"
 var progress := 0.0
 var focus: Vehicle          # car the player could get into
@@ -99,6 +100,7 @@ func _physics_process(dt: float) -> void:
 	arrest = maxf(0.0, arrest - dt * 0.35)
 	combat = maxf(0.0, combat - dt)
 	prompt = ""
+	prompt_action = "interact"
 	match state:
 		State.FOOT:
 			_walk(dt)
@@ -194,6 +196,8 @@ func _start_action(kind: String) -> void:
 		action_side = "L" if action_side == "R" else "R"
 		stamina = maxf(0.0, stamina - 0.05)
 	Sfx.at("whoosh", cam.global_position, -13.0, 0.9 if kind == "punch" else 0.7, 3.0)
+	if kind == "shove" or randf() < 0.6:
+		Sfx.voice("effort", VOICE, cam.global_position, -11.0)
 	cam.kick(Vector3(0.012, 0.02 * (1.0 if action_side == "L" else -1.0), 0.0))
 
 
@@ -233,7 +237,9 @@ func take_hit(amount: float, from: Vector3) -> bool:
 		knock += dir * 1.0
 		hurt(amount * 0.15)
 		return false
-	Sfx.at(Sfx.rand("punch", 6), cam.global_position, 0.0)
+	Sfx.at(Sfx.rand("punch", 10), cam.global_position, 0.0)
+	if randf() < 0.75 and hp > amount:
+		Sfx.voice("hurt", VOICE, cam.global_position, -7.0, 0.05)
 	knock += dir * 2.6
 	var side := signf(dir.dot(Vector3(-forward().z, 0, forward().x)))
 	cam.kick(Vector3(0.10, side * 0.09, side * 0.13))
@@ -257,7 +263,8 @@ func hit_by_car(v: Vehicle) -> void:
 	var impact := v.linear_velocity.length()
 	if since_hurt < 0.6:
 		return
-	Sfx.at(Sfx.rand("punch", 6), global_position, 4.0, 0.6)
+	Sfx.at(Sfx.rand("punch", 10), global_position, 4.0, 0.6)
+	Sfx.voice("hurt", VOICE, global_position, -5.0, 0.05)
 	knock += v.linear_velocity * 0.9
 	cam.shake(1.0)
 	cam.kick(Vector3(0.2, 0.2, 0.3))
@@ -266,6 +273,8 @@ func hit_by_car(v: Vehicle) -> void:
 
 func _go_down(dead: bool) -> void:
 	state = State.DOWN
+	if dead:
+		Sfx.voice("fall", VOICE, cam.global_position, -5.0)
 	if car:
 		car.throttle = 0.0
 		car.brake = 1.0
@@ -394,8 +403,11 @@ func _start_engine() -> void:
 		car.alarm = 6.0
 
 
+## Getting out works at any speed. Out of a moving car you tumble, and the car rolls on until it stops by itself.
 func _exit_car() -> void:
 	var v := car
+	var going := v.linear_velocity
+	var rolling := going.length() > 3.0
 	var spot := v.door_pos(-1.0)
 	for sx: float in [-1.0, 1.0]:
 		spot = v.door_pos(sx)
@@ -408,6 +420,8 @@ func _exit_car() -> void:
 		if get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
 			break
 	release_car()
+	if rolling:
+		v.coast()
 	global_position = Vector3(spot.x, v.global_position.y + 0.1, spot.z)
 	reset_physics_interpolation()
 	collision_layer = 8
@@ -415,6 +429,17 @@ func _exit_car() -> void:
 	state = State.FOOT
 	cam.leave_car(v)
 	Sfx.at("door_open", v.global_position, -3.0)
+	if not rolling:
+		return
+	var out := (global_position - v.global_position) * Vector3(1, 0, 1)
+	knock = going.limit_length(8.5) * 0.9 + out.normalized() * 1.6
+	since_hurt = 0.0 # and not straight under the back wheel
+	cam.shake(clampf(going.length() * 0.07, 0.2, 1.1))
+	cam.kick(Vector3(-0.25, 0.15, 0.35) * clampf(going.length() / 14.0, 0.2, 1.0))
+	Sfx.at(Sfx.rand("bodyfall", 3), global_position, -2.0)
+	if going.length() > 7.0:
+		Sfx.voice("hurt", VOICE, global_position, -5.0, 0.08)
+		hurt(minf((going.length() - 7.0) * 1.7, 48.0))
 
 
 func release_car() -> void:
@@ -464,7 +489,9 @@ func _drive(dt: float) -> void:
 		cam.toggle_view()
 	if Input.is_action_just_pressed("radio"):
 		_tune_radio((radio_i + 1) % 4)
-	if Input.is_action_just_pressed("interact") and absf(car.speed) < 3.0:
+	if car.hitch:
+		car.hitch.offer(self)
+	if Input.is_action_just_pressed("interact"):
 		_exit_car()
 
 
