@@ -918,3 +918,15 @@ func seats() -> void:
 			await secs(0.5)
 			await snap(kind)
 		v.queue_free()
+
+
+## The alley around the auto glass shop, from both ends.
+func alley() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	for a: Array in [[Vector3(0, 0.1, 14), Vector3(-1, 1, 0)], [Vector3(0, 0.1, -10), Vector3(-1, 1, 2)], [Vector3(2.5, 0.1, 2), Vector3(-4, 1, 2)], [Vector3(-2.5, 0.1, 2), Vector3(4, 1, 2)]]:
+		p.place(a[0], 0.0)
+		await secs(0.4)
+		face(a[1], 0.03)
+		await secs(0.8)
+		await snap("alley")
