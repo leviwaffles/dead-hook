@@ -7,6 +7,7 @@ func _ready() -> void:
 	Game.mode = Game.Mode.PLAY
 	main._set_fade(0.0)
 	main.weather.enabled_lightning = false
+	main.hud.modulate.a = 0.0
 	var cam := Camera3D.new()
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	add_child(cam)

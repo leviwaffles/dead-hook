@@ -103,7 +103,7 @@ func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1. if kind != "
 
 func _fx(dt: float, on: bool) -> void:
 	var fl := 0.; if alarm > 0: alarm -= dt; fl = 1. if fmod(clock, .8) < .4 else 0.; if alarm <= 0 and snd.has("alarm"): snd.alarm.queue_free(); snd.erase("alarm")
-	var lit := lights_on or fl > 0; visual.set_lights(lit, 1. if brake > .1 and not rev else 0., maxf(fl, blink)); for h in head_lights: h.visible = lit; h.light_energy = 14. if lights_on else 7.
+	var lit := lights_on or fl > 0; visual.set_lights(lit, 1. if brake > .1 and not rev else 0., maxf(fl, blink)); for h in head_lights: h.visible = lit; h.light_energy = (34. if is_player else 14.) if lights_on else 7.
 	tail_light.light_energy = (.55 if lit else 0.) + (2.3 if brake > .1 and on else 0.)
 	if is_police:
 		var ph := fmod(clock * 2.3, 1.)

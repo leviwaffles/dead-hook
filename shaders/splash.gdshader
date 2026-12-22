@@ -1,6 +1,6 @@
 // Tiny crown splashes on the ground around the camera.
 shader_type spatial;
-render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled;
+render_mode blend_add, unshaded, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
 #include "common.gdshaderinc"
 uniform float area = 15.; varying float t; varying float al;
 void vertex() {

@@ -139,7 +139,7 @@ func _lit_shop(w: float, x0: float, x1: float, sy: float, ey: float, shop: Dicti
 	var tl := Mat.emissive(lc, 7.)
 	for i in 2: var z := -1.2 - i * 1.7; kit.box(tl, Vector3(lerpf(x0, x1, .15), 3.2, z), Vector3((x1 - x0) * .7, .05, .10))
 	city.add_light(kit.xf * Vector3((x0 + x1) * .5, 2.6, -1.5), lc, shop.get("energy", 5.), 8.5, "flicker" if shop.get("flicker", false) else "")
-	city.add_light(kit.xf * Vector3((x0 + x1) * .5, 1.9, 1.3), lc, shop.get("energy", 5.) * .32, 8., "")
+	city.add_light(kit.xf * Vector3((x0 + x1) * .5, 1.9, 1.3), lc, shop.get("energy", 5.) * .32, 8., "").light_specular = .06
 	var wood := Mat.surf("wood", 1.4, Color(.7, .55, .42), {"expose": 0.}); var card := Mat.surf("plaster", .9, Color.WHITE, {"expose": 0., "grime": .3, "desat": 1.}); var goods := [Color(.55, .10, .08), Color(.75, .55, .12), Color(.12, .28, .42), Color(.16, .36, .18), Color(.7, .68, .6), Color(.4, .2, .4), Color(.75, .32, .08)]
 	match shop.type:
 		"diner", "bar":
