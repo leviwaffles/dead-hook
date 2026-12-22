@@ -74,7 +74,7 @@ func car(part: String, kind: String) -> Material:
 		"carpet": m = std("denim", 3.0, Color(.10, .10, .11), 0., 1.)
 		"liner": m = std("denim", 4.0, Color(.24, .24, .23), 0., 1.)
 		"wood": m = std("wood", 2.0, Color(.55, .30, .16), 0., .4)
-		"under": m = std("rust", 1.5, Color(.02, .018, .016), .2, .95)
+		"under": m = ShaderMaterial.new(); m.shader = load("res://shaders/carunder.gdshader"); m.set_shader_parameter("t_c", tex("rust_c"))
 		"steel": m = std("paintedMetal", 1.3, Color(.30, .30, .32), .7, .7)
 		"grate": m = std("grate", 1.2, Color(.35, .34, .33), .6, .8)
 		"tire": m = std("asphaltWorn", 4.0, Color(.055, .055, .058), 0., .8)

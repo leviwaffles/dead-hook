@@ -672,3 +672,43 @@ func _physics_process(_dt: float) -> void:
 		if is_instance_valid(u) and u.global_position.distance_to(p.where()) < 45.0:
 			near_ticks += 1.0
 			return
+
+
+## Sprint view, chase camera and wheel-arch damage, with pictures.
+func looks() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	p.place(Vector3(-20, 0.2, -32), PI * 0.5)
+	Input.action_press("fwd")
+	Input.action_press("sprint")
+	for a: float in [0.0, -0.6, 0.5]:
+		p.cam.pitch = a
+		await secs(0.9)
+		print("  [head] %.2f m in front of the eye" % (p.body.pose.head_at - p.cam.global_position).dot(p.forward()))
+		await snap("sprint")
+	release()
+	var car: Vehicle = main.session.traffic.target_car
+	car.locked = false
+	car.has_alarm = false
+	car.wake()
+	car.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(-120, 0.1, 41.8))
+	car.reset_physics_interpolation()
+	p.place(car.door_pos(-1.0), 0.0)
+	await secs(0.3)
+	p._enter(car)
+	await secs(1.0)
+	await snap("still")
+	Input.action_press("gas")
+	await secs(4.0)
+	await snap("fast")
+	Input.action_press("left")
+	Input.action_press("handbrake")
+	await secs(0.5)
+	await snap("slide")
+	release()
+	car.hold()
+	car._impact(9.0, (car.global_transform.basis * Vector3(-1.0, 0, car.d.axles[0] / car.d.half_width)))
+	await secs(1.0)
+	p.cam.look = Vector2(-2.2, 0)
+	await secs(0.4)
+	await snap("arch")

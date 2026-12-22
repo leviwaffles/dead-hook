@@ -38,6 +38,8 @@ func set_lights(on: bool, brake: float, turn := 0.0, reverse := false) -> void:
 	if turn_mat: turn_mat.emission_energy_multiplier = (.5 if on else 0.) + turn * 5.
 
 func dent(local_pos: Vector3, amount: float) -> void:
+	for w in wheels: # knock the nearest wheel out of true
+		if absf(local_pos.z - w.position.z) < .8 and local_pos.x * w.position.x > .3: w.rotation.z = clampf(w.rotation.z + signf(w.position.x) * amount * .45, -.16, .16)
 	for i in 4:
 		if dents[i].w > 0 and Vector3(dents[i].x, dents[i].y, dents[i].z).distance_to(local_pos) < .5: dents[i].w = minf(dents[i].w + amount * .5, .30); body.set_instance_shader_parameter("dent%d" % i, dents[i]); return
 	dents[dent_i] = Vector4(local_pos.x, local_pos.y, local_pos.z, minf(amount, .28)); body.set_instance_shader_parameter("dent%d" % dent_i, dents[dent_i]); dent_i = (dent_i + 1) % 4

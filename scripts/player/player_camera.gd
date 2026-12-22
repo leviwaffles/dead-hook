@@ -15,6 +15,9 @@ var bob := Vector3.ZERO
 var dip := 0.0
 var roll := 0.0
 var chase_dir := Vector3.FORWARD
+var surge := 0.0             # chase camera falls back under power and closes in under braking
+var swing := 0.0             # and drifts wide in a slide
+var was_speed := 0.0
 var look := Vector2.ZERO     # free look inside cars
 var look_idle := 9.0
 var blend := 1.0
@@ -116,7 +119,7 @@ func _process(dt: float) -> void:
 			want_fov += clampf(player.velocity.length() - 3.2, 0.0, 3.0) * 2.0
 		View.CHASE:
 			goal = _chase(dt)
-			want_fov = Settings.fov - 12.0 + clampf(absf(car.speed) * 0.62, 0.0, 17.0)
+			want_fov = Settings.fov - 10.0 + 30.0 * smoothstep(3.0, 44.0, absf(car.speed)) + maxf(0.0, surge) * 5.0
 		View.DASH:
 			goal = _dash(dt)
 			want_fov = Settings.fov - 4.0 + clampf(absf(car.speed) * 0.25, 0.0, 7.0)
@@ -167,23 +170,30 @@ func _chase(dt: float) -> Transform3D:
 	var v := car.linear_velocity
 	var want := nose
 	if v.length() > 4.0 and car.speed > 0.0:
-		want = nose.lerp(v.normalized(), 0.42)
+		want = nose.lerp(v.normalized(), 0.55)
 	want.y = 0.0
-	chase_dir = chase_dir.slerp(want.normalized(), 1.0 - exp(-dt * 3.6)).normalized()
+	chase_dir = chase_dir.slerp(want.normalized(), 1.0 - exp(-dt * (4.2 + absf(car.speed) * 0.06))).normalized()
 	var turn_by := look.x + (PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0)
 	var dir := chase_dir.rotated(Vector3.UP, turn_by)
 	var len := car.d.length as float
-	var pivot := xf.origin + Vector3(0, car.d.height + 0.18, 0)
-	var back := len * 0.5 + 2.55 + clampf(absf(car.speed) * 0.035, 0.0, 0.9)
-	var at := pivot - dir * back + Vector3(0, 0.52 - look.y * 2.4, 0)
+	var pivot := xf.origin + Vector3(0, car.d.height * 0.78, 0)
+	var fast := smoothstep(6.0, 40.0, absf(car.speed))
+	var pull := (car.speed - was_speed) / maxf(dt, 0.004)
+	was_speed = car.speed
+	surge = lerpf(surge, clampf(pull / 9.0, -1.0, 1.0), 1.0 - exp(-dt * 2.6))
+	var side := xf.basis.x.dot(v) if v.length() > 4.0 else 0.0
+	swing = lerpf(swing, clampf(-side * 0.09 + car.angular_velocity.y * 0.22, -0.9, 0.9), 1.0 - exp(-dt * 3.0))
+	var back := len * 0.5 + 2.75 + surge * 0.65 - fast * 0.35
+	var at := pivot - dir * back + dir.cross(Vector3.UP) * swing + Vector3(0, 0.62 - fast * 0.22 - look.y * 2.4, 0)
+	at += Vector3(noise.get_noise_2d(clock * 26.0, 7.0), noise.get_noise_2d(clock * 31.0, 90.0), 0) * 0.05 * fast * fast # road buzz
 	var q := PhysicsRayQueryParameters3D.create(pivot, at + (at - pivot).normalized() * 0.3, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit:
 		at = hit.position + (pivot - at).normalized() * 0.35
 	at.y = maxf(at.y, 0.45)
-	var aim := pivot + dir * 3.2 + Vector3(0, -0.12, 0)
+	var aim := pivot + dir * 6.0 + Vector3(0, 0.10, 0)
 	var t := Transform3D(Basis.IDENTITY, at).looking_at(aim)
-	roll = lerpf(roll, clampf(car.angular_velocity.y * 0.022, -0.05, 0.05), 1.0 - exp(-dt * 4.0))
+	roll = lerpf(roll, clampf(car.angular_velocity.y * 0.05 * (0.5 + fast), -0.09, 0.09), 1.0 - exp(-dt * 4.0))
 	t.basis = t.basis * Basis(Vector3.BACK, roll)
 	return t
 
