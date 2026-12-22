@@ -1,19 +1,25 @@
 class_name City extends Place
-## An endless street grid. The story block and its two neighbours are built by hand; every other block is drawn from a set of
-## thirteen block types and slides into place around the player, so there is no edge to reach.
+## A city of 13 x 13 blocks, about 1.7 by 1 km. The story block and its two neighbours are built by hand; every other block is
+## one of thirteen block types that slide into place around the player. The outer streets end in road closures, and more city
+## stands behind them, so the map never runs out into nothing.
 const BX := 60.; const BZ := 34.; const RW := 12.; const SW := 4.  # inner kerb line, road width, sidewalk width
 const CX := BX + RW * .5; const CZ := BZ + RW * .5                  # street centre lines around the story block
 const PX := 132.; const PZ := 80.                                   # block spacing
+const EDGE := 6                                                      # blocks each way from the story block that can be reached
+const EX := CX + PX * EDGE; const EZ := CZ + PZ * EDGE              # centre lines of the outermost streets
 const NX := 2; const NZ := 3                                        # blocks kept loaded each way
 const AVENUES := ["PIKE ST", "ORCHARD AV", "LUDLOW AV", "CLINTON AV", "BAYARD AV", "DOYER AV", "TILLARY AV", "SUTTER AV", "RIDGE AV", "COLUMBIA AV", "MARKET AV", "HARLAN AV"]
 var signals := {}; var signal_time := 0.; var spots := {}; var payphone_pos := Vector3.ZERO
-var cells := {}; var pool := {}; var makers: Array[Place] = []; var tiles := {}; var spare_tiles: Array[Node3D] = []; var here := Vector2i(9999, 9999); var skyline: MeshInstance3D; var floor_body: StaticBody3D
+var cells := {}; var pool := {}; var makers: Array[Block] = []; var tiles := {}; var spare_tiles: Array[Node3D] = []; var here := Vector2i(9999, 9999); var skyline: MeshInstance3D; var floor_body: StaticBody3D
 var roaming: Array[ReflectionProbe] = []; var probe_at := {}; var probe_cd := 0.
 
 static func avenue_x(x: float) -> float: return CX + PX * roundf((x - CX) / PX)
 static func street_z(z: float) -> float: return CZ + PZ * roundf((z - CZ) / PZ)
 static func cell_of(p: Vector3) -> Vector2i: return Vector2i(roundi(p.x / PX), roundi(p.z / PZ))
 static func cell_pos(c: Vector2i) -> Vector3: return Vector3(c.x * PX, 0, c.y * PZ)
+## True for places the player can get to.
+static func inside(p: Vector3, slack := 8.) -> bool: return absf(p.x) < EX + slack and absf(p.z) < EZ + slack
+static func held(p: Vector3) -> Vector3: return Vector3(clampf(p.x, -EX, EX), p.y, clampf(p.z, -EZ, EZ))
 static func by_hand(c: Vector2i) -> bool: return c.x == 0 and absi(c.y) <= 1
 static func street_name(j: int) -> String: return "MERCER ST" if j == 0 else "W %d ST" % posmod(93 - j, 200)
 
@@ -22,10 +28,13 @@ func build() -> void:
 	for d in drips: static_root.add_child(Weather.make_drip(d))
 	for s in steam_spots: static_root.add_child(Weather.make_steam(s, 1.))
 	for i in Block.KINDS: var b := Block.new(); add_child(b); b.make(i); makers.append(b); remove_child(b)
-	stream(Vector3.ZERO)
+	for m in makers: pool[m.kind] = []; for i in 3: var n: Node3D = m.copy(); n.visible = false; add_child(n); n.position = Vector3(0, -400, 0); pool[m.kind].append(n)
+	_closures(); stream(Vector3.ZERO)
 
 ## Which block type stands where: a lattice, so equal blocks are never neighbours, with some turned round.
-static func kind_at(c: Vector2i) -> int: return posmod(c.x * 5 + c.y * 3, Block.KINDS)
+static func kind_at(c: Vector2i) -> int:
+	if absi(c.x) > EDGE or absi(c.y) > EDGE: return [0, 2, 3, 10, 11, 12, 1][posmod(c.x * 3 + c.y * 2, 7)] # beyond the closures: unbroken fronts
+	return posmod(c.x * 5 + c.y * 3, Block.KINDS)
 
 func stream(p: Vector3) -> void:
 	if skyline: skyline.position = Vector3(p.x, 0, p.z)
@@ -61,11 +70,34 @@ func _lay_tile(k: Vector2i) -> void:
 func parking_in(k: Vector2i) -> Array[Transform3D]:
 	if k == Vector2i.ZERO: return parking
 	var out: Array[Transform3D] = []; if not cells.has(k): return out
-	for t in makers[cells[k].kind].parking: out.append(cells[k].node.transform * t)
+	for t in makers[cells[k].kind].parking: var w: Transform3D = cells[k].node.transform * t; if inside(w.origin, 5.): out.append(w)
 	return out
 
 func _floor() -> void:
 	floor_body = StaticBody3D.new(); floor_body.collision_layer = 1; floor_body.collision_mask = 0; var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(900, 1, 900); cs.shape = b; cs.position.y = -.5; floor_body.add_child(cs); add_child(floor_body)
+
+## Where the reachable streets end: barriers, a fence from wall to wall, signs and flashing lamps.
+func _closures() -> void:
+	var p := Place.new(); add_child(p); p.open_site(12); var late := p.late; var wh := Mat.surf("plaster", 2., Color(.70, .70, .68), {"desat": .9}); var org := Mat.surf("plaster", 2., Color(.80, .22, .03), {"desat": .3}); var lamp := StandardMaterial3D.new(); lamp.albedo_color = Color(.3, .14, .02); lamp.emission_enabled = true; lamp.emission = Color(1, .5, .06); lamp.emission_energy_multiplier = 9.
+	for i in 7: p.add_model("concrete_road_barrier", Transform3D(Basis.IDENTITY, Vector3(-5. + i * 1.67, 0, 0)))
+	for x: float in [-7.9, 7.9]: for z: float in [0., .7]: p.add_model("concrete_road_barrier", Transform3D(Basis.IDENTITY, Vector3(x, KERB, z)))
+	p.add_fence(Vector3(-10, 0, 1.6), Vector3(10, 0, 1.6), 2.8)
+	for x: float in [-3.4, 3.4]: # striped trestle boards either side of the sign
+		for y: float in [1.05, 1.42]: for k in 8: late.box(org if k % 2 == 0 else wh, Vector3(x - 1.2 + k * .3, y, -.52), Vector3(.3, .2, .03))
+		for lx: float in [-1.1, 1.1]: late.box(wh, Vector3(x + lx - .03, 0, -.49), Vector3(.06, 1.7, .05))
+	var sign := StandardMaterial3D.new(); sign.albedo_color = Color(.34, .11, .012); sign.roughness = .45; sign.emission_enabled = true; sign.emission = Color(1, .36, .04); sign.emission_energy_multiplier = .55 # reflective sheeting
+	late.box(sign, Vector3(-1.5, 1.25, 1.42), Vector3(3., 1.2, .05)); p.add_text(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 2.05, 1.40)), "ROAD CLOSED", Color(.03, .03, .03), .5, 2.7, "Overpass"); p.add_text(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 1.58, 1.40)), "FLOODING AHEAD", Color(.03, .03, .03), .32, 2.7, "Overpass")
+	for x: float in [-4.5, -2.3, 2.3, 4.5]: late.lathe(lamp, Vector3(x, 1.68, -.5), PackedVector2Array([Vector2(.02, 0), Vector2(.11, .04), Vector2(.12, .16), Vector2(.07, .25), Vector2(0, .27)]), 12)
+	p.add_light(Vector3(0, 2.1, -1.2), Color(1, .5, .1), 5., 13.); p.add_box(Vector3(0, 1, 0), Vector3(20, 2, .7)); p.add_box(Vector3(0, 6, 1.6), Vector3(20.4, 12, .4)); p._flush()
+	for n in p.static_root.get_children(): if n is GeometryInstance3D: n.visibility_range_end = 170.
+	var sr := p.static_root; var ph := p.phys; p.remove_child(sr); p.remove_child(ph); var one := Node3D.new(); one.add_child(sr); one.add_child(ph); p.queue_free(); closure_mat = lamp
+	var put := func(at: Vector3, yaw: float) -> void:
+		var n: Node3D = one.duplicate(); n.transform = Transform3D(Basis(Vector3.UP, yaw), at); add_child(n); closure_lights.append(n.get_child(0).get_children().filter(func(q): return q is OmniLight3D)[0])
+	for i in range(-EDGE - 1, EDGE + 1):
+		for s: float in [-1., 1.]:
+			put.call(Vector3(s * (EX + 15.), 0, CZ + i * PZ), PI / 2 * s); put.call(Vector3(CX + i * PX, 0, s * (EZ + 15.)), 0. if s > 0 else PI)
+	one.free()
+var closure_mat: StandardMaterial3D; var closure_lights: Array[OmniLight3D] = []
 
 # ---- one tile of road: the avenue east of a block, the street south of it, and their crossing --------------------
 var tile_maker: Node3D
@@ -256,6 +288,8 @@ func _process(dt: float) -> void:
 	for g in 2: var s := signal_state(g == 0); for i in 3: signals[g][i].emission_energy_multiplier = 9. if i == s else .02
 	var cam := get_viewport().get_camera_3d(); if cam == null: return
 	var p := cam.global_position; stream(p); _roam(p, dt); var t := Time.get_ticks_msec() * .001
+	var on := fmod(t, 1.1) < .5; closure_mat.emission_energy_multiplier = 9. if on else .2
+	if absf(p.x) > EX - 140. or absf(p.z) > EZ - 140.: for l in closure_lights: l.light_energy = 5. if on else .3
 	if p.length() < 260.: for e in lights: if e.fx != "": flicker(e, t)
 	for k: Vector2i in cells: if absi(k.x - here.x) <= 1 and absi(k.y - here.y) <= 1: for e in cells[k].fx: flicker(e, t)
 

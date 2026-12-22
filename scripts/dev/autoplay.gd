@@ -812,3 +812,55 @@ func fences() -> void:
 		p.cam.yaw = a
 		await secs(0.8)
 		await snap("fence")
+
+
+## The edge of the map on foot and at full speed: closures hold, traffic and people stay in, city goes on behind.
+func edge() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	for at: Vector3 in [Vector3(City.EX - 16.0, 0.2, 41.0), Vector3(City.EX, 0.2, City.EZ - 14.0), Vector3(-City.EX + 8.0, 0.2, -City.EZ + 8.0)]:
+		p.place(at, 0.0)
+		await secs(1.0)
+		face(Vector3(City.EX + 15.0, 0, 40.0) if at.z < 100.0 and at.z > -100.0 else (Vector3(City.EX, 0, City.EZ + 15.0) if at.z > 0 else Vector3(-City.EX - 15.0, 0, -City.EZ)), 0.05)
+		await secs(1.2)
+		await snap("edge")
+	Input.action_press("fwd")
+	Input.action_press("sprint")
+	await secs(6.0)
+	release()
+	await snap("on_foot")
+	var car: Vehicle = main.session.traffic.target_car
+	p.place(Vector3(City.EX - 118.0, 0.2, 34.5), 0.0)
+	await secs(0.6)
+	car.wake()
+	car.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(City.EX - 110.0, 0.1, 41.8))
+	car.linear_velocity = Vector3.ZERO
+	car.angular_velocity = Vector3.ZERO
+	car.reset_physics_interpolation()
+	p.place(car.door_pos(-1.0), 0.0)
+	await secs(0.3)
+	p._enter(car)
+	await secs(0.8)
+	for v: Vehicle in main.session.traffic.cars.duplicate():
+		if is_instance_valid(v) and v.ai:
+			main.session.traffic.remove(v)
+	main.session.traffic.target = 0
+	Input.action_press("gas")
+	await secs(3.4)
+	await snap("approach")
+	var top := 0.0
+	for i in 330:
+		await get_tree().physics_frame
+		top = maxf(top, car.speed)
+	release()
+	print("MEASURE ram: top %.1f m/s, stopped at x %.1f (closure at %.1f), car hp %.0f" % [top, car.global_position.x, City.EX + 15.0, car.hp])
+	await snap("rammed")
+	car.global_transform = Transform3D(Basis(Vector3.BACK, PI), Vector3(City.EX - 60.0, 2.0, 41.8))
+	car.linear_velocity = Vector3.ZERO
+	car.reset_physics_interpolation()
+	await secs(1.2)
+	print("MEASURE rolled: up %.2f" % car.global_transform.basis.y.y)
+	await secs(3.5)
+	print("MEASURE righted: up %.2f height %.2f" % [car.global_transform.basis.y.y, car.global_position.y])
+	var out: int = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not City.inside(v.global_position, 16.0)).size()
+	print("MEASURE cars outside %d, player at %s, hp %.0f" % [out, p.where().round(), p.hp])

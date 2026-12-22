@@ -83,12 +83,18 @@ func _physics_process(dt: float) -> void:
 			w.c = comp; w.spin = fmod(w.spin + w.w * dt, TAU); susp_vis[i] = lerpf(susp_vis[i], (.14 - comp) * -1., .5); var node := visual.wheels[i]; node.position.y = d.wheel_radius + .0 + clampf(comp - .14, -.12, .10); node.rotation.y = steer_now if i < 2 else 0.; (node.get_child(0) as Node3D).rotation.x = -w.spin
 		if handbrake and ground > 2 and absf(speed) > 4.: apply_torque(xf.basis.y * steer * signf(speed) * mass * 3.2) # helps the tail step out
 		apply_central_force(-v * v.length() * .42 * (mass / 1600.)); if ground > 0: apply_central_force(-xf.basis.y * absf(speed) * mass * .012)
-		if xf.basis.y.y < .35: upside += dt; if upside > 2.2 and v.length() < 2.: global_transform = Transform3D(Basis(Vector3.UP, xf.basis.get_euler().y), xf.origin + Vector3.UP * .8); angular_velocity = Vector3.ZERO; upside = 0.
-		else: upside = 0.
+		upside = upside + dt if xf.basis.y.y < .35 else 0.
+		if upside > 2. and v.length() < 2.: _set_upright(xf)
 	var dv := (v - last_v).length()
 	if get_contact_count() > 0 and dv > 1.4 and hit_cd < 0: _impact(dv, (last_v - v).normalized())
 	if is_player: _dim_beams(dt)
 	last_v = v; visual.steering.rotation.z = -steer_now * 6.; _gearbox(dt, on); _fx(dt, on)
+
+## Rolled over and stopped: put it back on its wheels, facing the way it was going.
+func _set_upright(xf: Transform3D) -> void:
+	var f := -xf.basis.z; f.y = 0.; upside = 0.
+	if f.length() < .1: f = Vector3.FORWARD
+	global_transform = Transform3D(Basis.looking_at(f.normalized()), Vector3(xf.origin.x, maxf(xf.origin.y - 1., .1), xf.origin.z)); linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; reset_physics_interpolation()
 
 ## Eases the player's beams down when something fills them at close range, as an eye or a camera would.
 var near_dim := 1.

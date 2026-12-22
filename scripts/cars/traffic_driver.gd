@@ -40,7 +40,7 @@ func _physics_process(dt: float) -> void:
 	if rev: v.throttle = 0.; v.brake = .7; v.steer = -v.steer; return
 	v.throttle = clampf(e * .35, 0., .75 if panic <= 0 else 1.); v.brake = clampf(-e * .32, 0., 1.) if v.speed > .5 else (1. if want < .3 and v.speed > .05 else 0.); v.blink = 1. if not path.is_empty() and fmod(v.clock, .8) < .4 else 0.
 func _choose(c: Vector3) -> void:
-	var r := heading.cross(Vector3.UP); var opts := [heading, heading, r, r, -r]; var h: Vector3 = opts[randi() % 5]; var in_ := _lane(c - heading * 7.5, heading); var hh := heading; heading = h; var out := _lane(c + h * 9., h)
+	var r := heading.cross(Vector3.UP); var opts := [heading, heading, r, r, -r].filter(func(o: Vector3) -> bool: return City.inside(c + o * 40.)); var h: Vector3 = opts.pick_random() if not opts.is_empty() else heading; var in_ := _lane(c - heading * 7.5, heading); var hh := heading; heading = h; var out := _lane(c + h * 9., h)
 	if h == hh: path = [out]; return
 	var corner := in_ + hh * (out - in_).dot(hh); path = []; for i in 5: var t := (i + 1) / 5.; path.append(in_.lerp(corner, t).lerp(corner.lerp(out, t), t))
 func hit_by_player(f: float) -> void: panic = 7.; if f > 3.5 and v.driver and v.driver.has_method("road_rage"): v.driver.road_rage()
