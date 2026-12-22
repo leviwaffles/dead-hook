@@ -1,0 +1,1 @@
+{ "name": "dead-hook-tools", "private": true, "type": "module", "description": "Asset download and conversion scripts. Not needed to run the game.", "dependencies": { "sharp": "^0.35.6" } }
