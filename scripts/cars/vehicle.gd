@@ -55,8 +55,11 @@ func _physics_process(dt: float) -> void:
 	# lock is limited to what wet tyres can use at this speed, plus a little to let the nose push wide
 	var base: float = absf(d.axles[1] - d.axles[0])
 	var lim := minf(.62, atan(base * 11. / maxf(speed * speed, 1.)) + .055)
-	if handbrake: lim = minf(.62, lim + .14)
-	steer_now = move_toward(steer_now, steer * lim, dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
+	if handbrake and not is_player: lim = minf(.62, lim + .14)
+	if is_player: _drift_state(dt, xf, v)
+	# in a drift the front wheels follow the direction of travel, so the car steers where it is going, not where it points
+	var aim := lerpf(steer * lim, clampf(beta + steer * .16, -.66, .66), drift)
+	steer_now = move_toward(steer_now, aim, dt * (3.0 + drift * 4.) if drift > .1 else dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
 	var ss := get_world_3d().direct_space_state; var ground := 0; slip = 0.; rev = false; var drv := 0.
 	if on:
 		if throttle > .01: drv = throttle * sp[1] * (1.3 if is_police else 1.) * clampf(1. - absf(speed) / sp[2], 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
@@ -72,7 +75,7 @@ func _physics_process(dt: float) -> void:
 				ff += drv * (.33 if i >= 2 else .17) # some drive to the front, so wet launches bite
 				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
 				if rev and throttle > .01: bk = throttle
-				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= .46
+				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= lerpf(.46, .62, drift)
 				if driver == null and ai == null: bf = maxf(bf, mass * 1.6)
 				ff -= clampf(vf * mass * .25 / dt * .5, -bf, bf); var tot := Vector2(fl, ff); var mx := mu * N; var s_ := tot.length() / maxf(mx, 1.)
 				if handbrake and i >= 2 and absf(vf) + absf(vl) > 1.2: # locked tyre: friction simply opposes the slide
@@ -81,7 +84,8 @@ func _physics_process(dt: float) -> void:
 				apply_force(xf.basis.y * N, o - xf.origin); apply_force(side * tot.x + wf * tot.y, (h.position + xf.basis.y * .16) - xf.origin); w.w = vf / r if not (handbrake and i >= 2) else 0.
 			else: w.w *= .99
 			w.c = comp; w.spin = fmod(w.spin + w.w * dt, TAU); susp_vis[i] = lerpf(susp_vis[i], (.14 - comp) * -1., .5); var node := visual.wheels[i]; node.position.y = d.wheel_radius + .0 + clampf(comp - .14, -.12, .10); node.rotation.y = steer_now if i < 2 else 0.; (node.get_child(0) as Node3D).rotation.x = -w.spin
-		if handbrake and ground > 2 and absf(speed) > 4.: apply_torque(xf.basis.y * steer * signf(speed) * mass * 3.2) # helps the tail step out
+		if drift > .01 and ground > 1: _drift_forces(xf, v)
+		elif handbrake and ground > 2 and absf(speed) > 4.: apply_torque(xf.basis.y * steer * signf(speed) * mass * 3.2) # helps the tail step out
 		apply_central_force(-v * v.length() * .42 * (mass / 1600.)); if ground > 0: apply_central_force(-xf.basis.y * absf(speed) * mass * .012)
 		upside = upside + dt if xf.basis.y.y < .35 else 0.
 		if upside > 2. and v.length() < 2.: _set_upright(xf)
@@ -89,6 +93,28 @@ func _physics_process(dt: float) -> void:
 	if get_contact_count() > 0 and dv > 1.4 and hit_cd < 0: _impact(dv, (last_v - v).normalized())
 	if is_player: _dim_beams(dt)
 	last_v = v; visual.steering.rotation.z = -steer_now * 6.; _gearbox(dt, on); _fx(dt, on)
+
+# ---- drifting, for the player's car
+# The handbrake with some steering starts a drift. The steering then sets how far the tail hangs out, up to a limit that
+# shrinks with speed, so the car can't be spun by holding a key. Letting go straightens it; steering the other way swings it across.
+var drift := 0.; var beta := 0.; var path := 0.
+func _drift_state(dt: float, xf: Transform3D, v: Vector3) -> void:
+	var flat := Vector3(v.x, 0, v.z); var f := -xf.basis.z; f.y = 0.; var sp := flat.length()
+	beta = f.normalized().signed_angle_to(flat / sp, Vector3.UP) if sp > 3. else 0.
+	var old := Vector3(last_v.x, 0, last_v.z)
+	path = lerpf(path, old.signed_angle_to(flat, Vector3.UP) / dt if sp > 3. and old.length() > 3. else 0., .25)
+	var go := sp > 8. and xf.basis.y.y > .7 and absf(beta) < 1.7
+	if go and ((handbrake and absf(steer) > .15) or absf(beta) > .24): drift = move_toward(drift, 1., dt * 7.)
+	elif not go or absf(beta) < .09 or (absf(steer) < .1 and absf(beta) < .16): drift = move_toward(drift, 0., dt * 3.)
+
+func _drift_forces(xf: Transform3D, v: Vector3) -> void:
+	var sp := v.length(); var most := lerpf(.68, .42, clampf((sp - 12.) / 30., 0., 1.)) # 39 degrees in town, 24 flat out
+	var gas := 1. if handbrake else lerpf(.35, 1., throttle) # lifting off tightens it up
+	var want := -steer * most * gas; var rate := path - clampf((want - beta) * 3.6, -2.2, 2.2)
+	apply_torque(xf.basis.y * clampf((rate - angular_velocity.y) * 9., -11., 11.) * inertia.y * drift)
+	var side := v.cross(Vector3.UP).normalized(); var bite := clampf(absf(beta) / .35, 0., 1.) * (1. if signf(steer) == -signf(beta) else 0.)
+	apply_central_force(-side * steer * bite * mass * 4.6 * drift) # the slide carries the car round the corner
+	apply_central_force(-xf.basis.z * throttle * bite * mass * 2.2 * drift)
 
 ## Rolled over and stopped: put it back on its wheels, facing the way it was going.
 func _set_upright(xf: Transform3D) -> void:
