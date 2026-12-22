@@ -5,6 +5,7 @@ var weather: Weather
 var lens: ColorRect
 var hud: Hud
 var menus: Menus
+var map: CityMap
 var session: Session
 var title_cam: Camera3D
 var title_t := 0.0
@@ -15,6 +16,7 @@ var loading: Label
 
 func _ready() -> void:
 	Game.set_mode(Game.Mode.BOOT)
+	Save.fetch()
 	var ui := CanvasLayer.new()
 	ui.layer = 5
 	var glass := CanvasLayer.new()
@@ -46,9 +48,13 @@ func _ready() -> void:
 	hud = Hud.new()
 	hud.visible = false
 	ui.add_child(hud)
+	map = CityMap.new()
+	ui.add_child(map)
+	map.setup(city)
 	menus = Menus.new()
 	ui.add_child(menus)
 	menus.start.connect(play)
+	menus.choose.connect(play_night)
 	menus.to_title.connect(show_title)
 	menus.keep_driving.connect(_keep_driving)
 	Game.mode_changed.connect(_on_mode)
@@ -105,6 +111,8 @@ func _warm_up() -> void:
 
 
 func show_title() -> void:
+	Game.night = 1
+	Game.set_mode(Game.Mode.TITLE)
 	_new_session(0)
 	Game.set_mode(Game.Mode.TITLE)
 	if title_cam == null:
@@ -117,6 +125,12 @@ func show_title() -> void:
 	fade_to = 0.0
 
 
+## Starts a night of the story from the beginning; night 0 is Free Roam.
+func play_night(night: int) -> void:
+	Game.night = night
+	play(0)
+
+
 func play(checkpoint: int) -> void:
 	_set_fade(1.0)
 	menus.clear()
@@ -126,6 +140,8 @@ func play(checkpoint: int) -> void:
 	session.player.cam.make_current()
 	Game.set_mode(Game.Mode.PLAY)
 	hud.attach(session.mission)
+	if checkpoint == 0:
+		hud.card()
 	fade_to = 0.0
 
 

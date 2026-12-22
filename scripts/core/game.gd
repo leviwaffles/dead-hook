@@ -10,6 +10,7 @@ const HEAT_STEPS := [0.45, 1.4, 2.4]
 const MAX_HEAT := 3.2
 
 var mode := Mode.BOOT
+var night := 1               # which night of the story is being played, 0 for Free Roam
 var world: Session = null
 var wanted := 0
 var heat := 0.0
@@ -118,6 +119,8 @@ func car_rammed(v: Vehicle, force: float) -> void:
 
 
 func freeze_frame(seconds: float) -> void:
+	if DisplayServer.get_name() == "headless": # logic tests have no real frame rate to time it by
+		return
 	hit_stop = maxf(hit_stop, seconds)
 
 

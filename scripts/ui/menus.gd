@@ -4,6 +4,7 @@ signal start(checkpoint: int)
 signal resume
 signal to_title
 signal keep_driving
+signal choose(night: int)
 
 var page: Control
 var shade: ColorRect
@@ -75,13 +76,44 @@ func title() -> void:
 	name_.add_theme_constant_override("shadow_outline_size", 34)
 	name_.add_theme_color_override("font_shadow_color", Color(1.0, 0.32, 0.04, 0.16))
 	box.add_child(name_)
-	box.add_child(Style.label("New York, 199X. Rain since Tuesday.", 32, "BarlowCond", Style.DIM))
+	box.add_child(Style.label("New York, 199X.", 32, "BarlowCond", Style.DIM))
 	_gap(box, 64)
-	box.add_child(Style.button("Start the shift", func() -> void: start.emit(0), 46))
+	Save.fetch()
+	var finished := Save.reached > Nights.count()
+	if Save.reached == 1:
+		box.add_child(Style.button("Start the story", func() -> void: choose.emit(1), 46))
+	elif not finished:
+		box.add_child(Style.button("Continue: Night %d, %s" % [Save.reached, Nights.LIST[Save.reached - 1].title], func() -> void: choose.emit(Save.reached), 46))
+	if Save.reached > 1:
+		box.add_child(Style.button("Choose a night", nights, 46))
+	box.add_child(Style.button("Free Roam", func() -> void: choose.emit(0), 46))
 	box.add_child(Style.button("Settings", func() -> void: settings(title), 46))
 	box.add_child(Style.button("Controls", func() -> void: controls(title), 46))
 	box.add_child(Style.button("Quit", func() -> void: get_tree().quit(), 46))
 	_focus(box)
+
+
+## Every night reached so far, to play again in any order.
+func nights() -> void:
+	var box := _new_page(0.78)
+	back_to = title
+	box.add_child(Style.label("Choose a night", 84, "Oswald"))
+	var owed := Nights.owed(Save.reached)
+	box.add_child(Style.label("$%s of $%s still to pay" % [Style.money(owed), Style.money(Nights.DEBT)] if owed > 0 else "Paid in full", 30, "BarlowCond", Style.DIM))
+	_gap(box, 18)
+	var first: Button
+	for i in Nights.count():
+		var n := i + 1
+		if n <= Save.reached:
+			var b := Style.button("%d   %s" % [n, Nights.LIST[i].title], func() -> void: choose.emit(n), 34)
+			box.add_child(b)
+			first = b
+		else:
+			box.add_child(Style.label("%d" % n, 34, "BarlowCondBold", Color(Style.DIM, 0.25)))
+	_gap(box, 22)
+	box.add_child(Style.button("Back", title))
+	if first:
+		first.grab_focus.call_deferred()
 
 
 func pause() -> void:
@@ -92,13 +124,20 @@ func pause() -> void:
 func _pause_page() -> void:
 	var box := _new_page(0.62)
 	box.add_child(Style.label("Paused", 84, "Oswald"))
-	if Game.world and Game.world.mission.objective != "":
-		box.add_child(Style.label(Game.world.mission.objective, 30, "BarlowCond", Style.DIM))
+	var m := Game.world.mission
+	var sub := "Free Roam. $%s" % Style.money(Save.cash) if m.roaming() else "Night %d: %s" % [m.night, Nights.LIST[m.night - 1].title]
+	box.add_child(Style.label(sub, 30, "BarlowCondBold", Style.SODIUM))
+	if m.objective != "":
+		box.add_child(Style.label(m.objective, 30, "BarlowCond", Style.DIM))
 	_gap(box, 40)
 	box.add_child(Style.button("Resume", _resume))
 	box.add_child(Style.button("Settings", func() -> void: settings(_pause_page)))
 	box.add_child(Style.button("Controls", func() -> void: controls(_pause_page)))
-	box.add_child(Style.button("Restart from checkpoint", _restart))
+	if m.roaming():
+		box.add_child(Style.button("Back to the yard", _restart))
+	else:
+		box.add_child(Style.button("Restart from checkpoint", _restart))
+		box.add_child(Style.button("Restart the night", func() -> void: choose.emit(Game.night)))
 	box.add_child(Style.button("Quit to title", func() -> void: to_title.emit()))
 	_focus(box)
 
@@ -110,6 +149,9 @@ func _resume() -> void:
 
 
 func _restart() -> void:
+	if Game.world.mission.roaming():
+		choose.emit(0)
+		return
 	start.emit(Game.world.mission.checkpoint())
 
 
@@ -119,17 +161,26 @@ func failed(dead: bool) -> void:
 	if dead and Game.world.mission.fail_text != "":
 		text = Game.world.mission.fail_text
 	box.add_child(Style.label(text, 132, "Oswald", Style.BLOOD if dead else Style.COP_BLUE))
-	box.add_child(Style.label("Nobody comes looking for a tow driver." if dead else "Danny isn't going to make your bail.", 32, "BarlowCond", Style.DIM))
+	var free := Game.world.mission.roaming()
+	if free:
+		var lost := roundi(Save.cash * (0.1 if dead else 0.25))
+		Save.earn(-lost)
+		box.add_child(Style.label("It cost you $%s." % Style.money(lost) if lost > 0 else "You had nothing on you worth taking.", 32, "BarlowCond", Style.DIM))
+	else:
+		box.add_child(Style.label("Nobody comes looking for a tow driver." if dead else "Danny isn't going to make your bail.", 32, "BarlowCond", Style.DIM))
 	_gap(box, 48)
-	box.add_child(Style.button("Try again", _restart))
+	box.add_child(Style.button("Back on the street" if free else "Try again", _restart))
 	box.add_child(Style.button("Quit to title", func() -> void: to_title.emit()))
 	_focus(box)
 
 
 func ended() -> void:
 	var box := _new_page(0.72)
-	box.add_child(Style.label("$31,500 to go", 120, "Oswald", Style.SODIUM))
-	box.add_child(Style.label("Same phone. Tomorrow night.", 34, "BarlowCond", Style.DIM))
+	var night := Game.night
+	var last := night >= Nights.count()
+	var owed := Nights.owed(night + 1)
+	box.add_child(Style.label("$%s to go" % Style.money(owed) if owed > 0 else ("Dead Hook" if last else "$0 to go"), 120, "Oswald", Style.SODIUM))
+	box.add_child(Style.label(Nights.LIST[night - 1].over, 34, "BarlowCond", Style.DIM))
 	_gap(box, 34)
 	var s := Game.stats
 	for row: Array in [["Time on the street", "%d:%02d" % [int(s.time) / 60, int(s.time) % 60]], ["Cars taken", str(s.cars)], ["People put down", str(s.knockouts)], ["Worst heat", "%d of 3" % s.peak]]:
@@ -140,6 +191,11 @@ func ended() -> void:
 		h.add_child(Style.label(row[1], 28, "BarlowCondBold"))
 		box.add_child(h)
 	_gap(box, 40)
+	if last:
+		box.add_child(Style.label("Thanks for playing. The city is still out there in Free Roam.", 28, "BarlowCond", Style.DIM))
+		_gap(box, 12)
+	else:
+		box.add_child(Style.button("Next night: %s" % Nights.LIST[night].title, func() -> void: choose.emit(night + 1)))
 	box.add_child(Style.button("Stay out tonight", func() -> void: keep_driving.emit()))
 	box.add_child(Style.button("Quit to title", func() -> void: to_title.emit()))
 	_focus(box)
@@ -155,7 +211,7 @@ func controls(back: Callable) -> void:
 	grid.add_theme_constant_override("h_separation", 48)
 	grid.add_theme_constant_override("v_separation", 3)
 	box.add_child(grid)
-	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Use, break in, get in or out", "E", "Y"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Handbrake", "Space", "A"], ["Dashboard or chase view", "C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
+	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Use, break in, get in or out", "E", "Y"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Handbrake (hold and steer to drift)", "Space", "A"], ["Tow truck: hook or drop a car", "F", "X"], ["City map", "M", "D-pad up"], ["Dashboard or chase view", "C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
 		for i in 3:
 			grid.add_child(Style.label(row[i], 28, "BarlowCondBold" if i > 0 and row[0] != "" else "BarlowCond", Style.DIM if i == 0 or row[0] == "" else Style.PALE))
 	_gap(box, 26)

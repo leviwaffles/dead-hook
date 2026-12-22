@@ -16,9 +16,13 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	lens = lens_mat
 	Game.world = self
 	Game.reset()
+	var free := Game.night == 0
+	w.roam = free
+	w.change = 150.0
+	w.set_kind("rain" if Game.mode == Game.Mode.TITLE else (["rain", "drizzle", "after", "fog", "overcast"].pick_random() if free else Nights.LIST[Game.night - 1].weather), true)
 	traffic = Traffic.new()
 	add_child(traffic)
-	traffic.setup(c)
+	traffic.setup(c, Game.night)
 	crowd = Crowd.new()
 	add_child(crowd)
 	police = Police.new()

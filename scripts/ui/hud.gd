@@ -12,6 +12,10 @@ var note_time := 0.0
 var objective_glow := 0.0
 var pulse := 0.0
 var shown_hp := 100.0
+var big: Label
+var small: Label
+var card_time := -1.0
+var clock: Label
 
 
 func _ready() -> void:
@@ -24,6 +28,10 @@ func _ready() -> void:
 	speaker = _put(Style.label("", 24, "BarlowCondBold", Style.SODIUM), Vector2(0.5, 1), Vector2(-600, -172), Vector2(1200, 34))
 	line = _put(Style.label("", 32, "BarlowCond"), Vector2(0.5, 1), Vector2(-600, -142), Vector2(1200, 90))
 	speed = _put(Style.label("", 44, "BarlowCondBold"), Vector2(1, 1), Vector2(-264, -104), Vector2(200, 60))
+	clock = _put(Style.label("", 46, "BarlowCondBold"), Vector2(0.5, 0), Vector2(-150, 46), Vector2(300, 60))
+	big = _put(Style.label("", 118, "Oswald", Style.SODIUM), Vector2(0, 0.5), Vector2(128, -150), Vector2(1400, 170))
+	small = _put(Style.label("", 34, "BarlowCond"), Vector2(0, 0.5), Vector2(134, 28), Vector2(1200, 50))
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	for l: Label in [speaker, line]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		l.autowrap_mode = TextServer.AUTOWRAP_WORD
@@ -52,6 +60,17 @@ func _put(l: Label, anchor: Vector2, at: Vector2, box: Vector2) -> Label:
 func attach(m: Mission) -> void:
 	m.objective_changed.connect(_on_objective)
 	_on_objective(m.objective)
+
+
+## The name of the night, for the first few seconds.
+func card() -> void:
+	if Game.night == 0:
+		big.text = "Free Roam"
+		small.text = "%s. $%s in your pocket." % [Weather.KINDS[Game.world.weather.kind].name, Style.money(Save.cash)]
+	else:
+		big.text = "Night %d: %s" % [Game.night, Nights.LIST[Game.night - 1].title]
+		small.text = Nights.LIST[Game.night - 1].card
+	card_time = 5.5
 
 
 func _on_objective(t: String) -> void:
@@ -83,20 +102,30 @@ func _process(dt: float) -> void:
 		line.text = ""
 		speaker.text = ""
 	note.modulate.a = clampf(note_time, 0.0, 1.0)
+	card_time -= dt
+	var show_card := clampf(minf(card_time, (5.5 - card_time) * 1.5), 0.0, 1.0)
+	big.modulate.a = show_card
+	small.modulate.a = show_card
+	objective.modulate.a = 1.0 - show_card
+	var left := Game.world.mission.clock
+	clock.visible = left > 0.0
+	if clock.visible:
+		clock.text = "%d:%02d" % [int(left) / 60, int(left) % 60]
+		clock.add_theme_color_override("font_color", Style.BLOOD if left < 20.0 and fmod(left, 1.0) > 0.5 else Style.PALE)
 	objective.add_theme_color_override("font_color", Style.PALE.lerp(Style.SODIUM, objective_glow))
 	var p := Game.player()
 	if p:
 		shown_hp = lerpf(shown_hp, p.hp, 1.0 - exp(-dt * 8.0))
 		var has := p.prompt != "" and Game.mode == Game.Mode.PLAY
 		var action := "gas" if p.prompt.begins_with("The engine") else p.prompt_action
-		prompt_key.text = Controls.label("interact") if action else ""
-		prompt_key.visible = has
+		prompt_key.text = Controls.label(action if Controls.LABELS.has(action) else "interact")
+		prompt_key.visible = has and action != ""
 		prompt_text.text = p.prompt
 		prompt_text.visible = has
-		var w := prompt_text.get_theme_font("font").get_string_size(p.prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 60.0
+		var w := prompt_text.get_theme_font("font").get_string_size(p.prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + (60.0 if action != "" else 0.0)
 		prompt_key.offset_left = -w * 0.5
 		prompt_key.offset_right = -w * 0.5 + 44.0
-		prompt_text.offset_left = -w * 0.5 + 58.0
+		prompt_text.offset_left = -w * 0.5 + (58.0 if action != "" else 0.0)
 		speed.visible = p.car != null and p.cam.view == PlayerCamera.View.CHASE
 		if p.car:
 			speed.text = "%d MPH" % roundi(absf(p.car.speed) * 2.237)
@@ -110,7 +139,10 @@ func _draw() -> void:
 	_draw_health(p)
 	_draw_wanted()
 	_draw_prompt(p)
-	_draw_marker(p)
+	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
+		Game.world.mission.waypoint = Vector3.INF
+	_draw_marker(p, Game.world.mission.waypoint, Style.COP_BLUE)
+	_draw_marker(p, Game.world.mission.marker, Style.SODIUM)
 	if p.arrest > 0.02:
 		var c := Vector2(size.x * 0.5, size.y * 0.62)
 		var flash := Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD
@@ -163,8 +195,7 @@ func _draw_prompt(p: Player) -> void:
 		draw_rect(Rect2(r.position + Vector2(0, 42), Vector2((r.size.x + 14 + prompt_text.get_minimum_size().x) * p.progress, 3)), Style.SODIUM)
 
 
-func _draw_marker(p: Player) -> void:
-	var m := Game.world.mission.marker
+func _draw_marker(p: Player, m: Vector3, tint: Color) -> void:
 	if m == Vector3.INF:
 		return
 	var cam := p.cam
@@ -181,6 +212,6 @@ func _draw_marker(p: Player) -> void:
 		at = edge.get_center() + d * k
 	var a := clampf((gap - 2.0) / 6.0, 0.0, 0.9)
 	var pts := PackedVector2Array([at + Vector2(0, -9), at + Vector2(8, 0), at + Vector2(0, 9), at + Vector2(-8, 0)])
-	draw_colored_polygon(pts, Color(Style.SODIUM, a))
+	draw_colored_polygon(pts, Color(tint, a))
 	draw_string_outline(Style.font("BarlowCondBold"), at + Vector2(-60, 32), "%d m" % roundi(gap), HORIZONTAL_ALIGNMENT_CENTER, 120, 20, 5, Color(0, 0, 0, a * 0.6))
 	draw_string(Style.font("BarlowCondBold"), at + Vector2(-60, 32), "%d m" % roundi(gap), HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(Style.PALE, a))

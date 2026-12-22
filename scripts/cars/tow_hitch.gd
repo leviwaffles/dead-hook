@@ -87,6 +87,8 @@ func release() -> void:
 	v.linear_velocity = truck.linear_velocity
 	v.hold()
 	Sfx.at("block_1", v.global_position, -2.0, 0.7)
+	if Game.world and Game.world.mission:
+		Game.world.mission.dropped(v)
 
 
 func _exit_tree() -> void:
