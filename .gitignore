@@ -1,0 +1,8 @@
+.godot/
+.engine/
+.cache/
+node_modules/
+build/
+*.log
+shots/tmp/
+override.cfg
