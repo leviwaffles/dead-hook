@@ -22,55 +22,20 @@ const OWNER := ["brown", {"beanie": true, "cloth": Color(0.03, 0.03, 0.04)}]
 const COP := ["cop", {}]
 
 var npcs: Array[Npc] = []
-var nodes: Array[Vector3] = []
-var links := {}
 var timer := 0.0
 var look_i := 0
 var thug_cd := 30.0
 var pp := Vector3.ZERO
 
 
-func _ready() -> void:
-	_graph()
+## The pavement graph is worked out on the spot: a node is a block corner, Vector3i(block x, block z, corner 0-3).
+func npos(k: Vector3i) -> Vector3:
+	return City.cell_pos(Vector2i(k.x, k.y)) + Vector3(57.8 if k.z & 1 else -57.8, 0.15, 31.9 if k.z & 2 else -31.9)
 
 
-## Pavement graph: inner ring, the far side of each street, and the crossings between them.
-func _graph() -> void:
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			nodes.append(Vector3(sx * 57.8, 0.15, sz * 31.9))  # 0 own corner
-			nodes.append(Vector3(sx * 57.8, 0.15, sz * 48.2))  # 1 across the street
-			nodes.append(Vector3(sx * 74.2, 0.15, sz * 31.9))  # 2 across the avenue
-			nodes.append(Vector3(sx * 74.2, 0.15, sz * 48.2))  # 3 far corner
-			nodes.append(Vector3(sx * 124.0, 0.15, sz * 48.2)) # 4 down the street
-			nodes.append(Vector3(sx * 74.2, 0.15, sz * 98.0))  # 5 down the avenue
-	for i in 4:
-		var b := i * 6
-		_link(b, b + 1)
-		_link(b, b + 2)
-		_link(b + 1, b + 3)
-		_link(b + 2, b + 3)
-		_link(b + 3, b + 4)
-		_link(b + 3, b + 5)
-	for k in 3:
-		_link(k, 6 + k)
-		_link(12 + k, 18 + k)
-		_link(k, 12 + k)
-		_link(6 + k, 18 + k)
-
-
-func _link(a: int, b: int) -> void:
-	# the far pavements are only continuous along their own street
-	if absf(nodes[a].x - nodes[b].x) > 100.0 and absf(nodes[a].x) > 70.0:
-		return
-	if absf(nodes[a].z - nodes[b].z) > 60.0 and absf(nodes[a].z) > 45.0 and absf(nodes[a].x) < 70.0:
-		return
-	if not links.has(a):
-		links[a] = []
-	if not links.has(b):
-		links[b] = []
-	links[a].append(b)
-	links[b].append(a)
+func nlinks(k: Vector3i) -> Array[Vector3i]:
+	return [Vector3i(k.x, k.y, k.z ^ 1), Vector3i(k.x, k.y, k.z ^ 2),
+		Vector3i(k.x + (1 if k.z & 1 else -1), k.y, k.z ^ 1), Vector3i(k.x, k.y + (1 if k.z & 2 else -1), k.z ^ 2)]
 
 
 func player_gap(p: Vector3) -> float:
@@ -105,11 +70,12 @@ func spawn_at(look: Array, role: String, p: Vector3) -> Npc:
 
 func _spawn_ped(min_gap: float) -> Npc:
 	for tries in 12:
-		var a: int = links.keys().pick_random()
-		var b: int = links[a].pick_random()
+		var c := City.cell_of(pp)
+		var a := Vector3i(c.x + randi_range(-1, 1), c.y + randi_range(-1, 1), randi() % 4)
+		var b: Vector3i = nlinks(a).pick_random()
 		if _is_crossing(a, b):
 			continue
-		var p := nodes[a].lerp(nodes[b], randf_range(0.05, 0.95)) + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
+		var p := npos(a).lerp(npos(b), randf_range(0.05, 0.95)) + Vector3(randf_range(-0.5, 0.5), 0, randf_range(-0.5, 0.5))
 		var gap := p.distance_to(pp)
 		if gap < min_gap or gap > 85.0:
 			continue
@@ -120,7 +86,7 @@ func _spawn_ped(min_gap: float) -> Npc:
 		var n := _new(THUGS.pick_random() if thug else LOOKS[look_i % LOOKS.size()], "thug" if thug else "ped")
 		n.node_from = a
 		n.node_to = b
-		n.goal = nodes[b] + _spread()
+		n.goal = npos(b) + _spread()
 		n.global_position = p
 		n.facing = atan2(-(n.goal - p).x, -(n.goal - p).z)
 		n.rotation.y = n.facing
@@ -138,42 +104,44 @@ func _spread() -> Vector3:
 	return Vector3(randf_range(-0.7, 0.7), 0, randf_range(-0.7, 0.7))
 
 
-func _is_crossing(a: int, b: int) -> bool:
-	return nodes[a].distance_to(nodes[b]) < 18.0
+func _is_crossing(a: Vector3i, b: Vector3i) -> bool:
+	return a.x != b.x or a.y != b.y
 
 
 func next_goal(n: Npc) -> void:
 	var here := n.node_to
-	var options: Array = links[here].duplicate()
+	var options: Array = nlinks(here)
 	if options.size() > 1:
 		options.erase(n.node_from)
-	var to: int = options.pick_random()
+	var to: Vector3i = options.pick_random()
 	if _is_crossing(here, to):
-		var walking_ns := absf(nodes[here].z - nodes[to].z) > 5.0
+		var walking_ns := absf(npos(here).z - npos(to).z) > 5.0
 		if Game.world.city.signal_state(walking_ns) != 2:
 			n.state = Npc.S.WAIT
 			n.timer = 1.0
 			return
 	n.node_from = here
 	n.node_to = to
-	n.goal = nodes[to] + _spread()
+	n.goal = npos(to) + _spread()
 
 
 func turn_back(n: Npc) -> void:
 	var a := n.node_from
 	n.node_from = n.node_to
-	n.node_to = a if a >= 0 else n.node_to
-	n.goal = nodes[n.node_to] + _spread()
+	n.node_to = a
+	n.goal = npos(n.node_to) + _spread()
 
 
 func nearest_goal(n: Npc) -> void:
-	var best := 0
-	for i in nodes.size():
-		if nodes[i].distance_squared_to(n.global_position) < nodes[best].distance_squared_to(n.global_position):
-			best = i
+	var c := City.cell_of(n.global_position)
+	var best := Vector3i(c.x, c.y, 0)
+	for i in 4:
+		var k := Vector3i(c.x, c.y, i)
+		if npos(k).distance_squared_to(n.global_position) < npos(best).distance_squared_to(n.global_position):
+			best = k
 	n.node_from = best
 	n.node_to = best
-	n.goal = nodes[best] + _spread()
+	n.goal = npos(best) + _spread()
 
 
 func add_driver(v: Vehicle) -> void:
@@ -240,8 +208,9 @@ func owner_alerted(v: Vehicle) -> void:
 
 
 func send_owner(v: Vehicle) -> Npc:
-	var side := signf(v.global_position.z)
-	var door := Vector3(v.global_position.x + 5.5, 0.15, (30.8 if absf(v.global_position.z) < City.CZ else 49.4) * side)
+	var at := v.global_position # the nearest doorway on this side of the road
+	var o := City.cell_pos(City.cell_of(at))
+	var door := Vector3(at.x + 5.5, 0.15, o.z + 30.8 * signf(at.z - o.z)) if absf(at.z - o.z) > 29.0 else Vector3(o.x + 56.8 * signf(at.x - o.x), 0.15, at.z + 5.5)
 	var n := spawn_at(OWNER, "owner", door)
 	n.car = v
 	n.say("owner")

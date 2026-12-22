@@ -34,7 +34,7 @@ func _ready() -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	top_level = true
 	near = 0.045
-	far = 420.0
+	far = 520.0
 	noise.frequency = 1.0
 	player.hurt_taken.connect(func(a: float) -> void: hurt = minf(1.0, hurt + a * 0.03))
 

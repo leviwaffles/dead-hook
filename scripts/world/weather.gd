@@ -16,8 +16,6 @@ func setup(city: City) -> void:
 	env.ssao_radius = 1.4; env.ssao_intensity = 2.6; env.ssao_power = 1.6; env.ssao_light_affect = .25; env.ssao_ao_channel_affect = .5; env.ssil_radius = 6.; env.ssil_intensity = 1.6; env.ssil_sharpness = .95
 	flash_light = DirectionalLight3D.new(); flash_light.rotation_degrees = Vector3(-52, 38, 0); flash_light.light_color = Color(.68, .79, 1.); flash_light.light_energy = 0.; flash_light.shadow_enabled = false; flash_light.visible = false; flash_light.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_ONLY; add_child(flash_light)
 	_layer("rain", 9000, Vector3(16, 12, 16), .0021, .40, .30); _layer("rain", 9000, Vector3(48, 22, 48), .006, .95, .20); _layer("rain_lit", 5200, Vector3(22, 13, 22), 0, 0, 0); _splashes(2600)
-	for d in city.drips: _drip(d)
-	for s in city.steam_spots: _steam(s, 1.)
 	Settings.changed.connect(_quality); _quality()
 
 func _quality() -> void:
@@ -35,9 +33,9 @@ func _mm(m: Material, n: int) -> void:
 
 func _splashes(n: int) -> void: var m := ShaderMaterial.new(); m.shader = load("res://shaders/splash.gdshader"); _mm(m, n)
 
-func _drip(d: Array) -> void:
+static func make_drip(d: Array) -> GPUParticles3D:
 	var p := GPUParticles3D.new(); p.amount = 26; p.lifetime = .7; p.position = d[0]; p.basis = d[1]; var pm := ParticleProcessMaterial.new(); pm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX; pm.emission_box_extents = Vector3(d[2] * .5, .01, .02); pm.gravity = Vector3(0, -9.8, 0); pm.direction = Vector3.DOWN; pm.initial_velocity_min = 0.; pm.initial_velocity_max = .4; pm.spread = 2; p.process_material = pm
-	var q := QuadMesh.new(); q.size = Vector2(.009, .11); var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color = Color(.85, .9, 1, .5); m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y; m.roughness = .1; q.material = m; p.draw_pass_1 = q; p.visibility_range_end = 30; p.layers = 2; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.visibility_aabb = AABB(Vector3(-4, -5, -2), Vector3(8, 6, 4)); add_child(p)
+	var q := QuadMesh.new(); q.size = Vector2(.009, .11); var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.albedo_color = Color(.85, .9, 1, .5); m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y; m.roughness = .1; q.material = m; p.draw_pass_1 = q; p.visibility_range_end = 30; p.layers = 2; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.visibility_aabb = AABB(Vector3(-4, -5, -2), Vector3(8, 6, 4)); return p
 
 static func puff_tex() -> Texture2D:
 	if puff: return puff
@@ -50,7 +48,7 @@ static func smoke(amount: int, life: float, size: float, col: Color, vel: float,
 	var c := Curve.new(); c.add_point(Vector2(0, .25)); c.add_point(Vector2(1, 1)); var ct := CurveTexture.new(); ct.curve = c; pm.scale_curve = ct; var gr := Gradient.new(); gr.colors = [Color(1, 1, 1, 0), Color(1, 1, 1, 1), Color(1, 1, 1, 0)]; gr.offsets = [0., .18, 1.]; var gt := GradientTexture1D.new(); gt.gradient = gr; pm.color_ramp = gt; p.process_material = pm
 	var q := QuadMesh.new(); q.size = Vector2.ONE * size; var m := StandardMaterial3D.new(); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX; m.albedo_texture = puff_tex(); m.albedo_color = col; m.vertex_color_use_as_albedo = true; m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES; m.billboard_keep_scale = true; m.proximity_fade_enabled = true; m.proximity_fade_distance = .5; m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA; m.distance_fade_min_distance = .3; m.distance_fade_max_distance = 1.8; m.backlight_enabled = true; m.backlight = Color(.8, .8, .8); m.specular_mode = BaseMaterial3D.SPECULAR_DISABLED; q.material = m; p.draw_pass_1 = q; p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; p.layers = 2; return p
 
-func _steam(p: Vector3, s: float) -> void: var g := smoke(26, 4.2, 2.1 * s, Color(.72, .76, .82, .20), 1.25); g.position = p; g.preprocess = 4.; g.visibility_range_end = 75; g.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(9, 9, 8)); add_child(g)
+static func make_steam(p: Vector3, s: float) -> GPUParticles3D: var g := smoke(26, 4.2, 2.1 * s, Color(.72, .76, .82, .20), 1.25); g.position = p; g.preprocess = 4.; g.visibility_range_end = 75; g.visibility_aabb = AABB(Vector3(-4, -1, -4), Vector3(9, 9, 8)); return g
 
 ## Keeps rain out of the cabin and from under roofs the player is standing beneath.
 func set_shelter(in_car: bool, under_roof: bool) -> void:

@@ -7,7 +7,7 @@ var brick: Material; var stone: Material; var trim: Material; var tint: Color; v
 static var BRICKS := [["brickRed", 2.2, Color(.62, .50, .46)], ["brickFactory", 2.4, Color(.66, .56, .52)], ["brickRed", 2.2, Color(.42, .30, .27)], ["brickDark", 2.0, Color(.78, .74, .72)], ["brickYellow", 2.6, Color(.60, .54, .47)], ["brickFactory", 2.2, Color(.44, .39, .38)], ["brickPainted", 2.0, Color(.46, .46, .44), {"desat": .92}], ["brickPainted", 2.0, Color(.40, .30, .27), {"desat": 1.}]]
 
 func _init(c: Node3D, rc: Rect2, fl: int, seed_: int) -> void:
-	city = c; rect = rc; floors = fl; r = RandomNumberGenerator.new(); r.seed = seed_ * 104729 + 17; kit = Kit.new(); top = GH + FH * (floors - 1)
+	city = c; rect = rc; floors = fl; r = RandomNumberGenerator.new(); r.seed = seed_ * 104729 + 17; kit = c.merge if c.merge else Kit.new(); top = GH + FH * (floors - 1)
 	var b: Array = BRICKS[r.randi() % BRICKS.size()]; brick = Mat.surf(b[0], b[1], b[2], b[3] if b.size() > 3 else {}); stone = Mat.surf("concrete", 2.5, Color(.80, .74, .68), {"desat": .5}); trim = Mat.surf("greenMetal", 1.5, [Color(.35, .42, .38), Color(.28, .24, .22), Color(.5, .47, .4), Color(.2, .24, .3)][r.randi() % 4], {"desat": .5})
 
 ## side: 0 south(+z) 1 north(-z) 2 east(+x) 3 west(-x). kind: street, alley, blank
@@ -26,7 +26,8 @@ func build(kinds: Array, shop := {}) -> void:
 			"street": _street(f[1], shop.get(sd, {}))
 			"alley": _alley(f[1], sd)
 			_: _wall(0, f[1], 0, top + .9)
-	kit.xf = Transform3D.IDENTITY; _roof(); kit.commit(city.static_root, "building"); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))
+	kit.xf = Transform3D.IDENTITY; _roof(); if not city.merge: kit.commit(city.static_root, "building")
+	city.solid.append(AABB(Vector3(rect.position.x + .3, 0, rect.position.y + .3), Vector3(rect.size.x - .6, top, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))
 
 func _wall(x0: float, x1: float, y0: float, y1: float, mat: Material = null, col := Color.WHITE) -> void:
 	if x1 - x0 < .001 or y1 - y0 < .001: return
@@ -67,7 +68,7 @@ func _street(w: float, shop: Dictionary) -> void:
 	for i in nd: kit.box(trim, Vector3(w * (i + .5) / nd - .06, cy + .02, .12), Vector3(.12, .33, .26), Color.WHITE, 16)
 	_ground(w, shop)
 	if fancy == false or r.randf() < .75:
-		if floors >= 4: city.add_fire_escape(kit.xf, xs[xs.size() / 2] if xs.size() % 2 == 1 else w * .5, floors, r.randi() % 2)
+		if floors >= 4 and floors <= 7: city.add_fire_escape(kit.xf, xs[xs.size() / 2] if xs.size() % 2 == 1 else w * .5, floors, r.randi() % 2)
 	# downpipe and streak decals
 	kit.tube(trim, PackedVector3Array([Vector3(w - .16, .1, .09), Vector3(w - .16, top, .09)]), .05, 8)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1.5, w - 1.5), r.randf_range(4, top - 1.5), 0), kit.xf.basis.z, Vector2(3, r.randf_range(3, 5)), .75)

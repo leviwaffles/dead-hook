@@ -712,3 +712,103 @@ func looks() -> void:
 	p.cam.look = Vector2(-2.2, 0)
 	await secs(0.4)
 	await snap("arch")
+
+
+## A picture of every generated block type from the street. --part=0/1 splits the set.
+func tour() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var part := int(Settings.user_args.get("part", "0"))
+	for kind in ([int(Settings.user_args.kind)] if Settings.user_args.has("kind") else range(part * 7, mini(Block.KINDS, part * 7 + 7))):
+		var cell := Vector2i(3, 0)
+		while City.kind_at(cell) != kind or City.by_hand(cell):
+			cell += Vector2i(0, 1)
+		var o := City.cell_pos(cell)
+		var turned := false
+		p.place(o + Vector3(-52, 0.2, 43.0), 0.0)
+		await secs(1.6)
+		turned = main.city.cells[cell].node.basis.x.x < 0.0
+		var s := -1.0 if turned else 1.0
+		p.place(o + Vector3(-46 * s, 0.2, 44.0 * s), 0.0)
+		await secs(0.6)
+		face(o + Vector3(6 * s, 0, 14 * s), 0.09)
+		await secs(1.0)
+		await snap("kind%d" % kind)
+
+
+## Flat out down one street and up an avenue, far from home: speed, frame times, nothing in the way, no edge.
+func cruise() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var car: Vehicle = main.session.traffic.target_car
+	car.locked = false
+	car.has_alarm = false
+	car.stolen = true
+	car.wake()
+	car.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(90, 0.1, 41.8))
+	car.reset_physics_interpolation()
+	p.place(car.door_pos(-1.0), 0.0)
+	await secs(0.3)
+	p._enter(car)
+	await secs(0.8)
+	if not Settings.user_args.has("traffic"):
+		for v: Vehicle in main.session.traffic.cars.duplicate():
+			if is_instance_valid(v) and v.ai:
+				main.session.traffic.remove(v)
+		main.session.traffic.target = 0
+	measure(true)
+	var best := 0.0
+	for leg: Vector3 in [Vector3(1, 0, 0), Vector3(0, 0, -1)]:
+		var t := 0.0
+		if leg.z != 0.0:
+			car.global_transform = Transform3D(Basis.looking_at(leg), Vector3(City.avenue_x(car.global_position.x) + 1.8, 0.1, car.global_position.z))
+			car.linear_velocity = Vector3.ZERO
+			car.angular_velocity = Vector3.ZERO
+			car.reset_physics_interpolation()
+		while t < 14.0 and p.car:
+			var lane := City.street_z(car.global_position.z) + 1.8 if leg.x != 0.0 else City.avenue_x(car.global_position.x) + 1.8
+			var off := lane - car.global_position.z if leg.x != 0.0 else car.global_position.x - lane
+			var f := -car.global_transform.basis.z
+			var ang := f.signed_angle_to(leg, Vector3.UP) - clampf(off * 0.04, -0.2, 0.2)
+			_axis("left", "right", clampf(ang * 1.5, -1.0, 1.0))
+			_axis("gas", "brake", 1.0)
+			for u: Vehicle in main.session.traffic.cars.duplicate():
+				if is_instance_valid(u) and u.ai is TrafficDriver and not Settings.user_args.has("traffic"):
+					main.session.traffic.remove(u)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			best = maxf(best, car.speed)
+			if int(t * 60.0) in [180, 420, 720]:
+				print("  [cruise %.0fs] %.1f m/s at (%.0f %.0f)" % [t, car.speed, car.global_position.x, car.global_position.z])
+				await snap("cruise")
+		release()
+	measure(false, "cruise")
+	print("MEASURE top %.1f m/s, hp %.0f, blocks loaded %d" % [best, car.hp, main.city.cells.size()])
+
+
+## Looks at one spot of a block type from close by: --kind= --at=x,z --to=x,z in block coordinates.
+func spot() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	for job: String in (Settings.user_args.jobs as String).split("/"):
+		var a := job.split_floats(",")
+		var cell := Vector2i(3, 0)
+		while City.kind_at(cell) != int(a[0]):
+			cell += Vector2i(0, 1)
+		p.place(City.cell_pos(cell), 0.0)
+		await secs(0.5)
+		var xf: Transform3D = main.city.cells[cell].node.transform
+		p.place(xf * Vector3(a[1], 0.3, a[2]), 0.0)
+		await secs(0.3)
+		face(xf * Vector3(a[3], 0, a[4]), 0.06)
+		await secs(1.2)
+		await snap("spot")
+
+
+func fences() -> void:
+	await begin(1)
+	p.place(Vector3(9.0, 0.2, -36.0), PI)
+	for a: float in [PI, PI + 0.5]:
+		p.cam.yaw = a
+		await secs(0.8)
+		await snap("fence")
