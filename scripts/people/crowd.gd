@@ -34,8 +34,11 @@ func npos(k: Vector3i) -> Vector3:
 
 
 func nlinks(k: Vector3i) -> Array[Vector3i]:
-	return [Vector3i(k.x, k.y, k.z ^ 1), Vector3i(k.x, k.y, k.z ^ 2),
-		Vector3i(k.x + (1 if k.z & 1 else -1), k.y, k.z ^ 1), Vector3i(k.x, k.y + (1 if k.z & 2 else -1), k.z ^ 2)]
+	var out: Array[Vector3i] = [Vector3i(k.x, k.y, k.z ^ 1), Vector3i(k.x, k.y, k.z ^ 2)]
+	for n: Vector3i in [Vector3i(k.x + (1 if k.z & 1 else -1), k.y, k.z ^ 1), Vector3i(k.x, k.y + (1 if k.z & 2 else -1), k.z ^ 2)]:
+		if absi(n.x) <= City.EDGE and absi(n.y) <= City.EDGE:
+			out.append(n)
+	return out
 
 
 func player_gap(p: Vector3) -> float:
@@ -71,7 +74,7 @@ func spawn_at(look: Array, role: String, p: Vector3) -> Npc:
 func _spawn_ped(min_gap: float) -> Npc:
 	for tries in 12:
 		var c := City.cell_of(pp)
-		var a := Vector3i(c.x + randi_range(-1, 1), c.y + randi_range(-1, 1), randi() % 4)
+		var a := Vector3i(clampi(c.x + randi_range(-1, 1), -City.EDGE, City.EDGE), clampi(c.y + randi_range(-1, 1), -City.EDGE, City.EDGE), randi() % 4)
 		var b: Vector3i = nlinks(a).pick_random()
 		if _is_crossing(a, b):
 			continue

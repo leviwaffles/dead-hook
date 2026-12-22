@@ -88,6 +88,6 @@ func _spawn_traffic(pp: Vector3) -> void:
 		var c := Vector3(pp.x + off, 0, City.street_z(pp.z) + side * City.PZ) if ew else Vector3(City.avenue_x(pp.x) + side * City.PX, 0, pp.z + off)
 		var along := c.x - City.avenue_x(c.x) if ew else c.z - City.street_z(c.z); if absf(along) < 18.: continue
 		var dir := -signf(off) if rng.randf() < .75 else signf(off); var h := Vector3(dir, 0, 0) if ew else Vector3(0, 0, dir); var p := c + h.cross(Vector3.UP) * 1.8; var gap := p.distance_to(pp)
-		if gap < 62. or gap > 178. or (gap < 118. and Game.world.police._open(pp, p)): continue
+		if gap < 62. or gap > 178. or not City.inside(p) or (gap < 118. and Game.world.police._open(pp, p)): continue
 		if cars.any(func(v): return is_instance_valid(v) and v.global_position.distance_to(p) < 12.): continue
 		var taxi := rng.randf() < .34; var v := spawn("sedan" if taxi else ["sedan", "hatch", "coupe", "suv", "van", "sedan"][rng.randi() % 6], Transform3D(Basis.looking_at(h), p + Vector3(0, .05, 0)), Color(.72, .40, .02) if taxi else COLORS[rng.randi() % COLORS.size()], {"taxi": taxi, "age": .35 if taxi else -1.}); v.ai = TrafficDriver.new(); v.ai.setup(v, self, h); v.add_child(v.ai); v.engine_on = true; v.lights_on = true; v.locked = false; v.linear_velocity = h * 8.; v.audio_on(); v.make_spray(); Game.world.crowd.add_driver(v); return

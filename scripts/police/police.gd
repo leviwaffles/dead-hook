@@ -113,7 +113,7 @@ func spawn_unit(min_gap: float) -> Vehicle:
 		var gap := at.distance_to(pp) + randf() * 25.0
 		if ahead.dot((at - pp).normalized()) > 0.3: # come up behind a driver, not head-on out of the fog
 			gap += 110.0
-		if at.distance_to(pp) < min_gap or gap > score or at.distance_to(pp) > 175.0 or (at.distance_to(pp) < 105.0 and _open(pp, at)):
+		if not City.inside(at) or at.distance_to(pp) < min_gap or gap > score or at.distance_to(pp) > 175.0 or (at.distance_to(pp) < 105.0 and _open(pp, at)):
 			continue
 		if not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o.global_position.distance_to(at) < 9.0):
 			score = gap

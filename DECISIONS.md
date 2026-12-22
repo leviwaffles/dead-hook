@@ -10,7 +10,12 @@
 
 ## Game design
 
-- The block is four streets around one city block, cut by an alley, with a tow yard inside. Fog hides the ends of the streets.
+- The city is 13 by 13 blocks, about 1.7 by 1 km (version 1.0 was one block). The story block and its two neighbours are built by hand. The rest use thirteen block types, such as shops, a neon strip, warehouses, a park, a gas station and housing towers, so the same types come round again.
+- Only the 35 blocks nearest the player are loaded. They are reused as the player moves, so a bigger map costs little frame rate.
+- The outer streets end in road closures: concrete barriers, a fence and a "Road closed" sign. More city stands behind them, so no street ends in nothing.
+- Cars reach about 113 mph in the coupe. Police cars are faster than before too, and brake for corners.
+- The chase camera drops back and widens with speed, swings out in slides and shakes slightly at high speed.
+- A car that ends up on its roof is put back on its wheels after 2 seconds.
 - The mission: a payphone call from Sal, find the coupe, break in, lose the police, deliver it to the chop shop. After the ending you can stay out and roam.
 - Being arrested or killed restarts from the theft, not from the phone call, once the call is done.
 - Crimes are only reported if somebody sees them. A witness runs clear, then phones; a patrol car is sent.
@@ -21,14 +26,14 @@
 
 ## Frame rate
 
-Measured on this PC at 1080p with vsync off, during a level-3 police chase in the rain. Each preset ran alone for 26 s, with police within 45 m for 96% of the time.
+Measured on this PC at 1080p with vsync off, during a level-3 police chase in the rain. Each preset ran alone for 20 to 30 s, with police within 45 m for at least 94% of the time. These are version 1.1 on the big map; the worst single frames include the pauses for taking test screenshots.
 
 | Preset | Target | Average | Slowest 1% | Worst single frame |
 | --- | --- | --- | --- | --- |
-| Medium | 60 fps | 81 fps | 14.8 ms (68 fps) | 30 ms |
-| High | 30 fps | 54 fps | 21.9 ms (46 fps) | 50 ms |
+| Medium | 60 fps | 68 fps | 26.1 ms (38 fps) | 138 ms |
+| High | 30 fps | 49 fps | 26.3 ms (38 fps) | 147 ms |
 
-Low averaged 98 fps in an earlier run where police stayed further away. The game renders below native resolution and upscales with FSR 2: 50%, 59% and 77% for Low, Medium and High. The test bot drove, off-screen.
+Driving flat out across the map on Medium, without police or traffic, averaged about 80 fps with a worst frame of 49 to 80 ms. Low averaged 98 fps in a version 1.0 run where police stayed further away. The game renders below native resolution and upscales with FSR 2: 50%, 59% and 77% for Low, Medium and High. The test bot drove, off-screen.
 
 ## The 8 viewpoints
 

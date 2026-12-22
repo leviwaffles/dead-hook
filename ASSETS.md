@@ -12,7 +12,7 @@ Page for each id: `https://polyhaven.com/a/<id>`. Fetched and recompressed by `t
 asphalt_02, worn_asphalt, concrete_pavement_02, concrete_wall_006, dirty_concrete, red_brick, dark_brick_wall, brown_brick_02, yellow_brick, painted_brick, factory_brick, granite_tile, damaged_plaster, rusty_metal_02, rusty_painted_metal, metal_plate, painted_metal_shutter, rusty_metal_shutter, worn_corrugated_iron, long_white_tiles, wood_planks_grey, tarred_gravel, fabric_leather_02, denim_fabric, metal_grate_rusty, green_metal_rust, fabric_pattern_07, worn_plaster_wall
 
 **Models** (`assets/models/<id>/`):
-modular_fire_escape, trashbag, fire_hydrant, metal_trash_can, covered_car, street_lamp_02, korean_public_payphone_01, water_manhole_cover, security_light, exterior_aircon_unit, rollershutter_door, modular_chainlink_fence, concrete_road_barrier, cardboard_box_01, wooden_crate_01, plastic_crate_01, old_tyre, utility_box_01, utility_box_02, power_box_01, modular_electric_cables, hand_truck, modular_metal_gutter, industrial_wall_sconce, crowbar_01, street_rat, boombox, cigarette_pack
+modular_fire_escape, trashbag, fire_hydrant, metal_trash_can, covered_car, street_lamp_02, korean_public_payphone_01, water_manhole_cover, security_light, exterior_aircon_unit, rollershutter_door, concrete_road_barrier, cardboard_box_01, wooden_crate_01, plastic_crate_01, old_tyre, utility_box_01, utility_box_02, power_box_01, modular_electric_cables, hand_truck, modular_metal_gutter, industrial_wall_sconce, crowbar_01, street_rat, boombox, cigarette_pack
 
 ### ambientCG – CC0 (https://docs.ambientcg.com/license/)
 
