@@ -59,7 +59,7 @@ func _physics_process(dt: float) -> void:
 	steer_now = move_toward(steer_now, steer * lim, dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
 	var ss := get_world_3d().direct_space_state; var ground := 0; slip = 0.; rev = false; var drv := 0.
 	if on:
-		if throttle > .01: drv = throttle * sp[1] * clampf(1. - absf(speed) / sp[2], 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
+		if throttle > .01: drv = throttle * sp[1] * (1.3 if is_police else 1.) * clampf(1. - absf(speed) / sp[2], 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
 		if brake > .01 and speed < 1.2 and throttle < .01: drv = -brake * sp[1] * .62 * clampf(1. - absf(speed) / 11., 0., 1.); rev = true
 	if not freeze:
 		for i in 4:

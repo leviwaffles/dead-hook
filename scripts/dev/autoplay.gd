@@ -113,6 +113,9 @@ func drive_to(at: Vector3, limit: float, top := 15.0, until := Callable()) -> bo
 			for u: Node3D in main.session.police.units:
 				near = minf(near, u.global_position.distance_to(v.global_position))
 			print("  [trace] t %.0f pos (%.0f %.0f) goal (%.0f %.0f) want %.0f speed %.1f ang %.1f back %.1f gaps %.1f %.1f %.1f police %.0f" % [t, v.global_position.x, v.global_position.z, goal.x, goal.z, want, v.speed, ang, back, gaps[0], gaps[1], gaps[2], near])
+			for u: Vehicle in main.session.police.units:
+				if u.ai:
+					print("  [unit] %s speed %.1f goal %s target %s search %s stuck %.1f hp %.0f" % [u.global_position.round(), u.speed, u.ai.path[0] if u.ai.path.size() else "-", main.session.police.last_seen.round(), u.ai.search, u.ai.stuck, u.hp])
 			if int(t) % 3 == 0:
 				await snap("t%02d" % int(t))
 		_axis("left", "right", steer)
@@ -295,6 +298,24 @@ func brawl() -> void:
 
 
 ## Steal the coupe and run from the police; measures frame rate during the chase.
+## Benchmark only: keep patrol cars on the player's tail so every measured second is a real chase.
+func _tail(count: int) -> void:
+	var pol: Police = main.session.police
+	var back := p.car.global_transform.basis.z if p.car else Vector3.BACK
+	for u: Vehicle in pol.units.duplicate():
+		if is_instance_valid(u) and u.global_position.distance_to(p.where()) > 40.0:
+			pol.units.erase(u)
+			main.session.traffic.remove(u)
+	while pol.units.size() < count:
+		var u := pol.spawn_unit(0.0)
+		if u == null:
+			return
+		var k := pol.units.size()
+		u.global_transform = Transform3D(p.car.global_transform.basis, p.where() + back * (9.0 + k * 7.0) + Vector3.UP * 0.1)
+		u.linear_velocity = p.car.linear_velocity
+		u.reset_physics_interpolation()
+
+
 func chase() -> void:
 	await begin(1)
 	p.place(Vector3(-29.0, 0.2, 32.2), PI)
@@ -313,6 +334,7 @@ func chase() -> void:
 	var t0 := Time.get_ticks_msec()
 	var i := 0
 	while (Time.get_ticks_msec() - t0) * 0.001 < span and p.car and Game.mode == Game.Mode.PLAY:
+		_tail(2)
 		await drive_to(laps[i % laps.size()], 14.0, 19.0)
 		if i == 1:
 			p.cam.toggle_view()

@@ -112,7 +112,7 @@ func _physics_process(dt: float) -> void:
 			if p.car == target and target.engine_on:
 				Game.set_wanted(2)
 				w.police.last_seen = target.global_position
-				w.police.dispatch = 5.0
+				w.police.dispatch = 2.5
 				Game.say("NICK", "Somebody called it in. Move.", 3.0)
 				_set_step(Step.EVADE)
 		Step.EVADE:
