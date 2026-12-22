@@ -10,6 +10,9 @@ func setup(c: City) -> void:
 		if absf(t.origin.x + 29.) < 4. and t.origin.z > 30: continue
 		var v := spawn(["sedan", "hatch", "coupe", "sedan", "suv", "van", "sedan", "hatch"][rng.randi() % 8], t.translated(Vector3(rng.randf_range(-.3, .3), .05, rng.randf_range(-.1, .1))), COLORS[rng.randi() % COLORS.size()]); v.has_alarm = rng.randf() < .55
 	target_car = spawn("coupe", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-29, .05, City.CZ - 4.75)), Color(.13, .008, .012), {"age": .02}); target_car.target_car = true; target_car.has_alarm = true
+	for w: Array in [["sedan", 7.6, -13.5, 1.45], ["hatch", 7.4, -19.4, 1.7], ["van", 26.4, -16.6, -1.5], ["coupe", 25.6, -21.8, -1.7]]: # impounded
+		var junk := spawn(w[0], Transform3D(Basis(Vector3.UP, w[3]), Vector3(w[1], .05, w[2])), COLORS[rng.randi() % COLORS.size()], {"age": .95})
+		junk.hp = 40.
 	tow = spawn("tow", Transform3D(Basis(Vector3.UP, 0.12), Vector3(18, .1, -17)), Color(.15, .03, .015), {"age": .75, "color2": Color(.36, .33, .27)}); tow.locked = false
 
 func spawn(kind: String, t: Transform3D, c: Color, opts := {}) -> Vehicle:

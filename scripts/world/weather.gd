@@ -2,12 +2,14 @@ class_name Weather extends Node3D
 ## Rain layers, splashes, drips, steam, lightning, sky and fog.
 var env: Environment; var flash_light: DirectionalLight3D; var flash := 0.; var next_bolt := 9.; var layers: Array[MultiMeshInstance3D] = []; var bolt_t := 9.; var enabled_lightning := true; var rain_level := 1.
 static var puff: Texture2D
+const AMBIENT := .52
+const SKY_FILL := .085 # cold glow of the city clouds; gives wet surfaces and roofs their shape
 
 func setup(city: City) -> void:
 	var we := WorldEnvironment.new(); env = Environment.new(); we.environment = env; add_child(we); Settings.env = env
 	var sm := ShaderMaterial.new(); sm.shader = load("res://shaders/sky.gdshader"); var sky := Sky.new(); sky.sky_material = sm; sky.radiance_size = Sky.RADIANCE_SIZE_64; sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
-	env.background_mode = Environment.BG_SKY; env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.42, .54, .74); env.ambient_light_energy = .34; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.55; env.tonemap_white = 8.
+	env.background_mode = Environment.BG_SKY; env.sky = sky; env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR; env.ambient_light_color = Color(.42, .54, .74); env.ambient_light_energy = AMBIENT; env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX; env.tonemap_exposure = 1.95; env.tonemap_white = 8.
 	env.glow_enabled = true; env.glow_intensity = .55; env.glow_strength = 1.; env.glow_bloom = .02; env.glow_hdr_threshold = 1.1; env.glow_hdr_scale = 1.6; env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE; for i in 7: env.set_glow_level(i, [0., .5, .8, 1., .7, .5, .25][i])
 	env.fog_enabled = true; env.fog_mode = Environment.FOG_MODE_EXPONENTIAL; env.fog_light_color = Color(.046, .050, .060); env.fog_light_energy = 1.; env.fog_density = .0085; env.fog_sky_affect = 0.; env.fog_height = 4.; env.fog_height_density = .012; env.fog_aerial_perspective = 0.
 	env.volumetric_fog_enabled = true; env.volumetric_fog_density = .020; env.volumetric_fog_albedo = Color(.78, .84, .92); env.volumetric_fog_emission = Color(.016, .023, .034); env.volumetric_fog_anisotropy = .35; env.volumetric_fog_length = 80.; env.volumetric_fog_detail_spread = 1.8; env.volumetric_fog_ambient_inject = .3; env.volumetric_fog_temporal_reprojection_enabled = true; env.volumetric_fog_temporal_reprojection_amount = .92
@@ -63,5 +65,5 @@ func _process(dt: float) -> void:
 	if enabled_lightning: bolt_t -= dt
 	if bolt_t <= 0: bolt(randf_range(.5, 1.))
 	flash = maxf(0., flash - dt * 1.15); var f := flash * (.45 + .55 * absf(sin(flash * 31.))) if flash > .02 else 0.
-	RenderingServer.global_shader_parameter_set("g_flash", f); flash_light.visible = f > .001; flash_light.light_energy = f * 1.9; env.ambient_light_energy = .34 + f * .35; env.volumetric_fog_emission_energy = 1. + f * 5.; env.fog_light_energy = 1. + f * 3.
+	RenderingServer.global_shader_parameter_set("g_flash", f); flash_light.visible = true; flash_light.light_energy = SKY_FILL + f * 1.9; env.ambient_light_energy = AMBIENT + f * .35; env.volumetric_fog_emission_energy = 1. + f * 5.; env.fog_light_energy = 1. + f * 3.
 	RenderingServer.global_shader_parameter_set("g_rain", rain_level)

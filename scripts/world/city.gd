@@ -48,7 +48,7 @@ func add_light(p: Vector3, c: Color, e: float, range_: float, fx := "", shadow :
 	lights.append({"l": l, "e": e, "fx": fx, "s": rng.randf() * 100., "m": null, "me": 0.}); return l
 func add_wall_lamp(t: Transform3D, broken: bool) -> void:
 	add_model("industrial_wall_sconce", t); if broken: return
-	add_light(t * Vector3(0, .05, .55), Color(1, .66, .34), 2.6, 7.5, "flicker" if rng.randf() < .3 else ""); late.xf = t; late.cbox(Mat.emissive(Color(1, .7, .4), 9.), Vector3(0, .06, .15), Vector3(.07, .07, .07)); late.xf = Transform3D.IDENTITY
+	add_light(t * Vector3(0, .05, .55), Color(1, .66, .34), 4.6, 10., "flicker" if rng.randf() < .3 else ""); late.xf = t; late.cbox(Mat.emissive(Color(1, .7, .4), 9.), Vector3(0, .06, .15), Vector3(.07, .07, .07)); late.xf = Transform3D.IDENTITY
 func font(n: String) -> Font:
 	if not fonts.has(n): fonts[n] = load("res://assets/fonts/%s.ttf" % n)
 	return fonts[n]
@@ -59,7 +59,7 @@ func add_text(t: Transform3D, txt: String, c: Color, h: float, maxw: float, f :=
 	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = .5; _text(t, txt, m, h, maxw, f, .02)
 func add_neon(t: Transform3D, txt: String, c: Color, h: float, maxw: float, f := "Tilt", flicker := false) -> void:
 	var m := StandardMaterial3D.new(); m.albedo_color = c * .3; m.emission_enabled = true; m.emission = c.lerp(Color.WHITE, .12); m.emission_energy_multiplier = 5.5; _text(t, txt, m, h, maxw, f, .035)
-	var l := add_light(t * Vector3(0, -.15, 1.1), c, 4.2, 11., "neon" if flicker else "hum"); lights[-1].m = m; lights[-1].me = 5.5; l.light_volumetric_fog_energy = 1.6; l.light_size = .4
+	var l := add_light(t * Vector3(0, -.15, 1.1), c, 4.2, 11., "neon" if flicker else "hum"); lights[-1].m = m; lights[-1].me = 5.5; l.light_volumetric_fog_energy = 1.1; l.light_size = .15; l.light_specular = .26
 func add_drips(p: Vector3, b: Basis, w: float) -> void: drips.append([p, b, w])
 
 ## Rusted scanned fire escape: platform, railing and stair per storey, drop ladder at the bottom.
@@ -155,6 +155,12 @@ func _inner() -> void:
 	# vertical hotel sign and the chop-shop door in the alley
 	_blade(Vector3(-24.4, 9.5, 30.1), "HOTEL", Color(1, .18, .10)); spots.chop = Vector3(-2.4, 0, 2.); var gm := Mat.surf("shutterRust", 1.8, Color(.40, .36, .33), {"metal": .4, "grime": 1.}); late.box(gm, Vector3(-4, 0, -.2), Vector3(.10, 3.2, 4.4), Color.WHITE, 1); var fr := Mat.surf("paintedMetal", 1.5, Color(.35, .33, .3), {"desat": .6}); late.box(fr, Vector3(-4, 0, -.4), Vector3(.22, 3.4, .2)); late.box(fr, Vector3(-4, 0, 4.2), Vector3(.22, 3.4, .2)); late.box(fr, Vector3(-4, 3.2, -.4), Vector3(.22, .25, 4.8)); add_text(Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-3.78, 3.85, 2.)), "DELANCEY AUTO GLASS", Color(.62, .60, .52), .34, 4.4, "Oswald"); add_light(Vector3(-2.9, 3.6, 2.), Color(1, .55, .22), 3.5, 9., "")
 	# tow yard
+	_alley_clutter()
+	_yard_flood(Vector3(28.6, 0, -27.6), Vector3(16, 0, -14))
+	# the alley: a cold security light at each mouth and a sodium one over the chop shop, so its depth reads
+	add_light(Vector3(-3.2, 5.6, 25.5), Color(.62, .80, 1.), 6.5, 15., "")
+	add_light(Vector3(3.2, 5.6, -24.), Color(.62, .80, 1.), 5.5, 15., "hum")
+	add_light(Vector3(2.6, 5.2, 9.), Color(1, .62, .28), 6., 14., "")
 	late.xf = Transform3D(Basis(Vector3.UP, PI), Vector3(13, 0, -4.02)); late.box(Mat.surf("corrugated", 2., Color(.42, .44, .42)), Vector3(-5, 0, 0), Vector3(9, 3.4, 3.4), Color.WHITE, 16); late.xf = Transform3D.IDENTITY; add_box(Vector3(13.5, 1.7, -5.7), Vector3(9, 3.4, 3.4)); add_neon(Transform3D(Basis(Vector3.UP, PI), Vector3(13.5, 2.95, -7.52)), "KESSLER TOWING", Color(1, .45, .08), .5, 6.4, "Tilt", true); add_window(Transform3D(Basis(Vector3.UP, PI), Vector3(15.5, 1.7, -7.45)), .31, 1.2); spots.yard = Vector3(17, 0, -16)
 	for i in 6: add_model("modular_chainlink_fence", Transform3D(Basis.IDENTITY, Vector3(5. + i * 1.86, 0, -30)), "fence")
 	for i in 4: add_model("modular_chainlink_fence", Transform3D(Basis.IDENTITY, Vector3(23. + i * 1.86, 0, -30)), "fence")
@@ -166,6 +172,35 @@ func _blade(p: Vector3, txt: String, c: Color, side := 1.) -> void:
 	for sx: float in [-1., 1.]:
 		for i in txt.length(): add_neon_char(Transform3D(Basis(Vector3.UP, PI / 2 * sx), p + Vector3(sx * .14, h * .5 - .6 - i * .85, .8 * side)), txt[i], c)
 	var l := add_light(p + Vector3(0, 0, 1.9 * side), c, 5., 13., "neon"); l.light_volumetric_fog_energy = 1.8
+## Rubbish piled along the alley walls: [model, x, z, turn].
+func _alley_clutter() -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = 91
+	for q: Array in [["trashbag", -3.3, 27.6], ["trashbag", -2.7, 27.1], ["trashbag", -3.4, 26.6], ["cardboard_box_01", -2.9, 26.0], ["metal_trash_can", -3.4, 25.1], ["metal_trash_can", -3.3, 24.2], ["wooden_crate_01", -3.2, 22.6], ["old_tyre", -3.3, 21.4], ["trashbag", 3.1, 28.0], ["trashbag", 3.4, 27.3], ["cardboard_box_01", 2.7, 27.4], ["trashbag", 2.3, 21.0], ["plastic_crate_01", 3.2, 20.2], ["trashbag", 3.3, 19.4], ["cardboard_box_01", 3.0, 14.2], ["trashbag", -3.2, 12.0], ["trashbag", -2.8, 11.2], ["metal_trash_can", 3.4, 6.2], ["trashbag", 3.0, 5.4], ["old_tyre", -3.4, 7.6], ["old_tyre", -3.3, 8.3], ["hand_truck", -3.5, 6.2], ["trashbag", 3.2, -8.0], ["wooden_crate_01", 3.1, -10.0], ["trashbag", -3.2, -14.0], ["metal_trash_can", -3.4, -15.2]]:
+		var t := Transform3D(Basis(Vector3.UP, r.randf() * TAU).scaled(Vector3.ONE * r.randf_range(.92, 1.18)), Vector3(q[1], .01, q[2]))
+		add_model(q[0], t)
+
+## A leaning pole with a hard sodium floodlight across the tow yard.
+func _yard_flood(p: Vector3, at: Vector3) -> void:
+	late.tube(Mat.surf("rust", 1.5, Color(.5, .45, .4), {"metal": .5}), PackedVector3Array([p, p + Vector3(-.1, 7.4, .1)]), .085, 8)
+	late.cbox(Mat.surf("shutter", 1., Color(.3, .3, .3), {"metal": .7}), p + Vector3(-.25, 7.4, .25), Vector3(.55, .34, .5))
+	late.cbox(Mat.emissive(Color(1, .74, .42), 26.), p + Vector3(-.36, 7.21, .36), Vector3(.40, .03, .34))
+	var s := SpotLight3D.new()
+	s.position = p + Vector3(-.4, 7.1, .4)
+	static_root.add_child(s)
+	s.look_at_from_position(s.position, at)
+	s.light_color = Color(1, .70, .38)
+	s.light_energy = 34.
+	s.spot_range = 34.
+	s.spot_angle = 48.
+	s.spot_angle_attenuation = .7
+	s.light_volumetric_fog_energy = 1.1
+	s.light_specular = .6
+	s.shadow_enabled = true
+	s.distance_fade_enabled = true
+	s.distance_fade_begin = 60.
+	s.distance_fade_length = 15.
+
 func add_neon_char(t: Transform3D, ch: String, c: Color) -> void:
 	var m := Mat.emissive(c, 6.); _text(t, ch, m, .74, 2., "Tilt", .04)
 

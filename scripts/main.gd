@@ -136,5 +136,5 @@ func _process(dt: float) -> void:
 		title_cam.look_at_from_position(Vector3(-40.0 + k * 9.0, 1.35, 41.2), Vector3(-20.0, 3.3, 37.4))
 		for q: String in ["blur", "zoom_blur", "hurt"]:
 			m.set_shader_parameter(q, Vector2.ZERO if q == "blur" else 0.0)
-		m.set_shader_parameter("drops", 0.6)
+		m.set_shader_parameter("drops", 0.35)
 		m.set_shader_parameter("aspect", get_viewport().get_visible_rect().size.aspect())

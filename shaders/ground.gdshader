@@ -24,7 +24,7 @@ void fragment() {
 	float crack = 0.; { vec2 w = uv + vec2(fbm(uv * 1.3), fbm(uv * 1.3 + 9.)) * 1.7; float v = abs(vnoise(w * .42) - .5); crack = smoothstep(.012, .003, v) * smoothstep(.45, .6, fbm(uv * .3 + 60.)); }
 	float tar = max(seam, crack * .9); c = mix(c, vec3(.012), tar * .85);
 	float edge = COLOR.r; // 1 at the gutter
-	float h = big * .75 + mid * .25 - edge * .20 + tar * .02 - (1. - COLOR.g) * .06; float pud = smoothstep(.455, .40, h) * g_wet; float damp = g_wet * mix(.62, 1., smoothstep(.62, .42, h));
+	float h = big * .75 + mid * .25 - edge * .20 + tar * .02 - (1. - COLOR.g) * .06; float pud = smoothstep(.492, .425, h) * g_wet; float damp = g_wet * mix(.62, 1., smoothstep(.62, .42, h));
 	float oil = smoothstep(.62, .75, fbm(uv * .55 + 90.)) * smoothstep(.35, .6, mid);
 	c = mix(c, c * vec3(.4, .38, .35), smoothstep(.5, .2, gr) * .5 + edge * .4);
 	float ro = rr;

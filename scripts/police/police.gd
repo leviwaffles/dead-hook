@@ -71,7 +71,7 @@ func _dispatch() -> void:
 		spawn_unit(62.0)
 	for v in units.duplicate():
 		var gap = v.global_position.distance_to(Game.player_pos())
-		if gap > 95.0 and Game.wanted == 0 or (v.driver == null and gap > 70.0 and not v.is_player):
+		if gap > 95.0 and Game.wanted == 0 or (gap > (70.0 if v.driver == null else 112.0) and not v.is_player):
 			units.erase(v)
 			Game.world.traffic.remove(v)
 	for n in officers():

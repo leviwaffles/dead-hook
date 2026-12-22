@@ -216,7 +216,7 @@ func _lens(dt: float) -> void:
 	var rush := clampf(absf(car.speed) - 9.0, 0.0, 22.0) / 22.0 if car else 0.0
 	m.set_shader_parameter("zoom_blur", rush * 0.05 if Settings.motion_blur else 0.0)
 	var dry := 1.0 if view == View.DASH else player.covered * 0.9 if view == View.FOOT else 0.0
-	m.set_shader_parameter("drops", 0.6 * (1.0 - dry))
+	m.set_shader_parameter("drops", 0.4 * (1.0 - dry))
 	var low := clampf((35.0 - player.hp) / 35.0, 0.0, 1.0) * (0.45 + 0.15 * sin(clock * 5.0))
 	m.set_shader_parameter("hurt", maxf(hurt, low))
 	m.set_shader_parameter("grain", 1.0 if Settings.grain else 0.0)
