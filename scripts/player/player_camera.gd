@@ -1,0 +1,225 @@
+class_name PlayerCamera extends Camera3D
+## First-person, chase and dashboard cameras with weight: stride sway, recoil springs, trauma shake, and the lens pass.
+enum View { FOOT, CHASE, DASH, CINE }
+
+var player: Player
+var view := View.FOOT
+var car_view := View.CHASE
+var yaw := 0.0
+var pitch := 0.0
+var car: Vehicle
+var trauma := 0.0
+var kick_v := Vector3.ZERO
+var kick_p := Vector3.ZERO
+var bob := Vector3.ZERO
+var dip := 0.0
+var roll := 0.0
+var chase_dir := Vector3.FORWARD
+var look := Vector2.ZERO     # free look inside cars
+var look_idle := 9.0
+var blend := 1.0
+var blend_from := Transform3D.IDENTITY
+var last_basis := Basis.IDENTITY
+var noise := FastNoiseLite.new()
+var clock := 0.0
+var hurt := 0.0
+var blur := Vector2.ZERO
+var steady := Basis.IDENTITY # view direction without shake; only this feeds motion blur
+
+
+func _ready() -> void:
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	top_level = true
+	near = 0.045
+	far = 420.0
+	noise.frequency = 1.0
+	player.hurt_taken.connect(func(a: float) -> void: hurt = minf(1.0, hurt + a * 0.03))
+
+
+func shake(amount: float) -> void:
+	trauma = minf(1.2, trauma + amount * Settings.shake)
+
+
+func kick(v: Vector3) -> void:
+	kick_v += v * 9.0 * Settings.shake
+
+
+func step(speed: float) -> void:
+	dip = -0.012 if speed < 2.4 else -0.026
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and Game.playing():
+		turn(-event.relative * 0.0021 * Settings.sensitivity)
+
+
+func turn(by: Vector2) -> void:
+	if Settings.invert_y:
+		by.y = -by.y
+	if car:
+		look += by
+		look.x = clampf(look.x, -2.9, 2.9)
+		look.y = clampf(look.y, -0.7, 0.5)
+		look_idle = 0.0
+	else:
+		yaw = wrapf(yaw + by.x, -PI, PI)
+		pitch = clampf(pitch + by.y, -1.35, 1.35)
+
+
+func enter_car(v: Vehicle) -> void:
+	car = v
+	view = car_view
+	look = Vector2.ZERO
+	chase_dir = -v.global_transform.basis.z
+	_start_blend()
+
+
+func leave_car(v: Vehicle) -> void:
+	var f := -v.global_transform.basis.z
+	yaw = atan2(-f.x, -f.z)
+	pitch = 0.0
+	car = null
+	view = View.FOOT
+	_start_blend()
+
+
+func toggle_view() -> void:
+	car_view = View.DASH if car_view == View.CHASE else View.CHASE
+	view = car_view
+	look = Vector2.ZERO
+
+
+func _start_blend() -> void:
+	blend = 0.0
+	blend_from = global_transform
+
+
+func _process(dt: float) -> void:
+	clock += dt
+	if Game.playing():
+		var pad := Input.get_vector("look_l", "look_r", "look_u", "look_d")
+		if pad != Vector2.ZERO:
+			turn(-pad * pad.length() * dt * 2.9 * Settings.pad_sensitivity)
+	var left := minf(dt, 0.1)
+	while left > 0.0: # small fixed steps keep the recoil spring stable when frames are slow
+		var h := minf(left, 0.008)
+		kick_v += (-kick_p * 170.0 - kick_v * 17.0) * h
+		kick_p += kick_v * h
+		left -= h
+	trauma = maxf(0.0, trauma - dt * 1.5)
+	hurt = maxf(0.0, hurt - dt * 0.55)
+	var goal := global_transform
+	var want_fov := Settings.fov
+	match view:
+		View.FOOT:
+			goal = _foot(dt)
+			want_fov += clampf(player.velocity.length() - 3.2, 0.0, 3.0) * 2.0
+		View.CHASE:
+			goal = _chase(dt)
+			want_fov = Settings.fov - 12.0 + clampf(absf(car.speed) * 0.62, 0.0, 17.0)
+		View.DASH:
+			goal = _dash(dt)
+			want_fov = Settings.fov - 4.0 + clampf(absf(car.speed) * 0.25, 0.0, 7.0)
+		View.CINE:
+			_lens(dt)
+			return
+	if blend < 1.0:
+		blend = minf(1.0, blend + dt / 0.6)
+		goal = blend_from.interpolate_with(goal, smoothstep(0.0, 1.0, blend))
+	steady = goal.basis
+	var s := trauma * trauma
+	var jolt := Vector3(noise.get_noise_2d(clock * 19.0, 0), noise.get_noise_2d(clock * 19.0, 40), noise.get_noise_2d(clock * 15.0, 80)) * s
+	goal.basis = goal.basis * Basis.from_euler(jolt * Vector3(0.09, 0.08, 0.12) + Vector3(kick_p.x, kick_p.y, kick_p.z))
+	goal.origin += goal.basis * (jolt * 0.10)
+	global_transform = goal.orthonormalized()
+	fov = lerpf(fov, want_fov * 9.0 / 16.0 * 1.12, 1.0 - exp(-dt * 5.0))
+	_lens(dt)
+
+
+func _foot(dt: float) -> Transform3D:
+	var spd := Vector3(player.velocity.x, 0, player.velocity.z).length()
+	var amp := clampf(spd / 3.0, 0.0, 1.5)
+	var ph := player.stride * PI
+	var want := Vector3(sin(ph) * 0.018, -absf(sin(ph)) * 0.020, 0.0) * amp + Vector3(0, sin(clock * 1.5) * 0.004, 0)
+	bob = bob.lerp(want, 1.0 - exp(-dt * 14.0))
+	dip = lerpf(dip, 0.0, 1.0 - exp(-dt * 9.0))
+	var fwd := player.forward()
+	var side := player.velocity.dot(Vector3(-fwd.z, 0, fwd.x))
+	roll = lerpf(roll, -side * 0.0055 + sin(ph) * 0.004 * amp, 1.0 - exp(-dt * 7.0))
+	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll)
+	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip, 0)
+	if player.state == Player.State.DOWN:
+		at.y -= 1.15 * minf(1.0, Game.world.mission.down_time)
+		b = b * Basis(Vector3.BACK, 0.9 * minf(1.0, Game.world.mission.down_time))
+	return Transform3D(b, at + b * bob)
+
+
+func _look_centre(dt: float) -> void:
+	look_idle += dt
+	if look_idle > 1.4 and absf(car.speed) > 1.5:
+		look = look.lerp(Vector2.ZERO, 1.0 - exp(-dt * 2.4))
+
+
+func _chase(dt: float) -> Transform3D:
+	_look_centre(dt)
+	var xf := car.get_global_transform_interpolated()
+	var nose := -xf.basis.z
+	var v := car.linear_velocity
+	var want := nose
+	if v.length() > 4.0 and car.speed > 0.0:
+		want = nose.lerp(v.normalized(), 0.42)
+	want.y = 0.0
+	chase_dir = chase_dir.slerp(want.normalized(), 1.0 - exp(-dt * 3.6)).normalized()
+	var turn_by := look.x + (PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0)
+	var dir := chase_dir.rotated(Vector3.UP, turn_by)
+	var len := car.d.length as float
+	var pivot := xf.origin + Vector3(0, car.d.height + 0.18, 0)
+	var back := len * 0.5 + 2.55 + clampf(absf(car.speed) * 0.035, 0.0, 0.9)
+	var at := pivot - dir * back + Vector3(0, 0.52 - look.y * 2.4, 0)
+	var q := PhysicsRayQueryParameters3D.create(pivot, at + (at - pivot).normalized() * 0.3, 1)
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit:
+		at = hit.position + (pivot - at).normalized() * 0.35
+	at.y = maxf(at.y, 0.45)
+	var aim := pivot + dir * 3.2 + Vector3(0, -0.12, 0)
+	var t := Transform3D(Basis.IDENTITY, at).looking_at(aim)
+	roll = lerpf(roll, clampf(car.angular_velocity.y * 0.022, -0.05, 0.05), 1.0 - exp(-dt * 4.0))
+	t.basis = t.basis * Basis(Vector3.BACK, roll)
+	return t
+
+
+func _dash(dt: float) -> Transform3D:
+	_look_centre(dt)
+	var xf := car.get_global_transform_interpolated()
+	var seat: Array = car.d.driver
+	var eye := Vector3(seat[0], car.d.height - 0.235, seat[2] - 0.08)
+	var g := (car.linear_velocity - car.last_cam_v) / maxf(dt, 0.004) if dt > 0.0 else Vector3.ZERO
+	car.last_cam_v = car.last_cam_v.lerp(car.linear_velocity, 1.0 - exp(-dt * 6.0))
+	var lg := xf.basis.inverse() * g
+	bob = bob.lerp(Vector3(clampf(-lg.x * 0.0012, -0.04, 0.04), 0.0, clampf(-lg.z * 0.0011, -0.05, 0.05)), 1.0 - exp(-dt * 7.0))
+	var back := PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0
+	var b := Basis(Vector3.UP, look.x + back + car.steer_now * 0.22) * Basis(Vector3.RIGHT, look.y - 0.075)
+	return xf * Transform3D(b, eye + bob)
+
+
+func _lens(dt: float) -> void:
+	var m := Game.world.lens if Game.world else null
+	if m == null:
+		return
+	var diff := last_basis.inverse() * steady
+	last_basis = steady
+	var e := diff.get_euler()
+	var span := deg_to_rad(fov)
+	var target := Vector2(e.y / (span * 1.78), e.x / span) * 0.42
+	blur = target.limit_length(0.035) if Settings.motion_blur and target.length() < 0.4 else Vector2.ZERO
+	m.set_shader_parameter("blur", blur)
+	var rush := clampf(absf(car.speed) - 9.0, 0.0, 22.0) / 22.0 if car else 0.0
+	m.set_shader_parameter("zoom_blur", rush * 0.05 if Settings.motion_blur else 0.0)
+	var dry := 1.0 if view == View.DASH else player.covered * 0.9 if view == View.FOOT else 0.0
+	m.set_shader_parameter("drops", 0.6 * (1.0 - dry))
+	var low := clampf((35.0 - player.hp) / 35.0, 0.0, 1.0) * (0.45 + 0.15 * sin(clock * 5.0))
+	m.set_shader_parameter("hurt", maxf(hurt, low))
+	m.set_shader_parameter("grain", 1.0 if Settings.grain else 0.0)
+	m.set_shader_parameter("aspect", get_viewport().get_visible_rect().size.aspect())
+	Sfx.inside = move_toward(Sfx.inside, 1.0 if view == View.DASH else (player.covered * 0.45 if view == View.FOOT else 0.0), dt * 2.5)
+	Game.world.weather.set_shelter(view == View.DASH, player.covered > 0.5 and view == View.FOOT)

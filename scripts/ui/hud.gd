@@ -1,0 +1,186 @@
+class_name Hud extends Control
+## In-game overlay: health, wanted shields, objective and marker, prompts, subtitles.
+var objective: Label
+var prompt_key: Label
+var prompt_text: Label
+var speaker: Label
+var line: Label
+var note: Label
+var speed: Label
+var line_time := 0.0
+var note_time := 0.0
+var objective_glow := 0.0
+var pulse := 0.0
+var shown_hp := 100.0
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	objective = _put(Style.label("", 30, "BarlowCondBold"), Vector2(0, 0), Vector2(64, 52), Vector2(900, 44))
+	note = _put(Style.label("", 26, "BarlowCond", Style.SODIUM), Vector2(0, 0), Vector2(64, 96), Vector2(900, 40))
+	prompt_key = _put(Style.label("", 26, "BarlowCondBold", Color(0.03, 0.03, 0.03)), Vector2(0.5, 1), Vector2(-60, -258), Vector2(60, 40))
+	prompt_text = _put(Style.label("", 28, "BarlowCond"), Vector2(0.5, 1), Vector2(0, -260), Vector2(600, 40))
+	speaker = _put(Style.label("", 24, "BarlowCondBold", Style.SODIUM), Vector2(0.5, 1), Vector2(-600, -172), Vector2(1200, 34))
+	line = _put(Style.label("", 32, "BarlowCond"), Vector2(0.5, 1), Vector2(-600, -142), Vector2(1200, 90))
+	speed = _put(Style.label("", 44, "BarlowCondBold"), Vector2(1, 1), Vector2(-264, -104), Vector2(200, 60))
+	for l: Label in [speaker, line]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+	speed.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	prompt_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	prompt_key.add_theme_constant_override("shadow_outline_size", 0)
+	prompt_key.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	Game.subtitle.connect(_on_subtitle)
+	Game.notice.connect(_on_notice)
+	Game.wanted_changed.connect(func(_l: int) -> void: pulse = 1.0)
+
+
+func _put(l: Label, anchor: Vector2, at: Vector2, box: Vector2) -> Label:
+	add_child(l)
+	l.anchor_left = anchor.x
+	l.anchor_right = anchor.x
+	l.anchor_top = anchor.y
+	l.anchor_bottom = anchor.y
+	l.offset_left = at.x
+	l.offset_top = at.y
+	l.offset_right = at.x + box.x
+	l.offset_bottom = at.y + box.y
+	return l
+
+
+func attach(m: Mission) -> void:
+	m.objective_changed.connect(_on_objective)
+	_on_objective(m.objective)
+
+
+func _on_objective(t: String) -> void:
+	objective.text = t
+	objective_glow = 1.0
+
+
+func _on_subtitle(who: String, text: String, seconds: float) -> void:
+	speaker.text = who
+	line.text = text if Settings.subtitles else ""
+	speaker.visible = Settings.subtitles
+	line_time = seconds
+
+
+func _on_notice(text: String) -> void:
+	note.text = text
+	note_time = 5.0
+
+
+func _process(dt: float) -> void:
+	visible = Game.playing()
+	if not visible:
+		return
+	line_time -= dt
+	note_time -= dt
+	pulse = maxf(0.0, pulse - dt * 0.8)
+	objective_glow = maxf(0.0, objective_glow - dt * 0.4)
+	if line_time <= 0.0:
+		line.text = ""
+		speaker.text = ""
+	note.modulate.a = clampf(note_time, 0.0, 1.0)
+	objective.add_theme_color_override("font_color", Style.PALE.lerp(Style.SODIUM, objective_glow))
+	var p := Game.player()
+	if p:
+		shown_hp = lerpf(shown_hp, p.hp, 1.0 - exp(-dt * 8.0))
+		var has := p.prompt != "" and Game.mode == Game.Mode.PLAY
+		var action := "gas" if p.prompt.begins_with("The engine") else p.prompt_action
+		prompt_key.text = Controls.label("interact") if action else ""
+		prompt_key.visible = has
+		prompt_text.text = p.prompt
+		prompt_text.visible = has
+		var w := prompt_text.get_theme_font("font").get_string_size(p.prompt, HORIZONTAL_ALIGNMENT_LEFT, -1, 28).x + 60.0
+		prompt_key.offset_left = -w * 0.5
+		prompt_key.offset_right = -w * 0.5 + 44.0
+		prompt_text.offset_left = -w * 0.5 + 58.0
+		speed.visible = p.car != null and p.cam.view == PlayerCamera.View.CHASE
+		if p.car:
+			speed.text = "%d MPH" % roundi(absf(p.car.speed) * 2.237)
+	queue_redraw()
+
+
+func _draw() -> void:
+	var p := Game.player()
+	if p == null or Game.mode == Game.Mode.CUTSCENE:
+		return
+	_draw_health(p)
+	_draw_wanted()
+	_draw_prompt(p)
+	_draw_marker(p)
+	if p.arrest > 0.02:
+		var c := Vector2(size.x * 0.5, size.y * 0.62)
+		var flash := Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD
+		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260, 6)), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260 * minf(1.0, p.arrest), 6)), flash)
+		draw_string(Style.font("BarlowCondBold"), c + Vector2(-130, -12), "THEY'VE GOT YOU. FIGHT LOOSE", HORIZONTAL_ALIGNMENT_CENTER, 260, 20, Style.PALE)
+
+
+func _draw_health(p: Player) -> void:
+	var at := Vector2(64, size.y - 76)
+	var full := 250.0
+	var hurt := p.hp < 35.0
+	draw_rect(Rect2(at, Vector2(full, 7)), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(at, Vector2(full * p.hp / 100.0, 7)), Style.BLOOD if hurt else Style.PALE)
+	if shown_hp > p.hp + 0.5:
+		draw_rect(Rect2(at + Vector2(full * p.hp / 100.0, 0), Vector2(full * (shown_hp - p.hp) / 100.0, 7)), Style.BLOOD)
+	if p.car == null and p.stamina < 0.98:
+		draw_rect(Rect2(at + Vector2(0, 11), Vector2(full * p.stamina, 2)), Style.DIM)
+	if p.car:
+		draw_rect(Rect2(at + Vector2(0, 11), Vector2(full * maxf(0.0, p.car.hp) / 100.0, 2)), Style.SODIUM)
+
+
+func _draw_wanted() -> void:
+	if Game.wanted == 0 and pulse <= 0.0:
+		return
+	var hidden := Game.unseen > 1.5
+	for i in 3:
+		var c := Vector2(size.x - 84 - (2 - i) * 46, 74)
+		var on := i < Game.wanted
+		var s := 1.0 + (pulse * 0.35 if i == Game.wanted - 1 else 0.0)
+		var pts := PackedVector2Array()
+		for q: Vector2 in [Vector2(-13, -15), Vector2(0, -18), Vector2(13, -15), Vector2(14, 2), Vector2(8, 13), Vector2(0, 19), Vector2(-8, 13), Vector2(-14, 2)]:
+			pts.append(c + q * s)
+		var col := Color(0, 0, 0, 0.45)
+		if on:
+			var beat := fmod(Time.get_ticks_msec() * 0.0024 + i * 0.5, 1.0) < 0.5
+			col = Color(Style.PALE, 0.5) if hidden else (Style.COP_BLUE if beat else Color(0.95, 0.18, 0.14))
+		draw_colored_polygon(pts, col)
+	if Game.wanted > 0 and hidden:
+		draw_string(Style.font("BarlowCond"), Vector2(size.x - 364, 118), "Out of sight", HORIZONTAL_ALIGNMENT_RIGHT, 300, 22, Style.DIM)
+
+
+func _draw_prompt(p: Player) -> void:
+	if not prompt_key.visible:
+		return
+	var r := Rect2(prompt_key.position + Vector2(-2, 2), Vector2(48, 36))
+	draw_rect(r, Style.PALE)
+	if p.progress > 0.0:
+		draw_rect(Rect2(r.position + Vector2(0, 42), Vector2(r.size.x + 14 + prompt_text.get_minimum_size().x, 3)), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(r.position + Vector2(0, 42), Vector2((r.size.x + 14 + prompt_text.get_minimum_size().x) * p.progress, 3)), Style.SODIUM)
+
+
+func _draw_marker(p: Player) -> void:
+	var m := Game.world.mission.marker
+	if m == Vector3.INF:
+		return
+	var cam := p.cam
+	var gap := p.where().distance_to(m)
+	var at := cam.unproject_position(m)
+	var behind := cam.is_position_behind(m)
+	var c := size * 0.5
+	var edge := Rect2(Vector2(70, 150), size - Vector2(140, 330))
+	if behind or not edge.has_point(at):
+		var d := (at - c) * (-1.0 if behind else 1.0)
+		if d.length() < 1.0:
+			d = Vector2.DOWN
+		var k := minf(absf((edge.size.x * 0.5) / d.x) if d.x != 0.0 else 1e9, absf((edge.size.y * 0.5) / d.y) if d.y != 0.0 else 1e9)
+		at = edge.get_center() + d * k
+	var a := clampf((gap - 2.0) / 6.0, 0.0, 0.9)
+	var pts := PackedVector2Array([at + Vector2(0, -9), at + Vector2(8, 0), at + Vector2(0, 9), at + Vector2(-8, 0)])
+	draw_colored_polygon(pts, Color(Style.SODIUM, a))
+	draw_string_outline(Style.font("BarlowCondBold"), at + Vector2(-60, 32), "%d m" % roundi(gap), HORIZONTAL_ALIGNMENT_CENTER, 120, 20, 5, Color(0, 0, 0, a * 0.6))
+	draw_string(Style.font("BarlowCondBold"), at + Vector2(-60, 32), "%d m" % roundi(gap), HORIZONTAL_ALIGNMENT_CENTER, 120, 20, Color(Style.PALE, a))

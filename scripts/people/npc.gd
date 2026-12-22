@@ -1,0 +1,526 @@
+class_name Npc extends CharacterBody3D
+## Anyone on the block who is not the player: walkers, drivers, car owners, muggers and officers.
+enum S { WALK, WAIT, FLEE, REPORT, FIGHT, STUN, DOWN, DRIVE, PURSUE }
+const LINES := {
+	"owner": ["Hey! That's my car!", "Get away from it!", "You picked the wrong one, pal."],
+	"rage": ["You blind? Look at my car!", "Get out here!", "You're paying for that!"],
+	"pulled": ["What the hell, man!", "Take it! Just take it!", "Somebody call the cops!"],
+	"report": ["Yeah, police? Corner of Mercer.", "Somebody's stealing a car out here!", "Send somebody. Now."],
+	"hostile": ["You're that tow guy.", "Wrong block, tonight.", "We know what you did."],
+	"cop": ["Police! Don't move!", "Hands! Let me see hands!", "Stay right there!"],
+}
+
+var role := "ped"
+var human: Human
+var crowd: Crowd
+var state := S.WALK
+var hp := 60.0
+var courage := 0.3
+var pace := 1.3
+var goal := Vector3.ZERO
+var node_from := -1
+var node_to := -1
+var timer := 0.0
+var stun := 0.0
+var knock := Vector3.ZERO
+var swing := -1.0            # time into the current swing, below zero when idle
+var swing_side := "R"
+var swing_hit := false
+var next_swing := 0.8
+var car: Vehicle             # car being driven, or owned
+var facing := 0.0
+var reported_heat := 0.0
+var stuck := 0.0
+var dodge := 0.0
+var flinch := 0.0
+var spoke := 0.0
+var down_age := 0.0
+var lod := 0
+var floor_y := 0.15
+
+
+func setup(c: Crowd, look: Array, r: String) -> void:
+	crowd = c
+	role = r
+	collision_layer = 4
+	collision_mask = 1 | 2 | 4 | 8
+	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
+	var cs := CollisionShape3D.new()
+	var cap := CapsuleShape3D.new()
+	cap.radius = 0.25
+	cap.height = 1.30
+	cs.shape = cap
+	cs.position.y = 1.05
+	add_child(cs)
+	human = Human.new()
+	add_child(human)
+	human.setup(look[0], look[1])
+	human.pose.hide_head = false
+	pace = randf_range(1.15, 1.6)
+	courage = randf()
+	hp = randf_range(45.0, 70.0)
+	match role:
+		"cop":
+			hp = 95.0
+			courage = 1.0
+		"owner":
+			hp = 80.0
+			courage = 0.95
+		"thug":
+			hp = 70.0
+			courage = 1.0
+
+
+func say(kind: String) -> void:
+	if spoke > 0.0 or global_position.distance_to(Game.player_pos()) > 22.0:
+		return
+	spoke = 7.0
+	Game.say("", LINES[kind].pick_random(), 2.2)
+
+
+func alive() -> bool:
+	return state != S.DOWN
+
+
+func eye() -> Vector3:
+	return global_position + Vector3.UP * 1.6
+
+
+func dist_to_player() -> float:
+	return global_position.distance_to(Game.player_pos())
+
+
+# ---------------------------------------------------------------- update
+
+func _physics_process(dt: float) -> void:
+	if state == S.DRIVE:
+		return
+	if state == S.DOWN:
+		down_age += dt
+		if down_age > 5.0 and down_age - dt <= 5.0:
+			human.settle()
+		return
+	lod += 1
+	spoke = maxf(0.0, spoke - dt)
+	timer -= dt
+	flinch = lerpf(flinch, 0.0, 1.0 - exp(-dt * 7.0))
+	human.pose.lean = Vector3(-flinch, 0, flinch * 0.3)
+	if stun > 0.0:
+		stun -= dt
+		_move(Vector3.ZERO, 0.0, dt)
+		human.play("idle")
+		return
+	match state:
+		S.WALK:
+			_walk(dt)
+		S.WAIT:
+			_move(Vector3.ZERO, 0.0, dt)
+			human.play("idle")
+			if timer <= 0.0:
+				state = S.WALK
+		S.FLEE:
+			_flee(dt)
+		S.REPORT:
+			_report(dt)
+		S.FIGHT:
+			_brawl(dt)
+		S.PURSUE:
+			_pursue(dt)
+
+
+func _walk(dt: float) -> void:
+	var to := goal - global_position
+	to.y = 0.0
+	if to.length() < 0.7:
+		crowd.next_goal(self)
+		return
+	if stuck > 1.4:
+		stuck = 0.0
+		crowd.turn_back(self)
+		return
+	_move(to.normalized(), pace, dt)
+	_gait(pace)
+	if role == "thug" and dist_to_player() < 9.0 and Game.playing() and Game.player().car == null:
+		say("hostile")
+		_start_fight()
+
+
+func _flee(dt: float) -> void:
+	var away := global_position - Game.player_pos()
+	away.y = 0.0
+	var along := Vector3(signf(away.x), 0, 0) if absf(goal.x - global_position.x) > absf(goal.z - global_position.z) else Vector3(0, 0, signf(away.z))
+	_move((along + away.normalized() * 0.3).normalized(), 4.6, dt)
+	_gait(4.6)
+	if timer > 0.0:
+		return
+	if reported_heat > 0.0 and dist_to_player() > 9.0:
+		state = S.REPORT
+		timer = 4.2
+	elif dist_to_player() > 26.0:
+		state = S.WALK
+		crowd.nearest_goal(self)
+	else:
+		timer = 1.5
+
+
+func _report(dt: float) -> void:
+	_move(Vector3.ZERO, 0.0, dt)
+	_turn_to(Game.player_pos(), dt)
+	human.play("phone")
+	if human.umbrella == null:
+		human.free_arm("R", 1.0)
+	if dist_to_player() < 5.0 and Game.player().car == null:
+		state = S.FLEE
+		timer = 2.5
+		return
+	if timer < 2.4 and timer + dt >= 2.4:
+		say("report")
+	if timer <= 0.0:
+		Game.add_heat(reported_heat)
+		reported_heat = 0.0
+		state = S.FLEE
+		timer = 6.0
+
+
+func _start_fight() -> void:
+	if state in [S.DOWN, S.DRIVE]:
+		return
+	state = S.PURSUE if role == "cop" else S.FIGHT
+	timer = randf_range(16.0, 26.0)
+	next_swing = randf_range(0.5, 1.0)
+
+
+func _brawl(dt: float) -> void:
+	var p := Game.player()
+	if p == null or not Game.playing() or (timer <= 0.0 and dist_to_player() > 4.0) or dist_to_player() > 30.0:
+		_calm()
+		return
+	if p.car:
+		_chase_car(p.car, dt)
+		return
+	_close_in(p, dt, 3.9)
+
+
+## Runs at the player, keeps a boxer's distance, circles, and swings.
+func _close_in(p: Player, dt: float, speed: float) -> void:
+	var to := p.global_position - global_position
+	to.y = 0.0
+	var gap := to.length()
+	var dir := to.normalized()
+	if gap > 1.35:
+		_move(dir, speed if gap > 2.4 else 1.7, dt)
+		_gait(speed if gap > 2.4 else 1.7)
+	else:
+		var side := dir.cross(Vector3.UP) * signf(sin(float(get_instance_id() % 97) + Time.get_ticks_msec() * 0.0006))
+		_move((side * 0.6 - dir * (0.8 if gap < 0.95 else 0.0)), 0.8, dt)
+		human.play("idle", 1.4)
+	_turn_to(p.global_position, dt)
+	_swing(p, gap, dt)
+
+
+func _swing(p: Player, gap: float, dt: float) -> void:
+	var guard := {"L": Vector3(-0.13, 1.40, -0.36), "R": Vector3(0.15, 1.36, -0.28)}
+	if swing >= 0.0:
+		swing += dt
+		var k := swing / 0.62
+		var wind := smoothstep(0.0, 0.38, k) * (1.0 - smoothstep(0.38, 0.5, k))
+		var reach := smoothstep(0.38, 0.54, k) * (1.0 - smoothstep(0.6, 1.0, k))
+		var o := 1.0 if swing_side == "R" else -1.0
+		guard[swing_side] = (guard[swing_side] as Vector3).lerp(Vector3(0.0, 1.52, -0.78), reach) + Vector3(o * 0.12, 0.02, 0.26) * wind
+		human.pose.twist = o * (wind * 0.35 - reach * 0.45)
+		if not swing_hit and k > 0.5:
+			swing_hit = true
+			if gap < 1.65:
+				p.take_hit(randf_range(7.0, 11.0) * (1.25 if role == "cop" else 1.0), global_position)
+		if k >= 1.0:
+			swing = -1.0
+			next_swing = randf_range(0.55, 1.5) * (0.8 if Game.hostility > 0.5 else 1.0)
+	else:
+		next_swing -= dt
+		if next_swing <= 0.0 and gap < 1.6:
+			swing = 0.0
+			swing_hit = false
+			swing_side = "L" if swing_side == "R" else "R"
+			Sfx.at("whoosh", eye(), -13.0, 0.8, 3.0)
+	for s: String in guard:
+		if s == "R" and human.umbrella:
+			continue
+		var o := 1.0 if s == "R" else -1.0
+		human.arm(s, guard[s], 1.0, {"fist": 1.0, "dir": Vector3(-o * 0.2, 0.7, -0.7), "palm": Vector3(-o, 0, 0), "pole": Vector3(o * 0.6, -1.0, 0.1)})
+
+
+func _chase_car(v: Vehicle, dt: float) -> void:
+	var to := v.door_pos(-1.0) - global_position
+	to.y = 0.0
+	if to.length() > 1.0:
+		_move(to.normalized(), 4.6, dt)
+		_gait(4.6)
+	else:
+		_move(Vector3.ZERO, 0.0, dt)
+		human.play("angry")
+		next_swing -= dt
+		if next_swing <= 0.0:
+			next_swing = 1.1
+			Sfx.at(Sfx.rand("block", 3), global_position, -4.0)
+			if absf(v.speed) < 1.5:
+				Game.player().hurt(4.0)
+				Game.player().cam.shake(0.3)
+	_turn_to(v.global_position, dt)
+
+
+## Officers on foot: run the player down and hold on until the cuffs are out.
+func _pursue(dt: float) -> void:
+	var p := Game.player()
+	if p == null or p.state == Player.State.DOWN:
+		_move(Vector3.ZERO, 0.0, dt)
+		human.play("idle")
+		return
+	if Game.wanted == 0:
+		_calm()
+		return
+	var gap := dist_to_player()
+	if gap < 14.0:
+		say("cop")
+	if p.car == null:
+		_close_in(p, dt, 5.0)
+		var resisting := p.action != "" or p.knock.length() > 2.0
+		if gap < 1.7 and not resisting:
+			p.arrest += dt * (0.75 if not p.blocking else 0.55)
+		return
+	var v := p.car
+	if absf(v.speed) < 2.0 and v.door_pos(-1.0).distance_to(global_position) < 1.8:
+		_move(Vector3.ZERO, 0.0, dt)
+		_turn_to(v.global_position, dt)
+		human.play("angry")
+		p.arrest += dt * 0.5
+	elif gap < 26.0:
+		_chase_car(v, dt)
+	else:
+		_move(Vector3.ZERO, 0.0, dt)
+		human.play("look")
+
+
+func _calm() -> void:
+	swing = -1.0
+	human.pose.twist = 0.0
+	human.free_arm("L")
+	human.free_arm("R")
+	state = S.WALK
+	crowd.nearest_goal(self)
+
+
+# ---------------------------------------------------------------- movement
+
+func _gait(speed: float) -> void:
+	var f := human.key.begins_with("woman")
+	if speed < 2.2:
+		human.play("walk_f" if f else "walk", speed / 1.35)
+	elif speed < 4.2:
+		human.play("run_f" if f else "run", speed / 3.1)
+	else:
+		human.play("sprint", speed / 5.0)
+
+
+func _turn_to(p: Vector3, dt: float) -> void:
+	var d := p - global_position
+	facing = lerp_angle(facing, atan2(-d.x, -d.z), 1.0 - exp(-dt * 9.0))
+	rotation.y = facing
+
+
+func _move(dir: Vector3, speed: float, dt: float) -> void:
+	knock = knock.move_toward(Vector3.ZERO, dt * 9.0)
+	if dir == Vector3.ZERO and knock == Vector3.ZERO:
+		velocity = Vector3.ZERO
+		return
+	var far := crowd.player_gap(global_position) > 45.0
+	if dir != Vector3.ZERO and not far and (lod + get_instance_id()) % 6 == 0:
+		_look_ahead(dir)
+	var go := dir.rotated(Vector3.UP, dodge) if dir != Vector3.ZERO else dir
+	velocity = velocity.lerp(go * speed, 1.0 - exp(-dt * 8.0))
+	var before := global_position
+	if far:
+		global_position += velocity * dt
+	else:
+		var keep := velocity
+		velocity += knock
+		move_and_slide()
+		velocity = keep
+		var made := (global_position - before).length()
+		stuck = stuck + dt if speed > 0.5 and made < speed * dt * 0.3 else maxf(0.0, stuck - dt)
+	if dir != Vector3.ZERO and state in [S.WALK, S.FLEE]:
+		facing = lerp_angle(facing, atan2(-go.x, -go.z), 1.0 - exp(-dt * 7.0))
+		rotation.y = facing
+	if (lod + get_instance_id()) % 4 == 0:
+		var from := global_position + Vector3.UP * 0.8
+		var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.5, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if hit:
+			floor_y = hit.position.y
+	global_position.y = lerpf(global_position.y, floor_y, 1.0 - exp(-dt * 12.0))
+
+
+func _look_ahead(dir: Vector3) -> void:
+	var space := get_world_3d().direct_space_state
+	var from := global_position + Vector3.UP * 0.7
+	var blocked := func(a: float) -> bool:
+		var q := PhysicsRayQueryParameters3D.create(from, from + dir.rotated(Vector3.UP, a) * 1.5, 1 | 2 | 4 | 8, [get_rid()])
+		return not space.intersect_ray(q).is_empty()
+	if not blocked.call(0.0):
+		dodge = 0.0
+		return
+	var first := 1.0 if dodge >= 0.0 else -1.0
+	for a: float in [0.55, -0.55, 1.1, -1.1, 1.6, -1.6]:
+		if not blocked.call(a * first):
+			dodge = a * first
+			return
+	dodge = PI
+
+
+# ---------------------------------------------------------------- being hit
+
+func take_hit(amount: float, from: Vector3, shove: bool) -> void:
+	if state == S.DOWN:
+		return
+	var dir := global_position - from
+	dir.y = 0.0
+	dir = dir.normalized()
+	if state == S.DRIVE:
+		return
+	hp -= amount
+	flinch = 0.55
+	swing = -1.0
+	human.pose.twist = 0.0
+	stun = 0.85 if shove else 0.34
+	knock = dir * (5.2 if shove else 2.2)
+	facing = atan2(dir.x, dir.z)
+	rotation.y = facing
+	Sfx.at(Sfx.rand("punch", 6), eye(), -1.0 if not shove else -7.0, 0.8 if shove else 1.0, 4.0)
+	if role == "cop":
+		Game.add_heat(0.5)
+	else:
+		Game.crime(0.4, global_position)
+	if hp <= 0.0 or (shove and randf() < 0.22):
+		_knock_out(dir * 2.4, dir * (90.0 if not shove else 60.0) + Vector3.UP * 25.0, "Head" if not shove else "Spine2")
+		return
+	if state in [S.FIGHT, S.PURSUE]:
+		return
+	if courage + Game.hostility * 0.6 > 0.62:
+		_start_fight()
+	else:
+		panic(0.0)
+
+
+func hit_by_car(v: Vehicle) -> void:
+	if state == S.DOWN or state == S.DRIVE:
+		return
+	var vel := v.linear_velocity
+	Sfx.at(Sfx.rand("punch", 6), global_position, 3.0, 0.55, 8.0)
+	Sfx.at(Sfx.rand("crash", 4), global_position, -12.0, 0.7)
+	v.visual.dent(v.to_local(global_position + Vector3.UP * 0.7), 0.08)
+	v.apply_central_impulse(-vel.normalized() * 75.0 * minf(vel.length(), 12.0))
+	_knock_out(vel * 0.85 + Vector3.UP * minf(vel.length() * 0.22, 3.2), Vector3.ZERO, "Pelvis")
+	if v.is_player:
+		Game.player().cam.shake(0.6)
+		if role == "cop":
+			Game.add_heat(0.9)
+		else:
+			Game.crime(0.9, global_position)
+
+
+func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
+	state = S.DOWN
+	down_age = 0.0
+	reported_heat = 0.0
+	collision_layer = 0
+	collision_mask = 0
+	human.ragdoll(vel, impulse, bone)
+	Game.stats.knockouts += 1
+	crowd.startle(global_position, 14.0)
+
+
+func panic(report: float) -> void:
+	if state in [S.DOWN, S.DRIVE, S.FIGHT, S.PURSUE] or role in ["cop", "thug"]:
+		return
+	reported_heat = maxf(reported_heat, report)
+	if state != S.FLEE:
+		state = S.FLEE
+		timer = randf_range(1.8, 3.4)
+
+
+# ---------------------------------------------------------------- cars
+
+func ride(v: Vehicle, seat := -1.0) -> void:
+	state = S.DRIVE
+	car = v
+	collision_layer = 0
+	collision_mask = 0
+	if seat < 0.0:
+		v.driver = self
+	if get_parent():
+		get_parent().remove_child(self)
+	v.add_child(self)
+	transform = Transform3D.IDENTITY
+	if human.umbrella:
+		human.umbrella.visible = false
+	human.sit_in(v, seat)
+	set_process(seat < 0.0)
+
+
+func _process(_dt: float) -> void:
+	if state != S.DRIVE or car == null:
+		set_process(false)
+		return
+	if crowd.player_gap(car.global_position) < 45.0:
+		human.drive_pose(car)
+
+
+func step_out(v: Vehicle, side: float) -> void:
+	var spot := v.door_pos(side)
+	if v.driver == self:
+		v.driver = null
+	v.remove_child(self)
+	crowd.add_child(self)
+	human.position = Vector3.ZERO
+	human.pose.sit = 0.0
+	human.pose.lean = Vector3.ZERO
+	human.pose.ik.clear()
+	human.pose.head_look = Vector2.ZERO
+	if human.umbrella:
+		human.umbrella.visible = true
+	global_position = Vector3(spot.x, 0.05, spot.z)
+	facing = v.global_rotation.y + PI * 0.5
+	rotation.y = facing
+	reset_physics_interpolation()
+	collision_layer = 4
+	collision_mask = 1 | 2 | 4 | 8
+	state = S.WALK
+	human.play("idle")
+	crowd.nearest_goal(self)
+
+
+func pulled_out(v: Vehicle, side: float) -> void:
+	step_out(v, side)
+	var out := (global_position - v.global_position).normalized()
+	knock = out * 4.0
+	stun = 1.5
+	flinch = 0.8
+	car = v
+	if courage + Game.hostility * 0.5 > 0.55:
+		say("owner")
+		_start_fight()
+	else:
+		say("pulled")
+		panic(0.7)
+
+
+func road_rage() -> void:
+	if state != S.DRIVE or car == null or courage + Game.hostility < 0.6:
+		return
+	var v := car
+	if v.ai:
+		v.ai.queue_free()
+		v.ai = null
+	v.hold()
+	step_out(v, -1.0)
+	say("rage")
+	_start_fight()
