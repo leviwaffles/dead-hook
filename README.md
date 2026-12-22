@@ -1,12 +1,19 @@
 # Dead Hook
 
-A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe.
+A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe. That's the first of ten nights.
 
 A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-1.1.1.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+Run `DeadHook-Setup-1.2.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+
+## Two ways to play
+
+- **Story**: ten nights of repossessions, thefts, tailing, collecting and one very bad idea, until the debt is paid. Progress saves at the end of each night, and you can replay any night you've reached.
+- **Free Roam**: the whole city with nobody calling. Drive any car into the alley by Delancey Auto Glass to sell it, or tow one back to the yard for cash. For $400, the payphone calls off the police.
+
+The weather changes with the night: rain, thunderstorms, drizzle, fog, wet streets after the rain, or a dry overcast sky. In Free Roam it also changes while you play.
 
 ## Run from this folder
 
@@ -26,9 +33,11 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Punch | Left mouse | RT |
 | Block | Right mouse | LT |
 | Shove | F | X |
-| Use, get in or out, break in (hold) | E | Y |
+| Use, get in or out (at any speed), break in (hold) | E | Y |
 | Accelerate / brake and reverse | W / S | RT / LT |
-| Handbrake | Space | A |
+| Handbrake (hold and steer to drift) | Space | A |
+| Tow truck: hook or drop a car | F | X |
+| City map | M | D-pad up |
 | Horn | H | B |
 | Chase or dashboard camera | C | View |
 | Radio | R | D-pad right |

@@ -45,7 +45,7 @@ const WIPER_AT := [-.30, .10]; const BLADE := 4; var wipe_t := 0.
 func make_wipers() -> void:
 	if not wiper_arms.is_empty(): return
 	for i in 2: for n in BLADE + 1:
-		var m := BoxMesh.new(); m.size = Vector3(.018, .010, 1.) if n < BLADE else Vector3(.014, .012, 1.); m.material = Mat.car("trim", ""); var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); wiper_arms.append(mi)
+		var m := BoxMesh.new(); m.size = Vector3(.011, .008, 1.) if n < BLADE else Vector3(.010, .009, 1.); m.material = Mat.car("trim", ""); var mi := MeshInstance3D.new(); mi.mesh = m; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; add_child(mi); wiper_arms.append(mi)
 	_lay_wipers()
 ## A point on the outside of the windscreen; q is in the shader's wiper units, out is how far off the glass.
 func _on_glass(q: Vector2, out := 0.) -> Vector3:

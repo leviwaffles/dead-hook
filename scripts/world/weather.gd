@@ -9,7 +9,7 @@ const KINDS := {
 	"storm": {"rain": 1.25, "wet": 1., "fog": 1.35, "bolts": 3., "name": "Thunderstorm"},
 	"drizzle": {"rain": .30, "wet": .85, "fog": 1.2, "bolts": 0., "name": "Drizzle"},
 	"after": {"rain": 0., "wet": .72, "fog": 1.1, "bolts": 0., "name": "After the rain"},
-	"fog": {"rain": 0., "wet": .45, "fog": 2.7, "bolts": 0., "name": "Fog"},
+	"fog": {"rain": 0., "wet": .45, "fog": 1.95, "bolts": 0., "name": "Fog"},
 	"overcast": {"rain": 0., "wet": .10, "fog": .72, "bolts": 0., "name": "Overcast"},
 }
 static var rain := 1.; static var wet := 1.

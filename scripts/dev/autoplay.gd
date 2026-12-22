@@ -1254,3 +1254,125 @@ func roam() -> void:
 	print("  waypoint ", m.waypoint, " inside ", City.inside(m.waypoint))
 	main.map.close()
 	print("  map closed ", not main.map.visible, " paused ", get_tree().paused)
+
+
+## Every vehicle parked on Mercer in ordinary paint and wear, front and back.
+func parade() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	main.hud.hide()
+	main.hud.set_process(false)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	p.place(Vector3(-10, 0.2, 31.5), 0.0)
+	for v in tr.cars.duplicate():
+		if v != tr.tow:
+			tr.remove(v)
+	var cam := Camera3D.new()
+	cam.fov = 40.0
+	main.add_child(cam)
+	var r := RandomNumberGenerator.new()
+	r.seed = int(Settings.user_args.get("seed", "3"))
+	for kind: String in str(Settings.user_args.get("kinds", "wagon,luxury,compact,euro,sports,muscle,minivan,pickup,step,sedan,coupe,hatch,suv,van")).split(","):
+		var v := tr.ordinary(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 37.0)), r)
+		v.lights_on = true
+		await secs(0.5)
+		for o: Vector3 in [Vector3(-5.8, 1.7, 4.2), Vector3(6.2, 2.0, 3.2)]:
+			cam.look_at_from_position(v.global_position + o * (1.25 if kind == "step" else 1.0), v.global_position + Vector3(0, 0.8, 0))
+			cam.make_current()
+			await secs(0.35)
+			await snap(kind)
+		tr.remove(v)
+		await secs(0.05)
+
+
+## Wipers from outside and from the driver's seat, at both ends of their sweep.
+func wipers() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	main.hud.set_process(false)
+	main.hud.hide()
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	for v in tr.cars.duplicate():
+		if v != tr.tow:
+			tr.remove(v)
+	var cam := Camera3D.new()
+	cam.fov = 30.0
+	main.add_child(cam)
+	for kind: String in str(Settings.user_args.get("kinds", "suv,van,step,pickup")).split(","):
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 37.0)), Color(0.10, 0.012, 0.012), {"age": 0.1})
+		v.locked = false
+		await _get_in(v)
+		for k: float in [0.4, PI]:
+			v.wipe_t = k
+			v.wiper = 0.5 - 0.5 * cos(k)
+			v.set_physics_process(false)
+			v.visual.body.set_instance_shader_parameter("wiper", v.wiper)
+			v._lay_wipers()
+			cam.look_at_from_position(v.to_global(Vector3(1.6, float(v.d.belt) + 0.9, v.d.windshield[0] - 2.6)), v.to_global(Vector3(0, float(v.d.belt) + 0.25, v.d.windshield[0] + 0.2)))
+			cam.make_current()
+			await secs(0.3)
+			await snap("%s_out" % kind)
+		p.cam.view = PlayerCamera.View.DASH
+		p.cam.make_current()
+		await secs(0.3)
+		await snap("%s_in" % kind)
+		v.set_physics_process(true)
+		await secs(0.1)
+		await tap("interact")
+		await secs(0.3)
+		tr.remove(v)
+
+
+## The same corner in every kind of weather.
+func weathers() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	main.hud.hide()
+	main.hud.set_process(false)
+	for k: String in Weather.KINDS:
+		main.weather.set_kind(k, true)
+		p.place(Vector3(-4, 0.2, 40.0), PI * 0.46)
+		p.cam.pitch = 0.02
+		await secs(2.2)
+		await snap(k)
+
+
+## Title with progress, night list, map at both zooms, pause, end screens.
+func screens() -> void:
+	Save.reached = 6
+	Save.cash = 3150
+	main.show_title()
+	p = main.session.player
+	await secs(3.0)
+	await snap("title")
+	main.menus.nights()
+	await secs(0.4)
+	await snap("nights")
+	Game.night = 8
+	await main.play(0)
+	p = main.session.player
+	await secs(2.0)
+	await snap("card")
+	main.map.open()
+	await secs(0.5)
+	await snap("map")
+	main.map.zoom = 0.1
+	main.map._zoom_at(1.0, main.map.size * 0.5)
+	main.map._mark(main.map.size * Vector2(0.25, 0.7))
+	await secs(0.3)
+	await snap("map_all")
+	main.map.close()
+	main.menus.pause()
+	await secs(0.3)
+	await snap("pause")
+	main.menus._resume()
+	for n: int in [8, 10]:
+		Game.night = n
+		Game.set_mode(Game.Mode.ENDED)
+		await secs(0.4)
+		await snap("ended%d" % n)
+	main.menus.controls(main.menus.title)
+	await secs(0.3)
+	await snap("controls")
