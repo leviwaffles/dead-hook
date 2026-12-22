@@ -7,6 +7,7 @@ var units: Array[Vehicle] = []
 var sees_player := false
 var look := 0.0
 var dispatch := 0.0
+var tip := 0.0
 var last_seen := Vector3.ZERO
 var patrol_cd := 25.0
 
@@ -20,6 +21,11 @@ func _physics_process(dt: float) -> void:
 		look = 0.2
 		_look()
 	dispatch -= dt
+	tip -= dt
+	if tip <= 0.0:
+		tip = 3.0
+		if Game.wanted > 0 and not Game.spotted: # callers keep phoning in where the car went
+			last_seen = Game.player_pos()
 	if dispatch <= 0.0:
 		dispatch = 2.5
 		_dispatch()
@@ -101,7 +107,7 @@ func spawn_unit(min_gap: float) -> Vehicle:
 					best = at
 					heading = c[1]
 	# mid-block spots, only where the player cannot see a car appear
-	for c: Array in [[Vector3(0, 0, City.CZ), Vector3.RIGHT], [Vector3(0, 0, -City.CZ), Vector3.RIGHT], [Vector3(City.CX, 0, 0), Vector3.BACK], [Vector3(-City.CX, 0, 0), Vector3.BACK], [Vector3(City.CX + 34.0, 0, City.CZ), Vector3.RIGHT], [Vector3(City.CX + 34.0, 0, -City.CZ), Vector3.RIGHT], [Vector3(-City.CX - 34.0, 0, City.CZ), Vector3.RIGHT], [Vector3(-City.CX - 34.0, 0, -City.CZ), Vector3.RIGHT]]:
+	for c: Array in [[Vector3(56, 0, City.CZ), Vector3.RIGHT], [Vector3(-56, 0, City.CZ), Vector3.RIGHT], [Vector3(56, 0, -City.CZ), Vector3.RIGHT], [Vector3(-56, 0, -City.CZ), Vector3.RIGHT], [Vector3(44, 0, City.CZ), Vector3.RIGHT], [Vector3(-44, 0, City.CZ), Vector3.RIGHT], [Vector3(44, 0, -City.CZ), Vector3.RIGHT], [Vector3(-44, 0, -City.CZ), Vector3.RIGHT], [Vector3(0, 0, City.CZ), Vector3.RIGHT], [Vector3(0, 0, -City.CZ), Vector3.RIGHT], [Vector3(City.CX, 0, 0), Vector3.BACK], [Vector3(-City.CX, 0, 0), Vector3.BACK], [Vector3(City.CX + 34.0, 0, City.CZ), Vector3.RIGHT], [Vector3(City.CX + 34.0, 0, -City.CZ), Vector3.RIGHT], [Vector3(-City.CX - 34.0, 0, City.CZ), Vector3.RIGHT], [Vector3(-City.CX - 34.0, 0, -City.CZ), Vector3.RIGHT]]:
 		var way: Vector3 = c[1]
 		if way.dot(pp - (c[0] as Vector3)) < 0.0:
 			way = -way

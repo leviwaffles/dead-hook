@@ -90,7 +90,7 @@ func _goal(here: Vector3, target: Vector3, p: Player) -> Vector3:
 func _speed(goal: Vector3, gap: float, p: Player, active: bool) -> float:
 	var to := v.to_local(goal)
 	var ang := absf(atan2(-to.x, -to.z))
-	var top := 21.0 if active else 9.0
+	var top := 24.0 if active else 9.0
 	if clear_run and p.car:
 		top = clampf(p.car.linear_velocity.length() + 1.5 + gap * 0.22, 8.0, 25.0)
 	if path.size() > 2 and not clear_run:
