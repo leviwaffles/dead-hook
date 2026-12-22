@@ -8,6 +8,7 @@ var stuck := 0.0
 var reversing := 0.0
 var bail := 0.0
 var clear_run := false
+var search := Vector3.INF     # where to look once the trail goes cold
 
 
 func setup(vehicle: Vehicle, p: Police) -> void:
@@ -30,6 +31,14 @@ func _physics_process(dt: float) -> void:
 	v.police_lights = active
 	var target := p.where() if police.sees_player or police.last_seen == Vector3.ZERO else police.last_seen
 	var here := v.global_position
+	if police.sees_player:
+		search = Vector3.INF
+	elif active:
+		var trail := search if search != Vector3.INF else target
+		if here.distance_to(trail) < 10.0:
+			search = Vector3([-66.0, 0.0, 66.0].pick_random(), 0, [-40.0, 40.0].pick_random())
+		if search != Vector3.INF:
+			target = search
 	var gap := here.distance_to(target)
 	replan -= dt
 	if replan <= 0.0:
@@ -78,7 +87,7 @@ func _speed(goal: Vector3, gap: float, p: Player, active: bool) -> float:
 	var ang := absf(atan2(-to.x, -to.z))
 	var top := 21.0 if active else 9.0
 	if clear_run and p.car:
-		top = clampf(p.car.linear_velocity.length() + 4.0 + gap * 0.18, 8.0, 25.0)
+		top = clampf(p.car.linear_velocity.length() + 1.5 + gap * 0.22, 8.0, 25.0)
 	if path.size() > 2 and not clear_run:
 		var bend := (path[1] - path[0]).normalized().dot((path[0] - v.global_position).normalized())
 		if bend < 0.75 and path[0].distance_to(v.global_position) < 22.0:

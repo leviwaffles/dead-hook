@@ -216,8 +216,8 @@ func _outer() -> void:
 	var i := [0]; var pick := func() -> Dictionary: i[0] += 1; return sh[i[0] % sh.size()] if i[0] < 30 else sh[[0, 1, 3, 4, 6][i[0] % 5]]
 	_row(-56, 56, func(a, b, f): _b(a, 50, b, 64, f, [N, S, S if b > 55 else N, S if a < -55 else N], {1: pick.call()}))
 	_row(-56, 56, func(a, b, f): _b(a, -64, b, -50, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: pick.call()}))
-	_row(-50, 50, func(a, b, f): _b(76, a, 90, b, f, [S if b > 49 else N, S if a < -49 else N, N, S], {3: pick.call()}))
-	_row(-50, 50, func(a, b, f): _b(-90, a, -76, b, f, [S if b > 49 else N, S if a < -49 else N, S, N], {2: pick.call()}))
+	_row(-30, 30, func(a, b, f): _b(76, a, 90, b, f, [S if b > 29 else N, S if a < -29 else N, N, S], {3: pick.call()}))
+	_row(-30, 30, func(a, b, f): _b(-90, a, -76, b, f, [S if b > 29 else N, S if a < -29 else N, S, N], {2: pick.call()}))
 	for sx: float in [-1., 1.]: for sz: float in [-1., 1.]:
 		var ew := 3 if sx > 0 else 2; var ns := 1 if sz > 0 else 0; var z0 := 50. if sz > 0 else -64.
 		_row(76, EX, func(a, b, f): _b(a if sx > 0 else -b, z0, b if sx > 0 else -a, z0 + 14, f, [S if ns == 0 else N, S if ns == 1 else N, S if ew == 2 and a < 77 else N, S if ew == 3 and a < 77 else N], {ns: pick.call(), ew: {"type": "shutter"}}))

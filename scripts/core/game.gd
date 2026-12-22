@@ -14,6 +14,7 @@ var world: Session = null
 var wanted := 0
 var heat := 0.0
 var unseen := 0.0
+var spotted := false          # police have laid eyes on the player since this pursuit began
 var hostility := 0.0
 var calm_time := 0.0
 var chaos_time := 0.0
@@ -39,6 +40,7 @@ func reset() -> void:
 	heat = 0.0
 	wanted = 0
 	unseen = 0.0
+	spotted = false
 	hostility = 0.0
 	stats = {"time": 0.0, "cars": 0, "knockouts": 0, "crimes": 0, "peak": 0}
 	wanted_changed.emit(0)
@@ -109,7 +111,8 @@ func car_rammed(v: Vehicle, force: float) -> void:
 	if v.ai is TrafficDriver:
 		v.ai.hit_by_player(force)
 	if v.is_police:
-		add_heat(0.35)
+		if force > 4.5: # bumps happen in a pursuit; a real ram counts
+			add_heat(0.16)
 	elif force > 3.0:
 		crime(0.35, v.global_position)
 
@@ -136,8 +139,12 @@ func _physics_process(dt: float) -> void:
 	if heat <= 0.0:
 		return
 	unseen = 0.0 if world.police.sees_player else unseen + dt
-	if wanted == 0 or unseen > 8.0:
-		heat = maxf(0.0, heat - dt * (0.02 if wanted == 0 else 0.10))
+	if wanted == 0:
+		spotted = false
+	elif world.police.sees_player:
+		spotted = true
+	if wanted == 0 or unseen > (5.0 if spotted else 40.0): # nobody gives up before they have found you
+		heat = maxf(0.0, heat - dt * (0.02 if wanted == 0 else 0.135))
 		if wanted > 0 and heat < HEAT_STEPS[0]:
 			heat = 0.0
 		_refresh_wanted()
