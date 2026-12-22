@@ -1,0 +1,118 @@
+class_name Vehicle extends RigidBody3D
+## Raycast-suspension car. Weighty body roll, a friction circle per tyre that lets go on wet asphalt, impact damage, lamps and sound.
+signal crashed(force: float)
+const SPEC := {"sedan": [1680., 5200., 46.], "coupe": [1480., 6300., 54.], "hatch": [980., 3300., 42.], "suv": [1950., 5700., 43.], "van": [2150., 5500., 38.], "tow": [2900., 7600., 38.]}  # kg, N, top m/s
+var kind := "sedan"; var visual: CarVisual; var d: Dictionary
+var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
+var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
+var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node = null; var stolen := false; var target_car := false; var wet_spray: Array[GPUParticles3D] = []; var smoke: GPUParticles3D
+var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.
+
+func setup(k: String, color: Color, seed_: int, opts := {}) -> void:
+	kind = k; visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = SPEC[k][0]; collision_layer = 2; collision_mask = 1 | 2 | 8 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp = .02; angular_damp = .35
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, d.wheel_radius + .10, -.05); var pm := PhysicsMaterial.new(); pm.friction = .28; pm.bounce = .12; physics_material_override = pm; var L: float = d.length; var hw: float = d.half_width
+	inertia = Vector3(mass * (L * L + 1.8) / 12., mass * (L * L + 4. * hw * hw) / 12. * 1.05, mass * (4. * hw * hw + 1.8) / 9.)
+	_shape(Vector3(hw * 1.96, d.belt - d.rock - .02, L - .05), Vector3(0, (d.belt + d.rock) * .5 + .05, 0)); var r0: float = d.roof[0] - .35; var r1: float = d.roof[1] + .25; _shape(Vector3(d.glass_half[1] * 2.1, d.height - d.belt, r1 - r0), Vector3(0, (d.height + d.belt) * .5, (r0 + r1) * .5))
+	for i in 4: wheels.append({"p": Vector3((-1. if i % 2 == 0 else 1.) * d.track, d.wheel_radius + .16, d.axles[i / 2]), "c": 0., "spin": 0., "w": 0., "on": false})
+	_lamps(); if opts.get("police", false): _police_kit(); if opts.get("taxi", false): _taxi_kit()
+
+func _shape(s: Vector3, p: Vector3) -> void: var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = s; b.margin = .03; c.shape = b; c.position = p; add_child(c)
+
+func _lamps() -> void:
+	var h: Array = d.lamps.head
+	for sx: float in [-1., 1.]: var l := SpotLight3D.new(); l.position = Vector3(sx * absf(h[-1][0]) * .92, h[0][1], h[0][2] - .12); l.rotation.x = -.055; l.rotation.y = sx * -.03; l.spot_range = 34; l.spot_angle = 27; l.spot_angle_attenuation = 1.1; l.light_color = Color(1, .87, .66); l.light_energy = 14; l.shadow_enabled = false; l.light_volumetric_fog_energy = 1.3; l.visible = false; l.distance_fade_enabled = true; l.distance_fade_begin = 75; l.distance_fade_length = 15; add_child(l); head_lights.append(l)
+	tail_light = OmniLight3D.new(); tail_light.position = Vector3(0, d.lamps.tail[0][1], d.length * .5 + .45); tail_light.light_color = Color(1, .05, .02); tail_light.omni_range = 5.; tail_light.light_energy = 0.; tail_light.light_volumetric_fog_energy = 1.2; tail_light.distance_fade_enabled = true; tail_light.distance_fade_begin = 50; add_child(tail_light)
+func _police_kit() -> void:
+	is_police = true; var k := Kit.new(); var y: float = d.height; var z: float = (d.roof[0] + d.roof[1]) * .5 - .1; k.cbox(Mat.car("trim", ""), Vector3(0, y + .045, z), Vector3(1.24, .05, .30))
+	for i in 2: var m := StandardMaterial3D.new(); m.albedo_color = Color(.55, .02, .02, .85) if i == 0 else Color(.02, .06, .6, .85); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.emission_enabled = true; m.emission = Color(1, .03, .02) if i == 0 else Color(.05, .18, 1.); m.emission_energy_multiplier = 0; m.roughness = .1; bar_mats.append(m); k.cbox(m, Vector3(-.36 if i == 0 else .36, y + .125, z), Vector3(.50, .11, .25)); var l := OmniLight3D.new(); l.position = Vector3(-.75 if i == 0 else .75, y + .55, z); l.light_color = m.emission; l.omni_range = 19; l.omni_attenuation = .9; l.light_energy = 0; l.light_volumetric_fog_energy = 1.6; add_child(l); bar_lights.append(l)
+	k.cbox(Mat.car("chrome", ""), Vector3(0, y + .12, z), Vector3(.18, .10, .22)); k.commit(self, "lightbar")
+	for sx: float in [-1., 1.]: _decal_text("POLICE", Vector3(sx * (d.half_width + .012), (d.belt + d.rock) * .5 + .13, .42), sx, .20, Color(.05, .09, .28)); _decal_text("CITY OF NEW YORK", Vector3(sx * (d.half_width + .005), (d.belt + d.rock) * .5 - .10, .42), sx, .07, Color(.05, .09, .28))
+func _decal_text(t: String, p: Vector3, sx: float, h: float, c: Color) -> void: var l := Label3D.new(); l.text = t; l.font = load("res://assets/fonts/Overpass.ttf"); l.font_size = 96; l.pixel_size = h / 72.; l.modulate = c; l.outline_size = 0; l.shaded = true; l.double_sided = false; l.position = p; l.rotation.y = PI * .5 * sx; l.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS; l.visibility_range_end = 40; add_child(l)
+func _taxi_kit() -> void:
+	var k := Kit.new(); var y: float = d.height + .03; var z: float = d.roof[0] + .45; k.cbox(Mat.emissive(Color(1, .72, .28), 2.4), Vector3(0, y + .10, z), Vector3(.62, .19, .22)); k.cbox(Mat.car("trim", ""), Vector3(0, y, z), Vector3(.68, .04, .28)); k.commit(self, "roofsign"); var l := Label3D.new(); l.text = "TAXI"; l.font = load("res://assets/fonts/Overpass.ttf"); l.font_size = 80; l.pixel_size = .0021; l.modulate = Color(.05, .04, .03); l.outline_size = 0; l.position = Vector3(0, y + .10, z - .114); l.rotation.y = PI; add_child(l); for sx: float in [-1., 1.]: _decal_text("METRO TAXI", Vector3(sx * (d.half_width + .012), (d.belt + d.rock) * .5 + .13, .2), sx, .13, Color(.04, .04, .04))
+
+func audio_on() -> void:
+	if snd.is_empty(): snd = {"idle": Sfx.loop3d("engine_idle", self), "low": Sfx.loop3d("engine_low", self), "high": Sfx.loop3d("engine_high", self), "skid": Sfx.loop3d("skid", self), "road": Sfx.loop3d("wet_road", self)}
+	if is_police and not snd.has("siren"): snd.siren = Sfx.loop3d("siren_wail", self, -80., 11., 160.); snd.yelp = Sfx.loop3d("siren_yelp", self, -80., 11., 160.)
+func make_spray() -> void:
+	if not wet_spray.is_empty(): return
+	for i in 2: var g := Weather.smoke(30, .75, .95, Color(.75, .82, .92, .20), 2.6, 32., Vector3(0, -3., 0)); g.position = Vector3((-1. if i == 0 else 1.) * d.track, .12, d.axles[1] + .25); g.emitting = false; g.local_coords = false; add_child(g); wet_spray.append(g)
+
+func make_wipers() -> void:
+	if not wiper_arms.is_empty(): return
+	var w: Array = d.windshield; var tilt := atan2(w[2] - w[0], w[3] - w[1])
+	for o: float in [-.44, .10]:
+		var n := Node3D.new(); n.position = Vector3(o / .75 * d.glass_half[0] * .98, w[1] + .015, w[0] - .125); n.rotation.x = tilt; var pv := Node3D.new(); n.add_child(pv); var k := Kit.new(); k.tube(Mat.car("trim", ""), PackedVector3Array([Vector3(0, 0, -.015), Vector3(.42, 0, -.035)]), .007, 6); k.cbox(Mat.car("trim", ""), Vector3(.42, 0, -.020), Vector3(.46, .011, .02)); k.commit(pv, "arm", false); add_child(n); wiper_arms.append(pv)
+
+func _physics_process(dt: float) -> void:
+	hit_cd -= dt; clock += dt; var xf := global_transform; var fwd := -xf.basis.z; var v := linear_velocity; speed = v.dot(fwd); var sp := SPEC[kind]; var on := engine_on and hp > 0
+	if driver == null and ai == null and v.length_squared() < .02 and angular_velocity.length_squared() < .01:
+		idle_frames += 1
+		if idle_frames > 90 and not freeze: freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; freeze = true
+	else: idle_frames = 0
+	if freeze and (driver != null or ai != null): freeze = false
+	var lim := lerpf(.62, .13, clampf(absf(speed) / 32., 0., 1.)); steer_now = move_toward(steer_now, steer * lim, dt * (1.9 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 1.25))
+	var ss := get_world_3d().direct_space_state; var ground := 0; slip = 0.; rev = false; var drv := 0.
+	if on:
+		if throttle > .01: drv = throttle * sp[1] * clampf(1. - absf(speed) / sp[2], 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
+		if brake > .01 and speed < 1.2 and throttle < .01: drv = -brake * sp[1] * .62 * clampf(1. - absf(speed) / 11., 0., 1.); rev = true
+	if not freeze:
+		for i in 4:
+			var w: Dictionary = wheels[i]; var r: float = d.wheel_radius; var o := xf * (w.p as Vector3); var q := PhysicsRayQueryParameters3D.create(o, o - xf.basis.y * (r + .30), 1); q.exclude = [get_rid()]; var h := ss.intersect_ray(q); var rest := .30; w.on = not h.is_empty(); var comp := 0.
+			if w.on:
+				ground += 1; var dist := o.distance_to(h.position) - r; comp = clampf(rest - dist, 0., rest + .1); var pv := v + angular_velocity.cross(o - xf * center_of_mass); var k := mass * 9.8 * .25 / .14; var c := mass * 1.55 if xf.basis.y.dot(pv) < 0 else mass * 2.1; var N := maxf(0., k * comp - c * .5 * pv.dot(xf.basis.y) * .55)
+				if comp > .27: N += mass * 120. * (comp - .27)
+				var st := steer_now if i < 2 else 0.; var wf := fwd.rotated(xf.basis.y, st); var n: Vector3 = h.normal; wf = (wf - n * wf.dot(n)).normalized(); var side := wf.cross(n); var vl := pv.dot(side); var vf := pv.dot(wf); var mu := (1.02 if i < 2 else .93)
+				var fl := -vl * mass * .25 / dt * .32; var ff := 0.
+				if i >= 2: ff += drv * .5
+				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
+				if rev and throttle > .01: bk = throttle
+				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= .52
+				if driver == null and ai == null: bf = maxf(bf, mass * 1.6)
+				ff -= clampf(vf * mass * .25 / dt * .5, -bf, bf); var tot := Vector2(fl, ff); var mx := mu * N; var s_ := tot.length() / maxf(mx, 1.)
+				if s_ > 1.: var ov := clampf((s_ - 1.) * .5, 0., 1.); tot = tot.normalized() * mx * lerpf(1., .78, ov); if absf(vl) > 1.6 or (handbrake and absf(vf) > 3) or (i >= 2 and absf(ff) > mx and absf(vf) < 7. and throttle > .8): slip = maxf(slip, clampf(maxf(absf(vl) - 1.2, 2. if handbrake else 0.) / 5., .25, 1.))
+				apply_force(xf.basis.y * N, o - xf.origin); apply_force(side * tot.x + wf * tot.y, (h.position + xf.basis.y * .16) - xf.origin); w.w = vf / r if not (handbrake and i >= 2) else 0.
+			else: w.w *= .99
+			w.c = comp; w.spin = fmod(w.spin + w.w * dt, TAU); susp_vis[i] = lerpf(susp_vis[i], (.14 - comp) * -1., .5); var node := visual.wheels[i]; node.position.y = d.wheel_radius + .0 + clampf(comp - .14, -.12, .10); node.rotation.y = steer_now if i < 2 else 0.; (node.get_child(0) as Node3D).rotation.x = -w.spin
+		apply_central_force(-v * v.length() * .42 * (mass / 1600.)); if ground > 0: apply_central_force(-xf.basis.y * absf(speed) * mass * .012)
+		if xf.basis.y.y < .35: upside += dt; if upside > 2.2 and v.length() < 2.: global_transform = Transform3D(Basis(Vector3.UP, xf.basis.get_euler().y), xf.origin + Vector3.UP * .8); angular_velocity = Vector3.ZERO; upside = 0.
+		else: upside = 0.
+	var dv := (v - last_v).length()
+	if get_contact_count() > 0 and dv > 1.4 and hit_cd < 0: _impact(dv, (last_v - v).normalized())
+	last_v = v; visual.steering.rotation.z = -steer_now * 6.; _gearbox(dt, on); _fx(dt, on)
+
+func _gearbox(dt: float, on: bool) -> void:
+	var a := absf(speed); var band := 9.5; gear = clampi(int(a / band) + 1, 1, 4); var t := (a - (gear - 1) * band) / band; var goal := 0. if not on else clampf(.13 + (t * .62 if gear == 1 else .32 + t * .48) * (1. if a > .6 else 0.) + throttle * .13, .12, 1.); rpm = lerpf(rpm, goal, 1. - exp(-dt * 6.))
+
+func _impact(dv: float, dir: Vector3) -> void:
+	hit_cd = .18; var lp := to_local(global_position + dir * 10.); var hw: float = d.half_width; var L: float = d.length * .5; var s := maxf(absf(lp.x) / hw, absf(lp.z) / L); var p := Vector3(clampf(lp.x / s, -hw, hw), clampf(d.belt * .72, .4, 1.), clampf(lp.z / s, -L, L)); var f := clampf((dv - 1.2) / 11., 0., 1.); if f <= .02: return
+	visual.dent(p, f * .30); hp -= f * 34. * (.75 if is_police or kind == "tow" else 1.); crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
+	if f > .22: visual.body.set_instance_shader_parameter("cracked", minf(1., f + .3)); Sfx.at(Sfx.rand("glass", 2), global_position, -5.)
+	if alarm <= 0 and has_alarm and driver == null: start_alarm()
+	if hp < 35 and smoke == null: smoke = Weather.smoke(22, 2.6, 1.5, Color(.16, .17, .18, .42), 1.4); smoke.position = Vector3(0, d.belt, -L + .5); add_child(smoke)
+	for n in get_colliding_bodies(): if n is Vehicle and is_player: Game.car_rammed(n, dv)
+
+func start_alarm() -> void: alarm = 28.; audio_on(); if not snd.has("alarm"): snd.alarm = Sfx.loop3d("car_alarm", self, -3., 9., 120.)
+func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1. if kind != "hatch" else 1.2, 8.)
+
+func _fx(dt: float, on: bool) -> void:
+	var fl := 0.; if alarm > 0: alarm -= dt; fl = 1. if fmod(clock, .8) < .4 else 0.; if alarm <= 0 and snd.has("alarm"): snd.alarm.queue_free(); snd.erase("alarm")
+	var lit := lights_on or fl > 0; visual.set_lights(lit, 1. if brake > .1 and not rev else 0., maxf(fl, blink)); for h in head_lights: h.visible = lit; h.light_energy = 14. if lights_on else 7.
+	tail_light.light_energy = (.55 if lit else 0.) + (2.3 if brake > .1 and on else 0.)
+	if is_police:
+		var ph := fmod(clock * 2.3, 1.)
+		for i in 2: var a := 1. if police_lights and ((ph < .5) == (i == 0)) and fmod(ph * 6., 1.) < .72 else 0.; bar_mats[i].emission_energy_multiplier = a * 16. + .05; bar_lights[i].light_energy = a * 11.; bar_lights[i].visible = police_lights
+	if on or not snd.is_empty(): _sound(on)
+	if is_player: wiper = .5 - .5 * cos(clock * 3.6); visual.body.set_instance_shader_parameter("wiper", wiper); for a in wiper_arms: a.rotation.z = PI * lerpf(.05, .80, wiper)
+	if is_player or is_police: visual.body.set_instance_shader_parameter("speed", clampf(absf(speed) * 2.237 / 120., 0, 1)); visual.body.set_instance_shader_parameter("rpm", rpm)
+	for g in wet_spray: g.emitting = absf(speed) > 5.5 or slip > .4; g.amount_ratio = clampf(absf(speed) / 22. + slip * .4, .1, 1.)
+
+func _sound(on: bool) -> void:
+	if snd.is_empty(): return
+	var m := 1. if is_player else .75; var a := .0 if not on else 1.; var load_ := .55 + throttle * .45; var r := rpm
+	snd.idle.pitch_scale = lerpf(.85, 1.9, clampf(r / .4, 0, 1)); snd.idle.volume_db = linear_to_db(maxf(.0001, a * m * clampf(1.15 - r * 2.3, 0., 1.) * .55)); snd.low.pitch_scale = lerpf(.62, 1.75, clampf(r / .8, 0, 1)); snd.low.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.16, .36, r) * (1. - smoothstep(.62, .95, r) * .6) * load_ * .8)); snd.high.pitch_scale = lerpf(.55, 1.15, r); snd.high.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.45, .9, r) * load_ * .7))
+	snd.skid.volume_db = linear_to_db(maxf(.0001, slip * .42)); snd.skid.pitch_scale = .8 + slip * .35; snd.road.volume_db = linear_to_db(maxf(.0001, clampf(absf(speed) / 24., 0, 1) * .55)); snd.road.pitch_scale = .75 + clampf(absf(speed) / 40., 0, .6)
+	if snd.has("siren"): var near := Game.wanted >= 2; snd.siren.volume_db = (-1. if police_lights and not near else -80.); snd.yelp.volume_db = (-1. if police_lights and near else -80.)
+
+func door_pos(sx := -1.) -> Vector3: return global_transform * Vector3(sx * (d.half_width + .55), 0, d.driver[2] - .1)
+func hold() -> void: throttle = 0.; brake = 1.; steer = 0.

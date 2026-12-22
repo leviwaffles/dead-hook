@@ -1,0 +1,177 @@
+class_name Building extends RefCounted
+## Tenement generator. Facades have real openings with reveals, sash windows, sills, lintels, belt courses, cornices, shopfronts, stoops.
+const FH := 3.25  # storey height
+const GH := 4.1   # ground floor height
+var city: Node3D; var kit: Kit; var r: RandomNumberGenerator
+var brick: Material; var stone: Material; var trim: Material; var tint: Color; var rect: Rect2; var floors: int; var top: float
+static var BRICKS := [["brickRed", 2.2, Color(.62, .50, .46)], ["brickFactory", 2.4, Color(.66, .56, .52)], ["brickRed", 2.2, Color(.42, .30, .27)], ["brickDark", 2.0, Color(.78, .74, .72)], ["brickYellow", 2.6, Color(.60, .54, .47)], ["brickFactory", 2.2, Color(.44, .39, .38)], ["brickPainted", 2.0, Color(.46, .46, .44), {"desat": .92}], ["brickPainted", 2.0, Color(.40, .30, .27), {"desat": 1.}]]
+
+func _init(c: Node3D, rc: Rect2, fl: int, seed_: int) -> void:
+	city = c; rect = rc; floors = fl; r = RandomNumberGenerator.new(); r.seed = seed_ * 104729 + 17; kit = Kit.new(); top = GH + FH * (floors - 1)
+	var b: Array = BRICKS[r.randi() % BRICKS.size()]; brick = Mat.surf(b[0], b[1], b[2], b[3] if b.size() > 3 else {}); stone = Mat.surf("concrete", 2.5, Color(.80, .74, .68), {"desat": .5}); trim = Mat.surf("greenMetal", 1.5, [Color(.35, .42, .38), Color(.28, .24, .22), Color(.5, .47, .4), Color(.2, .24, .3)][r.randi() % 4], {"desat": .5})
+
+## side: 0 south(+z) 1 north(-z) 2 east(+x) 3 west(-x). kind: street, alley, blank
+func face_xf(side: int) -> Array:
+	var p := rect.position; var e := rect.end
+	match side:
+		0: return [Transform3D(Basis(Vector3(1, 0, 0), Vector3.UP, Vector3(0, 0, 1)), Vector3(p.x, 0, e.y)), rect.size.x]
+		1: return [Transform3D(Basis(Vector3(-1, 0, 0), Vector3.UP, Vector3(0, 0, -1)), Vector3(e.x, 0, p.y)), rect.size.x]
+		2: return [Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(e.x, 0, e.y)), rect.size.y]
+		_: return [Transform3D(Basis(Vector3(0, 0, 1), Vector3.UP, Vector3(-1, 0, 0)), Vector3(p.x, 0, p.y)), rect.size.y]
+
+func build(kinds: Array, shop := {}) -> void:
+	for sd in 4:
+		var f := face_xf(sd); kit.xf = f[0]
+		match kinds[sd]:
+			"street": _street(f[1], shop.get(sd, {}))
+			"alley": _alley(f[1], sd)
+			_: _wall(0, f[1], 0, top + .9)
+	kit.xf = Transform3D.IDENTITY; _roof(); kit.commit(city.static_root, "building"); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))
+
+func _wall(x0: float, x1: float, y0: float, y1: float, mat: Material = null, col := Color.WHITE) -> void:
+	if x1 - x0 < .001 or y1 - y0 < .001: return
+	kit.quad(mat if mat else brick, Vector3(x0, y0, 0), Vector3(x1, y0, 0), Vector3(x1, y1, 0), Vector3(x0, y1, 0), col)
+
+func _opening(x: float, y: float, w: float, h: float, d: float, mat: Material = null) -> void:
+	var m := mat if mat else brick
+	kit.quad(m, Vector3(x, y, 0), Vector3(x, y, -d), Vector3(x, y + h, -d), Vector3(x, y + h, 0), Color(.8, .8, .8)); kit.quad(m, Vector3(x + w, y, -d), Vector3(x + w, y, 0), Vector3(x + w, y + h, 0), Vector3(x + w, y + h, -d), Color(.8, .8, .8))
+	kit.quad(m, Vector3(x, y + h, -d), Vector3(x + w, y + h, -d), Vector3(x + w, y + h, 0), Vector3(x, y + h, 0), Color(.6, .6, .6)); kit.quad(stone, Vector3(x, y, 0), Vector3(x + w, y, 0), Vector3(x + w, y, -d), Vector3(x, y, -d))
+
+func _floor_band(w: float, y: float, xs: PackedFloat32Array, ww: float, wh: float, sill: float, litp: float, fancy: bool) -> void:
+	var x := 0.
+	for cx in xs:
+		var a := cx - ww * .5; _wall(x, a, y, y + FH); _wall(a, a + ww, y, y + sill); _wall(a, a + ww, y + sill + wh, y + FH); _opening(a, y + sill, ww, wh, .20); x = a + ww
+		kit.box(stone, Vector3(a - .10, y + sill - .11, -.02), Vector3(ww + .2, .11, .12), Color.WHITE, 16)
+		if fancy: kit.box(stone, Vector3(a - .12, y + sill + wh, -.02), Vector3(ww + .24, .24, .10), Color.WHITE, 16); kit.box(stone, Vector3(a - .17, y + sill + wh + .24, -.02), Vector3(ww + .34, .07, .17), Color.WHITE, 16)
+		else: kit.box(stone, Vector3(a - .08, y + sill + wh, -.02), Vector3(ww + .16, .20, .05), Color(.9, .9, .9), 16)
+		var lit := 0.
+		if r.randf() < litp: lit = r.randf_range(.35, 1.25)
+		city.add_window(kit.xf * Transform3D(Basis.IDENTITY, Vector3(cx, y + sill + wh * .5, -.17)), r.randf(), lit)
+		if r.randf() < .16: city.add_ac(kit.xf * Transform3D(Basis.IDENTITY.scaled(Vector3(.78, .62, .9)), Vector3(cx, y + sill + .23, .06)), r.randf() < .5)
+	_wall(x, w, y, y + FH)
+
+func _bays(w: float, pitch: float) -> PackedFloat32Array:
+	var n := maxi(1, int(w / pitch)); var o := PackedFloat32Array()
+	for i in n: o.append(w * (i + .5) / n)
+	return o
+
+func _street(w: float, shop: Dictionary) -> void:
+	var xs := _bays(w, 2.35); var fancy := r.randf() < .6
+	for f in range(1, floors): _floor_band(w, GH + FH * (f - 1), xs, 1.1, 1.75, .78, .30 if f < floors - 1 else .22, fancy)
+	_wall(0, w, top, top + .9)
+	kit.box(stone, Vector3(0, GH - .16, -.02), Vector3(w, .22, .16), Color.WHITE, 16)
+	if r.randf() < .5 and floors > 3: kit.box(stone, Vector3(0, top - FH - .1, -.02), Vector3(w, .16, .09), Color.WHITE, 16)
+	# pressed-metal cornice with brackets
+	var cy := top + .15; kit.box(trim, Vector3(-.05, cy, -.02), Vector3(w + .1, .35, .16), Color.WHITE, 16); kit.box(trim, Vector3(-.1, cy + .35, -.02), Vector3(w + .2, .22, .46), Color.WHITE, 16); kit.box(trim, Vector3(-.14, cy + .57, -.02), Vector3(w + .28, .12, .62), Color.WHITE, 16)
+	var nd := int(w / .62)
+	for i in nd: kit.box(trim, Vector3(w * (i + .5) / nd - .06, cy + .02, .12), Vector3(.12, .33, .26), Color.WHITE, 16)
+	_ground(w, shop)
+	if fancy == false or r.randf() < .75:
+		if floors >= 4: city.add_fire_escape(kit.xf, xs[xs.size() / 2] if xs.size() % 2 == 1 else w * .5, floors, r.randi() % 2)
+	# downpipe and streak decals
+	kit.tube(trim, PackedVector3Array([Vector3(w - .16, .1, .09), Vector3(w - .16, top, .09)]), .05, 8)
+	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1.5, w - 1.5), r.randf_range(4, top - 1.5), 0), kit.xf.basis.z, Vector2(3, r.randf_range(3, 5)), .75)
+
+func _alley(w: float, _sd: int) -> void:
+	var xs := _bays(w, 4.4); _wall(0, w, 0, GH)
+	for f in range(1, floors): _floor_band(w, GH + FH * (f - 1), xs, 1.1, 1.75, .78, .16, false)
+	_wall(0, w, top, top + .9); kit.box(stone, Vector3(0, top + .8, -.3), Vector3(w, .14, .36))
+	if w > 9: city.add_fire_escape(kit.xf, w * .5, floors, r.randi() % 2)
+	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1, w - 1), r.randf_range(3, top - 2), 0), kit.xf.basis.z, Vector2(3.5, 5), .9)
+	city.add_decal("graffiti", kit.xf * Vector3(r.randf_range(2, w - 2), 1.6, 0), kit.xf.basis.z, Vector2(2.2, 1.6), .85, r.randi() % 16)
+	var px := r.randf_range(1, w - 1); kit.tube(Mat.surf("rust", 1.2, Color(.4, .36, .33)), PackedVector3Array([Vector3(px, 0, .10), Vector3(px, top, .10)]), .06, 8)
+	var dx := clampf(px + 2.2, 1., w - 1.6); kit.box(Mat.surf("paintedMetal", 1.8, Color(.32, .34, .36), {"desat": .7}), Vector3(dx, .1, -.02), Vector3(1.05, 2.2, .06), Color.WHITE, 16); kit.box(stone, Vector3(dx - .1, 0, 0), Vector3(1.25, .1, .5))
+	city.add_wall_lamp(kit.xf * Transform3D(Basis.IDENTITY, Vector3(dx + .5, 2.75, .02)), r.randf() < .35)
+
+func _roof() -> void:
+	var p := rect.position; var e := rect.end; var rm := Mat.surf("roof", 3.0, Color(.6, .6, .62)); kit.quad(rm, Vector3(p.x, top, e.y), Vector3(e.x, top, e.y), Vector3(e.x, top, p.y), Vector3(p.x, top, p.y))
+	var c := rect.get_center()
+	if r.randf() < .42 and floors >= 4: city.add_water_tower(Vector3(c.x + r.randf_range(-2, 2), top, c.y + r.randf_range(-2, 2)), r.randf_range(.85, 1.15))
+	else: kit.box(brick, Vector3(c.x - 1.6, top, c.y - 1.4), Vector3(3.2, 2.4, 2.8))
+	for i in 3: var q := Vector3(r.randf_range(p.x + 1, e.x - 1), top, r.randf_range(p.y + 1, e.y - 1)); kit.tube(Mat.surf("rust", 1., Color(.4, .38, .36)), PackedVector3Array([q, q + Vector3(0, r.randf_range(.8, 1.8), 0)]), .09, 8, Color.WHITE, -1, true)
+
+# ---- ground floor -------------------------------------------------------------------------------
+func _ground(w: float, shop: Dictionary) -> void:
+	var type: String = shop.get("type", ["shutter", "shutter", "stoop", "shutter"][r.randi() % 4]); var ey := GH - .16
+	var pier := .45; _wall(0, pier, 0, ey, stone); _wall(w - pier, w, 0, ey, stone)
+	if type == "stoop":
+		var dx := w * .5; _opening(dx - .7, .75, 1.4, 2.6, .5, stone); _wall(pier, dx - .7, 0, ey); _wall(dx + .7, w - pier, 0, ey); _wall(dx - .7, dx + .7, 3.35, ey, stone)
+		var dm := Mat.surf("paintedMetal", 1.6, Color(.28, .20, .17), {"desat": .35}); kit.box(dm, Vector3(dx - .7, .75, -.55), Vector3(1.4, 2.2, .06)); kit.box(stone, Vector3(dx - .02, .75, -.52), Vector3(.04, 2.2, .04)); city.add_pane(kit.xf * Transform3D(Basis.IDENTITY.scaled(Vector3(1.2, .22, 1)), Vector3(dx, 3.15, -.46)), .13, 1.)
+		for i in 4: kit.box(stone, Vector3(dx - 1.0, 0, 0), Vector3(2.0, .75 - i * .185, .4 + i * .3), Color.WHITE, 4)
+		var iron := Mat.surf("rust", 1., Color(.12, .12, .13))
+		for sx in [-1., 1.]:
+			kit.tube(iron, PackedVector3Array([Vector3(dx + sx * .95, .75, .1), Vector3(dx + sx * .95, 1.65, .1), Vector3(dx + sx * .95, 1.05, 1.25), Vector3(dx + sx * .95, .15, 1.25)]), .025, 6)
+			for wx in [.28, .68]: var cx := lerpf(dx + sx * .7, (w - pier) if sx > 0 else pier, wx); city.add_window(kit.xf * Transform3D(Basis.IDENTITY, Vector3(cx, 2.1, .03)), r.randf(), .7 if r.randf() < .4 else 0.); _bars(cx, 2.1)
+		city.add_wall_lamp(kit.xf * Transform3D(Basis.IDENTITY, Vector3(dx, 3.5, .04)), false); return
+	var x0 := pier; var x1 := w - pier; var sign_y := 3.05
+	kit.box(trim, Vector3(x0, sign_y - .1, -.05), Vector3(x1 - x0, ey - sign_y + .1, .16), Color.WHITE, 16)
+	if type == "shutter":
+		var n := maxi(1, int((x1 - x0) / 3.1)); var pw := (x1 - x0) / n
+		for i in n:
+			var a := x0 + pw * i; kit.box(stone, Vector3(a - .08, 0, -.25), Vector3(.16, sign_y, .3), Color.WHITE, 16)
+			var sm := Mat.surf(["shutter", "shutterRust", "corrugated"][r.randi() % 3], 1.6, [Color(.42, .45, .48), Color(.50, .46, .42), Color(.32, .38, .36), Color(.46, .32, .28)][r.randi() % 4], {"grime": 1., "metal": .35})
+			kit.quad(sm, Vector3(a + .08, 0, -.12), Vector3(a + pw - .08, 0, -.12), Vector3(a + pw - .08, sign_y - .1, -.12), Vector3(a + .08, sign_y - .1, -.12)); kit.box(sm, Vector3(a + .08, sign_y - .42, -.12), Vector3(pw - .16, .32, .3)); kit.box(sm, Vector3(a + .08, 0, -.12), Vector3(pw - .16, .09, .06))
+			if r.randf() < .75: city.add_decal("graffiti", kit.xf * Vector3(a + pw * .5, 1.4, -.12), kit.xf.basis.z, Vector2(minf(pw - .4, 2.6), 1.7), .95, r.randi() % 16)
+			for k in r.randi() % 3: city.add_poster(kit.xf * Transform3D(Basis(Vector3(0, 0, 1), r.randf_range(-.04, .04)), Vector3(a + r.randf_range(.6, pw - .6), r.randf_range(1.2, 1.9), -.105)), r.randi() % 8)
+		if shop.has("sign"): _sign(w, sign_y, ey, shop)
+		elif r.randf() < .6: _sign(w, sign_y, ey, {"sign": ["VARGAS SHOE REPAIR", "KLINE & SONS FURS", "ORIENT IMPORTS", "GOLDFARB TAILOR", "MONTE'S RECORDS", "ALLIED PLUMBING", "STARLITE BEAUTY", "EMPIRE LOCKSMITH"][r.randi() % 8], "style": "painted", "color": Color(.75, .7, .55)})
+		return
+	_lit_shop(w, x0, x1, sign_y, ey, shop)
+
+func _bars(cx: float, cy: float) -> void:
+	var iron := Mat.surf("rust", 1., Color(.14, .14, .15))
+	for i in 6: var x := cx - .5 + i * .2; kit.box(iron, Vector3(x - .012, cy - .9, .16), Vector3(.024, 1.8, .024))
+	for y in [-.8, 0., .8]: kit.box(iron, Vector3(cx - .56, cy + y, .155), Vector3(1.12, .03, .03))
+
+## Open storefront with a modelled, lit interior.
+func _lit_shop(w: float, x0: float, x1: float, sy: float, ey: float, shop: Dictionary) -> void:
+	var depth := 4.2; var lc: Color = shop.get("light", Color(1, .82, .58)); var wallm := Mat.surf("tiles" if shop.type in ["diner", "deli", "laundry"] else "interior", 1.4, shop.get("wall", Color(.75, .72, .66)), {"expose": 0., "grime": .5}); var fm := Mat.surf("tiles", 1., Color(.38, .36, .33), {"expose": .25, "grime": .8}); var frame := Mat.surf("metal" if r.randf() < .3 else "greenMetal", 1.2, shop.get("frame", Color(.35, .36, .38)), {"desat": .8, "metal": .6})
+	kit.quad(wallm, Vector3(x0, .12, -depth), Vector3(x1, .12, -depth), Vector3(x1, 3.3, -depth), Vector3(x0, 3.3, -depth)); kit.quad(wallm, Vector3(x0, .12, 0), Vector3(x0, .12, -depth), Vector3(x0, 3.3, -depth), Vector3(x0, 3.3, 0)); kit.quad(wallm, Vector3(x1, .12, -depth), Vector3(x1, .12, 0), Vector3(x1, 3.3, 0), Vector3(x1, 3.3, -depth))
+	kit.quad(fm, Vector3(x0, .12, 0), Vector3(x1, .12, 0), Vector3(x1, .12, -depth), Vector3(x0, .12, -depth)); kit.quad(wallm, Vector3(x0, 3.3, -depth), Vector3(x1, 3.3, -depth), Vector3(x1, 3.3, 0), Vector3(x0, 3.3, 0), Color(.5, .5, .5))
+	kit.box(stone, Vector3(x0, 0, -.2), Vector3(x1 - x0, .5, .2), Color(.7, .7, .7), 16)
+	var door := x1 - 1.35 if r.randf() < .5 else x0 + .2; var gx := [x0, door, door + 1.15, x1]
+	for i in 3:
+		var a: float = gx[i]; var b: float = gx[i + 1]
+		if b - a < .3: continue
+		var n := 1 if i == 1 else maxi(1, int((b - a) / 2.2))
+		for k in n + 1: var x := lerpf(a, b, float(k) / n); kit.box(frame, Vector3(x - .04, .12, -.14), Vector3(.08, sy - .2, .10))
+		kit.box(frame, Vector3(a, sy - .18, -.14), Vector3(b - a, .10, .10)); kit.box(frame, Vector3(a, .5 if i != 1 else .12, -.14), Vector3(b - a, .10, .10)); city.add_glass(kit.xf * Vector3((a + b) * .5, sy * .5 + .2, -.09), kit.xf.basis, Vector2(b - a, sy - .6))
+	var tl := Mat.emissive(lc, 7.)
+	for i in 2: var z := -1.2 - i * 1.7; kit.box(tl, Vector3(lerpf(x0, x1, .15), 3.2, z), Vector3((x1 - x0) * .7, .05, .10))
+	city.add_light(kit.xf * Vector3((x0 + x1) * .5, 2.6, -1.5), lc, shop.get("energy", 5.), 8.5, "flicker" if shop.get("flicker", false) else "")
+	city.add_light(kit.xf * Vector3((x0 + x1) * .5, 1.9, 1.3), lc, shop.get("energy", 5.) * .5, 8., "")
+	var wood := Mat.surf("wood", 1.4, Color(.7, .55, .42), {"expose": 0.}); var card := Mat.surf("plaster", .9, Color.WHITE, {"expose": 0., "grime": .3, "desat": 1.}); var goods := [Color(.55, .10, .08), Color(.75, .55, .12), Color(.12, .28, .42), Color(.16, .36, .18), Color(.7, .68, .6), Color(.4, .2, .4), Color(.75, .32, .08)]
+	match shop.type:
+		"diner", "bar":
+			kit.box(wood, Vector3(x0 + .6, .12, -2.9), Vector3(x1 - x0 - 1.8, 1.0, .6)); kit.box(Mat.surf("stone", 1., Color(.8, .8, .8), {"expose": 0., "rough_mul": .5}), Vector3(x0 + .55, 1.12, -2.98), Vector3(x1 - x0 - 1.7, .06, .76))
+			var red := Mat.surf("leather", .8, Color(.40, .05, .04) if shop.type == "diner" else Color(.12, .10, .09), {"expose": 0.}); var ch := Mat.surf("shutter", .5, Color(.9, .9, .9), {"metal": .9, "expose": 0., "rough_mul": .4})
+			for i in int((x1 - x0 - 2) / .8): var p := Vector3(x0 + 1. + i * .8, .12, -1.95); kit.tube(ch, PackedVector3Array([p, p + Vector3(0, .62, 0)]), .035, 8); kit.lathe(red, p + Vector3(0, .62, 0), PackedVector2Array([Vector2(.19, 0), Vector2(.21, .05), Vector2(.19, .10), Vector2(0, .115)]), 14)
+			for i in 26: var x := r.randf_range(x0 + .3, x1 - .3); kit.box(card, Vector3(x, 1.7 + (i % 2) * .4, -depth + .02), Vector3(.08, r.randf_range(.16, .30), .10), goods[r.randi() % 7])
+			for yy in [1.68, 2.08]: kit.box(wood, Vector3(x0 + .2, yy, -depth), Vector3(x1 - x0 - .4, .03, .24))
+		"laundry":
+			var wm := Mat.surf("shutter", 3., Color(.9, .9, .88), {"expose": 0., "metal": .2, "normal_power": .1})
+			for i in int((x1 - x0 - .6) / .78): var p := Vector3(x0 + .3 + i * .78, .12, -depth + .02); kit.box(wm, p, Vector3(.72, 1.05, .7)); kit.xf = kit.xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), p + Vector3(.36, .55, .70)); kit.lathe(Mat.surf("shutter", .5, Color(.7, .7, .72), {"metal": .9, "expose": 0., "rough_mul": .5}), Vector3.ZERO, PackedVector2Array([Vector2(.24, 0), Vector2(.24, .04), Vector2(.18, .04), Vector2(.17, .01), Vector2(0, -.06)]), 18); kit.xf = kit.xf * Transform3D(Basis(Vector3.RIGHT, PI / 2), p + Vector3(.36, .55, .70)).affine_inverse()
+		_:
+			for row in 3:
+				var z := -depth + .05 + row * 1.25; var xa := x0 + .3; var xb := x1 - (1.6 if row > 0 else .3)
+				for sh in 4 if row != 2 else 2:
+					var y := .25 + sh * .46; kit.box(wood, Vector3(xa, y, z), Vector3(xb - xa, .03, .34)); var x := xa + .02
+					while x < xb - .2: var bw := r.randf_range(.07, .22); kit.box(card, Vector3(x, y + .03, z + .03), Vector3(bw - .015, r.randf_range(.16, .38), .26), goods[r.randi() % 7] * r.randf_range(.6, 1.2), 16 | 4); x += bw
+	if shop.get("awning", false): _awning(x0, x1, sy - .1, shop.get("color", Color(.35, .06, .05)))
+	_sign(w, sy, ey, shop)
+
+func _awning(x0: float, x1: float, y: float, c: Color) -> void:
+	var m := Mat.surf("denim", 1.2, Color(1, 1, 1), {"desat": 1., "grime": 1.}); var n := int((x1 - x0) / .45); var d := 1.25
+	for i in n:
+		var a := lerpf(x0, x1, float(i) / n); var b := lerpf(x0, x1, float(i + 1) / n); var col := c * 1.6 if i % 2 == 0 else Color(1.0, .95, .82) * .9; var yf := y - .55
+		kit.quad(m, Vector3(a, yf, d), Vector3(b, yf, d), Vector3(b, y + .35, .1), Vector3(a, y + .35, .1), col); kit.quad(m, Vector3(b, yf - .01, d), Vector3(a, yf - .01, d), Vector3(a, y + .34, .1), Vector3(b, y + .34, .1), col * .5)
+		kit.quad(m, Vector3(a, yf - .22, d), Vector3(b, yf - .22, d), Vector3(b, yf, d), Vector3(a, yf, d), col)
+	city.add_drips(kit.xf * Vector3((x0 + x1) * .5, y - .75, d), kit.xf.basis, x1 - x0)
+
+func _sign(w: float, sy: float, ey: float, shop: Dictionary) -> void:
+	if not shop.has("sign"): return
+	var style: String = shop.get("style", "neon"); var c: Color = shop.get("color", Color(1, .25, .12)); var h := ey - sy - .08; var o := kit.xf * Transform3D(Basis.IDENTITY, Vector3(w * .5, sy + h * .5 + .02, .14))
+	match style:
+		"neon": kit.box(Mat.surf("metal", 1., Color(.18, .18, .2), {"desat": 1.}), Vector3(.5, sy, .1), Vector3(w - 1., h, .06), Color.WHITE, 16); city.add_neon(o.translated_local(Vector3(0, 0, .09)), shop.sign, c, h * .78, w - 1.4, shop.get("font", "Tilt"), shop.get("flicker", false))
+		"box": var fm := Mat.emissive(c, 1.1); kit.box(Mat.surf("metal", 1., Color(.3, .3, .3), {"desat": 1.}), Vector3(.4, sy - .05, .08), Vector3(w - .8, h + .1, .24), Color.WHITE, 16); kit.quad(fm, Vector3(.46, sy, .325), Vector3(w - .46, sy, .325), Vector3(w - .46, sy + h, .325), Vector3(.46, sy + h, .325)); city.add_text(o.translated_local(Vector3(0, 0, .20)), shop.sign, shop.get("ink", Color(.25, .02, .02)), h * .66, w - 1.4, shop.get("font", "SpecialGothic")); city.add_light(o * Vector3(0, -.2, 1.2), c, 2.2, 7., "flicker" if shop.get("flicker", false) else "")
+		_: kit.box(Mat.surf("wood", 1.6, Color(.22, .25, .24)), Vector3(.45, sy, .1), Vector3(w - .9, h, .05), Color.WHITE, 16); city.add_text(o.translated_local(Vector3(0, 0, .03)), shop.sign, c * .8, h * .55, w - 1.6, shop.get("font", "Oswald"))
