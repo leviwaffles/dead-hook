@@ -1,5 +1,6 @@
 // Wheel wells, floor and cabin lining: plain dark material that takes the same dents as the paint around it.
 shader_type spatial;
+render_mode cull_disabled;
 #include "common.gdshaderinc"
 uniform vec4 tint : source_color = vec4(.02, .018, .016, 1.);
 uniform sampler2D t_c : source_color, hint_default_white, filter_linear_mipmap, repeat_enable;

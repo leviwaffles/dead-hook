@@ -7,6 +7,16 @@ const BLOOD := Color(0.80, 0.10, 0.07)
 const COP_BLUE := Color(0.32, 0.52, 1.0)
 
 
+## 31500 -> "31,500"
+static func money(n: int) -> String:
+	var s := str(absi(n))
+	var out := ""
+	while s.length() > 3:
+		out = "," + s.right(3) + out
+		s = s.left(-3)
+	return ("-" if n < 0 else "") + s + out
+
+
 static func font(n: String) -> Font:
 	return load("res://assets/fonts/%s.ttf" % n)
 

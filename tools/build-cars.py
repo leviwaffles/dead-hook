@@ -138,8 +138,11 @@ def build(name, c):
         if solid and not front: X = [-1, -.8, -.785, .785, .8, 1]; Tt2 = [0, .30, .32, .80, .82, 1]
         for q in range(5):
             for tq in range(5):
-                edge = q in (0, 4) or tq in (0, 4); mat = 'paint' if edge else ('glass_f' if front else 'glass') if (q == 2 and tq == 2) else 'trim'; a, t = np.meshgrid(np.linspace(X[q], X[q + 1], 15 if q == 2 else 3), np.linspace(Tt2[tq], Tt2[tq + 1], 11 if tq == 2 else 3), indexing='ij'); m.grid(mat, cross(front, a, t, .008 if 'glass' in mat else 0), np.stack([a * .75, t * gv], -1), None, not front)
-                if mat == 'paint': m.grid('liner', cross(front, a, t, .03), None, None, front)
+                edge = q in (0, 4) or tq in (0, 4); mat = 'paint' if edge else ('glass_f' if front else 'glass') if (q == 2 and tq == 2) else 'trim'; a, t = np.meshgrid(np.linspace(X[q], X[q + 1], 15 if q == 2 else 3), np.linspace(Tt2[tq], Tt2[tq + 1], 11 if tq == 2 else 3), indexing='ij'); m.grid(mat, cross(front, a, t, .008 if 'glass' in mat else 0), np.stack([a * .75, t * gv], -1), None, front)
+                if mat == 'paint': m.grid('liner', cross(front, a, t, .03), None, None, not front)
+    for front in (True, False):  # cowl: closes the step between the bonnet or boot lid and the foot of the glass
+        a = np.linspace(-1, 1, 25); low = min(c['hood'] if front else c['deck'], yb) - .07; o = -1 if front else 1; T0 = cross(front, a, np.full(25, .01)); B0 = T0 * [1, 0, 1] + [0, low, o * .035]; T1 = T0 + [0, 0, o * .004]
+        for flip in (True, False): m.grid('trim' if front else 'paint', np.stack([B0, T1], 1), None, None, flip)
     a, v = np.meshgrid(np.linspace(-1, 1, 25), np.linspace(0, 1, 18), indexing='ij'); F = cross(True, a[:, 0], np.ones(25)); K = cross(False, a[:, 0], np.ones(25)); roof = F[:, None] * (1 - v[..., None]) + K[:, None] * v[..., None]; roof[..., 1] += .030 * np.sin(np.pi * v) * (1 - a**4); m.grid('paint', roof, None, None, True); m.grid('liner', roof - [0, .035, 0])
     for sx in (1, -1): zz = np.linspace(s2 + .05, s3 - .05, 14); m.tube('trim' if c['trim'] != 'chrome' else 'chrome', np.stack([np.full(14, sx * (wr + .004)), np.full(14, yr - .032), zz - z0], -1), .009, 6)
     if solid:  # roof ribs of the van
@@ -225,8 +228,9 @@ def build(name, c):
         assert best or q, f'{name}: no seat fits row {q}'
         if not best: continue
         _, hb, wd, fw, head, ba, hr = best; print(f'  {name} row {q}: back {hb:.2f} m, width {wd:.2f}, forward {fw:.2f}, headrest {head}')
+        kx = min(1., (hw - .37) / (iw * .95)) if q else 1.  # the back bench stays between the wheel arches
         for sx in (1, -1):
-            mir = np.array([sx, 1, 1]); m.rbox('seat', (sx * iw * .49, sy, z - fw - z0), (iw * .92, .17, .54), .07, k=5); m.rbox('seat', tuple(np.array(ba[0]) * mir), ba[1], .07, rx(.24), 5)
+            mir = np.array([sx * kx, 1, 1]); m.rbox('seat', (sx * iw * .49 * kx, sy, z - fw - z0), (iw * .92 * kx, .17, .54), .07, k=5); m.rbox('seat', tuple(np.array(ba[0]) * mir), (ba[1][0] * kx, ba[1][1], ba[1][2]), .07, rx(.24), 5)
             if head: m.rbox('seat', tuple(np.array(hr[0]) * mir), hr[1], .045, rx(.2), 4)
     for sx in (1, -1):
         zz = np.linspace(s1 + .02, s4 - .03, 20); D = np.stack([np.stack([np.full(20, sx * (iw + .03 - .03 * np.sin(np.pi * h))), np.full(20, fl + (yb - .01 - fl) * h), zz - z0], -1) for h in np.linspace(0, 1, 9)], 0); m.grid('door', D, None, None, sx > 0)

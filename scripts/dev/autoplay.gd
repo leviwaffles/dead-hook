@@ -38,7 +38,7 @@ func secs(t: float) -> void:
 
 
 func snap(label: String) -> void:
-	if Settings.user_args.has("nosnap"): # saving PNGs stalls frames, so measurements skip it
+	if Settings.user_args.has("nosnap") or DisplayServer.get_name() == "headless": # saving PNGs stalls frames, so measurements skip it
 		return
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png("%s_%02d_%s.png" % [pre, shot, label])
@@ -930,3 +930,327 @@ func alley() -> void:
 		face(a[1], 0.03)
 		await secs(0.8)
 		await snap("alley")
+
+
+# ---------------------------------------------------------------- the story
+
+## Plays whole nights through real input: --play=story --nights=2,3 . Long empty drives are cut short unless --full is given.
+func story() -> void:
+	for n: String in str(Settings.user_args.get("nights", "1")).split(","):
+		Game.night = int(n)
+		await main.play(int(Settings.user_args.get("from", "0")))
+		p = main.session.player
+		await secs(1.0)
+		var m: Mission = main.session.mission
+		var t := 0.0
+		var guard := 0
+		var last := -1
+		while Game.mode not in [Game.Mode.ENDED, Game.Mode.DEAD, Game.Mode.BUSTED] and guard < 900:
+			guard += 1
+			if m.step != last:
+				last = m.step
+				t = Game.stats.time
+				print("  [night %s] step %d %s | %s" % [n, m.step, m.now().get("do", "-"), m.objective])
+			p.hp = 100.0
+			p.arrest = 0.0
+			await _play_step(m, m.now())
+		print("  [night %s] %s after %.0f s at step %d of %d %s" % [n, "FINISHED" if Game.mode == Game.Mode.ENDED else "FAILED mode %d" % Game.mode, Game.stats.time, m.step, m.steps.size() - 1, m.fail_text])
+		await secs(0.5)
+		if Settings.user_args.has("shots"):
+			await snap("end%s" % n)
+
+
+func _jump(v: Vehicle, at: Vector3, heading: Vector3) -> void:
+	main.session.mission._move_car(v, Transform3D(Basis.looking_at(heading), at + Vector3.UP * 0.1))
+	if v.hitch and v.hitch.load:
+		v.hitch.axle = at - heading * 7.0
+
+
+## Gets near a place: jumps to the street 45 m short of it, then drives the rest.
+func _go(at: Vector3, close := 45.0) -> void:
+	var v := p.car
+	if v.global_position.distance_to(at) > close + 30.0 and not Settings.user_args.has("full"):
+		var z := City.street_z(at.z)
+		var from_left := at.x - close > -City.EX
+		_jump(v, Vector3(at.x - close if from_left else at.x + close, 0, z + (1.8 if from_left else -1.8)), Vector3.RIGHT if from_left else Vector3.LEFT)
+		await secs(0.4)
+	await drive_to(at, 90.0, 13.0)
+
+
+func _get_in(v: Vehicle) -> void:
+	if p.car:
+		await tap("interact")
+		await secs(0.4)
+	for side: float in [-1.0, 1.0, -1.0, 1.0]:
+		var d := v.door_pos(side)
+		p.place(Vector3(d.x, v.global_position.y + 0.2, d.z), 0.0)
+		await secs(0.2)
+		face(v.global_position)
+		await secs(0.1)
+		Input.action_press("interact")
+		await secs(2.7 if v.locked or v.driver else 0.1)
+		Input.action_release("interact")
+		await secs(0.3)
+		if p.car == v:
+			break
+		p.hp = 100.0
+	for i in 40:
+		if v.engine_on:
+			break
+		await secs(0.1)
+
+
+func _play_step(m: Mission, s: Dictionary) -> void:
+	var tow: Vehicle = main.session.traffic.tow
+	match s.do:
+		"call":
+			p.place(Vector3(5.6, 0.2, -32.6), PI)
+			face(main.city.payphone_pos)
+			await secs(0.3)
+			await tap("interact")
+			for i in 90:
+				if Game.mode == Game.Mode.PLAY:
+					break
+				await tap("interact")
+				await secs(0.05)
+			await secs(0.2)
+		"enter":
+			var v: Vehicle = tow if s.car == "" or s.car == "tow" else m._car(s.car)
+			await _get_in(v)
+			await secs(0.2)
+		"goto":
+			if p.car == null:
+				await _get_in(tow)
+			var at: Vector3 = m._car_place(s.car_at) if s.has("car_at") else s.at
+			if s.get("stop", false):
+				Game.set_wanted(0)
+			await _go(Vector3(at.x, 0, City.street_z(at.z)), 60.0)
+			if s.get("stop", false):
+				Input.action_press("brake")
+				await secs(1.0)
+				Input.action_release("brake")
+			if m.now() == s and p.car and not s.has("car_at"):
+				await drive_to(at, 12.0, 6.0)
+			if m.now() == s and p.car:
+				await tap("interact")
+				await secs(0.5)
+				p.place(at + Vector3(0, 0.2, 3.0), 0.0)
+				await secs(0.4)
+		"steal":
+			if m._car(s.car) == null:
+				if p.car:
+					await tap("interact")
+					await secs(0.3)
+				p.place(m._car_place(s.car) + Vector3(6, 0.2, -4), 0.0)
+				await secs(0.5)
+			await _get_in(m._car(s.car))
+			await secs(0.3)
+		"lose":
+			Game.set_wanted(0)
+			if s.has("car") and p.car != m._car(s.car):
+				await _get_in(m._car(s.car))
+			await secs(0.3)
+		"deliver":
+			var v := m._car(s.car)
+			if p.car != v:
+				await _get_in(v)
+			Game.set_wanted(0)
+			if s.at == Mission.ALLEY and not Settings.user_args.has("full"):
+				_jump(v, Vector3(0, 0, 22), Vector3.FORWARD)
+				await secs(0.4)
+				await drive_to(s.at, 20.0, 8.0)
+			else:
+				await _go(Vector3(s.at.x, 0, City.street_z(s.at.z)))
+				if m.now() == s:
+					await drive_to(s.at, 12.0, 6.0)
+			Input.action_press("brake")
+			await secs(0.8)
+			Input.action_release("brake")
+			await secs(0.4)
+		"hook":
+			if p.car != tow:
+				await _get_in(tow)
+			var at := m._car_place(s.car)
+			await _go(Vector3(at.x, 0, City.street_z(at.z)), 60.0)
+			var v := m._car(s.car)
+			var nose := v.global_transform * Vector3(0, 0, -v.d.length * 0.5)
+			var way := -v.global_transform.basis.z
+			_jump(tow, nose + way * (tow.d.length * 0.5 + 1.1), way)
+			await secs(0.8)
+			print("     hook offered: '", p.prompt, "'")
+			await tap("shove")
+			await secs(0.6)
+		"drop":
+			if p.car != tow:
+				await _get_in(tow)
+			if not s.get("hot", false):
+				Game.set_wanted(0)
+			var far := 0.0
+			if s.at.z > -30.0 and s.at.z < 0.0 and s.at.x < 30.0: # the yard: in through the gate
+				await _go(Vector3(18, 0, -40), 60.0)
+				far = tow.hitch.load.global_position.distance_to(tow.global_position) if tow.hitch.load else -1.0
+				await drive_to(s.at, 25.0, 6.0)
+			else:
+				await _go(Vector3(s.at.x, 0, City.street_z(s.at.z)), 90.0)
+				far = tow.hitch.load.global_position.distance_to(tow.global_position) if tow.hitch.load else -1.0
+			print("     towed car is %.1f m behind, tilt %.2f" % [far, tow.hitch.load.global_rotation.x if tow.hitch.load else 0.0])
+			Input.action_press("brake")
+			await secs(0.9)
+			Input.action_release("brake")
+			await secs(0.3)
+		"beat":
+			Game.set_wanted(0)
+			if p.car:
+				p.car.hold()
+				Input.action_press("brake")
+				await secs(1.0)
+				Input.action_release("brake")
+				await tap("interact")
+				await secs(0.4)
+			var up := m._standing()
+			if up.size() > 0 and up[0].dist_to_player() > 4.0:
+				p.place(up[0].global_position + Vector3(2.2, 0.2, 0.0), 0.0)
+			await fight(6.0)
+			print("     fighting: ", m._standing().map(func(n: Npc) -> String: return "%s hp %.0f at %.1f m" % [Npc.S.keys()[n.state], n.hp, n.dist_to_player()]), " car ", p.car != null, " stamina %.1f" % p.stamina)
+			await secs(0.2)
+		"board":
+			Game.set_wanted(0)
+			if p.car != tow:
+				await _get_in(tow)
+			var at: Vector3 = s.who
+			await _go(Vector3(at.x, 0, City.street_z(at.z) - 2.0 * signf(City.street_z(at.z) - at.z)), 40.0)
+			Input.action_press("brake")
+			await secs(4.0)
+			Input.action_release("brake")
+			print("     Danny is %.1f m away, state %d" % [m.mate.global_position.distance_to(p.where()), m.mate.state])
+		"tail", "ram":
+			Game.set_wanted(0)
+			var v := m._car(s.car)
+			if p.car == null:
+				await _get_in(tow)
+			var gap := v.global_position.distance_to(p.where())
+			if gap > (75.0 if s.do == "tail" else 40.0) and absf(v.speed) > 5.0 and not Settings.user_args.has("full"): # this bot is no match for corners
+				var f := -v.global_transform.basis.z
+				_jump(p.car, v.global_position - f * (38.0 if s.do == "tail" else 14.0), f)
+				p.car.linear_velocity = f * (v.speed + (0.0 if s.do == "tail" else 9.0))
+				gap = v.global_position.distance_to(p.where())
+			if s.do == "tail":
+				if gap < 24.0:
+					Input.action_press("brake")
+					await secs(0.5)
+					Input.action_release("brake")
+				else:
+					await drive_to(v.global_position, 0.7, 15.0 if gap > 45.0 else 10.0)
+			else:
+				p.car.hp = 100.0
+				await drive_to(v.global_position + v.linear_velocity * 0.4 - v.global_transform.basis.z * 5.0, 0.5, 34.0)
+				await secs(0.1)
+				if gap < 11.0 and absf(p.car.speed) < 4.0: # wedged together: take another run at it
+					var f := -v.global_transform.basis.z
+					_jump(p.car, v.global_position - f * 13.0, f)
+					p.car.linear_velocity = f * (absf(v.speed) + 10.0)
+			if Engine.get_physics_frames() % 600 < 45 or p.car == null:
+				print("     gap %.0f, his speed %.0f, his car %.0f, trouble %.1f, mine %s at %s" % [gap, v.speed, v.hp, m.trouble, p.car, p.where().round()])
+		"end":
+			await tap("interact")
+			await secs(0.1)
+
+
+
+func _halt() -> void:
+	Input.action_press("handbrake")
+	await secs(1.2)
+	Input.action_release("handbrake")
+
+
+func roam() -> void:
+	Game.night = 0
+	await main.play(0)
+	p = main.session.player
+	await secs(1.0)
+	var m: Mission = main.session.mission
+	var tr: Traffic = main.session.traffic
+	print("  roaming ", m.roaming(), " weather ", main.weather.kind, " cars ", tr.cars.size())
+	var v := tr.spawn("sports", Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 24)), Color.RED, {"open": true})
+	v.locked = false
+	await _get_in(v)
+	await drive_to(Vector3(0, 0, 2), 20.0, 8.0)
+	await _halt()
+	print("  sell: '", p.prompt, "'")
+	await tap("shove")
+	await secs(0.5)
+	print("  cash after sale ", Save.cash, " on foot ", p.car == null)
+	var junk := tr.spawn("wagon", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.1, -41.8)), Color.BROWN, {})
+	await _get_in(tr.tow)
+	_jump(tr.tow, junk.global_transform * Vector3(0, 0, -junk.d.length * 0.5 - tr.tow.d.length * 0.5 - 1.0), -junk.global_transform.basis.z)
+	await _halt()
+	print("  tow: '", p.prompt, "' speed ", tr.tow.speed)
+	await tap("shove")
+	Game.set_wanted(0)
+	print("  hooked ", tr.tow.hitch.load == junk)
+	await drive_to(Vector3(17, 0, -19), 60.0, 9.0)
+	await _halt()
+	print("  yard: '", p.prompt, "'")
+	await tap("shove")
+	await secs(0.3)
+	print("  cash after tow ", Save.cash)
+	Game.set_wanted(2)
+	await tap("interact")
+	await secs(0.5)
+	p.place(Vector3(5.6, 0.2, -32.6), PI)
+	await secs(0.3)
+	print("  phone: '", p.prompt, "'")
+	await tap("shove")
+	await secs(0.2)
+	print("  wanted ", Game.wanted, " cash ", Save.cash)
+	# out of a moving car
+	for speed: float in [8.0, 25.0]:
+		var c := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-50, 0.1, -38.2)), Color.GRAY, {})
+		c.locked = false
+		await _get_in(c)
+		c.linear_velocity = Vector3(speed, 0, 0)
+		await secs(0.1)
+		var hp := p.hp
+		await tap("interact")
+		var t := 0.0
+		var from := c.global_position
+		while is_instance_valid(c) and c.linear_velocity.length() > 0.3 and t < 6.0:
+			await secs(0.25)
+			t += 0.25
+		print("  bail at %.0f m/s: on foot %s, lost %.0f health, car rolled %.0f m in %.1f s" % [speed, p.car == null, hp - p.hp, c.global_position.distance_to(from) if is_instance_valid(c) else -1.0, t])
+		p.hp = 100.0
+		if is_instance_valid(c):
+			tr.remove(c)
+	# someone brushed by the side of a car
+	for off: float in [0.0, 0.98]:
+		var c := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-50, 0.1, -38.2)), Color.GRAY, {})
+		c.locked = false
+		await _get_in(c)
+		var n: Npc = main.session.crowd.spawn_at(Crowd.LOOKS[2], "ped", Vector3(-30, 0.15, -38.2 + off))
+		n.set_physics_process(false)
+		c.linear_velocity = Vector3(12, 0, 0)
+		c.throttle = 1.0
+		var t := 0.0
+		while n.state != Npc.S.DOWN and t < 4.0:
+			c.linear_velocity = Vector3(12, 0, 0)
+			await secs(0.02)
+			t += 0.02
+		var hit_at := c.global_position.x
+		for i in 60:
+			c.linear_velocity = Vector3(12, 0, 0)
+			await secs(0.02)
+		print("  hit %.2f m off centre: down %s, body moved %.1f m while the car went %.1f m, sideways %.1f" % [off, n.state == Npc.S.DOWN, n.human.rag_pos().x + 30.0, c.global_position.x - hit_at, n.human.rag_pos().z + 38.2 - off])
+		await tap("interact")
+		await secs(0.4)
+		tr.remove(c)
+	var ev := InputEventAction.new()
+	ev.action = "map"
+	ev.pressed = true
+	Input.parse_input_event(ev)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	print("  map open ", main.map.visible, " paused ", get_tree().paused)
+	main.map._mark(main.map.size * 0.3)
+	print("  waypoint ", m.waypoint, " inside ", City.inside(m.waypoint))
+	main.map.close()
+	print("  map closed ", not main.map.visible, " paused ", get_tree().paused)

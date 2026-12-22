@@ -431,13 +431,45 @@ func hit_by_car(v: Vehicle) -> void:
 	Sfx.at(Sfx.rand("crash", 4), global_position, -12.0, 0.7)
 	v.visual.dent(v.to_local(global_position + Vector3.UP * 0.7), 0.08)
 	v.apply_central_impulse(-vel.normalized() * 75.0 * minf(vel.length(), 12.0))
-	_knock_out(vel * 0.85 + Vector3.UP * minf(vel.length() * 0.22, 3.2), Vector3.ZERO, "Pelvis")
+	var out := _clear_of(v)
+	if out == Vector3.ZERO: # square on: thrown ahead of the car, faster than it goes
+		_knock_out(vel * 1.05 + Vector3.UP * clampf(vel.length() * 0.24, 0.8, 3.4), Vector3.ZERO, "Pelvis")
+	else: # brushed by the flank: spun off sideways, and left behind
+		_knock_out(out * (1.6 + minf(vel.length() * 0.10, 2.2)) + vel * 0.16 + Vector3.UP * 0.5, Vector3.ZERO, "Pelvis")
+	_let_go(v)
 	if v.is_player:
 		Game.player().cam.shake(0.6)
 		if role == "cop":
 			Game.add_heat(0.9)
 		else:
 			Game.crime(0.9, global_position)
+
+
+## Hit by the side of a car: moves clear of the bodywork, so it can't carry anyone along. Returns the way out, or zero for a frontal hit.
+func _clear_of(v: Vehicle) -> Vector3:
+	var b := v.global_transform.basis
+	var l := v.to_local(global_position)
+	var lv := b.inverse() * v.linear_velocity
+	var end: float = v.d.length * 0.5
+	var ahead := l.z * signf(lv.z)
+	if absf(lv.x) < absf(lv.z) and ahead > end - 0.55 and absf(l.x) < v.d.half_width - 0.05:
+		return Vector3.ZERO
+	var s := signf(l.x) if l.x != 0.0 else 1.0
+	l.x = s * (float(v.d.half_width) + 0.42)
+	var at := v.to_global(l)
+	global_position = Vector3(at.x, global_position.y, at.z)
+	return (b.x * s * Vector3(1, 0, 1)).normalized()
+
+
+## Shortly after the impact the car stops pushing the body, so nobody rides along on the bumper.
+func _let_go(v: Vehicle) -> void:
+	await get_tree().create_timer(0.3, true, true).timeout
+	if not is_instance_valid(v):
+		return
+	for r in human.rag:
+		if is_instance_valid(r):
+			r.add_collision_exception_with(v)
+			v.add_collision_exception_with(r)
 
 
 func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
