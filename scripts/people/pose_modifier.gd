@@ -1,7 +1,7 @@
 class_name PoseModifier extends SkeletonModifier3D
 ## Procedural layer over the mocap: arm IK to targets, fists, spine lean, head aim, sitting, and the ragdoll read-back.
 var arms := {"L": {}, "R": {}}; var ik := {}  # side -> {pos: Vector3 (skeleton space), w, dir, palm, fist, pole}
-var lean := Vector3.ZERO; var twist := 0.; var hide_head := false; var bodies := {}; var head_look := Vector2.ZERO; var bones := {}; var sit := 0.; var crouch := 0.
+var lean := Vector3.ZERO; var twist := 0.; var hide_head := false; var bodies := {}; var head_look := Vector2.ZERO; var bones := {}; var sit := 0.; var crouch := 0.; var head_at := Vector3.ZERO
 func prepare(sk: Skeleton3D) -> void:
 	for s in ["L", "R"]:
 		var a := {}; for n in [["cl", "Clavicle"], ["up", "UpperArm"], ["fo", "Forearm"], ["ha", "Hand"]]: a[n[0]] = sk.find_bone("Bip01 %s %s" % [s, n[1]])
@@ -23,6 +23,7 @@ func _process_modification() -> void:
 	if lean != Vector3.ZERO or twist != 0.: for n in ["Spine", "Spine1", "Spine2"]: _rot(sk, bones[n], Quaternion.from_euler(Vector3(lean.x, lean.y + twist, lean.z) / 3.))
 	if head_look != Vector2.ZERO: _rot(sk, bones.Neck, Quaternion.from_euler(Vector3(head_look.x, head_look.y, 0) * .4)); _rot(sk, bones.Head, Quaternion.from_euler(Vector3(head_look.x, head_look.y, 0) * .6))
 	for s in ik: if ik[s].get("w", 0.) > .001: _arm(sk, arms[s], ik[s], s)
+	head_at = sk.global_transform * sk.get_bone_global_pose(bones.Head).origin
 	if hide_head: sk.set_bone_pose_scale(bones.Head, Vector3.ONE * .001)
 func _sit(sk: Skeleton3D) -> void:
 	for s in ["L", "R"]:

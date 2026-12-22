@@ -41,6 +41,7 @@ var radio: AudioStreamPlayer3D
 var radio_i := -1
 var wheel_grip := 0.0
 var locked_input := false
+var body_back := 0.13       # keeps the hood and collar behind the eye
 
 
 func setup() -> void:
@@ -491,7 +492,10 @@ func _process(dt: float) -> void:
 		return
 	var at := get_global_transform_interpolated().origin
 	var yaw := Basis(Vector3.UP, cam.yaw)
-	body.global_transform = Transform3D(yaw, at + yaw * Vector3(0, 0, 0.13 + maxf(0.0, -cam.pitch) * 0.24))
+	# the running pose leans forward, so slide the body back until its head is behind the camera
+	var ahead := -(body.global_transform.affine_inverse() * body.pose.head_at).z if body.pose.head_at != Vector3.ZERO else 0.0
+	body_back = lerpf(body_back, clampf(ahead + 0.16, 0.13 + maxf(0.0, -cam.pitch) * 0.24, 0.75), 1.0 - exp(-dt * 14.0))
+	body.global_transform = Transform3D(yaw, at + yaw * Vector3(0, 0, body_back))
 	var spd := Vector3(velocity.x, 0, velocity.z).length()
 	var back := velocity.dot(forward()) < -0.3
 	if spd < 0.25:
