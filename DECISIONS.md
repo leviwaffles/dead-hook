@@ -24,6 +24,16 @@
 - Nothing gory: people hit by cars ragdoll, with no blood.
 - The 62/38 split of tension to chaos was a design guide for the mission's shape. The game counts calm and wanted time, but nobody has played it through to measure the split.
 
+## Version 1.2
+
+- **Story**: ten nights written as lists of steps in `scripts/story/nights.gd` and run by one engine, `mission.gd`. Each night starts with the payphone and has its own weather. Night 5 can't be failed by one bad corner: the car you follow slows when you drop back.
+- **Free Roam** has its own small economy (sell, tow, bribe) and saves its cash with the story progress in `user://progress.cfg`.
+- **Map**: drawn from the same boxes that hide what's behind buildings, so it always matches the streets. The route line follows streets with at most two corners; it doesn't know about traffic.
+- **Weather** never turns to daylight or clear sky. Dry nights keep the fog and low cloud.
+- **Leaving a moving car** hurts more the faster it goes. The car then coasts to a stop with the engine running.
+- **People hit by a car** stop colliding with it 0.3 s later, so nobody is carried along.
+- **Drifting**: the handbrake holds a steady angle set by the steering, tuned on `scenes/drift_lab.tscn`.
+
 ## Frame rate
 
 Measured on this PC at 1080p with vsync off, during a level-3 police chase in the rain. Each preset ran alone for 20 to 30 s, with police within 45 m for at least 94% of the time. These are version 1.1 on the big map; the worst single frames include the pauses for taking test screenshots.
@@ -62,5 +72,5 @@ In the last three escape runs the bot lost the police after 28 s and 69 s, and w
 
 - **Sound**: every sound plays from code, but I can't hear, so levels and quality are unchecked.
 - **Gamepad**: bound, but never tried with a real one.
-- **Feel**: a bot has played it, a person has not. Mouse sensitivity and difficulty may need adjusting.
+- **Feel of the ten nights**: a bot finished each one, skipping the long drives. Clocks and chases may need adjusting. Mouse sensitivity and difficulty may need adjusting.
 - **Full screen on your monitor**: tests ran in a hidden window, so the normal start in full screen has not been seen.

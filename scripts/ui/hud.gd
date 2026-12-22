@@ -21,6 +21,9 @@ var clock: Label
 func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	Game.mode_changed.connect(func(_m: int) -> void:
+		big.visible = Game.mode != Game.Mode.PAUSE
+		small.visible = big.visible)
 	objective = _put(Style.label("", 30, "BarlowCondBold"), Vector2(0, 0), Vector2(64, 52), Vector2(900, 44))
 	note = _put(Style.label("", 26, "BarlowCond", Style.SODIUM), Vector2(0, 0), Vector2(64, 96), Vector2(900, 40))
 	prompt_key = _put(Style.label("", 26, "BarlowCondBold", Color(0.03, 0.03, 0.03)), Vector2(0.5, 1), Vector2(-60, -258), Vector2(60, 40))

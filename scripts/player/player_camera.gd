@@ -202,7 +202,7 @@ func _dash(dt: float) -> Transform3D:
 	_look_centre(dt)
 	var xf := car.get_global_transform_interpolated()
 	var seat: Array = car.d.driver
-	var eye := Vector3(seat[0], car.d.height - 0.235, seat[2] - 0.08)
+	var eye := Vector3(seat[0], minf(car.d.height - 0.235, car.d.belt + 0.27), seat[2] - 0.08) # tall cabs: still low enough to see over the dash, not past it
 	var g := (car.linear_velocity - car.last_cam_v) / maxf(dt, 0.004) if dt > 0.0 else Vector3.ZERO
 	car.last_cam_v = car.last_cam_v.lerp(car.linear_velocity, 1.0 - exp(-dt * 6.0))
 	var lg := xf.basis.inverse() * g

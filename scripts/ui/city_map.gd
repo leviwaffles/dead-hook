@@ -2,9 +2,9 @@ class_name CityMap extends Control
 ## The whole city from above, opened with M. Buildings are the real footprints, so what is on the map is what is on the street.
 ## Drag or use the stick to move, wheel or triggers to zoom, click or press A to set a waypoint.
 const INK := Color(0.030, 0.036, 0.046)
-const ROAD := Color(0.115, 0.125, 0.145)
-const AVENUE := Color(0.150, 0.160, 0.182)
-const PAVE := Color(0.066, 0.074, 0.090)
+const ROAD := Color(0.190, 0.205, 0.235)
+const AVENUE := Color(0.245, 0.262, 0.298)
+const PAVE := Color(0.062, 0.070, 0.086)
 const NAMES := {1: "Picture house", 3: "Warehouses", 4: "Car park", 5: "Park", 6: "Gas station", 7: "Building site", 8: "Ball court", 9: "Towers", 11: "Market", 12: "Hotel"}
 
 var city: City
@@ -232,11 +232,11 @@ func _draw_block(c: Vector2i) -> void:
 		5: open = Rect2(-56, -30, 112, 60)
 		6, 7, 8: open = Rect2(-56, -16 if kind == 6 else 0, 112, 46 if kind == 6 else 30)
 	if open.size != Vector2.ZERO:
-		var col := Color(0.050, 0.110, 0.075) if kind == 5 else (Color(0.115, 0.125, 0.140) if kind in [4, 6] else (Color(0.130, 0.105, 0.070) if kind == 7 else Color(0.070, 0.095, 0.120)))
+		var col := Color(0.070, 0.180, 0.110) if kind == 5 else (Color(0.150, 0.162, 0.182) if kind in [4, 6] else (Color(0.230, 0.175, 0.100) if kind == 7 else Color(0.090, 0.140, 0.190)))
 		sheet.draw_rect(_put(open, o, flip), col)
 	if kind == 5:
 		for i in 12:
-			sheet.draw_circle(o + Vector2(-48.0 + (i % 6) * 19.0, -16.0 if i < 6 else 16.0), 4.6, Color(0.075, 0.170, 0.105))
+			sheet.draw_circle(o + Vector2(-48.0 + (i % 6) * 19.0, -16.0 if i < 6 else 16.0), 4.6, Color(0.110, 0.270, 0.160))
 	elif kind == 8:
 		sheet.draw_rect(_put(Rect2(-14, 4, 28, 22), o, flip), Color(0.30, 0.34, 0.38, 0.6), false, 0.6)
 	elif kind == 4:
@@ -261,7 +261,7 @@ func _put(r: Rect2, o: Vector2, flip: float) -> Rect2:
 func _house(r: Rect2, h: float) -> void:
 	var k := clampf(h / 48.0, 0.12, 1.0)
 	sheet.draw_rect(Rect2(r.position + Vector2(1.0, 1.0) * (0.8 + k * 2.4), r.size), Color(0, 0, 0, 0.45))
-	var roof := Color(0.135, 0.145, 0.165).lerp(Color(0.40, 0.42, 0.46), k)
+	var roof := Color(0.27, 0.285, 0.32).lerp(Color(0.62, 0.65, 0.70), k)
 	sheet.draw_rect(r, roof)
 	sheet.draw_rect(r.grow(-0.9), roof.darkened(0.16))
 
@@ -321,12 +321,14 @@ func _draw_pins() -> void:
 		pins.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -11), at + Vector2(10, 0), at + Vector2(0, 11), at + Vector2(-10, 0)]), q[1])
 	var tow := w.traffic.tow
 	if is_instance_valid(tow) and w.player.car != tow:
-		_place_pin(Vector2(tow.global_position.x, tow.global_position.z), "Your truck", Style.SODIUM, frame, true)
+		_place_pin(Vector2(tow.global_position.x, tow.global_position.z), "Your truck" if tow.global_position.distance_to(Mission.YARD) > 45.0 else "", Style.SODIUM, frame, true)
 	if Game.wanted > 0:
 		for u in w.police.units:
 			if is_instance_valid(u):
 				var at := to_screen(Vector2(u.global_position.x, u.global_position.z))
 				pins.draw_circle(at, 7.0, Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD)
+	pins.draw_rect(Rect2(0, 0, size.x, 104), Color(INK, 0.82))
+	pins.draw_rect(Rect2(0, size.y - 78, size.x, 78), Color(INK, 0.82))
 	# the player: an arrow the way they face
 	var yaw := w.player.car.global_rotation.y if w.player.car else w.player.cam.yaw
 	var at := to_screen(me)
