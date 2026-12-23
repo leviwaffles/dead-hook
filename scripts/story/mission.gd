@@ -96,7 +96,7 @@ func _restore(i: int) -> void:
 			var road := v.global_position + Vector3(0, 0.05, 2.9 * signf(City.street_z(v.global_position.z) - v.global_position.z))
 			_move_car(truck, Transform3D(Basis(Vector3.UP, PI * 0.5), road + Vector3(-7.5, 0, 0)))
 			_move_car(v, Transform3D(Basis(Vector3.UP, PI * 0.5), road + Vector3(-1.2, 0, 0)))
-			truck.hitch.attach(v, -1.0)
+			truck.hitch.attach(v, -1.0, true)
 			Game.set_wanted(0)
 			_drive_off(truck)
 	if c.has("at"):
@@ -410,7 +410,7 @@ func _tick(s: Dictionary, dt: float) -> void:
 			if p.car == w.traffic.tow and v.global_position.distance_to(here) < 14.0 and w.traffic.tow.hitch.load == null and p.prompt == "":
 				p.prompt = s.hint
 				p.prompt_action = ""
-			if w.traffic.tow.hitch.load == v:
+			if w.traffic.tow.hitch.load == v and not w.traffic.tow.hitch.busy():
 				if s.get("owner", false):
 					var n := w.crowd.send_owner(v)
 					n.keep = false
@@ -722,11 +722,15 @@ func _roam() -> void:
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load
 		var fee := roundi(price(load) * 0.5 / 10.0) * 10
-		p.prompt = "Leave it at the yard for $%d" % fee
+		p.prompt = "Leave it in the yard" if load.has_meta("paid") else "Leave it at the yard for $%d" % fee
 		p.prompt_action = "shove"
 	elif v and v != w.traffic.tow and _arrived(v, ALLEY) and absf(v.speed) < 2.0:
 		if Game.wanted > 0:
 			p.prompt = "Not with the police behind you"
+			p.prompt_action = ""
+			return
+		if v.has_meta("mine"):
+			p.prompt = "This one is yours. It isn't for sale"
 			p.prompt_action = ""
 			return
 		p.prompt = "Sell it for $%d" % price(v)
@@ -757,6 +761,6 @@ func _paid(amount: int) -> void:
 ## The hook lets go of a car. At the yard, in Free Roam, that is worth money.
 func dropped(v: Vehicle) -> void:
 	if roaming() and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 17.0:
-		_paid(roundi(price(v) * 0.5 / 10.0) * 10)
-		v.keep = false
-		_fade_out(v)
+		if not v.has_meta("paid"): # once for each car; it stays in the yard
+			v.set_meta("paid", true)
+			_paid(roundi(price(v) * 0.5 / 10.0) * 10)

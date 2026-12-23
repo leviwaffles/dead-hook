@@ -7,14 +7,27 @@ const OWN := {"wedge": [Color(.36, .012, .01), Color(.40, .27, .01), Color(.01, 
 static var PARKED := CarSpecs.weights("parked"); static var DRIVEN := CarSpecs.weights("driven")
 var city: City; var cars: Array[Vehicle] = []; var rng := RandomNumberGenerator.new(); var near_home := AStar3D.new(); var grid := AStar3D.new(); var parked := {}; var park_queue: Array[Array] = []; var timer := 0.; var target := 8; var target_car: Vehicle; var tow: Vehicle; var idc := 0; var reserved: Array[Vector3] = [] # reserved: places kept free for story cars
 
+var salt := 0 # new every time you play, so no two sessions put the same cars on the same streets (fixed in tests)
+var recent: Array[String] = []; var chosen := {} # kinds put out lately, and what stands at each parking place this session
+## Draws a kind that hasn't just been used. The common ones still turn up more often, but nothing repeats down the same street.
+func _varied(table: Dictionary, r: RandomNumberGenerator, longest := 99.) -> String:
+	var k := "sedan"
+	for i in 14:
+		k = _draw_kind(table, r)
+		if not recent.has(k) and (not Mat.car_data.has(k) or Mat.car_data[k].length <= longest): break
+	recent.append(k); if recent.size() > 11: recent.pop_front()
+	return k
+const OWN_TRUCK := Vector3(31., .05, -35.4)
 func setup(c: City, night := 1) -> void:
-	city = c; rng.seed = 77; _graph(grid, false); _graph(near_home, true); _park_cars(Game.player_pos(), true)
+	city = c; salt = 0 if Settings.user_args.has("test") and not Settings.user_args.has("mix") else randi(); rng.seed = 77 + salt; reserved.append(OWN_TRUCK); _graph(grid, false); _graph(near_home, true); _park_cars(Game.player_pos(), true)
 	target_car = spawn("coupe", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-29, .05, City.CZ - 4.75)), Color(.13, .008, .012), {"age": .02}); target_car.has_alarm = true
 	if night == 1: target_car.target_car = true
 	else: target_car = null # just another parked car on other nights
-	for w: Array in [["sedan", 7.6, -13.5, 1.45], ["hatch", 7.4, -19.4, 1.7], ["pickup", 26.4, -16.6, -1.5], ["muscle", 25.6, -21.8, -1.7]]: # impounded
-		var junk := spawn(w[0], Transform3D(Basis(Vector3.UP, w[3]), Vector3(w[1], .05, w[2])), COLORS[rng.randi() % COLORS.size()], {"age": .95})
+	for w: Array in [[7.6, -13.5, 1.45], [7.4, -19.4, 1.7], [26.4, -16.6, -1.5], [25.6, -21.8, -1.7]]: # impounded
+		var junk := spawn(_varied(PARKED, rng, 5.3), Transform3D(Basis(Vector3.UP, w[2]), Vector3(w[0], .05, w[1])), COLORS[rng.randi() % COLORS.size()], {"age": .95})
 		junk.hp = 40.
+	var own_truck := spawn("crewcab", Transform3D(Basis(Vector3.UP, PI / 2), OWN_TRUCK), Color(.02, .045, .13), {"age": .08}) # yours, at the kerb by the yard gate
+	own_truck.locked = false; own_truck.has_alarm = false; own_truck.stolen = true; own_truck.keep = true; own_truck.set_meta("mine", true)
 	tow = spawn("tow", Transform3D(Basis(Vector3.UP, 0.12), Vector3(18, .1, -17)), Color(.15, .03, .015), {"age": .75, "color2": Color(.36, .33, .27)}); tow.locked = false
 
 static func _draw_kind(table: Dictionary, r: RandomNumberGenerator) -> String:
@@ -27,7 +40,7 @@ static func _draw_kind(table: Dictionary, r: RandomNumberGenerator) -> String:
 	return "sedan"
 ## Colour and wear for an ordinary car: a third are looked after, most are used, a fifth are wrecks that still run.
 func ordinary(kind: String, t: Transform3D, r: RandomNumberGenerator) -> Vehicle:
-	var own: Array = OWN.get(kind, COLORS); var c: Color = own[r.randi() % own.size()] * r.randf_range(.8, 1.15); c.a = 1.; var luck := r.randf(); var opts := {}
+	var own: Array = OWN.get(kind, COLORS); var c: Color = own[r.randi() % own.size()] * r.randf_range(.65, 1.35); c.h = fposmod(c.h + r.randf_range(-.035, .035), 1.); c.a = 1.; var luck := r.randf(); var opts := {}
 	if CarSpecs.of(kind).pay >= 1700: luck -= .22 # looked after
 	if luck < .34: opts.age = r.randf_range(.0, .12)
 	elif luck < .80: opts.age = r.randf_range(.18, .55)
@@ -88,14 +101,20 @@ func _park_cars(pp: Vector3, at_once := false) -> void:
 			if parked[k].has(i) or spots[i].origin.distance_to(pp) > PARK_IN: continue
 			parked[k][i] = null; if at_once: _park(k, i, spots[i])
 			else: park_queue.append([k, i, spots[i]])
+## Whether a car already stands where one of this length would go. Neighbours in a lot may be side by side.
+func _in_way(o: Vehicle, t: Transform3D, len: float) -> bool:
+	var q := t.affine_inverse() * o.global_position; var along: float = (len + o.d.length) * .5 + .4
+	if absf(o.global_basis.z.dot(t.basis.z)) > .95: return absf(q.z) < along and absf(q.x) < o.d.half_width + 1.35
+	return q.length() < maxf(5.4, along)
 func _park(k: Vector2i, i: int, t: Transform3D) -> void:
 	if not parked.has(k): return
-	var r := RandomNumberGenerator.new(); r.seed = hash(k) + i * 7919; if r.randf() < .10: return
+	var r := RandomNumberGenerator.new(); r.seed = hash(k) + i * 7919 + salt; if r.randf() < .10: return
 	if k == Vector2i.ZERO and t.origin.x > -43. and t.origin.x < -23. and t.origin.z > 30 and t.origin.z < City.CZ: return # room to pull the target car out
-	var kind := _draw_kind(PARKED, r); var len: float = Mat.car_data[kind].length if Mat.car_data.has(kind) else 5.
-	if cars.any(func(o): return is_instance_valid(o) and o.global_position.distance_to(t.origin) < maxf(5.4, (len + o.d.length) * .5 + .4)): return
+	var spot := [k, i]; if not chosen.has(spot): chosen[spot] = _varied(PARKED, r, 5.6 if t.origin.y > .1 else 99.) # long trucks don't fit a lot's stalls
+	var kind: String = chosen[spot]; r.seed = hash(k) + i * 104729 + salt; var len: float = Mat.car_data[kind].length if Mat.car_data.has(kind) else 5.
+	if cars.any(func(o): return is_instance_valid(o) and _in_way(o, t, len)): return
 	if reserved.any(func(q: Vector3) -> bool: return q.distance_to(t.origin) < 9.): return
-	var v := ordinary(kind, t.translated(Vector3(r.randf_range(-.3, .3), .05, r.randf_range(-.1, .1))), r); v.has_alarm = r.randf() < .55; parked[k][i] = v
+	var v := ordinary(kind, t.translated(Vector3(r.randf_range(-.3, .3) if t.origin.y < .1 else r.randf_range(-.16, .16), .05, r.randf_range(-.1, .1))), r); v.has_alarm = r.randf() < .55; parked[k][i] = v
 
 func _process(dt: float) -> void:
 	if not park_queue.is_empty(): var q: Array = park_queue.pop_front(); _park(q[0], q[1], q[2])
@@ -105,9 +124,14 @@ func _process(dt: float) -> void:
 		if not is_instance_valid(v): cars.erase(v); continue
 		if v.ai is TrafficDriver:
 			n += 1; if v.global_position.distance_to(pp) > 185.: remove(v)
-		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and v.global_position.distance_to(pp) > 120.: remove(v)
+		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and not v.hitched and v.global_position.distance_to(pp) > 120.: remove(v)
 	target = [7, 11, 14][Settings.quality]
 	if n < target: _spawn_traffic(pp)
+## Cars let down off the tow truck stay where they were left. Past a dozen, the oldest may go once it is far away.
+var left: Array[Vehicle] = []
+func leave(v: Vehicle) -> void:
+	left.erase(v); left.append(v); v.keep = true; left.assign(left.filter(func(o): return is_instance_valid(o)))
+	if left.size() > 12: var old: Vehicle = left.pop_front(); old.keep = false
 func remove(v: Vehicle) -> void:
 	for c in v.get_children():
 		if c is Npc: Game.world.crowd.npcs.erase(c)
@@ -122,4 +146,4 @@ func _spawn_traffic(pp: Vector3) -> void:
 		var dir := -signf(off) if rng.randf() < .75 else signf(off); var h := Vector3(dir, 0, 0) if ew else Vector3(0, 0, dir); var p := c + h.cross(Vector3.UP) * 1.8; var gap := p.distance_to(pp)
 		if gap < 62. or gap > 178. or not City.inside(p) or (gap < 118. and Game.world.police._open(pp, p)): continue
 		if cars.any(func(v): return is_instance_valid(v) and v.global_position.distance_to(p) < 14.): continue
-		var taxi := rng.randf() < .28; var at := Transform3D(Basis.looking_at(h), p + Vector3(0, .05, 0)); var v := spawn("sedan", at, Color(.72, .40, .02), {"taxi": true, "age": rng.randf_range(.15, .6)}) if taxi else ordinary(_draw_kind(DRIVEN, rng), at, rng); v.ai = TrafficDriver.new(); v.ai.setup(v, self, h); v.add_child(v.ai); v.engine_on = true; v.lights_on = true; v.locked = false; v.linear_velocity = h * 8.; v.audio_on(); v.make_spray(); Game.world.crowd.add_driver(v); return
+		var taxi := rng.randf() < .16; var at := Transform3D(Basis.looking_at(h), p + Vector3(0, .05, 0)); var v := spawn("sedan", at, Color(.72, .40, .02), {"taxi": true, "age": rng.randf_range(.15, .6)}) if taxi else ordinary(_varied(DRIVEN, rng), at, rng); v.ai = TrafficDriver.new(); v.ai.setup(v, self, h); v.add_child(v.ai); v.engine_on = true; v.lights_on = true; v.locked = false; v.linear_velocity = h * 8.; v.audio_on(); v.make_spray(); Game.world.crowd.add_driver(v); return

@@ -49,7 +49,7 @@ func _north(wide := 0.) -> void: _line(-56, 56, wide, func(a, b, f): _b(a, -30, 
 func _sides(z0 := -16., z1 := 16., wide := 0.) -> void:
 	var open := "alley" if z1 < 16. else N
 	_line(z0, z1, wide, func(a, b, f): _b(42, a, 56, b, f, [open, N, S, open], {2: pick()})); _line(z0, z1, wide, func(a, b, f): _b(-56, a, -42, b, f, [open, N, open, S], {3: pick()}))
-func _full(wide := 0.) -> void: _south(wide); _north(wide); _sides(-16., 16., wide)
+func _full(wide := 0.) -> void: _south(wide); _north(wide); _sides(-16., 16., wide); back_yards(Rect2(-42, -16, 84, 32))
 
 ## Pavement, lamps, meters, rubbish and parking on all four sides.
 func _kerbs() -> void:
@@ -58,7 +58,7 @@ func _kerbs() -> void:
 	for s: float in [-1., 1.]:
 		for x: float in [-42., 0., 42.]: _lamp(Vector3(x + s * 6., y, s * 33.4), Vector3(0, 0, s), 0 if i == dud else (2 if i == dud + 1 else 1)); i += 1
 		for z: float in [-15., 15.]: _lamp(Vector3(s * 59.4, y, z), Vector3(s, 0, 0), 0 if i == dud else 1); i += 1
-		for m in 12: var x := -50. + m * 6.6 + s; if rng.randf() < .75: _meter(Vector3(x, y, s * 33.55))
+		for m in 14: if rng.randf() < .8: _meter(Vector3(-48. + m * 7. + s - 2.9 * s, y, s * 33.55)) # one at the nose of each space
 		for q in 3:
 			var c := Vector3(rng.randf_range(-50, 50), y, s * 30.9)
 			for b in rng.randi_range(3, 7): add_model("trashbag", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.55)), c + Vector3(rng.randf_range(-.9, .9), 0. if b < 5 else .42, rng.randf_range(-.35, .35))))
@@ -66,14 +66,17 @@ func _kerbs() -> void:
 			if rng.randf() < .5: add_model("metal_trash_can", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(-1.7, 0, 0)))
 		var h := Vector3(rng.randf_range(-45, 45), y, s * 33.2); add_model("fire_hydrant", Transform3D(Basis.IDENTITY, h + Vector3(.30, 0, 0)), "new"); add_box(h + Vector3(0, .4, 0), Vector3(.3, .8, .3))
 		if rng.randf() < .6: _mailbox(Vector3(s * 52., y, s * 33.0))
-		for n in 3: _newsbox(Vector3(s * -51. + n * .55, y, s * 33.2), 0. if s > 0 else PI, [Color(.55, .08, .06), Color(.08, .2, .42), Color(.7, .5, .08)][n])
+		for bx: float in [-54.5, 20.]: Props.basket(self, Vector3(bx * s, y, s * 33.0))
+		for n in 3: _newsbox(Vector3(s * -51. + n * .55, y, s * 33.2), PI if s < 0 else 0., [Color(.55, .08, .06), Color(.08, .2, .42), Color(.7, .5, .08)][n])
+		var tee := Mat.ground(true, Color(.74, .73, .69))
+		for m in 15: var x := -51.5 + m * 7. + s; for q: Array in [[.05, 34.95, 36.4], [.45, 36.4, 36.5]]: late.quad(tee, Vector3(x - q[0], .012, maxf(s * q[1], s * q[2])), Vector3(x + q[0], .012, maxf(s * q[1], s * q[2])), Vector3(x + q[0], .012, minf(s * q[1], s * q[2])), Vector3(x - q[0], .012, minf(s * q[1], s * q[2])), Color(0, 1, 0))
 		for x in range(-48, 49, 7): if rng.randf() < .30: parking.append(Transform3D(Basis(Vector3.UP, PI / 2 * s), Vector3(x + s, 0, s * 35.25)))
-		for z: float in [-19., -11., -3., 5., 13.]: if rng.randf() < .30: parking.append(Transform3D(Basis(Vector3.UP, PI if s > 0 else 0.), Vector3(s * 61.25, 0, z)))
+		for z: float in [-21., -14., -7., 0., 7., 14.]: if rng.randf() < .26: parking.append(Transform3D(Basis(Vector3.UP, PI if s > 0 else 0.), Vector3(s * 61.25, 0, z)))
 
 func _yard(r: Rect2, mat: Material, y := .152) -> void:
-	late.quad(mat, Vector3(r.position.x, y, r.end.y), Vector3(r.end.x, y, r.end.y), Vector3(r.end.x, y, r.position.y), Vector3(r.position.x, y, r.position.y), Color(.15, 1, 0)); add_box(Vector3(r.get_center().x, KERB * .5, r.get_center().y), Vector3(r.size.x, KERB, r.size.y))
-func _pole(p: Vector3, col := Color(1, .74, .42), e := 15.) -> void:
-	late.tube(Mat.surf("rust", 1.5, Color(.5, .45, .4), {"metal": .5}), PackedVector3Array([p, p + Vector3(0, 6.4, 0)]), .08, 8); late.cbox(Mat.emissive(col, 20.), p + Vector3(0, 6.45, 0), Vector3(.5, .12, .3)); add_light(p + Vector3(0, 5.6, 0), col, e, 24.); add_box(p + Vector3(0, 2, 0), Vector3(.2, 4, .2))
+	late.quad(mat, Vector3(r.position.x, y, r.end.y), Vector3(r.end.x, y, r.end.y), Vector3(r.end.x, y, r.position.y), Vector3(r.position.x, y, r.position.y), Color(.15, 1, 0) if mat == Mat.ground() else Color.WHITE); add_box(Vector3(r.get_center().x, KERB * .5, r.get_center().y), Vector3(r.size.x, KERB, r.size.y))
+func _pole(p: Vector3, col := Color(1, .74, .42), e := 34.) -> void:
+	late.tube(Mat.surf("rust", 1.5, Color(.5, .45, .4), {"metal": .5}), PackedVector3Array([p, p + Vector3(0, 6.4, 0)]), .08, 8); late.rbox(Props.steel(Color(.25, .25, .26)), p + Vector3(-.34, 6.40, -.22), Vector3(.68, .16, .44), .04); late.rbox(Mat.emissive(col, 9.), p + Vector3(-.27, 6.385, -.16), Vector3(.54, .03, .32), .01); late.lathe(Props.steel(Color(.3, .3, .3)), p, PackedVector2Array([Vector2(.17, 0), Vector2(.17, .05), Vector2(.09, .07)]), 12); add_light(p + Vector3(0, 5.6, 0), col, e, 28.); add_box(p + Vector3(0, 2, 0), Vector3(.2, 4, .2))
 
 ## Bare winter tree.
 func _tree(p: Vector3, h: float) -> void:
@@ -83,9 +86,9 @@ func _limb(m: Material, p: Vector3, dir: Vector3, l: float, r: float, deep: int)
 		var d := (dir + Vector3(rng.randf_range(-1, 1), rng.randf_range(-.15, .5), rng.randf_range(-1, 1)) * .85).normalized(); var e := p + d * l * rng.randf_range(.7, 1.15); late.tube(m, PackedVector3Array([p, p.lerp(e, .5) + Vector3(0, l * .06, 0), e]), r, 4, Color.WHITE, r * .55); if deep > 1: _limb(m, e, d, l * .68, r * .58, deep - 1)
 func _bench(p: Vector3, a: float) -> void:
 	var wd := Mat.surf("wood", 1., Color(.34, .28, .22)); var ir := Mat.surf("rust", 1., Color(.14, .14, .15)); late.xf = Transform3D(Basis(Vector3.UP, a), p)
-	for i in 4: late.box(wd, Vector3(-.9, .42, -.22 + i * .12), Vector3(1.8, .04, .10))
-	for i in 3: late.box(wd, Vector3(-.9, .55 + i * .13, .27 + i * .02), Vector3(1.8, .10, .035))
-	for x: float in [-.75, .75]: late.box(ir, Vector3(x - .03, 0, -.2), Vector3(.06, .42, .06)); late.box(ir, Vector3(x - .03, 0, .24), Vector3(.06, .92, .06)); late.box(ir, Vector3(x - .03, .38, -.2), Vector3(.06, .04, .46))
+	for i in 4: late.rbox(wd, Vector3(-.9, .42, -.22 + i * .12), Vector3(1.8, .04, .10), .009)
+	for i in 3: late.rbox(wd, Vector3(-.9, .55 + i * .13, .27 + i * .02), Vector3(1.8, .10, .035), .009)
+	for x: float in [-.75, .75]: late.rbox(ir, Vector3(x - .03, 0, -.2), Vector3(.06, .42, .06), .009); late.rbox(ir, Vector3(x - .03, 0, .24), Vector3(.06, .92, .06), .009); late.rbox(ir, Vector3(x - .03, .38, -.2), Vector3(.06, .04, .46), .009)
 	late.xf = Transform3D.IDENTITY; add_box(p + Vector3(0, .45, 0), Vector3(1.8, .9, .5), a)
 
 # ---- block types ---------------------------------------------------------------------------------------------
@@ -96,13 +99,30 @@ func _cinema() -> void: # lit marquee over the south pavement
 	for i in 3: add_light(Vector3(-6. + i * 6., 3.7, z + 2.), Color(1, .72, .4), 5., 10., "hum" if i == 1 else "")
 	_blade(Vector3(0, 11., 30.1), "PALADIN", Color(1, .22, .3)); drips.append([Vector3(0, 4.15, z + 3.2), Basis.IDENTITY, 17.])
 
+## A row of parking stalls. Noses stand at z = head; dir is the way out of the stall. ok says which places are open, fill how many are taken.
+const STALL := 2.75; const DEEP := 5.2
+func _stalls(wh: Material, x0: float, n: int, head: float, dir: float, ok: Callable, fill: float) -> void:
+	for i in n + 1:
+		var x := x0 + i * STALL; var l: bool = i > 0 and ok.call(x - STALL * .5); var r: bool = i < n and ok.call(x + STALL * .5); if not l and not r: continue
+		var z0 := minf(head, head + dir * DEEP); late.quad(wh, Vector3(x - .05, .158, z0 + DEEP), Vector3(x + .05, .158, z0 + DEEP), Vector3(x + .05, .158, z0), Vector3(x - .05, .158, z0), Color(0, 1, 0))
+		if not r: continue
+		late.rbox(Mat.surf("concrete", 1.2, Color(.62, .61, .58)), Vector3(x + STALL * .5 - .85, KERB, head + dir * .55 - .08), Vector3(1.7, .11, .16), .03) # wheel stop
+		if rng.randf() < fill * (1.35 if absf(x) < 32. else .6): parking.append(Transform3D(Basis(Vector3.UP, 0. if dir > 0. else PI), Vector3(x + STALL * .5, .15, head + dir * (DEEP * .5 + .25))))
 func _car_park() -> void:
-	_yard(Rect2(-56, 2, 112, 28), Mat.ground()); var wh := Mat.ground(true, Color(.80, .79, .74))
-	for i in 17: var x := -48. + i * 6.; for z: float in [5., 20.]: late.quad(wh, Vector3(x, .158, z + 5.), Vector3(x + .12, .158, z + 5.), Vector3(x + .12, .158, z), Vector3(x, .158, z), Color(0, 1, 0))
-	for i in 16: for z: float in [7.5, 22.5]: if rng.randf() < .38: parking.append(Transform3D(Basis(Vector3.UP, 0. if z < 10. else PI), Vector3(-45. + i * 6., .15, z)))
+	_yard(Rect2(-56, 2, 112, 28), Mat.ground()); _yard(Rect2(-42, -16, 84, 18), Mat.ground()); var wh := Mat.ground(true, Color(.80, .79, .74))
+	# five rows of 2.75 m stalls with 5 to 6 m aisles between them, and a way through the middle from the gate to the back
+	_stalls(wh, -41.25, 30, -14.8, 1., func(_x: float) -> bool: return true, .10)
+	_stalls(wh, -41.25, 30, 1.2, -1., func(x: float) -> bool: return absf(x) > 6., .11)
+	_stalls(wh, -55., 40, 3., 1., func(x: float) -> bool: return absf(x) > 7., .14)
+	for sx: float in [-1., 1.]: # planted strip between the front and the back of the lot
+		late.rbox(Mat.surf("stone", 1.6, Color(.8, .8, .8), {"desat": .6}), Vector3(minf(sx * 7.4, sx * 41.), KERB, 1.35), Vector3(33.6, .20, 1.45), .04); late.quad(Mat.surf("roof", 2.6, Color(.30, .34, .22), {"desat": .2}), Vector3(minf(sx * 7.6, sx * 40.8), .356, 2.65), Vector3(maxf(sx * 7.6, sx * 40.8), .356, 2.65), Vector3(maxf(sx * 7.6, sx * 40.8), .356, 1.5), Vector3(minf(sx * 7.6, sx * 40.8), .356, 1.5))
+		add_box(Vector3(sx * 24.2, .25, 2.07), Vector3(33.6, .4, 1.45)); for i in 3: _tree(Vector3(sx * (12. + i * 13.), KERB, 2.05), rng.randf_range(6., 8.5))
+	_stalls(wh, -55., 40, 19.4, -1., func(x: float) -> bool: return absf(x) > 7., .13)
+	_stalls(wh, -55., 40, 19.4, 1., func(x: float) -> bool: return x < -7. or x > 17., .13)
+	for x: float in [-55., -8.25, 8.25, 55.]: late.quad(wh, Vector3(x - .05, .158, 19.46), Vector3(x + .05, .158, 19.46), Vector3(x + .05, .158, 19.34), Vector3(x - .05, .158, 19.34), Color(0, 1, 0))
 	add_fence(Vector3(-55.6, 0, 29.7), Vector3(-10, 0, 29.7)); add_fence(Vector3(10, 0, 29.7), Vector3(55.6, 0, 29.7)); add_fence(Vector3(55.6, 0, 2), Vector3(55.6, 0, 29.7)); add_fence(Vector3(-55.6, 0, 2), Vector3(-55.6, 0, 29.7))
-	for x: float in [-38., 0., 38.]: _pole(Vector3(x, KERB, 15))
-	var w := Mat.surf("paintedMetal", 1.5, Color(.55, .55, .5), {"desat": .6}); late.box(w, Vector3(10.5, KERB, 24), Vector3(2.4, 2.5, 2.4)); add_box(Vector3(11.7, 1.3, 25.2), Vector3(2.4, 2.6, 2.4)); add_pane(Transform3D(Basis.IDENTITY.scaled(Vector3(1.5, .6, 1)), Vector3(11.7, 1.75, 26.43)), .4, 1.2); add_neon(Transform3D(Basis.IDENTITY, Vector3(11.7, 3.1, 26.5)), "PARK", Color(.2, .6, 1.), .8, 4.)
+	for q: Vector3 in [Vector3(-38.5, KERB, 19.4), Vector3(-19.25, KERB, 19.4), Vector3(19.25, KERB, 19.4), Vector3(-20, KERB, -15.4), Vector3(20, KERB, -15.4), Vector3(38.5, KERB, 19.4)]: _pole(q); late.rbox(Mat.surf("concrete", 1.5, Color(.6, .6, .58)), q + Vector3(-.3, 0, -.3), Vector3(.6, .75, .6), .04)
+	Props.booth(self, Props.at(Vector3(11.9, KERB, 25.0))); Props.rate_board(self, Props.at(Vector3(14.6, KERB, 28.9))); Props.gate(self, Vector3(9.6, KERB, 28.6)); add_neon(Transform3D(Basis.IDENTITY, Vector3(11.9, 3.35, 26.4)), "PARK", Color(.2, .6, 1.), .8, 4.)
 
 func _park() -> void:
 	_yard(Rect2(-56, -30, 112, 60), Mat.surf("concreteDirty", 3., Color(.40, .40, .40))); var soil := Mat.surf("roof", 2.6, Color(.30, .34, .22), {"desat": .2}); var edge := Mat.surf("stone", 1.6, Color(.8, .8, .8), {"desat": .6})
@@ -110,24 +130,27 @@ func _park() -> void:
 		late.box(edge, Vector3(x0 - .15, KERB, z0 - .15), Vector3(28.3, .22, 22.3)); late.quad(soil, Vector3(x0, .40, z0 + 22), Vector3(x0 + 28, .40, z0 + 22), Vector3(x0 + 28, .40, z0), Vector3(x0, .40, z0)); add_box(Vector3(x0 + 14, .2, z0 + 11), Vector3(28.3, .42, 22.3))
 		for i in 4: _tree(Vector3(x0 + 4. + i * 6.7, .38, z0 + rng.randf_range(4, 18)), rng.randf_range(8., 12.))
 		_bench(Vector3(x0 + 9, KERB, z0 + (22.7 if z0 < 0 else -.7)), PI if z0 < 0 else 0.); _bench(Vector3(x0 + 19, KERB, z0 + (22.7 if z0 < 0 else -.7)), PI if z0 < 0 else 0.)
-	for x: float in [-48., -19., 19., 48.]: _pole(Vector3(x, KERB, 0), Color(1, .78, .5), 11.)
+	for x: float in [-48., -19., 19., 48.]: _pole(Vector3(x, KERB, 0), Color(1, .78, .5), 20.)
 	var st := Mat.surf("stone", 1.8, Color(.62, .62, .6), {"desat": .7}); late.lathe(st, Vector3(0, KERB, 0), PackedVector2Array([Vector2(3.2, 0), Vector2(3.2, .55), Vector2(2.9, .6), Vector2(2.8, .35), Vector2(.7, .35), Vector2(.55, 1.6), Vector2(1.3, 1.9), Vector2(1.2, 2.), Vector2(.3, 1.9), Vector2(.2, 2.7), Vector2(0, 2.8)]), 28); add_box(Vector3(0, .8, 0), Vector3(5, 1.6, 5))
 
 func _gas_station() -> void:
-	_yard(Rect2(-56, -16, 112, 46), Mat.ground()); var wh := Mat.surf("plaster", 2., Color(.62, .63, .62), {"desat": .9, "rough_mul": .6}); var red := Mat.surf("plaster", 2., Color(.50, .05, .035), {"desat": .6, "rough_mul": .6})
-	late.box(wh, Vector3(-16, 5.0, 4), Vector3(32, .8, 15)); late.box(red, Vector3(-16.05, 5.2, 3.95), Vector3(32.1, .35, 15.1)); var tube := Mat.emissive(Color(.85, .95, 1.), 7.)
-	for x: float in [-11., 0., 11.]:
-		for z: float in [7.5, 15.5]: late.cbox(tube, Vector3(x, 4.98, z), Vector3(2.4, .05, .5))
-		add_light(Vector3(x, 4.5, 11.5), Color(.82, .93, 1.), 14., 18., "flicker" if x > 5. else ""); late.box(wh, Vector3(x - .15, KERB, 11.3), Vector3(.3, 4.9, .3))
-		_slab(late, Rect2(x - .8, 7.6, 1.6, 7.8)); add_box(Vector3(x, 1, 11.5), Vector3(1.2, 2, 6.5))
-		for z: float in [9., 14.]: late.box(red, Vector3(x - .45, KERB, z - .3), Vector3(.9, 1.7, .6)); late.box(wh, Vector3(x - .4, 1.0, z - .32), Vector3(.8, .6, .64)); late.tube(Mat.surf("leather", 1., Color(.02, .02, .02)), PackedVector3Array([Vector3(x + .46, 1.5, z), Vector3(x + .7, .9, z), Vector3(x + .5, .5, z), Vector3(x + .47, 1.1, z + .1)]), .02, 5)
+	_yard(Rect2(-56, -16, 112, 46), Mat.ground()); var y := KERB
+	late.quad(Mat.surf("concreteDirty", 3.4, Color(.46, .46, .45), {"desat": .7}), Vector3(-17, .156, 20), Vector3(17, .156, 20), Vector3(17, .156, 3), Vector3(-17, .156, 3)) # concrete apron
+	Props.canopy(self, Rect2(-16, 4, 32, 15), 5.0)
+	for x: float in [-11., 0., 11.]: Props.island(self, x, 7.3, 15.7); add_light(Vector3(x, 4.5, 11.5), Color(.84, .93, 1.), 15., 17., "flicker" if x > 5. else "")
 	_b(-54, -14, -30, -2, 1, [S, N, S, N], {0: {"type": "deli", "sign": "TRI-CITY GAS & SNACKS", "style": "box", "color": Color(1, .85, .5), "light": Color(.86, .96, 1.), "energy": 7.}, 2: {"type": "shutter"}})
-	late.tube(wh, PackedVector3Array([Vector3(50, 0, 26), Vector3(50, 8, 26)]), .16, 10); late.box(wh, Vector3(47, 7, 25.7), Vector3(6, 3, .6)); add_box(Vector3(50, 2, 26), Vector3(.4, 4, .4)); for s: float in [-1., 1.]: add_neon(Transform3D(Basis(Vector3.UP, 0. if s > 0 else PI), Vector3(50, 9.1, 26 + s * .34)), "TRI-CITY", Color(1, .25, .1), 1.2, 5.4); add_text(Transform3D(Basis(Vector3.UP, 0. if s > 0 else PI), Vector3(50, 7.7, 26 + s * .34)), "REGULAR 1.09", Color(.05, .05, .05), .6, 5.)
-	for q: Vector3 in [Vector3(30, .15, 22), Vector3(-34, .15, 6), Vector3(36, .15, -6)]: parking.append(Transform3D(Basis(Vector3.UP, 1.2 + q.x * .01), q))
-	_pole(Vector3(40, KERB, -8))
+	var z := -1.45; Props.ice_box(self, Props.at(Vector3(-31.5, y, z))); Props.vending(self, Props.at(Vector3(-33.6, y, z))); Props.propane(self, Props.at(Vector3(-37.0, y, z))); for i in 2: Props.newsbox(self, Props.at(Vector3(-29.8 + i * .55, y, z)), [Color(.55, .08, .06), Color(.08, .2, .42)][i])
+	for x: float in [-28., -24.6, -39., -42.4]: Props.bollard(self, Vector3(x, y, -.4))
+	Props.air(self, Props.at(Vector3(24., y, -3.), -.5)); Props.tank_lids(self, Vector3(20.5, .156, 9.)); Props.price_sign(self, Vector3(49, y, 26))
+	for i in 4: add_model("old_tyre", Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(-44.5, y + .09 + i * .165, -1.4)))
+	var wh := Mat.ground(true, Color(.80, .79, .74)) # customer parking along both ends
+	for e: float in [-1., 1.]:
+		for i in 6: var lz := 4. + i * STALL; late.quad(wh, Vector3(minf(e * 54., e * 48.8), .158, lz + .05), Vector3(maxf(e * 54., e * 48.8), .158, lz + .05), Vector3(maxf(e * 54., e * 48.8), .158, lz - .05), Vector3(minf(e * 54., e * 48.8), .158, lz - .05), Color(0, 1, 0))
+		for i in 5: if rng.randf() < .4: parking.append(Transform3D(Basis(Vector3.UP, -PI / 2 * e), Vector3(e * 51.2, .15, 4. + (i + .5) * STALL)))
+	_pole(Vector3(40, KERB, -8)); _pole(Vector3(-46, KERB, 24))
 
 func _site() -> void: # steel going up behind a plywood fence
-	_yard(Rect2(-56, 0, 112, 30), Mat.surf("concreteDirty", 3., Color(.34, .30, .26))); var st := Mat.surf("rust", 1.4, Color(.55, .34, .24)); var ply := Mat.surf("wood", 1.5, Color(.28, .38, .33)); var slab := Mat.surf("concrete", 2.5, Color(.6, .6, .58))
+	_yard(Rect2(-56, 0, 112, 30), Mat.surf("concreteDirty", 3., Color(.34, .30, .26))); _site_back(); var st := Mat.surf("rust", 1.4, Color(.55, .34, .24)); var ply := Mat.surf("wood", 1.5, Color(.28, .38, .33)); var slab := Mat.surf("concrete", 2.5, Color(.6, .6, .58))
 	for f in 5:
 		var y := KERB + f * 3.6
 		if f > 0: for x in 6: late.box(st, Vector3(-30.2 + x * 12, y - .4, 4), Vector3(.35, .4, 20)); 
@@ -139,12 +162,49 @@ func _site() -> void: # steel going up behind a plywood fence
 	_yard_flood(Vector3(44, 0, 6), Vector3(0, 6, 14)); for x: float in [-20., 4., 28.]: add_light(Vector3(x, 6.6, 14), Color(1, .8, .5), 5., 13., "flicker" if x == 4. else ""); late.cbox(Mat.emissive(Color(1, .8, .5), 12.), Vector3(x, 6.9, 14), Vector3(.12, .16, .12))
 	add_text(Transform3D(Basis.IDENTITY, Vector3(0, 2.25, 29.80)), "MARCHETTI BROS CONSTRUCTION  ·  POST NO BILLS", Color(.8, .78, .7), .34, 24.)
 
+## Behind the steel: the site office, pipe and beam stacks, a heap of dug-out earth and a skip.
+func _site_back() -> void:
+	_yard(Rect2(-42, -16, 84, 16), Mat.surf("concreteDirty", 3., Color(.34, .30, .26))); var y := KERB; var st := Mat.surf("rust", 1.4, Color(.50, .33, .24)); var pipe := Mat.surf("concrete", 2., Color(.6, .6, .58)); var wood := Mat.surf("wood", 1.4, Color(.62, .50, .36))
+	for q: Array in [[-34., Color(.42, .42, .38)], [-22.5, Color(.16, .24, .30)]]: # two site cabins
+		var c := Mat.surf("corrugated", 2., q[1], {"desat": .7}); late.rbox(c, Vector3(q[0], y + .35, -14.6), Vector3(9.4, 2.7, 3.), .06); late.rbox(Props.steel(Color(.3, .3, .3)), Vector3(q[0] - .1, y + 3.05, -14.7), Vector3(9.6, .12, 3.2), .03); late.rbox(Props.rubber(), Vector3(q[0] + .3, y, -14.2), Vector3(8.8, .36, 2.2), .02)
+		for x: float in [1.2, 6.2]: late.rbox(Props.white(), Vector3(q[0] + x, y + 1.35, -11.62), Vector3(1.7, 1.05, .05), .01); late.quad(Mat.emissive(Color(1, .84, .58), 1.6 if x < 2. else .08), Vector3(q[0] + x + .07, y + 1.42, -11.565), Vector3(q[0] + x + 1.63, y + 1.42, -11.565), Vector3(q[0] + x + 1.63, y + 2.33, -11.565), Vector3(q[0] + x + .07, y + 2.33, -11.565))
+		late.rbox(Props.enamel(Color(.14, .16, .15)), Vector3(q[0] + 3.9, y + .4, -11.62), Vector3(.95, 2.1, .06), .012); for i in 2: late.rbox(wood, Vector3(q[0] + 3.8, y, -11.6 + i * .3), Vector3(1.15, .36 - i * .18, .32), .01)
+		add_box(Vector3(q[0] + 4.7, 1.7, -13.1), Vector3(9.4, 3.2, 3.))
+	add_light(Vector3(-23.5, 3.4, -10.), Color(1, .8, .5), 4., 11.)
+	for row in 3: for i in 5 - row: late.xf = Transform3D(Basis(Vector3.BACK, PI / 2), Vector3(4., y + .45 + row * .78, -13.5 + (i + row * .5) * .92)); late.lathe(pipe, Vector3.ZERO, PackedVector2Array([Vector2(.34, -3.), Vector2(.45, -3.), Vector2(.45, 3.), Vector2(.34, 3.), Vector2(.34, -3.)]), 18)
+	late.xf = Transform3D.IDENTITY; add_box(Vector3(4., 1.1, -11.7), Vector3(6., 2.1, 4.6))
+	for i in 12: late.box(st, Vector3(11., y + .12 + (i / 4) * .34, -13.6 + (i % 4) * .55), Vector3(9., .30, .30)) # beams
+	for x: float in [12., 18.5]: late.box(wood, Vector3(x, y, -13.9), Vector3(.18, .12, 2.5))
+	add_box(Vector3(15.5, .7, -12.6), Vector3(9., 1.2, 2.4)); var soil := Mat.surf("roof", 2.2, Color(.34, .25, .17), {"desat": .2, "normal_power": 1.8})
+	for q: Array in [[Vector3(30., y - .1, -9.), 4.6, 2.7], [Vector3(34.6, y - .1, -11.4), 3.4, 1.9], [Vector3(25.8, y - .1, -11.8), 2.8, 1.3]]: var pr := PackedVector2Array(); for j in 9: var f := j / 8.; pr.append(Vector2(q[1] * (1. - f), q[2] * (1. - pow(1. - f, 1.7)) + sin(f * 11. + q[1]) * .10 * (1. - f))); late.lathe(soil, q[0], pr, 22); add_box(q[0] + Vector3(0, q[2] * .35, 0), Vector3(q[1] * 1.15, q[2] * .8, q[1] * 1.15), .6)
+	_dumpster(Vector3(-8., y, -13.8), 1.); _pole(Vector3(0., y, -2.), Color(1, .8, .55)); _pole(Vector3(24., y, -4.), Color(1, .8, .55))
+
+## Behind the ball court: swings, a slide, a sandpit and a handball wall among trees.
+func _playground() -> void:
+	_yard(Rect2(-42, -16, 84, 16), Mat.surf("concreteDirty", 3., Color(.36, .37, .38))); var y := KERB; var red := Props.red(); var blue := Props.enamel(Color(.05, .16, .40), 1.); var st := Props.steel(); var yel := Props.yellow(); var mat_ := Mat.surf("leather", 1.5, Color(.07, .07, .075))
+	late.quad(mat_, Vector3(-30, y + .008, -3.), Vector3(-9, y + .008, -3.), Vector3(-9, y + .008, -13.), Vector3(-30, y + .008, -13.))
+	for sz: float in [-1., 1.]: for x: float in [-28.5, -21.]: late.tube(red, PackedVector3Array([Vector3(x, y, -8. + sz * 1.3), Vector3(x, y + 2.7, -8.)]), .045, 8) # swing frame
+	late.tube(red, PackedVector3Array([Vector3(-28.7, y + 2.7, -8.), Vector3(-20.8, y + 2.7, -8.)]), .05, 8, Color.WHITE, -1., true)
+	for i in 4: var x := -27.4 + i * 1.75; for q: float in [-.24, .24]: late.tube(st, PackedVector3Array([Vector3(x + q, y + 2.68, -8.), Vector3(x + q, y + .55, -8. + (.12 if i % 2 else -.06))]), .008, 4)
+	for i in 4: late.rbox(mat_, Vector3(-27.4 + i * 1.75 - .26, y + .52, -8.12 + (.12 if i % 2 else -.06)), Vector3(.52, .035, .22), .01)
+	for x: float in [-28.5, -21.]: add_box(Vector3(x, 1.3, -8.), Vector3(.2, 2.6, 2.4))
+	late.rbox(blue, Vector3(-13.6, y + 1.7, -9.6), Vector3(1.4, .1, 1.4), .02) # slide
+	for x: float in [-13.5, -12.3]: for z: float in [-9.5, -8.3]: late.tube(blue, PackedVector3Array([Vector3(x, y, z), Vector3(x, y + 2.7, z)]), .035, 7, Color.WHITE, -1., true)
+	late.xf = Transform3D(Basis(Vector3.RIGHT, .62), Vector3(-12.9, y + 1.76, -8.2)); late.rbox(st, Vector3(-.28, -.03, 0), Vector3(.56, .03, 2.95), .01); for x: float in [-.31, .27]: late.rbox(yel, Vector3(x, -.03, 0), Vector3(.04, .2, 2.95), .015)
+	late.xf = Transform3D.IDENTITY; for i in 6: late.tube(yel, PackedVector3Array([Vector3(-13.4, y + .28 + i * .26, -9.75 - (5 - i) * .12), Vector3(-12.4, y + .28 + i * .26, -9.75 - (5 - i) * .12)]), .018, 6)
+	add_box(Vector3(-12.9, .95, -8.), Vector3(1.5, 1.9, 3.8)); var wood := Mat.surf("wood", 1.4, Color(.50, .40, .30))
+	for e: Array in [[Vector3(-4, y, -12), Vector3(6, .3, .22)], [Vector3(-4, y, -6.2), Vector3(6, .3, .22)], [Vector3(-4, y, -12), Vector3(.22, .3, 6)], [Vector3(1.78, y, -12), Vector3(.22, .3, 6)]]: late.rbox(wood, e[0], e[1], .03)
+	late.quad(Mat.surf("roof", 2.2, Color(.62, .54, .40), {"desat": .3}), Vector3(-3.8, y + .16, -6.1), Vector3(1.8, y + .16, -6.1), Vector3(1.8, y + .16, -11.9), Vector3(-3.8, y + .16, -11.9))
+	late.rbox(Mat.surf("concrete", 3., Color(.50, .55, .52)), Vector3(12, y, -14.4), Vector3(14, 4.4, .35), .03); add_box(Vector3(19, 2.2, -14.2), Vector3(14, 4.4, .4)); var wh := Mat.ground(true, Color(.80, .79, .74)) # handball wall and court
+	for q: Rect2 in [Rect2(13, -14, .08, 10), Rect2(25, -14, .08, 10), Rect2(13, -9, 12, .08), Rect2(13, -4, 12.08, .08)]: late.quad(wh, Vector3(q.position.x, .158, q.end.y), Vector3(q.end.x, .158, q.end.y), Vector3(q.end.x, .158, q.position.y), Vector3(q.position.x, .158, q.position.y), Color(0, 1, 0))
+	for q: Vector3 in [Vector3(-38, y, -11), Vector3(-37, y, -4), Vector3(6, y, -12), Vector3(31, y, -10), Vector3(38, y, -5)]: _tree(q, rng.randf_range(7., 10.))
+	_bench(Vector3(-18., y, -2.4), PI); _bench(Vector3(-1., y, -4.6), PI); _pole(Vector3(-32.5, y, -3.), Color(1, .74, .42), 30.); _pole(Vector3(8.5, y, -3.), Color(1, .74, .42), 30.)
+
 func _court() -> void:
-	_yard(Rect2(-56, 0, 112, 30), Mat.surf("concreteDirty", 3., Color(.36, .37, .38))); var wh := Mat.ground(true, Color(.80, .79, .74)); var ir := Mat.surf("rust", 1., Color(.35, .33, .32))
+	_yard(Rect2(-56, 0, 112, 30), Mat.surf("concreteDirty", 3., Color(.36, .37, .38))); _playground(); var wh := Mat.ground(true, Color(.80, .79, .74))
 	for r: Rect2 in [Rect2(-14, 4, 28, .1), Rect2(-14, 26, 28, .1), Rect2(-14, 4, .1, 22), Rect2(14, 4, .1, 22), Rect2(0, 4, .1, 22), Rect2(-14, 12.5, 6, .1), Rect2(-14, 17.5, 6, .1), Rect2(8, 12.5, 6, .1), Rect2(8, 17.5, 6, .1)]: late.quad(wh, Vector3(r.position.x, .158, r.end.y), Vector3(r.end.x, .158, r.end.y), Vector3(r.end.x, .158, r.position.y), Vector3(r.position.x, .158, r.position.y), Color(0, 1, 0))
 	for s: float in [-1., 1.]:
-		var p := Vector3(s * 15.2, KERB, 15); late.tube(ir, PackedVector3Array([p, p + Vector3(0, 3, 0), p + Vector3(-s * 1., 3.4, 0)]), .07, 8); late.cbox(Mat.surf("paintedMetal", 1.2, Color(.7, .7, .68), {"desat": .8}), p + Vector3(-s * 1.05, 3.5, 0), Vector3(.06, 1.05, 1.8)); var ring := PackedVector3Array(); for i in 13: ring.append(p + Vector3(-s * 1.36 + cos(i * TAU / 12) * .23, 3.1, sin(i * TAU / 12) * .23)); 
-		late.tube(Mat.surf("rust", .6, Color(.8, .3, .12)), ring, .015, 5); add_box(p + Vector3(0, 1.5, 0), Vector3(.2, 3, .2)); add_fence(Vector3(s * 20, 0, 1), Vector3(s * 20, 0, 29.6)); _pole(Vector3(s * 21., KERB, 15), Color(.8, .92, 1.), 17.)
+		Props.hoop(self, Props.at(Vector3(s * 14., KERB, 15), -PI * .5 * s)); add_fence(Vector3(s * 20, 0, 1), Vector3(s * 20, 0, 29.6)); _pole(Vector3(s * 21., KERB, 15), Color(.8, .92, 1.), 17.)
 		for i in 3: _tree(Vector3(s * (28. + i * 9.), KERB, rng.randf_range(8, 22)), rng.randf_range(7., 10.)); _bench(Vector3(s * (32. + i * 8.), KERB, 27.5), 0.)
 	add_fence(Vector3(-20, 0, 29.6), Vector3(-3, 0, 29.6)); add_fence(Vector3(3, 0, 29.6), Vector3(20, 0, 29.6))
 

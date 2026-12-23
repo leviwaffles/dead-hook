@@ -42,6 +42,7 @@ var radio: AudioStreamPlayer3D
 var radio_i := -1
 var wheel_grip := 0.0
 var locked_input := false
+var body_yaw := 0.0
 var body_back := 0.13       # keeps the hood and collar behind the eye
 
 
@@ -103,6 +104,12 @@ func _physics_process(dt: float) -> void:
 	prompt_action = "interact"
 	match state:
 		State.FOOT:
+			if can_act():
+				for i in 3:
+					if Input.is_action_just_pressed("view%d" % (i + 1)):
+						cam.set_foot_shot(i + 1)
+				if Input.is_action_just_pressed("camera"):
+					cam.set_foot_shot(cam.foot_shot % 3 + 1)
 			_walk(dt)
 			_fight(dt)
 			_look_for_car(dt)
@@ -204,7 +211,7 @@ func _start_action(kind: String) -> void:
 func _strike() -> void:
 	var target := Game.world.crowd.nearest_in_front(global_position, forward(), 1.75 if action == "punch" else 1.6, 0.62)
 	if target == null:
-		var q := PhysicsRayQueryParameters3D.create(cam.global_position, cam.global_position + forward() * 1.1, 1 | 2, [get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(cam.eye.origin, cam.eye.origin + forward() * 1.1, 1 | 2, [get_rid()])
 		var wall := get_world_3d().direct_space_state.intersect_ray(q)
 		if wall:
 			Sfx.at(Sfx.rand("block", 3), wall.position, -9.0)
@@ -489,8 +496,15 @@ func _drive(dt: float) -> void:
 		cam.toggle_view()
 	if Input.is_action_just_pressed("radio"):
 		_tune_radio((radio_i + 1) % 4)
+	for i in PlayerCamera.SHOTS:
+		if Input.is_action_just_pressed("view%d" % (i + 1)):
+			cam.set_shot(i + 1)
 	if car.hitch:
 		car.hitch.offer(self)
+		if car.hitch.busy(): # stand still while the gear works
+			car.throttle = 0.0
+			car.brake = 0.0
+			car.handbrake = true
 	if Input.is_action_just_pressed("interact"):
 		_exit_car()
 
@@ -518,13 +532,19 @@ func _process(dt: float) -> void:
 		_hands_in_car(dt)
 		return
 	var at := get_global_transform_interpolated().origin
-	var yaw := Basis(Vector3.UP, cam.yaw)
+	var seen := cam.outside()
+	var way := cam.yaw
+	if seen and cam.foot_shot == 2 and combat <= 0.0 and not blocking and state == State.FOOT: # seen from behind, he turns the way he walks
+		way = atan2(-velocity.x, -velocity.z) if Vector3(velocity.x, 0, velocity.z).length() > 0.4 else body_yaw
+	body_yaw = lerp_angle(body_yaw, way, 1.0 - exp(-dt * 11.0)) if seen else way
+	var yaw := Basis(Vector3.UP, body_yaw)
+	body.pose.hide_head = not seen
 	# the running pose leans forward, so slide the body back until its head is behind the camera
 	var ahead := -(body.global_transform.affine_inverse() * body.pose.head_at).z if body.pose.head_at != Vector3.ZERO else 0.0
-	body_back = lerpf(body_back, clampf(ahead + 0.16, 0.13 + maxf(0.0, -cam.pitch) * 0.24, 0.75), 1.0 - exp(-dt * 14.0))
+	body_back = lerpf(body_back, clampf(ahead + 0.16, 0.13 + maxf(0.0, -cam.pitch) * 0.24, 0.75) if not seen else 0.0, 1.0 - exp(-dt * 14.0))
 	body.global_transform = Transform3D(yaw, at + yaw * Vector3(0, 0, body_back))
 	var spd := Vector3(velocity.x, 0, velocity.z).length()
-	var back := velocity.dot(forward()) < -0.3
+	var back := velocity.dot(yaw * Vector3.FORWARD) < -0.3
 	if spd < 0.25:
 		body.play("idle")
 	elif spd < 2.3:
@@ -533,7 +553,7 @@ func _process(dt: float) -> void:
 		body.play("run", spd / 3.1)
 	else:
 		body.play("sprint", spd / 5.0)
-	body.pose.lean = Vector3(clampf(-cam.pitch * 0.35, 0.0, 0.35), 0, 0)
+	body.pose.lean = Vector3(clampf(-cam.pitch * 0.35, 0.0, 0.35) * (0.0 if seen else 1.0), 0, 0)
 	_hands_on_foot(dt)
 
 
@@ -572,7 +592,7 @@ func _hands_on_foot(dt: float) -> void:
 
 ## Places a hand relative to the camera.
 func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
-	var view := cam.global_transform
+	var view := cam.eye if state != State.CAR else cam.global_transform
 	var o := 1.0 if s == "R" else -1.0
 	var dir := view.basis * (Vector3(-o * 0.12, 1.0, -0.3) if action == "shove" else (Vector3(-o * 0.2, 0.9, -0.55) if blocking else Vector3(-o * 0.10, 0.35, -1.0)))
 	var palm := view.basis * (Vector3(-o, 0.0, 0.35) if blocking else (Vector3(0, 0, -1.0) if action == "shove" else Vector3(-o * 0.8, -0.6, 0)))

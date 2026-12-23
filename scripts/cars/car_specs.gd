@@ -47,6 +47,7 @@ const ALL := {
 	"offroad": {"name": "Ironside Drover High Country", "type": "Lifted pickup", "kg": 2450.0, "push": 16800.0, "top": 52.0, "grip": 1.0, "hurt": 0.5, "ram": 1.8, "pay": 1500, "parked": 2, "driven": 2},
 	"dually": {"name": "Ironside Drover Twin", "type": "Dual-wheel pickup", "kg": 3300.0, "push": 20500.0, "top": 50.0, "grip": 1.0, "hurt": 0.45, "ram": 1.9, "pay": 1600, "parked": 0, "driven": 3},
 	# working trucks
+	"crewcab": {"name": "Ironside Drover Crew 8", "type": "Crew cab dually, 8-foot bed", "kg": 3150.0, "push": 21500.0, "top": 52.0, "grip": 1.02, "hurt": 0.45, "ram": 1.9, "pay": 1700, "parked": 3, "driven": 4},
 	"tow": {"name": "Ironside Wrecker", "type": "Tow truck", "kg": 4600.0, "push": 28500.0, "top": 50.0, "grip": 1.0, "hurt": 0.35, "ram": 2.1, "pay": 0, "parked": 0, "driven": 0},
 	"boxtruck": {"name": "Ironside Mover 20", "type": "Box truck", "kg": 4800.0, "push": 24500.0, "top": 41.0, "grip": 0.92, "hurt": 0.45, "ram": 2.0, "pay": 1100, "parked": 0, "driven": 4},
 	"flatbed": {"name": "Ironside Stakebed", "type": "Flatbed truck", "kg": 4700.0, "push": 25500.0, "top": 43.0, "grip": 0.94, "hurt": 0.4, "ram": 2.1, "pay": 1000, "parked": 0, "driven": 3},

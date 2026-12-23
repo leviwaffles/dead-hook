@@ -80,7 +80,8 @@ func _dispatch() -> void:
 		var gap = v.global_position.distance_to(Game.player_pos())
 		if gap > 95.0 and Game.wanted == 0 or (gap > (70.0 if v.driver == null else 170.0) and not v.is_player):
 			units.erase(v)
-			Game.world.traffic.remove(v)
+			if not v.keep and not v.hitched:
+				Game.world.traffic.remove(v)
 	for n in officers():
 		if n.state != Npc.S.DRIVE and n.dist_to_player() > 70.0:
 			Game.world.crowd.npcs.erase(n)

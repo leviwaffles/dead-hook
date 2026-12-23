@@ -1,17 +1,34 @@
 class_name TowHitch extends Node
-## The hook on the back of the tow truck: picks a car up by either end and drags it along on its other axle.
+## The gear on the back of the tow truck. Hooks run out and grab the car, the winch pulls it in, the lift slides under it, closes
+## its claws behind the wheels and raises it. The car then follows on its other axle until it is let down, or dropped on the move.
+enum S { REST, REACH, PULL, GRAB, LIFT, HELD, LOWER, AWAY }
 var truck: Vehicle
 var load: Vehicle
 var end := -1.0              # which end is on the hook: -1 nose, 1 tail
 var axle := Vector3.ZERO     # where the free axle is on the road
+var state := S.REST
+var reach := 0.0             # how far along each movement is, 0 to 1
+var pull := 0.0
+var low := 0.0
+var under := 0.0
+var claw := 1.0
+var raise := 0.0
+var start := Transform3D.IDENTITY
+var haul := 1.0
+var rig: TowRig
+var motor: AudioStreamPlayer3D
 
 
 func setup(v: Vehicle) -> void:
 	truck = v
+	rig = TowRig.new()
+	v.add_child(rig)
+	rig.setup(self)
 
 
-func _hook(raise := 0.0) -> Vector3:
-	return truck.global_transform * Vector3(0, raise, truck.d.length * 0.5 + 0.2)
+## Where the end of a towed car rides, behind the truck.
+func _hook() -> Vector3:
+	return truck.global_transform * Vector3(0, 0, truck.d.length * 0.5 + 0.55)
 
 
 func _end_of(v: Vehicle, s: float) -> Vector3:
@@ -23,7 +40,7 @@ func _candidate() -> Array:
 	var best := []
 	var gap := 3.0
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.mass > 3000.0 or v.linear_velocity.length() > 1.0:
+		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.mass > 3400.0 or v.linear_velocity.length() > 1.0:
 			continue
 		for s: float in [-1.0, 1.0]:
 			var away := _hook().distance_to(_end_of(v, s))
@@ -33,27 +50,47 @@ func _candidate() -> Array:
 	return best
 
 
+## True while the gear is moving a car, when the truck has to stand still.
+func busy() -> bool:
+	return state in [S.REACH, S.PULL, S.GRAB, S.LIFT, S.LOWER]
+
+
 ## Called while the player sits in the truck.
 func offer(p: Player) -> void:
-	if absf(truck.speed) > 1.6:
+	if busy():
+		_show(p)
 		return
 	if load:
-		p.prompt = "Drop the car"
-	else:
-		var c := _candidate()
-		if c.is_empty():
-			return
-		p.prompt = "Hook it up"
+		if absf(truck.speed) < 1.6:
+			p.prompt = "Drop the car"
+			p.prompt_action = "shove"
 		if Input.is_action_just_pressed("shove"):
-			attach(c[0], c[1])
-		p.prompt_action = "shove"
+			if absf(truck.speed) < 1.6:
+				state = S.LOWER
+			else:
+				release() # let go on the move: it rolls away behind
+				p.cam.shake(0.35)
 		return
+	if absf(truck.speed) > 1.6:
+		return
+	var c := _candidate()
+	if c.is_empty():
+		return
+	p.prompt = "Hook it up"
 	p.prompt_action = "shove"
 	if Input.is_action_just_pressed("shove"):
-		release()
+		attach(c[0], c[1])
 
 
-func attach(v: Vehicle, s: float) -> void:
+## The chase camera swings round to watch, unless the player is looking about.
+func _show(p: Player) -> void:
+	if p.cam.view == PlayerCamera.View.CHASE and p.cam.look_idle > 0.5:
+		var goal := Vector2(0.95, -0.05) if state != S.LIFT or raise < 0.75 else Vector2.ZERO
+		p.cam.look = p.cam.look.lerp(goal, 1.0 - exp(-get_physics_process_delta_time() * 2.6))
+
+
+## Starts picking up a car by its nose (-1) or tail (1). at_once skips to the car hanging on the truck.
+func attach(v: Vehicle, s: float, at_once := false) -> void:
 	load = v
 	end = s
 	v.hitched = true
@@ -62,8 +99,16 @@ func attach(v: Vehicle, s: float) -> void:
 	v.collision_mask = 0
 	v.add_collision_exception_with(truck)
 	axle = v.global_transform * Vector3(0, 0, v.d.axles[1 if s < 0.0 else 0])
-	Sfx.at("block_1", _hook(), -2.0, 0.6)
-	Sfx.at("starter", _hook(), -12.0, 0.6)
+	start = v.global_transform
+	pull = 0.0
+	haul = 0.7 + clampf(_hook().distance_to(_end_of(v, s)), 0.0, 3.5) * 0.4
+	if at_once:
+		_all(1.0)
+		state = S.HELD
+	else:
+		_all(0.0)
+		state = S.REACH
+		Sfx.at("chain", _hook(), -4.0)
 	if not v.stolen:
 		v.stolen = true
 		Game.stats.cars += 1
@@ -73,22 +118,47 @@ func attach(v: Vehicle, s: float) -> void:
 			Game.world.crowd.owner_alerted(v)
 
 
+func _all(x: float) -> void:
+	reach = x
+	low = x
+	under = x
+	raise = x
+	claw = 1.0
+
+
+## Lets the car go where it is, at the speed it is moving.
 func release() -> void:
 	var v := load
 	load = null
+	state = S.AWAY
 	if not is_instance_valid(v):
 		return
 	v.hitched = false
+	truck.get_parent().leave(v)
 	v.collision_mask = 1 | 2 | 16
-	v.remove_collision_exception_with(truck)
 	v.freeze = false
 	v.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 	v.idle_frames = 0
-	v.linear_velocity = truck.linear_velocity
-	v.hold()
-	Sfx.at("block_1", v.global_position, -2.0, 0.7)
+	v.linear_velocity = truck.linear_velocity * 0.94
+	v.angular_velocity = Vector3(0, truck.angular_velocity.y, 0)
+	v.last_v = v.linear_velocity
+	if absf(truck.speed) > 1.6:
+		v.coast()
+	else:
+		v.hold()
+	_free(v)
+	Sfx.at("clank", v.global_position, -3.0, 0.8)
 	if Game.world and Game.world.mission:
 		Game.world.mission.dropped(v)
+
+
+## The two may touch again once there is room between them, so a dropped car isn't flung off the truck.
+func _free(v: Vehicle) -> void:
+	while is_instance_valid(v) and is_inside_tree() and v.is_inside_tree() and v != load:
+		if v.global_position.distance_to(truck.global_position) > (v.d.length + truck.d.length) * 0.5 + 0.7 or (absf(truck.speed) < 0.3 and v.linear_velocity.length() < 0.3):
+			v.remove_collision_exception_with(truck)
+			return
+		await get_tree().create_timer(0.1).timeout
 
 
 func _exit_tree() -> void:
@@ -96,15 +166,11 @@ func _exit_tree() -> void:
 		release()
 
 
-func _physics_process(dt: float) -> void:
-	if load == null:
-		return
-	if not is_instance_valid(load):
-		load = null
-		return
+## Where the towed car sits: one end on the gear, raised by up to 34 cm, the other axle trailing on the road.
+func _pose(lift: float) -> Transform3D:
 	var v := load
 	var free: float = v.d.axles[1 if end < 0.0 else 0]
-	var reach := absf(end * v.d.length * 0.5 - free)
+	var arm := absf(end * v.d.length * 0.5 - free)
 	var at := _hook()
 	var ground := truck.global_position.y
 	var back := truck.global_transform.basis.z
@@ -113,17 +179,98 @@ func _physics_process(dt: float) -> void:
 	var dir := axle - at
 	dir.y = 0.0
 	dir = dir.normalized() if dir.length() > 0.1 else back
-	var off := clampf(back.signed_angle_to(dir, Vector3.UP), -1.25, 1.25) # stop short of folding up when reversing
-	dir = back.rotated(Vector3.UP, off)
-	var was := axle
-	axle = Vector3(at.x, ground, at.z) + dir * reach
+	fold = clampf(back.signed_angle_to(dir, Vector3.UP), -1.25, 1.25) # stop short of folding up when reversing
+	dir = back.rotated(Vector3.UP, fold)
+	axle = Vector3(at.x, ground, at.z) + dir * arm
 	var basis := Basis.looking_at(-dir if end < 0.0 else dir)
-	basis = basis * Basis(Vector3.RIGHT, 0.34 / reach * (1.0 if end < 0.0 else -1.0))
-	v.global_transform = Transform3D(basis, axle - basis * Vector3(0, 0, free))
-	var roll := (axle - was).dot(-dir) / float(v.d.wheel_radius) * (1.0 if end < 0.0 else -1.0)
-	for i in ([2, 3] if end < 0.0 else [0, 1]):
-		(v.visual.wheels[i].get_child(0) as Node3D).rotation.x -= roll
+	basis = basis * Basis(Vector3.RIGHT, 0.34 * lift / arm * (1.0 if end < 0.0 else -1.0))
+	return Transform3D(basis, axle - basis * Vector3(0, 0, free))
+
+
+var fold := 0.0
+
+
+func _physics_process(dt: float) -> void:
+	if state not in [S.REST, S.AWAY] and not is_instance_valid(load):
+		load = null
+		state = S.AWAY
+	_hum(state in [S.PULL, S.GRAB, S.LIFT, S.LOWER] or (state == S.AWAY and reach > 0.0))
+	match state:
+		S.REST:
+			return
+		S.AWAY: # everything folds back up
+			claw = move_toward(claw, 0.0 if under > 0.3 else 1.0, dt * 4.0)
+			reach = move_toward(reach, 0.0, dt * 1.4)
+			raise = move_toward(raise, 0.0, dt * 2.0)
+			under = move_toward(under, 0.0, dt * 2.2)
+			if under == 0.0:
+				low = move_toward(low, 0.0, dt * 1.3)
+			if low + reach == 0.0 and claw == 1.0:
+				state = S.REST
+				Sfx.at("clank", _hook(), -12.0, 1.3)
+			return
+		S.REACH:
+			reach = move_toward(reach, 1.0, dt / 0.95)
+			low = move_toward(low, 1.0, dt / 1.2)
+			if reach == 1.0:
+				_knock(1.0, 0.18)
+				state = S.PULL
+		S.PULL:
+			pull = move_toward(pull, 1.0, dt / haul)
+			low = move_toward(low, 1.0, dt / 1.0)
+			claw = move_toward(claw, 0.0, dt * 3.0)
+			if pull == 1.0 and low == 1.0:
+				state = S.GRAB
+		S.GRAB:
+			under = move_toward(under, 1.0, dt / 0.75)
+			if under == 1.0:
+				claw = move_toward(claw, 1.0, dt / 0.35)
+				if claw == 1.0:
+					_knock(0.85, 0.22)
+					state = S.LIFT
+					truck.apply_impulse(Vector3.DOWN * truck.mass * 0.5, truck.global_transform.basis.z * truck.d.length * 0.5)
+		S.LIFT:
+			raise = move_toward(raise, 1.0, dt / 1.2)
+			if raise == 1.0:
+				_knock(0.7, 0.3)
+				state = S.HELD
+		S.LOWER:
+			raise = move_toward(raise, 0.0, dt / 0.75)
+			if raise == 0.0:
+				release()
+				return
+	var v := load
+	var free: float = v.d.axles[1 if end < 0.0 else 0]
+	var was := v.global_transform * Vector3(0, 0, free)
+	var pose := _pose(smoothstep(0.0, 1.0, raise))
+	if state == S.REACH:
+		pose = start
+		axle = start * Vector3(0, 0, free)
+	elif state == S.PULL:
+		pose = start.interpolate_with(pose, smoothstep(0.0, 1.0, pull))
+	v.global_transform = pose
+	var step := (pose * Vector3(0, 0, free) - was).dot(-pose.basis.z) / float(v.d.wheel_radius)
+	for i in ([0, 1, 2, 3] if raise == 0.0 else [2, 3] if end < 0.0 else [0, 1]):
+		(v.visual.wheels[i].get_child(0) as Node3D).rotation.x -= step
 	truck.apply_central_force(-truck.linear_velocity * v.mass * 0.05)
 	v.last_v = truck.linear_velocity
-	if dt > 0.0 and absf(off) > 1.2 and absf(truck.speed) > 2.0:
+	if absf(fold) > 1.2 and absf(truck.speed) > 2.0:
 		truck.slip = maxf(truck.slip, 0.4)
+
+
+## Metal on metal, felt in the cab.
+func _knock(pitch: float, shake: float) -> void:
+	Sfx.at("clank", _hook(), -2.0, pitch)
+	var p := Game.world.player if Game.world else null
+	if p and p.car == truck:
+		p.cam.shake(shake)
+
+
+func _hum(on: bool) -> void:
+	if on and motor == null:
+		motor = Sfx.loop3d("winch", truck, -7.0, 7.0, 60.0)
+	elif not on and motor:
+		motor.queue_free()
+		motor = null
+	if motor:
+		motor.pitch_scale = 0.82 if state == S.LIFT else 1.0

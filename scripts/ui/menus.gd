@@ -225,7 +225,7 @@ func controls(back: Callable) -> void:
 	grid.add_theme_constant_override("h_separation", 48)
 	grid.add_theme_constant_override("v_separation", 3)
 	box.add_child(grid)
-	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Use, break in, get in or out", "E", "Y"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Handbrake (hold and steer to drift)", "Space", "A"], ["Tow truck: hook or drop a car", "F", "X"], ["City map", "M", "D-pad up"], ["Dashboard or chase view", "C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
+	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Use, break in, get in or out", "E", "Y"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Hard brake (add steering to drift)", "Space", "A"], ["Tow truck: hook a car, or drop it (even on the move)", "F", "X"], ["City map", "M", "D-pad up"], ["Camera views (3 on foot, 6 in a car)", "1 to 6, or C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
 		for i in 3:
 			grid.add_child(Style.label(row[i], 28, "BarlowCondBold" if i > 0 and row[0] != "" else "BarlowCond", Style.DIM if i == 0 or row[0] == "" else Style.PALE))
 	_gap(box, 26)
@@ -248,6 +248,7 @@ func settings(back: Callable) -> void:
 	_slider(box, "Music", "music", 0, 1, 0.05)
 	_slider(box, "Mouse sensitivity", "sensitivity", 0.2, 3, 0.1)
 	_slider(box, "Stick sensitivity", "pad_sensitivity", 0.2, 3, 0.1)
+	_slider(box, "Light glare", "glare", 0, 2, 0.1)
 	_slider(box, "Camera shake", "shake", 0, 1.5, 0.1)
 	_choice(box, "Invert look", "invert_y", [false, true], ["Off", "On"])
 	_choice(box, "Motion blur", "motion_blur", [false, true], ["Off", "On"])

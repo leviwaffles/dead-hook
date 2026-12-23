@@ -33,7 +33,7 @@ func setup(k: String, opts := {}) -> void:
 	mesh = null; for m: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false): if mesh == null or m.mesh.get_faces().size() > mesh.mesh.get_faces().size(): mesh = m
 	for m: MeshInstance3D in sk.find_children("*", "MeshInstance3D", true, false): if m != mesh: m.visible = false
 	mesh.gi_mode = GeometryInstance3D.GI_MODE_DISABLED; mesh.extra_cull_margin = 1.; _materials(id, opts); pose = PoseModifier.new(); sk.add_child(pose); pose.prepare(sk)
-	if opts.get("hood", false): _hood(opts.get("cloth", Color(.05, .05, .06)))
+	if opts.get("hood", false) and k != "hood" and k != "jacket": _hood(opts.get("cloth", Color(.05, .05, .06)))
 	if opts.get("mask", false): _mask()
 	if opts.get("beanie", false): _beanie(opts.get("cloth", Color(.06, .05, .05)))
 	if opts.get("umbrella", false): _umbrella(opts.get("ucol", Color(.02, .02, .025)))
@@ -56,10 +56,86 @@ func _shell(k: Kit, m: Material, c: Vector3, r: Vector3, th0: float, th1: float,
 	var q := k.s(m); var o := q.v.size(); var A := 26; var B := 14
 	for i in A + 1: for j in B + 1: var th := lerpf(th0, th1, float(i) / A); var ph := lerpf(ph0, ph1, float(j) / B); var n := Vector3(sin(ph) * sin(th), cos(ph), sin(ph) * cos(th)); var w := 1. + jit * sin(th * 9. + ph * 7.) * sin(ph * 11.); q.v.append(c + n * r * w); q.n.append((n / r).normalized()); q.c.append(Color.WHITE); q.u.append(Vector2(th, ph))
 	for i in A: for j in B: var p := o + i * (B + 1) + j; q.i.append_array([p, p + B + 1, p + 1, p + 1, p + B + 1, p + B + 2])
-func _cloth(c: Color) -> Material: var m := Mat.std("denim", 9., c * 2.2, 0., .8).duplicate(); m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.albedo_texture = null; m.albedo_color = c; return m
-func _hood(c: Color) -> void: var k := Kit.new(); var h := _head() + Vector3(0, .075, .005); var m := _cloth(c); _shell(k, m, h, Vector3(.145, .168, .172), .80, TAU - .80, .02, 2.25, .018); _shell(k, m, h + Vector3(0, .012, .015), Vector3(.148, .167, .182), -.95, .95, .02, .86, .01); _shell(k, m, h + Vector3(0, -.15, -.03), Vector3(.150, .075, .125), 0, TAU, 1.1, 2.3, .02); _attach("Head", k)
-func _mask() -> void: var k := Kit.new(); _shell(k, _cloth(Color(.03, .03, .035)), _head() + Vector3(0, .055, .012), Vector3(.088, .118, .112), -1.7, 1.7, 1.42, 2.5, .008); _attach("Head", k)
-func _beanie(c: Color) -> void: var k := Kit.new(); var h := _head() + Vector3(0, .090, .007); _shell(k, _cloth(c), h, Vector3(.106, .131, .138), 0, TAU, .02, 1.36, .012); _shell(k, _cloth(c * .8), h, Vector3(.110, .134, .143), 0, TAU, 1.16, 1.46, .006); _attach("Head", k)
+func _cloth(c: Color) -> Material:
+	var m: StandardMaterial3D = Mat.std("denim", 9., c * 2.2, 0., .8).duplicate(); m.cull_mode = BaseMaterial3D.CULL_DISABLED; m.albedo_texture = null; m.albedo_color = c; m.roughness_texture = null; m.roughness = .96; m.metallic = 0.; m.metallic_specular = .12; return m
+func _bind_fix() -> Transform3D:
+	var fix := Transform3D.IDENTITY; var hb := sk.find_bone("Bip01 Head") # vertices are stored in the pose the model was bound in
+	if mesh.skin:
+		for i in mesh.skin.get_bind_count():
+			if mesh.skin.get_bind_bone(i) == hb or String(mesh.skin.get_bind_name(i)) == sk.get_bone_name(hb): fix = sk.get_bone_global_rest(hb) * mesh.skin.get_bind_pose(i)
+	return fix
+static var skulls := {}
+## The space the head and hair really take up at rest (model space), so headwear fits every person.
+func _skull() -> AABB:
+	if skulls.has(key): return skulls[key]
+	var h := _head(); var box := AABB(h + Vector3(0, .10, .01), Vector3.ZERO)
+	var fix := _bind_fix()
+	for i in mesh.mesh.get_surface_count():
+		for q: Vector3 in mesh.mesh.surface_get_arrays(i)[Mesh.ARRAY_VERTEX]:
+			var v := fix * q
+			if v.y > h.y + .075 and absf(v.x - h.x) < .2 and absf(v.z - h.z) < .2: box = box.expand(v)
+	skulls[key] = box; return box
+## A worn hood: snug over the crown, open round the face with a rolled hem, gathered at the back, and a cowl that lies on the collar.
+func _hood(c: Color) -> void:
+	var k := Kit.new(); var m := _cloth(c); var o := _head() + Vector3(0, .078, 0); var sk_ := _skull()
+	var wide := clampf((sk_.size.x * .5 + .014) / .105, .95, 1.35); var tall := clampf((sk_.end.y + .014 - o.y) / .146, .95, 1.4); var deep := clampf((o.z - sk_.position.z + .024) / .150, .9, 1.4)
+	var at := func(s: float, a: float) -> Vector3: # s: face to back, a: angle from the crown down each side
+		var low := smoothstep(1.1, 2.5, absf(a)); var shut := sqrt(maxf(0., 1. - pow(maxf(0., (s - .45) / .55), 2.6)))
+		var w := lerpf(.092, .114, smoothstep(0., .4, s)) * lerpf(.10, 1., shut); var h := lerpf(.142, .150, smoothstep(0., .35, s)) * lerpf(.25, 1., shut) * (1. + .045 * exp(-a * a * 14.))
+		var fold := .0045 * sin(a * 6. + s * 8.) * smoothstep(.15, .7, s) + .003 * sin(a * 13. - s * 17.) * low
+		var up := cos(a) * (h + fold) - .012 * smoothstep(.5, 1., s); var back_z := lerpf(-.158, -.108, low) * deep
+		return o + Vector3(sin(a) * (w * wide + fold) * (1. - low * .20), up * (tall if up > 0. else 1.), lerpf(lerpf(maxf(.112, sk_.end.z - o.z + .002), .070, low), back_z, s))
+	_drape(k, m, at, 0., 1., -2.5, 2.5, 20, 34)
+	var hem := PackedVector3Array(); for i in 25: hem.append(at.call(0., lerpf(-2.5, 2.5, i / 24.)))
+	k.tube(m, hem, .0065, 6)
+	var neck := _head() + Vector3(0, -.052, -.018)
+	_drape(k, m, func(s: float, a: float) -> Vector3:
+		var r := lerpf(1., 1.52, pow(s, .8)) + .035 * sin(a * 5. + s * 4.) * s; var back_ := maxf(0., -cos(a))
+		return neck + Vector3(sin(a) * .088 * r, .035 - s * .092 + sin(s * PI) * (.010 + .018 * back_), cos(a) * .092 * r - .022 * back_ * s), 0., 1., -PI, PI, 8, 36)
+	_attach("Head", k)
+func _drape(k: Kit, m: Material, at: Callable, s0: float, s1: float, a0: float, a1: float, ns: int, na: int) -> void:
+	var q := k.s(m); var o := q.v.size()
+	for i in ns + 1: for j in na + 1:
+		var s := lerpf(s0, s1, float(i) / ns); var a := lerpf(a0, a1, float(j) / na); var p: Vector3 = at.call(s, a); var ds: Vector3 = at.call(minf(s + .02, 1.), a) - at.call(maxf(s - .02, 0.), a); var da: Vector3 = at.call(s, a + .03) - at.call(s, a - .03)
+		var n := ds.cross(da).normalized(); if n == Vector3.ZERO: n = Vector3.BACK * -1.
+		q.v.append(p); q.n.append(n); q.c.append(Color.WHITE); q.u.append(Vector2(a, s))
+	# make the normals face away from the head
+	var mid := Vector3.ZERO; for i in range(o, q.v.size()): mid += q.v[i] / float(q.v.size() - o)
+	var out := 0.; for i in range(o, q.v.size()): out += q.n[i].dot(q.v[i] - mid)
+	if out < 0.: for i in range(o, q.v.size()): q.n[i] = -q.n[i]
+	for i in ns: for j in na: var p := o + i * (na + 1) + j; k._tri(q, p, p + na + 1, p + 1, q.n[p] + q.n[p + 1]); k._tri(q, p + 1, p + na + 1, p + na + 2, q.n[p + 1] + q.n[p + na + 2])
+func _hem(v: Vector3, h: Vector3) -> float: return h.y + .072 - .022 * smoothstep(.03, .08, absf(v.x - h.x))
+## A bandana over nose and mouth. Made from the person's own face surface, pushed out a few millimetres, so it fits every face.
+func _mask() -> void:
+	var k := Kit.new(); var q := k.s(_cloth(Color(.055, .055, .065))); var h := _head(); var fix := _bind_fix()
+	for i in mesh.mesh.get_surface_count():
+		var arr := mesh.mesh.surface_get_arrays(i); var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]; var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]; var ids: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var have := {}
+		for t in range(0, ids.size(), 3):
+			var on := false
+			for e in 3: # keep triangles that reach below the edge; what sticks out above it is folded down to it, for a clean hem
+				var v := fix * vs[ids[t + e]]
+				if v.y < _hem(v, h): on = true
+			for e in 3:
+				var v := fix * vs[ids[t + e]]
+				if v.y > _hem(v, h) + .02 or v.y < h.y - .035 or v.z < h.z + .012 or absf(v.x - h.x) > .1: on = false; break
+			if not on: continue
+			for e in 3:
+				var id := ids[t + e]
+				if not have.has(id):
+					var n := (fix.basis * ns[id]).normalized(); have[id] = q.v.size(); var at := fix * vs[id] + n * .006; at.y = minf(at.y, _hem(at, h)); q.v.append(at); q.n.append(n); q.c.append(Color.WHITE); q.u.append(Vector2.ZERO)
+				q.i.append(have[id])
+	if q.i.size() > 0: _attach("Head", k)
+## Ribbed knit cap pulled down to the brow, with a turned-up cuff and a soft top.
+func _beanie(c: Color) -> void:
+	var k := Kit.new(); var b := _skull(); var mid := Vector3(b.get_center().x, _head().y + .148, b.get_center().z); var rx := b.size.x * .5 + .006; var rz := b.size.z * .5 + .006; var up := b.end.y - mid.y + .016
+	_drape(k, _cloth(c), func(s: float, a: float) -> Vector3:
+		var ph := s * PI * .5; var r := pow(sin(ph), .72); var rib := 1. + .012 * sin(a * 44.) * smoothstep(.25, .8, s)
+		return mid + Vector3(sin(a) * rx * r * rib, cos(ph) * up + .006 * sin(a * 3. + 1.) * (1. - s), cos(a) * rz * r * rib - .012 * (1. - s)), .01, 1., -PI, PI, 12, 132)
+	_drape(k, _cloth(c * .85), func(s: float, a: float) -> Vector3:
+		var bulge := 1. + .035 * sin(PI * clampf(s, 0., 1.)) + .014 * sin(a * 44.)
+		return mid + Vector3(sin(a) * rx * bulge, .024 - s * .052 - .010 * cos(a), cos(a) * rz * bulge), 0., 1., -PI, PI, 5, 132)
+	_attach("Head", k)
 func _umbrella(c: Color) -> void:
 	umbrella = Node3D.new(); add_child(umbrella); var k := Kit.new(); var m := _cloth(c); m.roughness = .35; m.backlight_enabled = true; m.backlight = c * .6; var N := 8; var R := .56
 	var rib := func(ang: float, t: float) -> Vector3:

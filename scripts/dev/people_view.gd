@@ -11,4 +11,10 @@ func _ready() -> void:
 		i += 1
 	var c := Camera3D.new(); add_child(c); c.position = Vector3(0, 1.5, -6.2); c.look_at(Vector3(0, 1.0, 0)); c.fov = 72 * 9. / 16.
 	for f in 50: await get_tree().process_frame
-	get_viewport().get_texture().get_image().save_png("shots/tmp/people.png"); get_tree().quit()
+	get_viewport().get_texture().get_image().save_png("shots/tmp/people.png")
+	for v in [["heads_a", Vector3(3.4, 1.72, -2.1), Vector3(3.1, 1.62, 0)], ["heads_b", Vector3(-4.6, 1.72, -1.9), Vector3(-4.2, 1.62, 0)], ["heads_c", Vector3(-2.6, 1.72, -1.7), Vector3(-2.5, 1.62, 0)]]:
+		c.look_at_from_position(v[1], v[2]); c.fov = 32
+		for f in 6: await get_tree().process_frame
+		get_viewport().get_texture().get_image().save_png("shots/tmp/%s.png" % v[0])
+	for k in Human.skulls: print(k, " ", Human.skulls[k])
+	get_tree().quit()

@@ -114,3 +114,15 @@ if exists(Y):
         for at, g in ((0., 1.), (.11 + .03 * i, .7), (.24 + .04 * i, .35)):
             u = np.clip(t - at, 0, None); y += (t >= at) * g * (np.sin(2 * np.pi * (46 + 6 * i) * u) * np.exp(-u * 17) + .5 * norm(bp(noise(n), 120, 700)) * np.exp(-u * 24) + .12 * norm(bp(noise(n), 1800, 6000)) * np.exp(-u * 13))
         save(f'bodyfall_{i}', fade(y))
+# --- tow gear: an electric winch, a chain running out, and steel dropping home
+def ring(fs, ds, gs, n): t = np.arange(n) / SR; return sum(g * np.sin(2 * np.pi * f * t + i) * np.exp(-t * d) for i, (f, d, g) in enumerate(zip(fs, ds, gs)))
+def tow():
+    t = T(3.); w = 2 * np.pi * np.cumsum(118 + 2.5 * np.sin(2 * np.pi * 1.7 * t) + 1.2 * np.sin(2 * np.pi * 5.1 * t)) / SR; x = .5 * np.sin(w) + .32 * np.sin(2 * w + .4) + .2 * np.sin(5 * w) + .12 * np.sin(11 * w + 1) + .08 * np.sin(17 * w)
+    x *= .82 + .18 * np.sin(w / 4); tick = np.zeros(len(t)); tick[::int(SR / 15)] = 1; tick = fftconvolve(tick, ring([1900, 3170, 4420], [90, 120, 160], [1, .6, .4], int(.05 * SR)))[:len(t)]
+    save('winch', loop(lp(norm(x) + .30 * tick + .10 * bp(noise(len(t)), 300, 2400), 5200)), p=.7)
+    n = int(1.1 * SR); y = np.zeros(n)
+    for i in range(17): a = int((.03 + i * .052 + rng.uniform(-.012, .012)) * SR); k = rng.uniform(.85, 1.2); h = ring([2350 * k, 3890 * k, 5210 * k, 7100 * k], [55, 70, 95, 130], [1, .8, .5, .3], int(.12 * SR)) * rng.uniform(.35, 1.); y[a:a + len(h)] += h[:n - a]
+    save('chain', fade(rev(y, .8, .2)), p=.6)
+    n = int(.9 * SR); t = np.arange(n) / SR; y = ring([212, 347, 561, 893, 1480, 2210, 3350], [9, 11, 14, 18, 26, 34, 48], [.9, .8, .75, .55, .45, .3, .2], n) + 1.1 * np.sin(2 * np.pi * (58 * t + 1.6 * (1 - np.exp(-t * 40)))) * np.exp(-t * 20) + .8 * bp(noise(n), 700, 5200) * np.exp(-t * 120)
+    save('clank', fade(np.tanh(rev(y, .7, .18)[:n] * 1.1)), p=.8)
+tow()

@@ -614,6 +614,37 @@ func handling() -> void:
 				Input.action_release("handbrake")
 		await snap("turn")
 		release()
+	# the promise: speed alone never starts a slide, Space alone brakes straight, Space with A or D slides
+	for q: Array in [["fast, steering hard", 34.0, "right", false], ["fast, left right left", 34.0, "swerve", false], ["Space alone", 30.0, "", true], ["Space and D", 20.0, "right", true]]:
+		car.global_transform = Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(-330, 0.1, 40.0))
+		car.linear_velocity = Vector3(q[1], 0, 0)
+		car.angular_velocity = Vector3.ZERO
+		car.reset_physics_interpolation()
+		car.last_v = car.linear_velocity
+		car.drift = 0.0
+		car.path = 0.0
+		await secs(0.15)
+		var worst := 0.0
+		var slid := 0.0
+		if q[3]:
+			Input.action_press("handbrake")
+		else:
+			Input.action_press("gas")
+		for i in 66:
+			var side: String = q[2]
+			if side == "swerve":
+				side = "left" if (i / 22) % 2 == 0 else "right"
+			for a: String in ["left", "right"]:
+				if a == side:
+					Input.action_press(a)
+				else:
+					Input.action_release(a)
+			await get_tree().physics_frame
+			worst = maxf(worst, absf(rad_to_deg(car.beta)))
+			slid = maxf(slid, car.drift)
+		print("  [%s] tail out %.0f deg, drift %.1f, speed %.0f to %.0f m/s" % [q[0], worst, slid, q[1], car.speed])
+		release()
+
 
 
 func drive_line(x: float) -> void:
@@ -1080,7 +1111,7 @@ func _play_step(m: Mission, s: Dictionary) -> void:
 			await secs(0.8)
 			print("     hook offered: '", p.prompt, "'")
 			await tap("shove")
-			await secs(0.6)
+			await secs(7.0)
 		"drop":
 			if p.car != tow:
 				await _get_in(tow)
@@ -1188,12 +1219,13 @@ func roam() -> void:
 	print("  tow: '", p.prompt, "' speed ", tr.tow.speed)
 	await tap("shove")
 	Game.set_wanted(0)
-	print("  hooked ", tr.tow.hitch.load == junk)
+	await secs(7.0)
+	print("  hooked ", tr.tow.hitch.load == junk, " state ", tr.tow.hitch.state)
 	await drive_to(Vector3(17, 0, -19), 60.0, 9.0)
 	await _halt()
 	print("  yard: '", p.prompt, "'")
 	await tap("shove")
-	await secs(0.3)
+	await secs(1.5)
 	print("  cash after tow ", Save.cash)
 	Game.set_wanted(2)
 	await tap("interact")
@@ -1431,7 +1463,6 @@ func hookup() -> void:
 	var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-17.0, 0.05, 38.2)), Color(0.2, 0.2, 0.2), {"age": 0.1})
 	await secs(0.5)
 	t.hitch.attach(v, -1.0)
-	await secs(1.0)
 	var cam := Camera3D.new()
 	main.add_child(cam)
 	cam.fov = 50
@@ -1442,6 +1473,11 @@ func hookup() -> void:
 	l.light_energy = 6.0
 	main.add_child(l)
 	l.global_position = Vector3(-19, 5, 44)
+	cam.look_at_from_position(Vector3(-17.5, 1.7, 42.5), Vector3(-20.0, 0.7, 38.2))
+	for i in 9: # the whole hook-up, step by step
+		await snap("step%d_%s" % [i, TowHitch.S.keys()[t.hitch.state].to_lower()])
+		await secs(0.8)
+	print("  hooked: load ", t.hitch.load == v, " state ", TowHitch.S.keys()[t.hitch.state])
 	for o: Array in [["side", Vector3(-20, 1.2, 46.5), Vector3(-20, 1.2, 38)], ["low", Vector3(-20.3, 0.5, 41), Vector3(-22.5, 0.6, 38)]]:
 		cam.look_at_from_position(o[1], o[2])
 		await secs(0.4)
@@ -1526,3 +1562,168 @@ func failures() -> void:
 			await snap("fail%d" % q[0])
 			if q[0] == 3:
 				break
+
+
+## Photographs every kind of block from straight above for the map (run through tools/map-photos.sh).
+func mapphotos() -> void:
+	await begin(1)
+	var w: Node = main.session
+	w.mission.set_physics_process(false)
+	w.traffic.set_process(false)
+	w.crowd.set_process(false)
+	for v in w.traffic.cars.duplicate():
+		w.traffic.remove(v)
+	for n in w.crowd.npcs:
+		n.visible = false
+	p.body.visible = false
+	w.weather.set_kind("overcast", true)
+	w.weather.set_process(false)
+	for l in w.weather.layers:
+		l.visible = false
+	Game.set_mode(Game.Mode.CUTSCENE)
+	for c: CanvasLayer in main.find_children("*", "CanvasLayer", true, false):
+		c.visible = false
+	var sun: DirectionalLight3D = w.weather.flash_light
+	sun.visible = true
+	sun.rotation_degrees = Vector3(-69, 34, 0)
+	sun.light_energy = 1.1
+	sun.light_color = Color(0.80, 0.88, 1.0)
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 220.0
+	var env := Environment.new()
+	env.background_mode = Environment.BG_COLOR
+	env.background_color = Color(0.02, 0.025, 0.03)
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(0.50, 0.60, 0.78)
+	env.ambient_light_energy = 2.1
+	env.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.tonemap_exposure = 2.3
+	env.ssao_enabled = true
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.environment = env
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.keep_aspect = Camera3D.KEEP_HEIGHT
+	cam.size = City.PZ
+	cam.near = 1.0
+	cam.far = 160.0
+	cam.rotation_degrees = Vector3(-90, 0, 0)
+	cam.make_current()
+	w.city.skyline.visible = false
+	var spot := {}
+	for x in range(-City.EDGE + 1, City.EDGE):
+		for z in range(-City.EDGE + 1, City.EDGE):
+			var c := Vector2i(x, z)
+			var turned := posmod(x * 7 + z * 11 + x * z, 2) == 1
+			if not City.by_hand(c) and not turned and not spot.has(City.kind_at(c)):
+				spot[City.kind_at(c)] = c
+	for z in [-1, 0, 1]:
+		spot[14 + z] = Vector2i(0, z)
+	for n: int in spot:
+		cam.position = City.cell_pos(spot[n]) + Vector3(0, 90, 0)
+		await secs(0.4)
+		for l: Light3D in w.city.find_children("*", "Light3D", true, false):
+			l.distance_fade_enabled = false
+		await secs(0.5)
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("%s_%02d.png" % [pre, n])
+	print("  photographed ", spot.size(), " blocks: ", spot.keys())
+
+
+## The three views on foot, then a car let go of at speed: it has to roll clear, stay, and still be there after a long drive.
+func onfoot() -> void:
+	await begin(1)
+	var w: Node = main.session
+	w.mission.set_physics_process(false)
+	p.place(Vector3(-20, 0.2, -32), PI * 0.5)
+	for i in [1, 2, 3]:
+		await tap("view%d" % i)
+		await secs(1.0)
+		print("  view %d: camera %.2f m from the eye, head hidden %s" % [i, p.cam.global_position.distance_to(p.cam.eye.origin), p.body.pose.hide_head])
+		await snap("view%d" % i)
+	Input.action_press("fwd")
+	await secs(1.2)
+	await snap("shoulder_walk")
+	release()
+	Input.action_release("fwd")
+	await tap("punch")
+	await secs(0.1)
+	await snap("shoulder_punch")
+	await tap("view2")
+	Input.action_press("back")
+	await secs(1.0)
+	await snap("behind_turned")
+	Input.action_release("back")
+	await tap("view1")
+	var tr: Traffic = w.traffic
+	tr.set_process(false)
+	var t := tr.tow
+	t.wake()
+	t.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-24, 0.05, 38.2))
+	t.reset_physics_interpolation()
+	var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-17.0, 0.05, 38.2)), Color(0.2, 0.2, 0.2), {"age": 0.1})
+	await secs(0.5)
+	p.place(t.door_pos(-1.0), 0.0)
+	p._enter(t)
+	t.hitch.attach(v, -1.0, true)
+	await secs(1.0)
+	Input.action_press("gas")
+	await secs(4.0)
+	print("  towing at %.1f m/s, load %s" % [t.speed, t.hitch.load == v])
+	await snap("towing")
+	print("  towing, freed by hand ", t.hitch.busy())
+	await tap("shove")
+	await secs(0.6)
+	await snap("let_go")
+	await secs(1.5)
+	print("  let go: load %s, gap %.1f m, truck %.1f m/s, car upright %.2f" % [t.hitch.load == null, t.global_position.distance_to(v.global_position), t.speed, v.global_basis.y.y])
+	release()
+	tr.set_process(true)
+	await secs(4.0)
+	var at := v.global_position
+	t.global_position += Vector3(-330, 0, 0)
+	t.reset_physics_interpolation()
+	await secs(6.0)
+	print("  after 330 m: still there %s, moved %.2f m" % [is_instance_valid(v), v.global_position.distance_to(at) if is_instance_valid(v) else -1.0])
+
+
+## How varied the streets are: what is parked near three places, how often a kind repeats, and what drives past. Run with --mix for a random session.
+func variety() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	for at: Vector3 in [Vector3(-20, 0.2, -32), Vector3(330, 0.2, 32), Vector3(-330, 0.2, -232)]:
+		p.place(at, 0.0)
+		await secs(8.0)
+		var still := {}
+		var moving := {}
+		for v in tr.cars:
+			var into := moving if v.ai else still
+			into[v.kind] = into.get(v.kind, 0) + 1
+		print("  parked %d of %d kinds, most of one %d | moving %d of %d kinds | %s" % [still.values().reduce(func(a, b): return a + b, 0), still.size(), still.values().max(), moving.values().reduce(func(a, b): return a + b, 0), moving.size(), " ".join(still.keys().slice(0, 9))])
+
+
+## Pictures of the filled-in places and the rebuilt street furniture.
+func places() -> void:
+	await begin(1)
+	var w: Node = main.session
+	w.mission.set_physics_process(false)
+	Game.set_mode(Game.Mode.CUTSCENE)
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.fov = 62
+	cam.make_current()
+	var spot := {}
+	for x in range(-5, 6):
+		for z in range(-5, 6):
+			var c := Vector2i(x, z)
+			if not City.by_hand(c) and posmod(x * 7 + z * 11 + x * z, 2) == 0 and not spot.has(City.kind_at(c)):
+				spot[City.kind_at(c)] = City.cell_pos(c)
+	for s: Array in [["gas", 6, Vector3(22, 3.2, 27), Vector3(0, 1.8, 11)], ["pump", 6, Vector3(-7.6, 1.9, 6.2), Vector3(-11, 1.35, 9.6)], ["shop", 6, Vector3(-28, 2.0, 6), Vector3(-35, 1.2, -2)], ["price", 6, Vector3(40, 2.0, 33), Vector3(49, 4.0, 26)], ["lot", 4, Vector3(-14, 6.5, 27), Vector3(8, 0, 2)], ["lotback", 4, Vector3(16, 2.2, -3.0), Vector3(-10, 1.0, -14)], ["playground", 8, Vector3(2, 2.6, 1.5), Vector3(-20, 1.0, -10)], ["site", 7, Vector3(8, 2.6, -1.5), Vector3(-12, 1.0, -13)], ["siteheap", 7, Vector3(6, 2.6, -1.5), Vector3(26, 1.0, -11)], ["yard", 99, Vector3(23, 2.6, -13), Vector3(36, 1.0, -8.5)], ["office", 99, Vector3(11, 2.2, -15), Vector3(14, 1.6, -7.5)], ["corner", 99, Vector3(-50, 1.9, 36.5), Vector3(-53, 1.0, 32)]]:
+		var o: Vector3 = spot.get(s[1], Vector3.ZERO)
+		p.place(o + Vector3(0, 0.3, 36), 0.0)
+		cam.position = o + s[2]
+		await secs(1.2)
+		cam.look_at_from_position(o + s[2], o + s[3])
+		await secs(1.0)
+		await snap(s[0])

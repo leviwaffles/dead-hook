@@ -71,8 +71,22 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Tow truck**: rebuilt as a twin-boom wrecker with dual rear wheels, bull bar and stacks. It went from 2.9 to 4.6 tonnes, with an engine to match.
 - **Chase camera** rests about half a metre higher, and further back and higher again behind trucks.
 - **Wrecking the car fails the job**: every delivery now has a damage limit, shown as a condition bar. Night 3 ("keep it clean") fails after one hard crash, the others after about two to five. Damage from police ramming counts for about a third, or chases would fail through no fault of the player. A dead tow truck fails the towing nights instead of leaving them stuck.
-- Long trucks only drive in traffic and never park, because the kerb spaces are too short for them.
+- Long trucks only drive in traffic and mostly never park, because the kerb spaces are too short for them.
 - `scenes/ram_lab.tscn` measures speed, cornering and ramming for every vehicle; `scenes/sleep_lab.tscn` checks they settle when parked.
+
+## Version 1.4.0: requests from playing it
+
+- **Towing** is a sequence now: cables run out, the hooks catch the car, the winch pulls it in, the lift slides under and the claws close. F drops the car at any speed. Dropped cars stay where they stop; the last twelve are kept.
+- **Drifting** starts only with Space plus steering. Space alone is a hard straight brake, and outside a drift the car's tail is held in line at any speed.
+- **Views**: 1 to 6 in a car. On foot 1 is first person, 2 behind, 3 over the shoulder with a crosshair that lights up when a punch would land.
+- **Map**: the game photographs each of its own block types from above, and the map lays those out as the streets do, with live traffic on top.
+- **Street props** (`scripts/world/props.gd`): gas pumps with hoses and nozzles, canopy, price board, ice box, vending machine, air machine, meters, mailboxes, newspaper boxes, signal hoods, booth, hoops.
+- **Hoods**: the round balls on some heads were raincoat hoods modelled as a loose egg-shaped shell. They are fitted hoods now.
+- **Glare**: glow and lamp haze cut by about half, with a slider in Settings.
+- **Different cars every session**: parking places and traffic use a new random seed each time you play (fixed in tests), and a kind can't come up again until eleven others have. A test counted about 30 kinds among 60 parked cars.
+- **Parking**: the lots had stalls 6 m wide. They are 2.75 by 5.2 m now, with driving aisles, wheel stops and a gate, and kerb spaces are marked, one meter each.
+- **Blank ground filled**: behind the car park (more stalls), the ball court (playground), the building site (cabins, pipes, earth), the east corner of the tow yard (container, racks, tyres), and back yards inside every closed block.
+- **Crew cab dually** with an 8-foot bed (`crewcab`). One is the player's own, at the kerb by the yard gate; it can't be sold.
 
 ## Tests
 

@@ -6,7 +6,7 @@ A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-1.3.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+Run `DeadHook-Setup-1.4.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
 
 ## Two ways to play
 
@@ -35,11 +35,12 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Shove | F | X |
 | Use, get in or out (at any speed), break in (hold) | E | Y |
 | Accelerate / brake and reverse | W / S | RT / LT |
-| Handbrake (hold and steer to drift) | Space | A |
-| Tow truck: hook or drop a car | F | X |
+| Hard brake (add A or D to drift) | Space | A |
+| Tow truck: hook a car, or drop it (even on the move) | F | X |
 | City map | M | D-pad up |
 | Horn | H | B |
-| Chase or dashboard camera | C | View |
+| Camera on foot: first person, behind, over the shoulder with a crosshair | 1 to 3, or C for the next | View |
+| Camera in a car: chase, far chase, driver, hood, bumper, wheel | 1 to 6, or C for the next | View |
 | Radio | R | D-pad right |
 | Look back | Q | Right stick click |
 | Pause | Esc | Start |
