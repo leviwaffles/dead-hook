@@ -1560,6 +1560,83 @@ func _behind_and_hold(v: Vehicle) -> void:
 
 
 ## One turn at a crime, whatever stage it is in. The same for the story and for Free Roam.
+## A save from before the forty nights: --savefile=yold. Then the odd moments: somebody comes round in the trunk during a chase, a story car stuck
+## on its roof, and a full trunk that comes back full.
+func oldsave() -> void:
+	assert(Settings.user_args.has("savefile"))
+	var c := ConfigFile.new()
+	c.set_value("story", "reached", 11)
+	c.set_value("roam", "cash", 1234)
+	c.set_value("roam", "truck", {"engine": 2, "snatch": 1})
+	c.set_value("roam", "garage", [{"kind": "coupe", "color": Color.RED, "opts": {}, "hp": 80.0}])
+	c.set_value("roam", "yard", [{"kind": "sedan", "color": Color.GRAY, "opts": {}, "hp": 90.0, "at": Vector3(10, 0, -20), "yaw": 0.0}])
+	c.set_value("city", "known", 0.3)
+	c.save(Save._path())
+	Save.read = false
+	Save.fetch()
+	check("night 11 is open and nothing else is lost", Save.reached == 11 and Save.cash == 1234 and Garage.level("engine") == 2 and Garage.level("snatch") == 1 and Save.garage.size() == 1 and Save.yard.size() == 1)
+	check("nothing new is there yet", Save.heat.is_empty() and Save.blocks.is_empty() and Save.parts.is_empty() and Garage.level("second") == 0)
+	check("Sal is paid", Nights.owed(11) == 0 and Nights.debt(14)[1] == 55000 and Nights.owed(25) == 0)
+	await _free_roam()
+	check("the garage and the yard are filled", main.session.traffic.cars.filter(func(v: Vehicle) -> bool: return v.has_meta("slot") or v.has_meta("yard")).size() == 2)
+	Save.night_done(11)
+	Save.keep()
+	Save.read = false
+	Save.fetch()
+	check("it is kept", Save.reached == 12 and Save.cash == 1234)
+	for n in range(12, 41):
+		Save.night_done(n)
+	check("nights 26 to 40 paid $%d into the pocket" % (Save.cash - 1234), Save.cash - 1234 == Nights.LIST.slice(25).reduce(func(sum: int, d: Dictionary) -> int: return sum + int(d.pay), 0))
+	var had := Save.cash
+	Save.night_done(30)
+	check("and once only", Save.cash == had and Save.reached == 41)
+
+
+func oddities() -> void:
+	hardy = true
+	Game.night = 14
+	await main.play(3)
+	p = main.session.player
+	await secs(0.6)
+	var m: Mission = main.session.mission
+	for go in 40:
+		if m.tasks.who("vince") and m.tasks.who("vince").lies_in:
+			break
+		await _play_step(m, m.now())
+	var n := m.tasks.who("vince")
+	if n == null or n.lies_in == null: # from the step before, then
+		await main.play(2)
+		p = main.session.player
+		m = main.session.mission
+		await secs(0.6)
+		for go in 40:
+			if m.step > 2:
+				break
+			await _play_step(m, m.now())
+		n = m.tasks.who("vince")
+	var v: Vehicle = n.lies_in
+	check("he is in the %s" % v.kind, true)
+	if p.car != v:
+		await _get_in(v)
+	Game.set_wanted(2)
+	n.pinned = false # story people normally sleep until the story wakes them
+	n.out_for = 0.5
+	await drive_to(p.where() + Vector3(80, 0, 0), 5.0, 14.0)
+	await secs(6.0)
+	check("awake in a shut trunk during a chase, and still in it", is_instance_valid(n) and n.lies_in == v and n.awake)
+	check("the night goes on", Game.mode == Game.Mode.PLAY and m.step == 3)
+	Game.set_wanted(0)
+	Game.night = 1
+	await main.play(4)
+	p = main.session.player
+	await secs(0.6)
+	m = main.session.mission
+	v = m._car("mark", true)
+	m._move_car(v, Transform3D(Basis(Vector3.FORWARD, PI), v.global_position + Vector3(0, 1.6, 0)))
+	await secs(9.0)
+	check("a story car on its roof gets back on its wheels or ends the night (up %.1f, mode %d, '%s')" % [v.global_basis.y.y if is_instance_valid(v) else 9.0, Game.mode, m.fail_text], Game.mode == Game.Mode.DEAD or v.global_basis.y.y > 0.8)
+
+
 ## The second tow truck: bought, standing clear in the yard, taken out, recognised on its own account, and the other one fetched home.
 func second() -> void:
 	await _free_roam()
@@ -1905,6 +1982,8 @@ func play_crime(c: Crime) -> void:
 					_jump(p.car, (c.o.at as Vector3) + (c.o.out as Vector3) * 5.3, Vector3.RIGHT)
 				p.car.hold()
 				p.car.engine_on = true
+				if c.stage == "wait" and c.age > 14.0:
+					Game.set_wanted(0)
 				Input.action_press("handbrake")
 				await secs(0.6)
 				Input.action_release("handbrake")

@@ -4,6 +4,7 @@ class_name CrimeArmored extends Crime
 const COLORS := [Color(0.34, 0.36, 0.33), Color(0.10, 0.16, 0.26), Color(0.42, 0.40, 0.34), Color(0.22, 0.10, 0.09), Color(0.16, 0.22, 0.18)]
 const LINES := [["GUARD", "Step away from the vehicle. The other vehicle. All the vehicles."], ["GUARD", "Eleven years, nobody ever hit us. Eleven!"], ["GUARD", "There's nothing in it. It's laundry day."], ["GUARD", "You're making this very difficult to write up."], ["GUARD", "Sir, this is an armored car. The clue is in the name."]]
 var truck: Vehicle
+var met := false                          # it has been on the road: when it is gone now, it is gone
 var guards: Array = []
 var bags := 0
 var took := 0
@@ -22,13 +23,14 @@ func bar() -> Array:
 
 
 func work(dt: float) -> void:
-	if truck == null:
+	if not met:
 		goal("Find the armored car near %s" % where(o.at), o.at)
 		if flat(p().where(), o.at) < 150.0:
 			var stops: Array = o.stops.map(func(c: Variant) -> Vector3: return Tasks._crossing(c)) if o.has("stops") else loop_from(o.at, 3, 2)
 			var at := City.held(Vector3(City.PX * roundf(o.at.x / City.PX), 0, City.street_z(o.at.z)))
 			truck = runner("armored", at, Vector3(signf(stops[0].x - at.x) if absf(stops[0].x - at.x) > 1.0 else 1.0, 0, 0), o.get("color", COLORS.pick_random()), stops, 9.0, {"age": 0.2})
 			truck.target_car = true
+			met = true
 			o.route = stops
 			go("ram")
 		return

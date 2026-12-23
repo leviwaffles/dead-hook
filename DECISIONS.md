@@ -140,15 +140,35 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Doors take along what is on them**: lettering and armor plates move with an open door (`CarParts._share_out`). The trunk used to take the rear window with it and cut a slit through side windows; both came from one variable reused in `car_openings.py`.
 - **Street talk** (`chatter.gd`): one voice every 9 to 18 seconds near the player, sometimes with an answer. Remarks about the truck come at most every three minutes.
 
+## Version 2.0.0: forty nights
+
+- **Three files of nights** (`chapter_one.gd`, `chapter_two.gd`, `chapter_three.gd`): cars, people, goods, checkpoints and steps of each night as data. `Mission` plays the steps, `Tasks` knows the new ones, and a crime is one step.
+- **One main tool a night**, never the same one twice in a row, and one that helps. The surprise is an `on` entry in a step: after so many seconds, metres, or things loaded.
+- **Checkpoints** (`Tasks.save_state`, `load_state`): a copy of every story car with its plate and damage, everybody's place and whether they are out cold, all goods, what is on the hook, the player's own car and the badges. A damaged car comes back with at least 62 %, or a checkpoint could be hopeless. Story cars far from the player are held still, since there is no street under them.
+- **Nobody dies**: people are knocked out, and sleep for a while. In a trunk they knock, and get out if it is left open.
+- **Lent snatch hook**: nights 7, 12, 23, 33 and 39 need one, so the night lends it. No night needs anything bought.
+- **Eight crimes, one class each** (`scripts/crimes`): the story passes in its own people, place and lines, Free Roam picks at random. `Crime.quit` puts everything back. The story ends a failed crime with its own fail line, Free Roam with a sentence.
+- **Pay ladder**: 150, 150 (plus a wage for each block), 250, 400, 490, 640, 880, 1500. That is 1.3 to 1.7 times from step to step. The armored car stops there and needs a quarter of an hour before the next.
+- **Heat of a crime**: one job adds 40 %, which costs up to 65 % of the pay and brings more alarms. Gone after 35 minutes. First it was 34 % and 25 minutes, but then the simulation found a way to all twelve upgrades in 1.8 hours.
+- **Economy** (`tools/economy.py`): a player who never fails and always takes the best job needs 2.2 hours for the twelve upgrades ($23,400), one who fails two in five 3.7 hours. Everything in the garage costs $47,400. The minutes per job in it are my estimates.
+- **Second tow truck**: whichever one you sit in is the one that hooks, sells and gets recognised. It only exists in Free Roam.
+- **Two debts in the menu**: $36,000 to Sal until night 10 and $55,000 to Costa from night 14 to 24. From night 26 the pay is the player's, once per night.
+- **Old saves** keep their night. Someone who had finished night 10 can go on with night 11.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.
 
 In the last three escape runs the bot lost the police after 28 s and 69 s, and was still being chased when the third ended.
 
+For the forty nights, a scripted player finished every night, came back from every checkpoint to compare it with what was saved, and failed in every way there is (`story`, `failures` and `roamcrime` in `autoplay.gd`). It skips the long drives and is never arrested, so it says nothing about how hard they are.
+
 ## Not verified
+
+- **Play these nights first**: 15 (how hard to pull on the cable), 5 and 24 (how close to follow), 28 and 38 (how gentle is gentle), 30 (whether there is time before the garbage truck), 33 (the race), 34 (the armored car), 37 (three badges all night) and 39 (the convoy). These depend most on feel.
+- **Length**: nights are meant to take 5 to 10 minutes. Nobody has timed them.
 
 - **Sound**: every sound plays from code, but I can't hear, so levels and quality are unchecked.
 - **Gamepad**: bound, but never tried with a real one.
-- **Feel of the ten nights**: a bot finished each one, skipping the long drives. Clocks and chases may need adjusting. Mouse sensitivity and difficulty may need adjusting.
+- **Clocks, chases, mouse sensitivity and difficulty** may need adjusting.
 - **Full screen on your monitor**: tests ran in a hidden window, so the normal start in full screen has not been seen.

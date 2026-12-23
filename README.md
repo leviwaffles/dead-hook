@@ -1,19 +1,33 @@
 # Dead Hook
 
-A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe. That's the first of ten nights.
+A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe. That's the first of forty nights.
 
 A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-1.7.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+Run `DeadHook-Setup-2.0.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
 
 ## Two ways to play
 
-- **Story**: ten nights of repossessions, thefts, tailing, collecting and one very bad idea, until the debt is paid. Progress saves at the end of each night, and you can replay any night you've reached.
+- **Story**: forty nights in three chapters. Ten to pay Sal, fifteen working for Costa, and fifteen to get rid of him. Each night turns on a different job, and halfway through, something goes wrong that nobody mentioned. Every hard part has a checkpoint: lose, and you wake up there with the same car, cargo and passengers. Progress saves at the end of each night, and you can replay any night you've reached. From night 26 the pay goes into your own pocket.
 - **Free Roam**: the whole city with nobody calling. Drive any car into the alley by Delancey Auto Glass to sell it, or tow one back to the yard for cash: let it down and the yard pays, then parks it with the others along the wall. For $400, the payphone calls off the police.
 
-What the money is for: the garage in the tow yard. Drive up and its door opens. Inside are sixteen numbered spaces: whatever you park in one is yours and stands there next time you play. The bench sells upgrades for the tow truck (engine, winch, armor, ram bar, and a snatch hook that grabs any car close by, parked, slow, or moving at your pace). Cars you drive in and park in the tow yard stay there too, up to fourteen of them. Upgrades count in the story as well, and everything is saved.
+Eight kinds of crime and smuggling runs are on the map from the start, each with its own marker, and you can switch markers off by kind:
+
+- **Tow scam**: tow legally parked cars, then name a price when the owners turn up.
+- **Protection**: collect from the shops of a block, by talking or by breaking something. Blocks you look after keep paying.
+- **Insurance**: wreck a car for its owner, make it look like an accident, and walk away unseen.
+- **Chop shop**: take a stolen car apart in the garage and sell the pieces.
+- **Rip and run**: pull a cash machine or a store gate out of the wall with the tow truck. Too hard and the cable snaps.
+- **Getaway**: drive for three men who all shout different directions.
+- **Hijacking**: take a cargo truck. You find out what's in it when you open it.
+- **Armored car**: ram it, hook it, bring it home and open it before the police arrive.
+- **Smuggling**: a trunk, a van or a box truck full, past the police checkpoints.
+
+They pay more the riskier they are, and less each time you repeat one too soon. If you do nothing about it, that wears off.
+
+What the money is for: the garage in the tow yard. Drive up and its door opens. Inside are sixteen numbered spaces: whatever you park in one is yours and stands there next time you play. The bench sells upgrades for the tow truck (engine, winch, armor, ram bar, and a snatch hook that grabs any car close by, parked, slow, or moving at your pace), a faster workbench, quieter tools, a police scanner that shows patrols and checkpoints on the map, and a second tow truck. The city knows each truck separately, and Danny brings back the one you leave behind. Cars you drive in and park in the tow yard stay there too, up to fourteen of them. Upgrades count in the story as well, and everything is saved.
 
 Other things to do in Free Roam:
 
@@ -29,7 +43,9 @@ Other things to do in Free Roam:
 - One badge brings marked cars, two add unmarked cars and roadblocks, and three add a heavy truck that comes head-on.
 - To hide, stop in an alley or yard and turn the headlights off, switch to another car while nobody is looking, or take the plates off a parked car (hold F behind it) and fit them to yours.
 - The city remembers the tow truck. The more you do in it, the more people get out of the way or call the police, and now and then somebody shouts. Other plates or new paint help, and it fades with time.
-- After night 6, Costa sends two men with crowbars after you.
+- On some nights and corners the police run checkpoints. Out-cold passengers, hot plates and marked goods give you away; a closed trunk helps.
+- People who are out cold wake up after a while. In a closed trunk they knock.
+- After night 6, Costa sends two men with crowbars after you. He leaves you alone while you work for him, nights 13 to 24, and comes back harder after that.
 - In Free Roam, look for the white marker: a mugging, a car that won't start, street racers going by, or a stranger who needs a ride.
 
 The weather changes with the night: rain, thunderstorms, drizzle, fog, wet streets after the rain, or a dry overcast sky. In Free Roam it also changes while you play.
