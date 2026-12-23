@@ -43,6 +43,7 @@ var radio_i := -1
 var wheel_grip := 0.0
 var locked_input := false
 var body_yaw := 0.0
+var haul: Haul              # someone over the shoulder
 var body_back := 0.13       # keeps the hood and collar behind the eye
 
 
@@ -63,6 +64,8 @@ func setup() -> void:
 	body.top_level = true
 	body.setup("hood", {"tint": Color(0.30, 0.31, 0.36)})
 	body.pose.hide_head = true
+	haul = Haul.new(self)
+	add_child(haul)
 	cam = PlayerCamera.new()
 	cam.player = self
 	add_child(cam)
@@ -111,8 +114,13 @@ func _physics_process(dt: float) -> void:
 				if Input.is_action_just_pressed("camera"):
 					cam.set_foot_shot(cam.foot_shot % 3 + 1)
 			_walk(dt)
-			_fight(dt)
-			_look_for_car(dt)
+			if haul.who == null:
+				_fight(dt)
+			if not haul.run(dt):
+				_look_for_car(dt)
+			else:
+				focus = null
+				progress = 0.0
 		State.BREAK_IN:
 			_break_in(dt)
 		State.CAR:
@@ -132,11 +140,13 @@ func _walk(dt: float) -> void:
 	var fwd := forward()
 	var right := Vector3(-fwd.z, 0, fwd.x)
 	var wish := right * input.x - fwd * input.y
-	var sprinting := can_act() and Input.is_action_pressed("sprint") and input.y < -0.4 and stamina > 0.02 and not blocking
+	var sprinting := can_act() and Input.is_action_pressed("sprint") and input.y < -0.4 and stamina > 0.02 and not blocking and haul.who == null
 	stamina = clampf(stamina + dt * (-0.11 if sprinting else 0.16), 0.0, 1.0)
 	var top := SPRINT if sprinting else (JOG if input.length() > 0.7 else WALK)
 	if blocking or action != "":
 		top = minf(top, 1.5)
+	if haul.who:
+		top = minf(top, 1.7)
 	if input.y > 0.3:
 		top = minf(top, 1.9)
 	var flat := Vector3(velocity.x, 0, velocity.z).move_toward(wish * top, dt * (9.0 if wish != Vector3.ZERO else 12.0))
@@ -202,9 +212,6 @@ func _start_action(kind: String) -> void:
 	if kind == "punch":
 		action_side = "L" if action_side == "R" else "R"
 		stamina = maxf(0.0, stamina - 0.05)
-	Sfx.at("whoosh", cam.global_position, -13.0, 0.9 if kind == "punch" else 0.7, 3.0)
-	if kind == "shove" or randf() < 0.6:
-		Sfx.voice("effort", VOICE, cam.global_position, -11.0)
 	cam.kick(Vector3(0.012, 0.02 * (1.0 if action_side == "L" else -1.0), 0.0))
 
 
@@ -275,11 +282,13 @@ func hit_by_car(v: Vehicle) -> void:
 	knock += v.linear_velocity * 0.9
 	cam.shake(1.0)
 	cam.kick(Vector3(0.2, 0.2, 0.3))
+	haul.drop()
 	hurt(impact * 4.2)
 
 
 func _go_down(dead: bool) -> void:
 	state = State.DOWN
+	haul.drop()
 	if dead:
 		Sfx.voice("fall", VOICE, cam.global_position, -5.0)
 	if car:
@@ -563,6 +572,10 @@ func _hands_on_foot(dt: float) -> void:
 		var jig := Vector3(sin(t * 17.0), sin(t * 23.0), sin(t * 13.0)) * 0.012
 		_hand("L", Vector3(-0.17, -0.30, -0.52) + jig, 1.0, 0.7)
 		_hand("R", Vector3(0.12, -0.24, -0.56) - jig, 1.0, 0.8)
+		return
+	if haul.who: # one arm round the legs
+		_hand("R", Vector3(0.20, -0.34, -0.30), haul.lift, 0.55)
+		body.free_arm("L", dt * 3.0)
 		return
 	if combat <= 0.0 and action == "":
 		body.free_arm("L", dt * 3.0)

@@ -5,6 +5,7 @@ var spec: Dictionary = CarSpecs.ALL.sedan; var lamp_ok := [true, true] # see Car
 var color := Color.GRAY; var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
 var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
+static var stoppers := true # off only to compare in tests
 var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node = null; var stolen := false; var target_car := false; var wet_spray: Array[GPUParticles3D] = []; var smoke: GPUParticles3D
 var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.; var last_cam_v := Vector3.ZERO; var hitch: TowHitch; var hitched := false; var keep := false; var coasting := false # keep: the story needs this car, so it is never cleaned away
 
@@ -79,6 +80,7 @@ func _physics_process(dt: float) -> void:
 	if handbrake and not is_player: lim = minf(.62, lim + .14)
 	if is_player: _drift_state(dt, xf, v)
 	# the player's handbrake is a plain hard brake until the wheel is turned with it; only then do the back wheels lock
+	var bite := CarSpecs.brakes(spec) if stoppers else 1.
 	var locked := handbrake and (not is_player or (absf(steer) > .15 and speed > 7.) or drift > .2)
 	# in a drift the front wheels follow the direction of travel, so the car steers where it is going, not where it points
 	var aim := lerpf(steer * lim, clampf(beta + steer * .16, -.66, .66), drift)
@@ -98,9 +100,10 @@ func _physics_process(dt: float) -> void:
 				ff += drv * (.33 if i >= 2 else .17) # some drive to the front, so wet launches bite
 				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
 				if rev and throttle > .01: bk = throttle
-				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); 
+				var bf := bk * mass * 9.8 * .30 * bite * (1.15 if i < 2 else .75)
+				if not locked and (brake > .1 or handbrake) and not rev: mu *= lerpf(1., bite, .8 * maxf(brake, float(handbrake))) # wide tyres and big discs hold on under braking
 				if locked and i >= 2: bf = mass * 9.8 * .34; mu *= lerpf(.46, .62, drift)
-				elif handbrake: bf = maxf(bf, minf(mass * 9.8 * .32, mu * N * .85)) # held just short of locking, so it still steers
+				elif handbrake: bf = maxf(bf, minf(mass * 9.8 * .32 * bite, mu * N * .85)) # held just short of locking, so it still steers
 				elif is_player and i >= 2: mu *= lerpf(1.18, 1., drift) # planted unless a slide was asked for
 				if driver == null and ai == null: bf = maxf(bf, mass * (.42 if coasting else 1.6)) # left in gear with nobody at the wheel, it rolls to a stop
 				ff -= clampf(vf * mass * .25 / dt * .5, -bf, bf); var tot := Vector2(fl, ff); var mx := mu * N; var s_ := tot.length() / maxf(mx, 1.)
@@ -176,6 +179,11 @@ func _impact(dv: float, dir: Vector3) -> void:
 	if alarm <= 0 and has_alarm and driver == null: start_alarm()
 	if hp < 35 and smoke == null: smoke = Weather.smoke(22, 2.6, 1.5, Color(.16, .17, .18, .42), 1.4); smoke.position = Vector3(0, d.belt, -L + .5); add_child(smoke)
 	for n in get_colliding_bodies(): if n is Vehicle: _shove(n, dv)
+
+## Straightened out, glass and lamps replaced, and sprayed.
+func repair(c: Color) -> void:
+	hp = 100.; lamp_ok = [true, true]; color = c; visual.mend(c); alarm = 0.
+	if smoke: smoke.queue_free(); smoke = null
 
 ## A heavy or armoured car throws lighter ones out of its way on top of what the crash itself does.
 func _shove(other: Vehicle, dv: float) -> void:

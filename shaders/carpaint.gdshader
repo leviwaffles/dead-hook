@@ -24,7 +24,8 @@ void fragment() {
 	vec3 c = col.rgb; if (col2.a > .5) c = mix(c, col2.rgb, step(abs(lp.y - (rock + (belt - rock) * .22)), (belt - rock) * .22));
 	float n1 = fbm(lp.zy * 3. + lp.x * 2.); float scr = texture(t_scr, lp.zy * .9 + lp.x).r * age; float h = dent(lp, dent0) + dent(lp, dent1) + dent(lp, dent2) + dent(lp, dent3);
 	float arch = 0.; for (int i = 0; i < 2; i++) arch = max(arch, smoothstep(arch_r + .16, arch_r, length(vec2(lp.z - axles[i], lp.y - arch_r + .06)))) ; 
-	float rst = smoothstep(.62, .74, n1 + arch * .22 * side + smoothstep(rock + .1, rock, lp.y) * .15) * age * 1.6; float gm = clamp(smoothstep(rock + .45, rock, lp.y) * .9 + arch * .4, 0., 1.) * dirt * (.5 + n1);
+	float rim = 0.; for (int i = 0; i < 2; i++) rim = max(rim, smoothstep(arch_r + .085, arch_r + .01, length(vec2(lp.z - axles[i], lp.y - arch_r + .06)))); float rst = max(rim * side, smoothstep(rock + .13, rock + .02, lp.y)) * smoothstep(.44, .62, n1) * smoothstep(.35, .8, age) * 1.2; // rust starts at the wheel arches and sills, not in the middle of a panel
+	 float gm = clamp(smoothstep(rock + .45, rock, lp.y) * .9 + arch * .4, 0., 1.) * dirt * (.5 + n1);
 	c = mix(c, vec3(.10, .042, .018) * (.6 + n1), clamp(rst, 0., 1.)); c = mix(c, vec3(.028, .025, .022), clamp(gm, 0., .85)); c = mix(c, c * .5 + vec3(.05), clamp(scr * .5 + h * 2. * vnoise(lp.zy * 60.), 0., .8));
 	float ro = .32 + age * .22 + gm * .4 + rst * .4;
 	float w = g_wet * wet_local; float near = smoothstep(9., 3., cd); vec2 nsl = vec2(0.); float bead = 0.;

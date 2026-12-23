@@ -40,6 +40,8 @@ var floor_y := 0.15
 var voice := 0               # which of the recorded voices this person has
 var breath := 0.0
 var keep := false            # the story needs this one
+var held := false            # out cold, and carried or loaded into something
+var lies_in: Vehicle         # the bed, trunk or van they lie in
 
 
 func setup(c: Crowd, look: Array, r: String) -> void:
@@ -90,6 +92,10 @@ func eye() -> Vector3:
 	return global_position + Vector3.UP * 1.6
 
 
+func lying_at() -> Vector3:
+	return human.pose.frame.global_transform * (human.pose.in_frame.values()[0] as Transform3D).origin if is_instance_valid(human.pose.frame) and not human.pose.in_frame.is_empty() else human.rag_pos()
+
+
 func dist_to_player() -> float:
 	return global_position.distance_to(Game.player_pos())
 
@@ -100,6 +106,10 @@ func _physics_process(dt: float) -> void:
 	if state == S.DRIVE:
 		return
 	if state == S.DOWN:
+		if held:
+			if lies_in != null and not is_instance_valid(lies_in): # it was taken away with them in it
+				queue_free()
+			return
 		down_age += dt
 		if down_age > 5.0 and down_age - dt <= 5.0:
 			human.settle()
@@ -249,9 +259,6 @@ func _swing(p: Player, gap: float, dt: float) -> void:
 			swing = 0.0
 			swing_hit = false
 			swing_side = "L" if swing_side == "R" else "R"
-			Sfx.at("whoosh", eye(), -13.0, 0.8, 3.0)
-			if randf() < 0.7:
-				Sfx.voice("effort", voice, eye(), -9.0, 0.12)
 	for s: String in guard:
 		if s == "R" and human.umbrella:
 			continue
@@ -486,7 +493,7 @@ func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 
 
 func panic(report: float) -> void:
-	if state in [S.DOWN, S.DRIVE, S.FIGHT, S.PURSUE] or role in ["cop", "thug"]:
+	if state in [S.DOWN, S.DRIVE, S.FIGHT, S.PURSUE] or role in ["cop", "thug"] or Game.quiet:
 		return
 	reported_heat = maxf(reported_heat, report)
 	if state != S.FLEE:
@@ -513,7 +520,19 @@ func ride(v: Vehicle, seat := -1.0) -> void:
 	set_process(seat < 0.0)
 
 
+## Picked up or put down. While held, this node moves with each drawn frame, so the body can't lag behind what holds it.
+func hold(on: bool) -> void:
+	held = on
+	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF if on else Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+	process_priority = 5 if on else 0
+	set_process(on)
+
+
 func _process(_dt: float) -> void:
+	if held:
+		if is_instance_valid(human.pose.frame):
+			global_position = human.pose.where_frame().origin
+		return
 	if state != S.DRIVE or car == null:
 		set_process(false)
 		return

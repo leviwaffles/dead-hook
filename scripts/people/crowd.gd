@@ -160,6 +160,38 @@ func add_driver(v: Vehicle) -> void:
 	n.ride(v)
 
 
+## The people who hang about in the yards: put there before they can be seen, and only once a visit.
+var posts := {}
+func _hang_about() -> int:
+	var most: int = [5, 9, 12][Settings.quality]
+	var count := 0
+	for k: Array in posts.keys():
+		var n: Variant = posts[k][0]
+		if is_instance_valid(n):
+			count += 1
+		elif player_gap(posts[k][1]) > 95.0:
+			posts.erase(k)
+	var c := City.cell_of(pp)
+	for x in range(c.x - 1, c.x + 2):
+		for z in range(c.y - 1, c.y + 2):
+			var list := Game.world.city.spots_in(Vector2i(x, z), "people")
+			for i in list.size():
+				var at: Vector3 = list[i].at
+				var gap := player_gap(at)
+				if count >= most or gap > 72.0 or posts.has([x, z, i]) or (gap < 45.0 and _visible(at)):
+					continue
+				look_i += 1
+				var n := spawn_at(LOOKS[look_i % LOOKS.size()], "ped", at)
+				n.state = Npc.S.WAIT
+				n.timer = 1e9
+				var to: Vector3 = list[i].to - at
+				n.facing = atan2(-to.x, -to.z)
+				n.rotation.y = n.facing
+				posts[[x, z, i]] = [n, at]
+				count += 1
+	return count
+
+
 # ---------------------------------------------------------------- queries
 
 func nearest_in_front(from: Vector3, dir: Vector3, reach: float, cone: float) -> Npc:
@@ -262,11 +294,11 @@ func _process(dt: float) -> void:
 		return
 	timer = 0.35
 	var walkers := 0
+	for i in range(npcs.size() - 1, -1, -1): # some leave with the vehicle they lie in
+		if not is_instance_valid(npcs[i]):
+			npcs.remove_at(i)
 	for n: Npc in npcs.duplicate():
-		if not is_instance_valid(n):
-			npcs.erase(n)
-			continue
-		if n.state == Npc.S.DRIVE or n.keep:
+		if n.state == Npc.S.DRIVE or n.keep or (n.held and (n.lies_in == null or n.lies_in == Game.player().car)):
 			continue
 		var gap := player_gap(n.global_position)
 		var limit := 45.0 if n.state == Npc.S.DOWN else 90.0
@@ -276,6 +308,7 @@ func _process(dt: float) -> void:
 			continue
 		if n.role in ["ped", "thug"] and n.state != Npc.S.DOWN:
 			walkers += 1
+	walkers += _hang_about() / 2
 	if walkers < target_count():
 		_spawn_ped(30.0)
 	# wake parked cars that something is about to hit

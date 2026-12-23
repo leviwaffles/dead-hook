@@ -63,6 +63,11 @@ static func of(kind: String) -> Dictionary:
 	return ALL.get(kind, ALL.sedan)
 
 
+## How much harder than an ordinary car it brakes: 1 up to about 60 m/s of top speed, then more the faster it is.
+static func brakes(s: Dictionary) -> float:
+	return 1.0 + 0.62 * clampf((s.top - 60.0) / 28.0, 0.0, 1.0)
+
+
 ## Four bars from 0 to 1, as shown when you get in.
 static func bars(kind: String) -> Array:
 	var s := of(kind)

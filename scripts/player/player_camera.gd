@@ -31,6 +31,7 @@ var blend := 1.0
 var blend_from := Transform3D.IDENTITY
 var last_basis := Basis.IDENTITY
 var noise := FastNoiseLite.new()
+var rear: RearView                        # working mirrors, driver's seat only
 var clock := 0.0
 var hurt := 0.0
 var blur := Vector2.ZERO
@@ -38,6 +39,8 @@ var steady := Basis.IDENTITY # view direction without shake; only this feeds mot
 
 
 func _ready() -> void:
+	rear = RearView.new()
+	add_child(rear)
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	top_level = true
 	near = 0.045
@@ -159,6 +162,8 @@ func _process(dt: float) -> void:
 	goal.basis = goal.basis * Basis.from_euler(jolt * Vector3(0.09, 0.08, 0.12) + Vector3(kick_p.x, kick_p.y, kick_p.z))
 	goal.origin += goal.basis * (jolt * 0.10)
 	global_transform = goal.orthonormalized()
+	var seated := view == View.DASH and blend >= 0.6 and is_instance_valid(car)
+	rear.run(car if seated else null, car.global_transform.affine_inverse() * global_position if seated else Vector3.ZERO)
 	fov = lerpf(fov, want_fov * 9.0 / 16.0 * 1.12, 1.0 - exp(-dt * 5.0))
 	_lens(dt)
 

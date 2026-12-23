@@ -52,10 +52,10 @@ func stream(p: Vector3) -> void:
 		if not by_hand(k) and not cells.has(k): _lay_block(k)
 
 func _lay_block(k: Vector2i) -> void:
-	var kind := kind_at(k); var turned := posmod(k.x * 7 + k.y * 11 + k.x * k.y, 2) == 1; var n: Node3D
+	var kind := kind_at(k); var n: Node3D
 	if pool.has(kind) and not pool[kind].is_empty(): n = pool[kind].pop_back()
 	else: n = makers[kind].copy(); add_child(n)
-	n.transform = Transform3D(Basis(Vector3.UP, PI if turned else 0.), cell_pos(k)); n.visible = true
+	n.transform = Transform3D(Basis(Vector3.UP, PI if turned(k) else 0.), cell_pos(k)); n.visible = true
 	cells[k] = {"node": n, "kind": kind, "fx": n.get_meta("fx")}
 
 func _lay_tile(k: Vector2i) -> void:
@@ -198,6 +198,23 @@ func _office() -> void:
 	k.tube(st, Props.bend([Vector3(2.88, 1.05, 3.47), Vector3(2.87, 1.06, 3.53), Vector3(2.76, 1.06, 3.53)], 3), .011, 6); k.rbox(Mat.surf("concrete", 1.5, Color(.55, .55, .53)), Vector3(1.8, 0, 3.4), Vector3(1.4, .14, .8), .02); for y: float in [.35, 1.15, 2.05]: k.tube(st, PackedVector3Array([Vector3(1.985, y, 3.47), Vector3(1.985, y + .11, 3.47)]), .014, 6)
 	k.tube(tr, PackedVector3Array([Vector3(-4.8, 3.36, 3.5), Vector3(-4.8, .1, 3.5), Vector3(-4.8, .04, 3.66)]), .04, 8); k.rbox(tr, Vector3(-5.1, 3.30, 3.42), Vector3(9.2, .09, .12), .02) # gutter and downpipe
 	k.rbox(tr, Vector3(-1.2, 1.1, 3.38), Vector3(1.4, .06, .14), .01)
+## What can be done in a block, and who stands about there: in world space, also for blocks that aren't loaded.
+func spots_in(k: Vector2i, what := "places") -> Array[Dictionary]:
+	var out: Array[Dictionary] = []; if by_hand(k) or absi(k.x) > EDGE or absi(k.y) > EDGE: return out
+	var t := Transform3D(Basis(Vector3.UP, PI if turned(k) else 0.), cell_pos(k))
+	for e: Dictionary in makers[kind_at(k)].get(what):
+		var c := e.duplicate(); c.cell = k; c.at = t * (e.at as Vector3)
+		if e.has("to"): c.to = t * (e.to as Vector3)
+		if e.has("yaw"): c.yaw = float(e.yaw) + (PI if turned(k) else 0.)
+		out.append(c)
+	return out
+## Parking places of any block, loaded or not.
+func parks_of(k: Vector2i) -> Array[Transform3D]:
+	var out: Array[Transform3D] = []; var x := Transform3D(Basis(Vector3.UP, PI if turned(k) else 0.), cell_pos(k))
+	for t in makers[kind_at(k)].parking: if inside((x * t).origin, 5.): out.append(x * t)
+	return out
+static func turned(k: Vector2i) -> bool: return posmod(k.x * 7 + k.y * 11 + k.x * k.y, 2) == 1
+
 func _alley_clutter() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 91
