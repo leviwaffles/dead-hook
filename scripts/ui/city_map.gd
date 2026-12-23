@@ -398,6 +398,9 @@ func _draw_pins() -> void:
 	var tow := w.traffic.tow
 	if is_instance_valid(tow) and w.player.car != tow:
 		_place_pin(Vector2(tow.global_position.x, tow.global_position.z), "Your truck" if tow.global_position.distance_to(Mission.YARD) > 45.0 else "", Style.SODIUM, frame, true)
+	var spare := w.traffic.spare
+	if is_instance_valid(spare):
+		_place_pin(Vector2(spare.global_position.x, spare.global_position.z), "The other truck" if spare.global_position.distance_to(Mission.YARD) > 45.0 else "", Style.DIM, frame, true)
 	if Game.wanted > 0 or (m.roaming() and Garage.level("scanner") > 0):
 		for u in w.police.units:
 			if is_instance_valid(u):

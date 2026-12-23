@@ -2,8 +2,8 @@ class_name Crimes extends Node
 ## Free Roam's side of the eight crimes and the smuggling runs: where they are, who offers them, what they pay by now, and what is kept.
 ## Doing the same one again and again raises its heat: more alarms, more police, less money. Heat fades with time.
 const ALLEY := 0.35                       # what the garage pays for a stolen car, of its price
-const COOL := 1.0 / 1500.0                # heat lost each second: gone after 25 minutes
-const STIR := 0.34                        # heat from one job
+const COOL := 1.0 / 2100.0                # heat lost each second: gone after 35 minutes
+const STIR := 0.40                        # heat from one job
 const NIGHT := 600.0                      # seconds between payments from the blocks
 const PAYS := {"scam": 150, "protection": 150, "insurance": 250, "chop": 400, "rip": 490, "getaway": 640, "hijack": 880, "armored": 1500, "smuggle": 330}
 const TALK := {

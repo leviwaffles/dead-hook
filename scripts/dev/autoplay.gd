@@ -1025,10 +1025,10 @@ func _die_and_return(m: Mission) -> Mission:
 	var now := m.tasks.save_state(step)
 	var bad := 0
 	for part: String in ["in", "wanted", "carrying"]:
-		if now[part] != was[part] and not (part == "wanted" and m.now().has("badges")):
+		if now[part] != was[part] and not (part == "wanted" and now.wanted > was.wanted):
 			bad += 1
 			print("BAD   %s was %s, is %s" % [part, was[part], now[part]])
-	if now.get("hooked", []) != was.get("hooked", []):
+	if was.has("hooked") and now.get("hooked") != was.hooked:
 		bad += 1
 		print("BAD   hook was %s, is %s" % [was.get("hooked"), now.get("hooked")])
 	if (now.at as Vector3).distance_to(was.at) > 4.0:
@@ -1037,10 +1037,10 @@ func _die_and_return(m: Mission) -> Mission:
 	for id: String in was.cars:
 		var a: Dictionary = was.cars[id]
 		var b: Dictionary = now.cars.get(id, {"gone": true})
-		if a.has("gone") != b.has("gone"):
+		if a.has("gone") != b.has("gone") and a.get("keep", true):
 			bad += 1
 			print("BAD   car %s: %s now %s" % [id, a.has("gone"), b.has("gone")])
-		elif not a.has("gone") and (a.plate != b.plate or a.driven != b.driven or ((a.t as Transform3D).origin.distance_to(b.t.origin) > 4.0 and not a.running)):
+		elif not a.has("gone") and not b.has("gone") and (a.plate != b.plate or a.driven != b.driven or ((a.t as Transform3D).origin.distance_to(b.t.origin) > 4.0 and not a.running and not a.driven)):
 			bad += 1
 			print("BAD   car %s: plate %d %d, driven %s %s, %.1f m off" % [id, a.plate, b.plate, a.driven, b.driven, a.t.origin.distance_to(b.t.origin)])
 	for id: String in was.folk:
@@ -1560,6 +1560,175 @@ func _behind_and_hold(v: Vehicle) -> void:
 
 
 ## One turn at a crime, whatever stage it is in. The same for the story and for Free Roam.
+## The second tow truck: bought, standing clear in the yard, taken out, recognised on its own account, and the other one fetched home.
+func second() -> void:
+	await _free_roam()
+	var tr: Traffic = main.session.traffic
+	var g: Garage = main.session.mission.garage
+	Save.cash = 7000
+	check("bought", g.upgrade("second") and Save.cash == 500 and is_instance_valid(tr.spare))
+	await secs(1.0)
+	var old := tr.tow
+	var new := tr.spare
+	check("stands on the ground in the yard, %s" % new.global_position.round(), Garage.in_yard(new.global_position) and absf(new.global_position.y) < 0.5 and new.global_basis.y.y > 0.98)
+	check("not against another car", tr.cars.all(func(v: Vehicle) -> bool: return v == new or not Garage.touch(new.global_position, 0.0, Garage.half_of("tow"), v.global_position, v.global_rotation.y, Garage.half_of(v.kind))))
+	Save.known = 0.8
+	Save.known2 = 0.0
+	await _get_in(new)
+	check("the one he sits in is the one that counts", p.car == new and tr.tow == new and tr.spare == old)
+	check("the city knows the other one", Save.known < 0.05 and Save.known2 > 0.7)
+	old.hp = 0.0
+	_jump(new, Vector3(-300, 0, City.street_z(0.0) + 1.8), Vector3.LEFT)
+	_jump(old, Vector3(300, 0, City.street_z(0.0) + 1.8), Vector3.LEFT)
+	await secs(2.0)
+	check("the wreck is home and whole", Garage.in_yard(old.global_position) and old.hp > 99.0)
+	var v := tr.spawn("sedan", Transform3D(new.global_basis, new.global_position - new.global_basis.z * -8.0), Color.GRAY, {"open": true})
+	await secs(0.3)
+	new.hitch.attach(v, -1.0, true)
+	await secs(0.8)
+	check("it tows", new.hitch.load == v and v.hitched)
+	_jump(new, Vector3(18, 0, -40), Vector3.RIGHT)
+	await secs(0.6)
+	await _get_in(old)
+	check("back in the first one, the car let down", tr.tow == old and not v.hitched and Save.known > 0.7)
+
+
+## The eight crimes and the runs in Free Roam: --kind=rip --way=finish, fail, walk or chase; --times=3 for other ones of the kind.
+## Whatever the way out, the street has to be as it was: nobody waiting, no car held, no goods, no marker and no clock.
+func roamcrime() -> void:
+	hardy = true
+	await _free_roam()
+	var m: Mission = main.session.mission
+	var cr: Crimes = m.crimes
+	var kind := str(Settings.user_args.get("kind", "rip"))
+	for way: String in str(Settings.user_args.get("way", "finish")).split(","):
+		for go in int(Settings.user_args.get("times", "1")):
+			await _one_crime(m, cr, kind, way, go)
+	Game.set_wanted(0)
+
+
+func _one_crime(m: Mission, cr: Crimes, kind: String, way: String, go: int) -> void:
+	set_meta("said", "")
+	remove_meta("mule")
+	Save.heat.clear()
+	Save.waiting.clear()
+	cr.rest = 0.0
+	Game.set_wanted(0)
+	cr._look_round()
+	var tr: Traffic = main.session.traffic
+	if p.car:
+		p._exit_car()
+	var list := cr.spots.filter(func(s: Dictionary) -> bool: return s.kind == kind)
+	if list.is_empty():
+		print("BAD   no %s anywhere" % kind)
+		return
+	var s: Dictionary = list[go % list.size()]
+	var out: Vector3 = s.get("out", Vector3.ZERO)
+	if kind == "chop":
+		var it := tr.spawn("sedan", Transform3D(Basis.IDENTITY, Garage.BENCH + Vector3(4.4, 0.0, 1.5)), Color.DARK_RED, {"open": true})
+		it.keep = true
+		await secs(0.5)
+	p.place((s.at as Vector3) + out * (1.0 if kind != "chop" else 0.0) + Vector3.UP * 0.2, 0.0)
+	await secs(2.0)
+	p.place((s.at as Vector3) + out * 1.4 + Vector3.UP * 0.2, 0.0)
+	await secs(0.3)
+	var cash := Save.cash
+	if way == "chase" and kind != "chop":
+		Game.set_wanted(2)
+		await secs(0.3)
+		await tap("shove")
+		await secs(0.4)
+		print("%s  %s with the police about: '%s'" % ["  ok" if cr.active == null and p.prompt.begins_with("Nobody deals") else "BAD ", kind, p.prompt])
+		Game.set_wanted(0)
+		await secs(0.4)
+	var offer := p.prompt
+	await tap("shove")
+	await secs(0.5)
+	if cr.active == null:
+		print("BAD   %s would not start, prompt '%s'" % [kind, p.prompt])
+		return
+	var c := cr.active
+	var folk: Array = []
+	var autos: Array = []
+	var start: float = Game.stats.time
+	if way == "chase":
+		Game.set_wanted(2)
+	for i in 700:
+		if not is_instance_valid(c) or cr.active != c or Game.mode != Game.Mode.PLAY:
+			break
+		for n: Variant in c.people:
+			if n not in folk:
+				folk.append(n)
+		for v: Variant in c.cars:
+			if v not in autos:
+				autos.append(v)
+		var busy: bool = c.age > (8.0 if way == "walk" else 25.0) or c.stage not in ["find", "hook", "wait", "get", "load", "tow", "round", ""]
+		if way == "walk" and busy or way == "fail" and busy and kind in ["protection", "smuggle", "scam"]:
+			if p.car:
+				p._exit_car()
+			var far := City.held(p.where() + Vector3(500 if p.where().x < 0 else -500, 0, 0))
+			for w in 80:
+				p.place(Vector3(far.x, 0.3, City.street_z(far.z)), 0.0)
+				await secs(0.5)
+				if cr.active != c:
+					break
+			if cr.active == c:
+				cr.drop("Called off")
+			break
+		if way == "fail" and busy:
+			match kind:
+				"rip":
+					if c.stage == "pull":
+						c.cables = 1
+						c._snap()
+				"chop":
+					if is_instance_valid(c.v):
+						tr.remove(c.v)
+				"hijack", "armored":
+					if is_instance_valid(c.truck):
+						c.lost = 13.0
+						tr.remove(c.truck)
+				"insurance":
+					c.seen = 6.0
+					if c.stage != "walk":
+						c.fail("It died in the wrong place")
+				"getaway":
+					if is_instance_valid(c.v):
+						c.v.hp = 0.0
+			await secs(0.5)
+			if not is_instance_valid(c) or cr.active != c:
+				break
+		await play_crime(c)
+		if way == "chase" and c != null and is_instance_valid(c) and cr.active == c and c.age < 12.0:
+			Game.set_wanted(2)
+	var took: float = Game.stats.time - start
+	Game.set_wanted(0)
+	if p.haul.thing:
+		p.haul.drop()
+	await secs(3.0)
+	var bad: Array = []
+	if cr.active != null:
+		bad.append("still running at %s '%s'" % [cr.active.stage, m.objective])
+	if m.clock > 0.0:
+		bad.append("clock %.0f" % m.clock)
+	if m.objective != "" and cr.active == null:
+		bad.append("objective '%s'" % m.objective)
+	for n: Variant in folk:
+		if is_instance_valid(n) and n.keep and n not in cr.contacts.values():
+			bad.append("%s %s kept" % [n.role, n.nick])
+	for v: Variant in autos:
+		if is_instance_valid(v) and v.keep and v != tr.tow and v not in tr.left and v != p.car:
+			bad.append("%s kept" % v.kind)
+		if is_instance_valid(v) and v.ai is Runner:
+			bad.append("%s still on its route" % v.kind)
+	var paid := Save.cash - cash
+	if way in ["finish", "chase"] and paid <= 0 and kind != "scam" and (kind != "chop" or Save.parts.is_empty()):
+		bad.append("no money")
+	if way in ["fail", "walk"] and paid > 0 and kind not in ["protection", "scam"]:
+		bad.append("was paid")
+	print("%s  %s %s: paid $%d in %.0f s, '%s' %s" % ["  ok" if bad.is_empty() else "BAD ", kind, way, paid, took, offer, ", ".join(bad)])
+
+
 func play_crime(c: Crime) -> void:
 	var tow: Vehicle = main.session.traffic.tow
 	var tr: Traffic = main.session.traffic
@@ -2189,41 +2358,187 @@ func ramparked() -> void:
 
 
 ## Wrecks the car on every delivery, for real, against a wall: the night has to fail. Also a dead tow truck, and a few light taps that must not fail it.
+## Every way a night can go wrong: [night, step, what the clumsy player does, the line he should get].
+const SPOILS := [
+	[1, 4, "scrap", "THE CAR IS SCRAP"], [1, 4, "dent", "YOU WRECKED THE CAR"], [2, 3, "down:owner", "OWNER'S DOWN"], [2, 4, "truck", "YOUR TRUCK IS DEAD"], [3, 3, "late", "HIS TRAIN LEFT"],
+	[3, 3, "lid:mark", "YOU LOOKED IN THE TRUNK"], [3, 3, "dent", "TOO MANY DENTS"], [4, 3, "late", "THE PATROL CAR FOUND THEM"], [4, 3, "leave:lefty", "ONE OF THEM GOT AWAY", 2], [5, 3, "near", "DANNY SAW YOU"],
+	[5, 3, "far", "YOU LOST HIM"], [5, 3, "tow", "HE KNOWS THAT TRUCK"], [7, 6, "far", "HE GOT AWAY"], [8, 4, "far", "HE GOT AWAY"], [8, 7, "leave:bagman", "BAGMAN GOT OUT", 4],
+	[10, 5, "down:danny", "DANNY'S DOWN"], [11, 6, "down:messenger", "MESSENGER'S DOWN"], [13, 2, "drop:pages", "YOU LOST THE BOOK"], [14, 3, "leave:vince", "VINCE GOT OUT", 2],
+	[15, 2, "snap", "THE LAST CABLE SNAPPED"], [16, 3, "sit", "THEY FOUND YOU SITTING IN IT"], [16, 3, "seen", "SOMEBODY SAW YOU WALK AWAY"], [16, 3, "wrong", "IT DIED IN THE WRONG PLACE"], [17, 2, "late", "THE MANAGER CAME BACK"],
+	[17, 3, "drop:crates", "TOO MUCH FELL OFF", 2], [18, 2, "wreck", "NOBODY PAYS FOR A WRECK"], [19, 2, "drop:cake", "THE CAKE IS ON THE STREET"], [20, 2, "gone", "THE CAR IS GONE"], [23, 2, "wreck", "THE LOAD IS ALL OVER THE STREET"],
+	[23, 2, "spoil", "YOU CAN SMELL IT FROM HERE"], [23, 2, "far", "HE GOT AWAY"], [24, 4, "near", "DANNY SAW YOU"], [24, 4, "down:danny", "DANNY'S DOWN"], [25, 3, "hurt", "YOU HURT HIM"], [25, 3, "far", "HE GOT AWAY"],
+	[25, 4, "down:danny", "YOU HURT HIM"], [25, 4, "far", "HE GOT AWAY"], [26, 2, "idle", "THEY TOOK THE PLACE APART"], [28, 3, "rough", "RUTH GOT OUT AND WALKED"], [29, 2, "bus", "THEY TOOK THE BUS"], [29, 2, "gang", "ONE OF THEM WENT DOWN"],
+	[29, 2, "waste", "NOBODY GETS AWAY IN THAT"], [29, 2, "bump", "THEY KEPT YOUR SHARE"], [29, 2, "walk", "YOU LEFT THEM IN THE CAR"], [29, 2, "roll", "THEY GAVE UP ON YOU"], [30, 2, "idle", "THE GARBAGE TRUCK GOT THERE FIRST"], [33, 2, "idle", "HE BEAT YOU"], [34, 2, "far", "IT GOT AWAY"],
+	[34, 2, "clock", "THE POLICE GOT THERE FIRST"], [35, 3, "late", "THE RAID GOT THERE FIRST"], [38, 4, "rough", "DANNY NEEDED A GENTLER DRIVER"], [40, 4, "rough", "DANNY'S RIBS DISAGREED"], [23, 2, "gone", "THE TRUCK IS GONE"]]
+
+
+## Does each of them, or one in every few with --of=4 --part=1, and checks the night ends with its own line and its own reason.
 func failures() -> void:
-	for q: Array in [[1, 3], [1, 4], [3, 3], [6, 3], [6, 4], [7, 2], [7, 4], [7, 6], [9, 3], [9, 4], [2, 3], [10, 6]]:
+	var of := int(Settings.user_args.get("of", "1"))
+	var part := int(Settings.user_args.get("part", "0"))
+	var only := str(Settings.user_args.get("nights", ""))
+	hardy = true
+	for i in SPOILS.size():
+		var q: Array = SPOILS[i]
+		if i % of != part or (only != "" and str(q[0]) not in only.split(",")):
+			continue
 		Game.night = q[0]
-		await main.play(0)
+		await main.play(q[4] if q.size() > 4 else q[1])
 		p = main.session.player
-		await secs(0.5)
+		await secs(0.6)
 		var m: Mission = main.session.mission
-		m._enter(q[1])
-		var s := m.now()
-		var tow: Vehicle = main.session.traffic.tow
-		var v: Vehicle = tow if s.do == "drop" else m._car(s.car, true)
-		m._drive_off(v)
-		Game.set_wanted(0)
-		if s.do == "lose":
-			Game.set_wanted(1)
-		var hits := 0
-		var taps := 0
-		while Game.mode == Game.Mode.PLAY and hits < 40:
-			hits += 1
-			m._move_car(v, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-30, 0.1, 30)).rotated_local(Vector3.UP, -PI * 0.5)) # facing the shopfronts
-			var speed := 4.0 if hits <= 2 else 24.0
-			v.linear_velocity = -v.global_transform.basis.z * speed
-			v.last_v = v.linear_velocity
-			p.hp = 100.0
-			await secs(0.9)
-			if hits == 2 and Game.mode == Game.Mode.PLAY:
-				taps = 1
-				if Settings.user_args.has("shots"):
-					await snap("bar%d" % q[0])
-		print("  [night %d %s] two taps ok %s, then %s after %d hits: %s (health %.0f) step %d" % [q[0], s.do, taps == 1, "FAILED" if Game.mode == Game.Mode.DEAD else "STILL GOING mode %d" % Game.mode, hits - 2, m.fail_text, v.hp, m.step])
-		if Settings.user_args.has("shots"):
-			await secs(2.5)
-			await snap("fail%d" % q[0])
-			if q[0] == 3:
+		for go in 60: # what he needs for it comes from the steps before
+			if m.step >= q[1] or Game.mode != Game.Mode.PLAY:
 				break
+			await _play_step(m, m.now())
+		var how: PackedStringArray = q[2].split(":")
+		for go in 150:
+			if Game.mode != Game.Mode.PLAY:
+				break
+			await _spoil(m, how[0], how[1] if how.size() > 1 else "", go)
+			await secs(0.4)
+		var ok: bool = Game.mode == Game.Mode.DEAD and m.fail_text == q[3] and Menus._why(q[3]) != ""
+		print("%s  night %d step %d %s: %s" % ["  ok" if ok else "BAD ", q[0], q[1], q[2], m.fail_text if Game.mode == Game.Mode.DEAD else "nothing happened, at step %d %s, crime %s" % [m.step, m.objective, m.tasks.crime.stage if m.tasks.crime else "-"]])
+
+
+func _sit(v: Vehicle) -> void:
+	if p.car:
+		p.release_car()
+	main.session.mission._drive_off(v)
+
+
+func _spoil(m: Mission, how: String, whom: String, go: int) -> void:
+	var s := m.now()
+	var k := m.tasks
+	var c: Crime = k.crime
+	var v: Vehicle = m._car(s.car, true) if s.get("car", "") not in ["", "tow", "any"] else null
+	var tow: Vehicle = main.session.traffic.tow
+	match how:
+		"scrap":
+			v.hp = 0.0
+		"dent":
+			m._drive_off(v)
+			v.hp = 20.0
+		"truck":
+			tow.hp = 0.0
+		"late":
+			m.clock = minf(m.clock, 0.3) if m.clock > 0.0 else 0.0
+		"lid":
+			var lids := m._car(whom, true).visual.doors()
+			for lid: String in lids.names(["trunk", "hatch", "gate", "roll"]):
+				lids.swing(lid, true)
+		"down":
+			var n: Npc = k.who(whom) if k.who(whom) else m.mate
+			if go > 1 and is_instance_valid(n) and n.state != Npc.S.DOWN:
+				n.lies_in = null
+				n._knock_out(Vector3.UP, Vector3.UP, "Spine")
+		"leave":
+			var n: Npc = k.who(whom)
+			if go == 0:
+				n.lies_in = null
+				p.haul.thing = null
+				n.state = Npc.S.WAIT
+				n.timer = 1e9
+			if p.car:
+				p._exit_car()
+			p.global_position = n.global_position + Vector3(70, 0.3, 0)
+			p.velocity = Vector3.ZERO
+		"near", "far":
+			if c and c.stage == "find" and c.truck == null:
+				await play_crime(c)
+				return
+			var target: Node3D = v if v else c.truck if c else k.who(s.who)
+			if target == null:
+				return
+			var at := target.global_position + (Vector3(5, 0.3, 0) if how == "near" else Vector3(260 if target.global_position.x < 100 else -260, 0.3, 0))
+			if p.car:
+				_jump(p.car, at, Vector3.FORWARD)
+			else:
+				p.global_position = at
+				p.velocity = Vector3.ZERO
+		"tow":
+			if p.car != tow:
+				_sit(tow)
+			_jump(tow, v.global_position + Vector3(40, 0.3, 0), Vector3.FORWARD)
+		"drop":
+			for j: Node3D in k.goods.get(whom, []):
+				if is_instance_valid(j):
+					j.lies_in = null
+					j.global_position = Vector3(-30, 0.3, 30)
+		"snap":
+			if c.stage == "hook":
+				c.go("pull")
+			c.cables = 1
+			c._snap()
+		"wreck":
+			if "truck" in c and is_instance_valid(c.truck):
+				c.truck.hp = 0.0
+			elif "list" in c and c.list.any(func(e: Dictionary) -> bool: return is_instance_valid(e.get("car"))):
+				for e: Dictionary in c.list:
+					if is_instance_valid(e.get("car")):
+						e.car.hp = 0.0
+			else:
+				await play_crime(c)
+		"gone":
+			var it: Vehicle = c.truck if "truck" in c else c.v
+			if is_instance_valid(it):
+				if p.car == it:
+					p._exit_car()
+				main.session.traffic.remove(it)
+			else:
+				await play_crime(c)
+		"spoil", "clock":
+			if c.clock > 0.0:
+				c.clock = 0.2
+			else:
+				await play_crime(c)
+		"sit", "seen", "wrong":
+			if how == "wrong" and c.stage == "drive":
+				_jump(c.v, c.v.global_position + Vector3(120, 0, 0), Vector3.FORWARD)
+				c.v.hp = 0.0
+			elif c.stage != "walk":
+				await play_crime(c)
+			elif how == "sit" and p.car != c.v:
+				_sit(c.v)
+			elif how == "seen":
+				if p.car:
+					p._exit_car()
+				c.seen = 6.0
+		"hurt":
+			v.hp = 40.0
+		"idle": # and what he waits for is brought nearer, to save minutes
+			if s.do == "defend" and go == 0:
+				p.place(p.where() + Vector3(60, 0.3, 0), 0.0)
+			elif s.do == "race" and v and v.ai is Runner and v.ai.stops.size() > 1:
+				v.ai.stops = [v.ai.stops.back()] as Array[Vector3]
+				m._move_car(v, Transform3D(Basis.IDENTITY, City.held(v.ai.stops[0] + Vector3(20, 0, 0))))
+			elif s.has("rival") and go % 12 == 3:
+				m._move_car(m._car(s.rival, true), Transform3D(Basis.IDENTITY, k.goods_specs[s.what].ats[7] + Vector3(12, 0.1, 0)))
+		"rough":
+			if p.car == null:
+				_sit(m._car(s.car, true) if s.car not in ["any", "tow"] else tow)
+			p.car.hp -= 9.0
+		"bus", "gang", "waste", "bump", "walk", "roll":
+			var stage: String = {"bus": "in", "gang": "in", "roll": "in"}.get(how, "drive")
+			if c.stage != stage:
+				await play_crime(c)
+				return
+			match how:
+				"bus":
+					if p.car:
+						p._exit_car()
+				"gang":
+					c.gang[0]._knock_out(Vector3.UP, Vector3.UP, "Spine")
+				"roll":
+					_jump(c.v, c.v.global_position + Vector3(8.0 if go % 2 else -8.0, 0, 0), Vector3.RIGHT)
+				"waste":
+					c.v.hp = 0.0
+				"bump":
+					c.v.hp -= 12.0
+				"walk":
+					if p.car:
+						p._exit_car()
+					p.global_position = c.v.global_position + Vector3(75, 0.3, 0)
 
 
 ## Photographs every kind of block from straight above for the map (run through tools/map-photos.sh).

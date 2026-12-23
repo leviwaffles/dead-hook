@@ -105,7 +105,7 @@ func _physics_process(dt: float) -> void:
 		idle_frames += 1
 		if idle_frames > 90 and not freeze: freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; freeze = true
 	else: idle_frames = 0
-	if freeze and not hitched and (driver != null or ai != null): freeze = false # on the hook, the gear moves it
+	if freeze and not hitched and (driver != null or ai != null) and global_position.distance_squared_to(Game.player_pos()) < 24000.0: freeze = false # on the hook, the gear moves it
 	if freeze and alarm <= 0. and clock > 1.: return # parked and settled: nothing to simulate
 	# lock is limited to what wet tyres can use at this speed, plus a little to let the nose push wide
 	var lim := lock()

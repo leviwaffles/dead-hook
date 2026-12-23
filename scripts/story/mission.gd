@@ -398,7 +398,7 @@ func _tick(s: Dictionary, dt: float) -> void:
 	var w := Game.world
 	var p := w.player
 	var here := p.where()
-	if clock > 0.0:
+	if clock > 0.0 and s.do != "crime": # a job in progress runs its own clock
 		clock -= dt
 		if clock <= 0.0:
 			_fail(s.get("late", "TOO LATE"))

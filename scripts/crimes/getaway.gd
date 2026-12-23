@@ -27,7 +27,10 @@ var j := {}
 
 func start() -> void:
 	j = JOBS[int(o.get("no", randi())) % JOBS.size()].duplicate()
+	var job: String = j.get("kind", "")
 	j.merge(o, true)
+	if job != "":
+		j.kind = job # the place in Free Roam has a kind of its own
 	home = o.at
 	back = 1 if o.has("wrong") else 0
 	go("wait")
