@@ -2,6 +2,8 @@ class_name PoseModifier extends SkeletonModifier3D
 ## Procedural layer over the mocap: arm IK to targets, fists, spine lean, head aim, sitting, and the ragdoll read-back.
 var arms := {"L": {}, "R": {}}; var ik := {}  # side -> {pos: Vector3 (skeleton space), w, dir, palm, fist, pole}
 var lean := Vector3.ZERO; var twist := 0.; var hide_head := false; var bodies := {}; var head_look := Vector2.ZERO; var bones := {}; var sit := 0.; var crouch := 0.; var head_at := Vector3.ZERO
+var frame: Node3D; var in_frame := {}  # held by someone or lying in a vehicle: what they are fixed to, and bone -> place there
+func where_frame() -> Transform3D: return frame.get_global_transform_interpolated() if frame.is_physics_interpolated_and_enabled() else frame.global_transform
 func prepare(sk: Skeleton3D) -> void:
 	for s in ["L", "R"]:
 		var a := {}; for n in [["cl", "Clavicle"], ["up", "UpperArm"], ["fo", "Forearm"], ["ha", "Hand"]]: a[n[0]] = sk.find_bone("Bip01 %s %s" % [s, n[1]])
@@ -17,6 +19,9 @@ func _process_modification() -> void:
 	var sk := get_skeleton(); if sk == null or arms.L.is_empty(): return
 	if not bodies.is_empty():
 		var inv := sk.global_transform.affine_inverse()
+		if is_instance_valid(frame) and not in_frame.is_empty():
+			var at := inv * where_frame(); for b in in_frame: sk.set_bone_global_pose(b, at * (in_frame[b] as Transform3D))
+			return
 		for b in bodies: if is_instance_valid(bodies[b]): sk.set_bone_global_pose(b, inv * (bodies[b] as Node3D).get_global_transform_interpolated())
 		return
 	if sit > 0.: _sit(sk)

@@ -22,6 +22,7 @@ var chaos_time := 0.0
 var stats := {}
 var using_pad := false
 var hit_stop := 0.0
+var quiet := false            # a fight everybody came to see: nobody calls it in
 
 
 func _ready() -> void:
@@ -43,6 +44,7 @@ func reset() -> void:
 	unseen = 0.0
 	spotted = false
 	hostility = 0.0
+	quiet = false
 	stats = {"time": 0.0, "cars": 0, "knockouts": 0, "crimes": 0, "peak": 0}
 	wanted_changed.emit(0)
 
@@ -98,7 +100,7 @@ func _refresh_wanted() -> void:
 
 ## Something illegal happened. Officers who see it react at once; otherwise a bystander has to report it.
 func crime(amount: float, pos: Vector3) -> void:
-	if world == null:
+	if world == null or quiet:
 		return
 	stats.crimes += 1
 	hostility = minf(1.0, hostility + amount * 0.07)

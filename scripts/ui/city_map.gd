@@ -6,6 +6,7 @@ const INK := Color(0.030, 0.036, 0.046)
 const ROAD := Color(0.190, 0.205, 0.235)
 const AVENUE := Color(0.245, 0.262, 0.298)
 const PAVE := Color(0.062, 0.070, 0.086)
+const JOB_TINTS := {"dice": Color(0.93, 0.90, 0.82), "fights": Color(0.86, 0.16, 0.12), "race": Color(0.98, 0.80, 0.12), "shop": Color(0.20, 0.82, 0.90), "food": Color(0.42, 0.82, 0.32), "bounty": Color(0.93, 0.45, 0.62), "courier": Color(0.66, 0.48, 0.98), "tow": Color(0.98, 0.64, 0.20)}
 const NAMES := {1: "Movie theater", 3: "Warehouses", 4: "Parking lot", 5: "Park", 6: "Gas station", 7: "Construction site", 8: "Basketball court", 9: "Apartment towers", 11: "Market", 12: "Hotel"}
 
 var city: City
@@ -192,7 +193,7 @@ func _place() -> void:
 	ways.position = sheet.position
 	ways.modulate.a = 1.0 if photo == null else 1.0 - smoothstep(1.4, 4.5, zoom) * 0.9
 	var m := Game.world.mission
-	title.text = "Free Roam   $%s" % Style.money(Save.cash) if m.roaming() else ("Night %d: %s" % [m.night, m.objective] if m.objective != "" else Nights.LIST[m.night - 1].title)
+	title.text = "Free Roam   $%s   The garage pays double for a %s" % [Style.money(Save.cash), m.jobs.hot_name() if m.jobs else ""] if m.roaming() else ("Night %d: %s" % [m.night, m.objective] if m.objective != "" else Nights.LIST[m.night - 1].title)
 	hint.text = "Stick: move    Triggers: zoom    A: set a waypoint    D-pad up: close" if Game.using_pad else "Drag: move    Wheel: zoom    Click: set a waypoint    Right click: clear it    M: close"
 	pins.queue_redraw()
 
@@ -348,6 +349,18 @@ func _draw_pins() -> void:
 				if zoom > 1.5:
 					pins.draw_string_outline(fb, at + Vector2(-90, 6), NAMES[kind], HORIZONTAL_ALIGNMENT_CENTER, 180, 17, 5, Color(INK, 0.8))
 					pins.draw_string(fb, at + Vector2(-90, 6), NAMES[kind], HORIZONTAL_ALIGNMENT_CENTER, 180, 17, Color(0.72, 0.78, 0.86, 0.85))
+	if m.roaming() and m.jobs: # what there is to do, each with its own colour
+		for cx in range(-City.EDGE, City.EDGE + 1):
+			for cz in range(-City.EDGE, City.EDGE + 1):
+				for s in Jobs.spots(w.city, Vector2i(cx, cz)):
+					var at := to_screen(Vector2(s.at.x, s.at.z))
+					if frame.grow(30).has_point(at):
+						var r := clampf(3.0 + zoom * 2.0, 4.0, 9.0)
+						pins.draw_circle(at, r + 2.0, Color(INK, 0.85))
+						pins.draw_circle(at, r, JOB_TINTS[s.kind])
+						if zoom > 1.5:
+							pins.draw_string_outline(fb, at + Vector2(14, 6), Jobs.NAMES[s.kind], HORIZONTAL_ALIGNMENT_LEFT, 180, 18, 5, Color(INK, 0.85))
+							pins.draw_string(fb, at + Vector2(14, 6), Jobs.NAMES[s.kind], HORIZONTAL_ALIGNMENT_LEFT, 180, 18, Style.PALE)
 	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing", Style.PALE, frame)
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
 	_place_pin(Vector2(w.city.payphone_pos.x, w.city.payphone_pos.z), "Payphone", Style.PALE, frame)
@@ -375,6 +388,15 @@ func _draw_pins() -> void:
 				pins.draw_circle(at, 7.0, Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD)
 	pins.draw_rect(Rect2(0, 0, size.x, 104), Color(INK, 0.82))
 	pins.draw_rect(Rect2(0, size.y - 78, size.x, 78), Color(INK, 0.82))
+	if m.roaming() and m.jobs: # what the colours stand for
+		var lx := size.x - 64.0
+		var keys: Array = Jobs.NAMES.keys()
+		keys.reverse()
+		for k: String in keys:
+			lx -= f.get_string_size(Jobs.NAMES[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+			pins.draw_string(f, Vector2(lx, size.y - 32), Jobs.NAMES[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Style.PALE)
+			pins.draw_circle(Vector2(lx - 14.0, size.y - 39.0), 6.0, JOB_TINTS[k])
+			lx -= 44.0
 	# the player: an arrow the way they face
 	var yaw := w.player.car.global_rotation.y if w.player.car else w.player.cam.yaw
 	var at := to_screen(me)

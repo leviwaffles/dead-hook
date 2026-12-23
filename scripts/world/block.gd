@@ -10,6 +10,8 @@ const SHOPS := {
 	"works": [{"type": "shutter"}, {"type": "shutter", "sign": "ATLAS COLD STORAGE", "style": "painted", "color": Color(.7, .72, .7)}, {"type": "shutter"}, {"type": "shutter", "sign": "HUDSON FREIGHT CO", "style": "painted", "color": Color(.75, .6, .4)}],
 	"market": [{"type": "deli", "sign": "LA PALMA GROCERY", "style": "box", "color": Color(.95, .8, .3), "awning": true, "light": Color(1, .95, .8), "energy": 6.}, {"type": "laundry", "sign": "SPIN CYCLE", "color": Color(.4, 1., .8), "light": Color(.8, .95, 1.), "energy": 5.}, {"type": "shutter"}, {"type": "deli", "sign": "FISH MARKET", "style": "box", "color": Color(.6, .85, 1.), "awning": true, "light": Color(.85, .95, 1.), "energy": 5.}, {"type": "stoop"}, {"type": "liquor", "sign": "ELDRIDGE WINES", "color": Color(.9, .2, .5), "light": Color(1, .88, .7)}],
 }
+var places: Array[Dictionary] = []; var people: Array[Dictionary] = [] # things to do and people hanging about, see Alleys and Jobs
+var gap_s := INF; var gap_n := INF # x of the alley through the south and the north row
 var shop_list: Array; var shop_i := 0; var lo := 4; var hi := 6; var kind := 0
 
 func pick() -> Dictionary: shop_i += 1; return shop_list[shop_i % shop_list.size()]
@@ -17,22 +19,24 @@ func _fl() -> int: return rng.randi_range(lo, hi)
 
 func make(k: int) -> void:
 	kind = k; open_site(400 + k * 31); merge = Kit.new(); bseed = 1000 + k * 60; shop_list = SHOPS[["mixed", "neon", "homes", "works", "mixed", "homes", "mixed", "works", "homes", "homes", "market", "market", "neon"][k]]
+	if Alleys.MOUTHS.has(k): gap_s = Alleys.MOUTHS[k][0]; gap_n = Alleys.MOUTHS[k][1]
 	match k:
 		0: _full()
 		1: lo = 4; hi = 5; _full(); _cinema()
 		2: lo = 4; hi = 5; _full()
 		3: lo = 3; hi = 4; _full(24.)
-		4: _north(); _sides(-16, 2); _car_park()
+		4: _north(); _sides(-16, 2); _car_park(); Alleys.place(self, "race", Vector3(0., KERB, 11.4), PI)
 		5: _park()
-		6: _north(); _gas_station()
+		6: gap_n = 14.; _north(); _yard(Rect2(gap_n - 4., -30, 8, 14), Mat.ground()); _gas_station(); Alleys._mouth(self, gap_n, -1.); Alleys.place(self, "food", Vector3(-42., KERB, .4))
 		7: _north(); _sides(-16, 0); _site()
 		8: _north(); _sides(-16, 0); _court()
-		9: _towers()
+		9: _towers(); Alleys.place(self, "dice", Vector3(-13., KERB, 4.4)); Alleys.fire(self, Vector3(-15.4, KERB, 5.6)); Alleys.people(self, Vector3(-13., KERB, 4.4), 4, 1.7, .6, 3.6)
 		10: lo = 8; hi = 12; _full(20.)
 		11: _full()
 		12: lo = 6; hi = 8; _full(); _blade(Vector3(-24.4, 12.5, 30.1), "HOTEL", Color(1, .3, .12)); _scaffold(Vector3(12, KERB, 28.4), 16.)
 	_kerbs(); _flush(); merge = null
 	for d in drips: static_root.add_child(Weather.make_drip(d))
+	for s in steam_spots: static_root.add_child(Weather.make_steam(s, .8))
 
 ## A copy that can be placed in the world, with its flickering lamps listed.
 func copy() -> Node3D:
@@ -44,33 +48,40 @@ func copy() -> Node3D:
 func _line(a: float, b: float, wide: float, put: Callable) -> void:
 	if wide <= 0.: _row(a, b, func(x, y, _f): put.call(x, y, _fl())); return
 	var n := maxi(1, roundi((b - a) / wide)); for i in n: put.call(lerpf(a, b, float(i) / n), lerpf(a, b, float(i + 1) / n), _fl())
-func _south(wide := 0.) -> void: _line(-56, 56, wide, func(a, b, f): _b(a, 16, b, 30, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: pick(), 2: {"type": "shutter"}, 3: {"type": "shutter"}}))
-func _north(wide := 0.) -> void: _line(-56, 56, wide, func(a, b, f): _b(a, -30, b, -16, f, ["alley" if kind in [4, 6, 7, 8] else N, S, S if b > 55 else N, S if a < -55 else N], {1: pick(), 2: {"type": "shutter"}, 3: {"type": "shutter"}}))
+## A row of houses, with the alley left out of it.
+func _split(gap: float, wide: float, put: Callable) -> void:
+	if gap == INF: _line(-56, 56, wide, put); return
+	_line(-56, gap - 4., wide, put); _line(gap + 4., 56, wide, put)
+func _end(x: float, gap: float, side: float) -> String: return S if x * side > 55. else ("alley" if absf(x - gap + side * 4.) < .1 else N)
+func _south(wide := 0.) -> void: _split(gap_s, wide, func(a, b, f): _b(a, 16, b, 30, f, [S, N if gap_s == INF else "alley", _end(b, gap_s, 1.), _end(a, gap_s, -1.)], {0: pick(), 2: {"type": "shutter"}, 3: {"type": "shutter"}}))
+func _north(wide := 0.) -> void: _split(gap_n, wide, func(a, b, f): _b(a, -30, b, -16, f, ["alley" if gap_n != INF or kind in [4, 6, 7, 8] else N, S, _end(b, gap_n, 1.), _end(a, gap_n, -1.)], {1: pick(), 2: {"type": "shutter"}, 3: {"type": "shutter"}}))
 func _sides(z0 := -16., z1 := 16., wide := 0.) -> void:
-	var open := "alley" if z1 < 16. else N
-	_line(z0, z1, wide, func(a, b, f): _b(42, a, 56, b, f, [open, N, S, open], {2: pick()})); _line(z0, z1, wide, func(a, b, f): _b(-56, a, -42, b, f, [open, N, open, S], {3: pick()}))
-func _full(wide := 0.) -> void: _south(wide); _north(wide); _sides(-16., 16., wide); back_yards(Rect2(-42, -16, 84, 32))
+	var open := "alley" if z1 < 16. else N; var inner := "alley" if gap_s != INF or z1 < 16. else N
+	_line(z0, z1, wide, func(a, b, f): _b(42, a, 56, b, f, [open, N, S, inner], {2: pick()})); _line(z0, z1, wide, func(a, b, f): _b(-56, a, -42, b, f, [open, N, inner, S], {3: pick()}))
+func _full(wide := 0.) -> void: _south(wide); _north(wide); _sides(-16., 16., wide); Alleys.build(self)
 
 ## Pavement, lamps, meters, rubbish and parking on all four sides.
 func _kerbs() -> void:
 	for r: Rect2 in [Rect2(-60, 30, 120, 4), Rect2(-60, -34, 120, 4), Rect2(-60, -30, 4, 60), Rect2(56, -30, 4, 60)]: _slab(late, r)
 	var y := KERB; var dud := rng.randi() % 10; var i := 0
 	for s: float in [-1., 1.]:
+		var gap := gap_s if s > 0. else gap_n
 		for x: float in [-42., 0., 42.]: _lamp(Vector3(x + s * 6., y, s * 33.4), Vector3(0, 0, s), 0 if i == dud else (2 if i == dud + 1 else 1)); i += 1
 		for z: float in [-15., 15.]: _lamp(Vector3(s * 59.4, y, z), Vector3(s, 0, 0), 0 if i == dud else 1); i += 1
-		for m in 14: if rng.randf() < .8: _meter(Vector3(-48. + m * 7. + s - 2.9 * s, y, s * 33.55)) # one at the nose of each space
+		for m in 14: if rng.randf() < .8 and absf(-48. + m * 7. + s - 2.9 * s - gap) > 4.6: _meter(Vector3(-48. + m * 7. + s - 2.9 * s, y, s * 33.55)) # one at the nose of each space
 		for q in 3:
-			var c := Vector3(rng.randf_range(-50, 50), y, s * 30.9)
+			var c := Vector3(rng.randf_range(-50, 50), y, s * 30.9); if absf(c.x - gap) < 7.: c.x += 14. * signf(-gap)
 			for b in rng.randi_range(3, 7): add_model("trashbag", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.55)), c + Vector3(rng.randf_range(-.9, .9), 0. if b < 5 else .42, rng.randf_range(-.35, .35))))
 			if rng.randf() < .6: add_model("cardboard_box_01", Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * 1.3), c + Vector3(1.2, 0, s * .4)))
 			if rng.randf() < .5: add_model("metal_trash_can", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(-1.7, 0, 0)))
-		var h := Vector3(rng.randf_range(-45, 45), y, s * 33.2); add_model("fire_hydrant", Transform3D(Basis.IDENTITY, h + Vector3(.30, 0, 0)), "new"); add_box(h + Vector3(0, .4, 0), Vector3(.3, .8, .3))
+		var h := Vector3(rng.randf_range(-45, 45), y, s * 33.2); if absf(h.x - gap) < 5.: h.x += 10. * signf(-gap)
+		add_model("fire_hydrant", Transform3D(Basis.IDENTITY, h + Vector3(.30, 0, 0)), "new"); add_box(h + Vector3(0, .4, 0), Vector3(.3, .8, .3))
 		if rng.randf() < .6: _mailbox(Vector3(s * 52., y, s * 33.0))
-		for bx: float in [-54.5, 20.]: Props.basket(self, Vector3(bx * s, y, s * 33.0))
+		for bx: float in [-54.5, 20.]: if absf(bx * s - gap) > 4.6: Props.basket(self, Vector3(bx * s, y, s * 33.0))
 		for n in 3: _newsbox(Vector3(s * -51. + n * .55, y, s * 33.2), PI if s < 0 else 0., [Color(.55, .08, .06), Color(.08, .2, .42), Color(.7, .5, .08)][n])
 		var tee := Mat.ground(true, Color(.74, .73, .69))
 		for m in 15: var x := -51.5 + m * 7. + s; for q: Array in [[.05, 34.95, 36.4], [.45, 36.4, 36.5]]: late.quad(tee, Vector3(x - q[0], .012, maxf(s * q[1], s * q[2])), Vector3(x + q[0], .012, maxf(s * q[1], s * q[2])), Vector3(x + q[0], .012, minf(s * q[1], s * q[2])), Vector3(x - q[0], .012, minf(s * q[1], s * q[2])), Color(0, 1, 0))
-		for x in range(-48, 49, 7): if rng.randf() < .30: parking.append(Transform3D(Basis(Vector3.UP, PI / 2 * s), Vector3(x + s, 0, s * 35.25)))
+		for x in range(-48, 49, 7): if rng.randf() < .30 and absf(x + s - gap) > 7.: parking.append(Transform3D(Basis(Vector3.UP, PI / 2 * s), Vector3(x + s, 0, s * 35.25)))
 		for z: float in [-21., -14., -7., 0., 7., 14.]: if rng.randf() < .26: parking.append(Transform3D(Basis(Vector3.UP, PI if s > 0 else 0.), Vector3(s * 61.25, 0, z)))
 
 func _yard(r: Rect2, mat: Material, y := .152) -> void:

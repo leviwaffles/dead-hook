@@ -81,8 +81,8 @@ func car(part: String, kind: String) -> Material:
 		"liner": m = _part("denim", 4., Color(.24, .24, .23), 0., 1.)
 		"wood": m = _part("wood", 2., Color(.55, .30, .16), 0., .6)
 		"under": m = ShaderMaterial.new(); m.shader = load("res://shaders/carunder.gdshader"); m.set_shader_parameter("t_c", tex("rust_c"))
-		"steel": m = _part("paintedMetal", 1.3, Color(.30, .30, .32), .7, .7)
-		"grate": m = _part("grate", 1.2, Color(.35, .34, .33), .6, .8)
+		"steel": m = _part("", 1.3, Color(.032, .033, .036), .25, .48, .55) # black chassis paint
+		"grate": m = ShaderMaterial.new(); m.shader = load("res://shaders/tread.gdshader")
 		"tire": m = std("asphaltWorn", 4.0, Color(.055, .055, .058), 0., .8)
 		"rim": m = _pbr(Color(.42, .43, .44), .95, .30, "scratches_c")
 		"reflector": m = _part("", 1., Color(.75, .76, .78), 1., .22)

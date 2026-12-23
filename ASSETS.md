@@ -72,7 +72,7 @@ Keep the same file name and the game picks the new file up. Then run `tools/expo
 | `skid.wav`, `wet_road.wav`, `splash.wav`, `wiper.wav` | `assets/audio/` | Wet tyre skid loop, wet road roll loop, puddle hit, one wiper stroke |
 | `subway.ogg`, `steam.wav`, `neon.wav` | `assets/audio/` | Subway pass heard from the street, steam vent loop, neon transformer hum loop |
 | `radio_0.wav` to `radio_2.wav` | `assets/audio/` | Recorded police radio chatter with fictional call signs. The current ones are speech-like noise, not words. |
-| `phone_ring.wav`, `phone_pick.wav`, `heartbeat.wav`, `whoosh.wav` | `assets/audio/` | Payphone bell, handset pick-up, heartbeat, punch swing |
+| `phone_ring.wav`, `phone_pick.wav`, `heartbeat.wav` | `assets/audio/` | Payphone bell, handset pick-up, heartbeat |
 | `music_ambient.ogg` (96 s), `music_chase.ogg` (64 beats at 104 bpm) | `assets/audio/` | Composed, looping score at any length |
 | Dialogue is subtitles only | – | Voice recordings; lines are in `scripts/story/mission.gd` and `scripts/people/npc.gd` |
 | Hoods, beanies, masks and umbrellas (built in `scripts/people/human.gd`) | – | Modelled wet-weather clothing rigged to the Rocketbox skeleton |

@@ -196,5 +196,18 @@ func drive_pose(v: Vehicle, wiring := false) -> void:
 	pose.head_look = Vector2(0, v.steer_now * .5)
 
 func rag_pos() -> Vector3: return rag[0].global_position if not rag.is_empty() else global_position
+## Fixes a limp body to something that moves: bodies rest, and what is seen follows the pose given each frame.
+func attach(to: Node3D) -> void:
+	for r in rag: r.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; r.freeze = true; r.collision_layer = 0; r.collision_mask = 0
+	pose.frame = to
+## Where the parts are now, in the space of a node.
+func parts_in(t: Transform3D) -> Dictionary:
+	var out := {}; var held := is_instance_valid(pose.frame) and not pose.in_frame.is_empty(); var inv := t.affine_inverse()
+	for b in pose.bodies: out[b] = inv * (pose.where_frame() * (pose.in_frame[b] as Transform3D) if held else (pose.bodies[b] as Node3D).global_transform)
+	return out
+## Let go: an ordinary limp body again, from where it is seen.
+func release(vel: Vector3) -> void:
+	var at := parts_in(Transform3D.IDENTITY); pose.frame = null; pose.in_frame = {}
+	for b in at: var r: RigidBody3D = pose.bodies[b]; r.global_transform = at[b]; r.reset_physics_interpolation(); r.collision_layer = 16; r.collision_mask = 1 | 2; r.freeze = false; r.sleeping = false; r.linear_velocity = vel; r.angular_velocity = Vector3.ZERO
 func settle() -> void: for r in rag: if is_instance_valid(r): r.freeze = true
 func _exit_tree() -> void: for r in rag: if is_instance_valid(r): r.queue_free()

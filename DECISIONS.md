@@ -88,6 +88,16 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Blank ground filled**: behind the car park (more stalls), the ball court (playground), the building site (cabins, pipes, earth), the east corner of the tow yard (container, racks, tyres), and back yards inside every closed block.
 - **Crew cab dually** with an 8-foot bed (`crewcab`). One is the player's own, at the kerb by the yard gate; it can't be sold.
 
+## Version 1.5.0: requests from playing it
+
+- **All 46 vehicles reworked** for proportion (wheel size and place, greenhouse, nose and tail lengths, lamps set into the body). The tow truck has a new wrecker body; the crew cab and stake-bed duallys have taller cabs, bigger tyres and fenders that hug the twin wheels. `scenes/lineup.tscn` photographs them side by side.
+- **From the driver's seat**: no gaps round the windshield, side windows are clear, and all three mirrors show what is behind. One small extra camera feeds them every second frame, only in that view.
+- **Punch, shove and block** have no swoosh or grunt any more, only the impact.
+- **Carrying people** (`scripts/player/haul.gd`): E lifts someone who is out cold. Pickups and trucks take them in the open bed, where they lie on the floor and travel with the truck. Cars and vans take them in the trunk or the back, out of sight. The body is posed bone by bone at fixed lengths and drawn from the same moment as the shoulder or truck that holds it: joints and physics made limbs stretch and flicker. Being seen doing it is a crime.
+- **Brakes** grow with top speed: up to 60 m/s a car brakes as before, the fastest stop in about two thirds of the distance.
+- **Alleys** (`scripts/world/alleys.gd`): seven block types that were closed all round now have an alley from each street and lanes behind the houses, wide enough for the tow truck, each with its own character. People hang about there.
+- **Things to do in Free Roam** (`scripts/story/jobs.gd`), shown on the map: tow orders, skipped bail, parcels against the clock, street races, a fight ring, dice, food, and a body shop that repairs, repaints and shakes off the police. The garage pays double for one kind of car at a time.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.

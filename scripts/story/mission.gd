@@ -31,6 +31,7 @@ var warned := false          # about the state of the car
 var chatter: Array = []
 var chat_t := 0.0
 var last_checkpoint := 0
+var jobs: Jobs               # Free Roam only
 
 
 # ---------------------------------------------------------------- start
@@ -49,6 +50,7 @@ func begin(checkpoint: int) -> void:
 	w.player.place(Vector3(14.6, 0.05, -15.0), 2.35)
 	if roaming():
 		_objective("", Vector3.INF)
+		_open_jobs()
 		return
 	last_checkpoint = clampi(checkpoint, 0, steps.size() - 1)
 	if checkpoint > 0:
@@ -705,11 +707,17 @@ func free_roam() -> void:
 	w.weather.change = 200.0
 	_objective("", Vector3.INF)
 	Game.set_mode(Game.Mode.PLAY)
-	Game.notice.emit("The night is yours. Mind the police")
+	_open_jobs()
+	Game.notice.emit("The night is yours. The garage pays double for a %s" % jobs.hot_name())
+
+
+func _open_jobs() -> void:
+	jobs = Jobs.new(self)
+	add_child(jobs)
 
 
 func price(v: Vehicle) -> int:
-	return roundi(v.spec.pay * clampf(v.hp / 100.0, 0.1, 1.0) * (1.4 if v.is_police else 1.0) / 10.0) * 10
+	return (jobs.pay_for(v) if jobs else 1) * roundi(v.spec.pay * clampf(v.hp / 100.0, 0.1, 1.0) * (1.4 if v.is_police else 1.0) / 10.0) * 10
 
 
 ## Ways to make money, and to spend it: the garage buys cars, the yard pays for tows, the payphone makes trouble go away.
@@ -719,6 +727,8 @@ func _roam() -> void:
 	if Game.mode != Game.Mode.PLAY:
 		return
 	var v := p.car
+	if jobs.run(get_physics_process_delta_time()):
+		return
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load
 		var fee := roundi(price(load) * 0.5 / 10.0) * 10
@@ -738,6 +748,7 @@ func _roam() -> void:
 		if Input.is_action_just_pressed("shove"):
 			_paid(price(v))
 			_hand_over(v)
+			jobs.sold(v)
 	elif v == null and Game.wanted > 0 and p.global_position.distance_to(w.city.payphone_pos) < 2.0:
 		if Save.cash >= FAVOR:
 			p.prompt = "Pay $%d to call off the police" % FAVOR
@@ -764,3 +775,4 @@ func dropped(v: Vehicle) -> void:
 		if not v.has_meta("paid"): # once for each car; it stays in the yard
 			v.set_meta("paid", true)
 			_paid(roundi(price(v) * 0.5 / 10.0) * 10)
+			jobs.towed(v)
