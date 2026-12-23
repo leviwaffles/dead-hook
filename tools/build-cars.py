@@ -36,10 +36,29 @@ class Mesh:
         t = Mesh(); t.lathe(mat, [(0, r), (depth * .6, r * .98), (depth * .9, r * .75), (depth, .001)], seg)
         for q, (P, N, U, I, _) in t.p.items():
             f = lambda A: np.concatenate(A) @ np.array([[0, 0, -1.], [0, 1, 0], [1, 0, 0]]); s.add(q, f(P) + np.array(c), -f(N), np.concatenate(U), np.concatenate(I))
-    def tube(s, mat, path, r, seg=10, closed=False):
-        P = np.asarray(path, float); T = np.gradient(P, axis=0) if not closed else np.roll(P, -1, 0) - np.roll(P, 1, 0); T /= np.linalg.norm(T, axis=1, keepdims=True); up = np.array([0, 1., 0]) if abs(T[:, 1]).mean() < .8 else np.array([1., 0, 0])
+    def tube(s, mat, path, r, seg=10, closed=False, mouth=False):
+        """Round bar with rounded bends and closed ends. mouth: the last end is an open pipe you can look into."""
+        P = np.asarray(path, float)
+        if not closed and len(P) > 2:  # round off sharp bends
+            Q = [P[0]]
+            for i in range(1, len(P) - 1):
+                a, b = P[i] - P[i - 1], P[i + 1] - P[i]; la, lb = np.linalg.norm(a), np.linalg.norm(b)
+                if a @ b < .93 * la * lb: k = min(3 * r, .42 * la, .42 * lb); p0, p1 = P[i] - a / la * k, P[i] + b / lb * k; Q += [(1 - t)**2 * p0 + 2 * t * (1 - t) * P[i] + t * t * p1 for t in np.linspace(0, 1, 6)]
+                else: Q.append(P[i])
+            P = np.array(Q + [P[-1]])
+        if closed: T = np.roll(P, -1, 0) - np.roll(P, 1, 0)
+        else: T = np.empty_like(P); T[1:-1] = P[2:] - P[:-2]; T[0] = P[1] - P[0]; T[-1] = P[-1] - P[-2]
+        T /= np.linalg.norm(T, axis=1, keepdims=True)
         if closed: P = np.vstack([P, P[:1]]); T = np.vstack([T, T[:1]])
-        A = np.cross(T, up); A /= np.maximum(np.linalg.norm(A, axis=1, keepdims=True), 1e-9); B = np.cross(A, T); a = np.linspace(0, 2 * np.pi, seg + 1); N = np.cos(a)[None, :, None] * A[:, None] + np.sin(a)[None, :, None] * B[:, None]
+        A = np.empty_like(P); a = np.cross(T[0], [0, 1., 0] if abs(T[0, 1]) < .9 else [1., 0, 0])
+        for i in range(len(P)): a = a - T[i] * (a @ T[i]); a = a / np.linalg.norm(a); A[i] = a  # carried along the path, so it never flips
+        if not closed:
+            ring = lambda i, q: np.cos(e_)[:, None] * A[i] * q + np.sin(e_)[:, None] * np.cross(A[i], T[i]) * q; e_ = np.linspace(0, 2 * np.pi, seg + 1)
+            for i, sg in ((0, -1.), (len(P) - 1, 1.)):
+                n = T[i] * sg; flat = lambda G: np.broadcast_to(n, G.shape)
+                if mouth and i: G = np.stack([P[i] + ring(i, r), P[i] + ring(i, r * .82)]); s.grid(mat, G, None, None, False, flat(G)); H = np.stack([P[i] + ring(i, r * .82), P[i] - T[i] * r * 4 + ring(i, r * .82)]); s.grid('under', H, None, None, False, np.stack([-ring(i, 1.)] * 2)); G = np.stack([P[i] - T[i] * r * 4 + ring(i, r * .82), P[i] - T[i] * r * 4 + ring(i, 1e-5)]); s.grid('under', G, None, None, False, flat(G))
+                else: G = np.stack([P[i] + ring(i, r), P[i] + ring(i, 1e-5)]); s.grid(mat, G, None, None, False, flat(G))
+        B = np.cross(A, T); a = np.linspace(0, 2 * np.pi, seg + 1); N = np.cos(a)[None, :, None] * A[:, None] + np.sin(a)[None, :, None] * B[:, None]
         L = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))]); UV = np.stack(np.meshgrid(L, a * r, indexing='ij'), -1); s.grid(mat, P[:, None] + N * r, UV, None, True, -N)
     def lathe(s, mat, prof, seg=40, c=(0, 0, 0), flip=False):
         """prof: (x along axle, radius)."""
@@ -109,6 +128,7 @@ CARS = dict(
     offroad=dict(L=5.20, hw=.98, yr=2.02, belt=1.38, hood=1.34, nose=1.25, deck=1.36, tail=1.36, rock=.66, ax=(.92, 4.04), s=(1.58, 2.08, 2.94, 3.06), wr=.79, R=.480, doors=(1.70, 2.78), pill=(), trim='black', lamps='quad', grille='bars', tails='tall', hubs='slot', bumper='big', bed=True, ex=('flares', 'bull', 'rollbar', 'clearance'), bow=.05, rake=.02, arc=.02, waist=0., hip=0., tyre=.17, rimk=.52),
     dually=dict(L=6.20, hw=1.00, yr=1.94, belt=1.26, hood=1.22, nose=1.13, deck=1.24, tail=1.24, rock=.50, ax=(.96, 4.86), s=(1.66, 2.16, 3.84, 3.96), wr=.82, R=.410, doors=(1.78, 2.82, 3.76), pill=(.50,), trim='chrome', lamps='quad', grille='bars', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='flat', ex=('steps', 'clearance', 'bull'), bow=.05, rake=.01, arc=.02, waist=0., hip=0.),
     # ---- working trucks
+    crewcab=dict(L=6.55, hw=1.00, yr=1.96, belt=1.27, hood=1.23, nose=1.14, deck=1.26, tail=1.26, rock=.50, ax=(.96, 5.06), s=(1.66, 2.16, 3.84, 3.96), wr=.82, R=.410, doors=(1.78, 2.82, 3.76), pill=(.50,), trim='chrome', lamps='quad', grille='bars', tails='tall', hubs='truck', bumper='big', bed=True, dual=True, ex=('steps', 'clearance'), bow=.05, rake=.01, ttap=0., arc=.02, waist=0., hip=0.),
     tow=dict(L=6.70, hw=1.03, yr=2.24, belt=1.48, hood=1.45, nose=1.36, deck=1.48, tail=1.48, rock=.58, ax=(1.02, 4.86), s=(1.66, 2.06, 3.02, 3.12), wr=.88, R=.470, doors=(1.78, 2.86), pill=(), trim='chrome', lamps='quad', grille='bars', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='wreck', ex=('bull', 'steps', 'clearance'), bow=.06, rake=0., peak=.03, bulge=.055, bulgew=.52, arc=.025, waist=0., hip=.0, rc=.07, tyre=.125),
     boxtruck=dict(L=7.20, hw=1.02, yr=2.16, belt=1.40, hood=1.34, nose=1.24, deck=1.40, tail=1.40, rock=.54, ax=(1.00, 5.30), s=(1.36, 1.86, 2.72, 2.82), wr=.88, R=.430, doors=(1.52, 2.56), pill=(), trim='black', lamps='wide', grille='bars', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='box', boxh=3.25, ex=('steps', 'clearance'), bow=.05, rake=.02, arc=.02, waist=0., hip=0.),
     flatbed=dict(L=7.20, hw=1.03, yr=2.20, belt=1.44, hood=1.40, nose=1.30, deck=1.44, tail=1.44, rock=.58, ax=(1.02, 5.20), s=(1.60, 2.04, 2.96, 3.06), wr=.88, R=.450, doors=(1.74, 2.80), pill=(), trim='chrome', lamps='round2', grille='egg', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='flat', ex=('steps', 'clearance'), bow=.07, rake=0., bulge=.05, peak=.03, arc=.02, waist=0., hip=0.),
@@ -217,6 +237,13 @@ def extras(m, name, c, k):
             for sx in two: m.tube('trim', [[sx * (hw + .010), y, .35 + c['ax'][0] + Ra - z0], [sx * (hw + .010), y, c['ax'][1] - Ra - .1 - z0]], .022, 8)
     if 'clearance' in ex:
         for x in np.linspace(-wr * .8, wr * .8, 5): m.rbox('lamp_turn', (x, yr + .022, s2 + .05 - z0), (.09, .04, .055), .014)
+    if dual and c.get('bed'):  # wide bolt-on fenders over the twin wheels, flowing out of the bed sides
+        a = np.linspace(-.02, np.pi + .02, 36); cz, cy, ow, yl = c['ax'][1] - z0, R + .015, hw + .165, c['rock'] - .02
+        F = [(ow - .035, Ra + .006), (ow - .006, Ra + .004), (ow + .004, Ra + .022), (ow + .002, Ra + .055), (ow - .016, Ra + .095), (ow - .050, Ra + .130), (ow - .095, Ra + .155), (hw - .045, Ra + .172)]
+        for sx in two:
+            Q = np.stack([np.stack([np.full(36, sx * x), np.maximum(cy + q * np.sin(a), yl), cz + (q + (q - Ra) * .9) * np.cos(a)], -1) for x, q in F], 0); m.grid('paint', Q, None, None, sx > 0); U = Q[[0, -1]] - np.array([0, .012, 0]); m.grid('under', U, None, None, sx < 0)
+            for zz, mt in ((-1, 'lamp_turn'), (1, 'lamp_tail')): m.rbox(mt, (sx * (ow + .001), cy + (Ra + .045) * np.sin(.62), cz + zz * (Ra + .085) * np.cos(.62)), (.018, .030, .070), .008)
+            m.rbox('trim', (sx * (ow - .19), R * .92, cz + Ra + .13), (.36, .46, .014), .005)  # mud flap
     if not c.get('truck'): return
     # ---- chassis behind the cab
     m.rbox('paint', (0, (c['rock'] + yb) / 2 + .03, s4 - z0 + .01), (hw * 1.93, yb - c['rock'] - .02, .05), .015); fl = c['rock'] + .46
@@ -282,16 +309,13 @@ def wrecker(m, c, hw, z0, s2, s3, s4, yr, L, R, Ra):
         mz = ca - .55 - z0; my = top + 1.02
         m.rbox('steel', (sx * .40, (fl + my) / 2, mz), (.12, my - fl, .16), .02); m.tube('steel', [[sx * .40, my - .06, mz], [sx * .40, fl + .05, mz - .72]], .055, 10); m.tube('steel', [[sx * .40, my - .20, mz + .04], [sx * .40, fl + .05, mz + .80]], .045, 10)
         p0 = np.array([sx * .34, my - .42, mz - .05]); p1 = np.array([sx * .20, my + .52, fz + .12]); beam(m, 'paint', p0, p1, .17); q = p0 + (p1 - p0) * .97; beam(m, 'steel', p0 + (p1 - p0) * .55, p1 + (p1 - p0) * .09, .115)
-        tip = p1 + (p1 - p0) * .09; m.lathe('steel', [(-.05, .02), (-.05, .11), (-.025, .085), (.025, .085), (.05, .11), (.05, .02)], 24, tuple(tip)); m.tube('steel', [p0 + [0, .15, .1], tip + [0, .10, -.02]], .011, 6); m.tube('steel', [tip + [0, 0, .09], [tip[0], fl + .55, tip[2] + .09]], .011, 6)
-        a = np.linspace(-.6, 3.9, 16); m.tube('steel', np.stack([tip[0] + .07 * np.cos(a), fl + .38 + .07 * np.sin(a), np.full(16, tip[2] + .09)], -1), .020, 8); m.rbox('beacon', (tip[0], fl + .52, tip[2] + .09), (.09, .13, .09), .02); m.tube('chrome', [[sx * .30, my - .85, mz + .10], p0 + (p1 - p0) * .42], .040, 10)
-        m.lathe('steel', [(-.17, .02), (-.17, .17), (-.15, .17), (-.15, .11), (.15, .11), (.15, .17), (.17, .17), (.17, .02)], 26, (sx * .20, fl + .30, mz - .32))
-        m.tube('chrome', [[sx * hw * .92, c['rock'] + .3, s4 + .06 - z0], [sx * hw * .92, yr + .30, s4 + .06 - z0], [sx * hw * .92, yr + .42, s4 + .16 - z0]], .062, 14); m.tube('steel', [[sx * hw * .92, c['belt'] + .05, s4 + .06 - z0], [sx * hw * .92, yr - .15, s4 + .06 - z0]], .082, 14)
+        tip = p1 + (p1 - p0) * .09; m.lathe('steel', [(-.05, .02), (-.05, .11), (-.025, .085), (.025, .085), (.05, .11), (.05, .02)], 24, tuple(tip), flip=True); m.tube('steel', [p0 + [0, .15, .1], tip + [0, .10, -.02]], .011, 6); #cables, hooks and lift move: see scripts/cars/tow_rig.gd
+        m.tube('chrome', [[sx * .30, my - .85, mz + .10], p0 + (p1 - p0) * .42], .040, 10)
+        m.lathe('steel', [(-.17, .02), (-.17, .17), (-.15, .17), (-.15, .11), (.15, .11), (.15, .17), (.17, .17), (.17, .02)], 26, (sx * .20, fl + .30, mz - .32), flip=True)
+        m.tube('chrome', [[sx * hw * .92, c['rock'] + .3, s4 + .06 - z0], [sx * hw * .92, yr + .30, s4 + .06 - z0], [sx * hw * .92, yr + .42, s4 + .16 - z0]], .062, 14, mouth=True); m.tube('steel', [[sx * hw * .92, c['belt'] + .05, s4 + .06 - z0], [sx * hw * .92, yr - .15, s4 + .06 - z0]], .082, 14)
         m.rbox('trim', (sx * .62, fl + .02, fz + .03), (.10, .26, .07), .02)
-        m.disc('reflector', (sx * .62, my + .02, mz - .02), .001, .001)
     m.rbox('steel', (0, my - .04, mz), (1.16, .13, .18), .02); m.rbox('trim', (0, my + .06, mz), (1.30, .05, .22), .015)
     for sx in two: m.rbox('beacon', (sx * .46, my + .15, mz), (.34, .13, .20), .04, k=5); m.rbox('chrome', (sx * .16, my + .13, mz + .02), (.16, .13, .10), .02); m.rbox('reflector', (sx * .16, my + .13, mz + .075), (.13, .10, .02), .006)
-    m.rbox('steel', (0, c['rock'] + .18, fz + .18), (.17, .14, .62), .02); m.rbox('stripe', (0, c['rock'] + .10, fz + .50), (1.52, .12, .13), .02)  # wheel lift
-    for sx in two: m.rbox('steel', (sx * .70, c['rock'] + .08, fz + .68), (.09, .08, .34), .015)
     m.rbox('trim', (0, yr + .04, (s2 + s3) / 2 - z0), (1.42, .05, .26), .015)
     for sx in two: m.rbox('beacon', (sx * .50, yr + .125, (s2 + s3) / 2 - z0), (.34, .13, .22), .04, k=5)
     m.rbox('chrome', (0, yr + .12, (s2 + s3) / 2 - z0), (.52, .10, .16), .02)
@@ -325,7 +349,7 @@ def build(name, c):
         k2[(S[:-1] >= s4 + .04) & (S[1:] <= L - .07), ns_ + nc + 1:] = False; b0, b1, bw, bf = s4 + .05 - z0, L - .08 - z0, hw - .135, c['rock'] + .26; bt = c['deck'] - .01
         m.rbox('grate', (0, bf, (b0 + b1) / 2), (bw * 2, .03, b1 - b0), .008); m.rbox('paint', (0, (bf + bt) / 2, b0), (bw * 2, bt - bf, .03), .008); m.rbox('paint', (0, (bf + bt) / 2, b1), (bw * 2, bt - bf, .03), .008)
         for sx in (1, -1):
-            m.rbox('paint', (sx * bw, (bf + bt) / 2, (b0 + b1) / 2), (.03, bt - bf, b1 - b0), .008); m.rbox('trim', (sx * (bw + .04), bt + .02, (b0 + b1) / 2), (.10, .02, b1 - b0 + .02), .008); m.rbox('grate', (sx * (bw - .10), bf + .12, c['ax'][1] - z0), (.22, .24, .84), .05)
+            m.rbox('paint', (sx * bw, (bf + bt) / 2, (b0 + b1) / 2), (.03, bt - bf, b1 - b0), .008); m.rbox('trim', (sx * (bw + .04), bt + .02, (b0 + b1) / 2), (.10, .02, b1 - b0 + .02), .008); m.rbox('grate', (sx * (bw - (.17 if dual else .10)), bf + .12, c['ax'][1] - z0), (.36 if dual else .22, .26 if dual else .24, .94 if dual else .84), .05)
     for sx in (1, -1): Q = G.copy(); Q[..., 0] *= sx; m.grid('paint', Q, None, k2, sx > 0)
     # nose and tail panels
     for e, i in ((0, 0), (1, n - 1)):
@@ -371,7 +395,7 @@ def build(name, c):
         if truck and e: continue
         x = np.linspace(-1, 1, 41); px = np.sign(x) * np.abs(x)**.8 * (hw + .015); dz = np.where(np.abs(x) > .86, ((np.abs(x) - .86) / .14)**2 * .30, 0) + .03 * x * x; z = (-.055 + dz) if not e else (L + .055 - dz); prof = [(-.0, -.085), (.045, -.08), (.062, -.05), (.066, 0), (.062, .045), (.04, .078), (-.0, .085), (-.05, .085)]; Q = np.zeros((41, len(prof), 3)); sg = -1 if not e else 1
         for j, (o, h) in enumerate(prof): Q[:, j] = np.stack([px, np.full(41, by + h * bk), z - z0 + sg * o * (1 - .6 * np.clip((np.abs(x) - .86) / .14, 0, 1))], -1)
-        m.grid(tm, Q, None, None, not e); m.tube('trim', np.stack([px * 1.004, np.full(41, by + .005), z - z0 + sg * .068 * (1 - .55 * np.clip((np.abs(x) - .86) / .14, 0, 1))], -1), .022, 8)
+        m.grid(tm, Q, None, None, not e); m.grid('under', Q * [.995, 1, 1] - [0, 0, sg * .006], None, None, bool(e)); m.tube('trim', np.stack([px * 1.004, np.full(41, by + .005), z - z0 + sg * .068 * (1 - .55 * np.clip((np.abs(x) - .86) / .14, 0, 1))], -1), .022, 8)
         for sx in (() if soft else (1, -1)): m.rbox('trim', (sx * hw * .42, by, (z.min() if not e else z.max()) - z0 + sg * .07), (.07, .19, .06), .02)
     # front end
     ny = c['nose']; gy = (by + .11 + ny - .05) / 2; gh = ny - .06 - by - .11; zf = -z0; lamps = dict(head=[], tail=[], turn=[])
@@ -427,7 +451,7 @@ def build(name, c):
                 run = []
         for d in c['doors'][1:]: hx = float(width(np.array(d))) - .012; m.rbox('chrome' if c['trim'] != 'black' else 'trim', (sx * hx, yb - .13, d - .16 - z0), (.035, .026, .15), .01); m.rbox('trim', (sx * (hx - .008), yb - .13, d - .16 - z0), (.03, .05, .17), .012)
         mz = s1 + .30 - z0; m.rbox('paint' if c['trim'] != 'chrome' else 'chrome', (sx * (hw + .07), yb + .10, mz), (.17, .115, .075), .03); m.rbox('mirror', (sx * (hw + .07), yb + .10, mz + .036), (.145, .092, .008), .003); m.rbox('trim', (sx * (hw - .04), yb + .055, mz), (.10, .035, .05), .012)
-    m.tube('chrome', [[-hw * .55, c['rock'] + .02, L - z0 - .5], [-hw * .55, c['rock'] + .015, L - z0 + .03]], .027, 12); m.tube('trim', [[hw * .72, yb - .01, s1 - z0 - .25], [hw * .735, yb + .8, s1 - z0 - .05]], .0025, 5)
+    m.tube('chrome', [[-hw * .55, c['rock'] + .02, L - z0 - .5], [-hw * .55, c['rock'] + .015, L - z0 + .03]], .027, 12, mouth=True); m.tube('trim', [[hw * .72, yb - .01, s1 - z0 - .25], [hw * .735, yb + .8, s1 - z0 - .05]], .0025, 5)
     # interior
     fl = c['rock'] + .10; m.rbox('carpet', (0, fl - .02, (s1 + s4) / 2 - z0), (hw * 1.8, .04, s4 - s1 + .4), .01)
     iw = wb - .06; se = .98 if not cabt and not solid else yb - .05; sy = fl + .23; sz = (s1 + .98 if not solid else s1 + .92) + (.08 if cabt else 0)
@@ -518,5 +542,5 @@ if __name__ == '__main__':
     from concurrent.futures import ProcessPoolExecutor
     pick = sys.argv[1:] or list(CARS)  # names on the command line rebuild only those
     old = json.load(open(f'{OUT}/cars.json')) if sys.argv[1:] and os.path.exists(f'{OUT}/cars.json') else {}
-    with ProcessPoolExecutor(6) as pool: old.update(zip(pick, pool.map(build, pick, [CARS[k] for k in pick])))
+    with ProcessPoolExecutor(int(os.environ.get("JOBS", 6))) as pool: old.update(zip(pick, pool.map(build, pick, [CARS[k] for k in pick])))
     json.dump({k: old[k] for k in CARS if k in old}, open(f'{OUT}/cars.json', 'w'), indent=1)

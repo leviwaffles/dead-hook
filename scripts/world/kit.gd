@@ -67,3 +67,39 @@ func commit(parent: Node, name_ := "mesh", shadow := true, vis_end := 0.) -> Mes
 	var mi := MeshInstance3D.new(); mi.name = name_; mi.mesh = mesh(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	if vis_end > 0: mi.visibility_range_end = vis_end; mi.visibility_range_end_margin = 4
 	parent.add_child(mi); return mi
+
+func _tri(q: Surf, a: int, b: int, c: int, out: Vector3) -> void:
+	if (q.v[b] - q.v[a]).cross(q.v[c] - q.v[a]).dot(out) > 0.: q.i.append_array([a, c, b])
+	else: q.i.append_array([a, b, c])
+
+## Box with softened edges that catch the light: 44 triangles. p is the min corner, z the size, r the edge radius.
+func rbox(mat: Material, p: Vector3, z: Vector3, r := .02, col := Color.WHITE) -> void:
+	var q := s(mat); var o := q.v.size(); var h := z * .5; var c := p + h; r = minf(r, minf(h.x, minf(h.y, h.z)) * .95)
+	for k in 8:
+		var g := Vector3(1. if k & 1 else -1., 1. if k & 2 else -1., 1. if k & 4 else -1.)
+		for a in 3: var d := Vector3.ZERO; d[a] = g[a] * r; q.v.append(xf * (c + g * (h - Vector3.ONE * r) + d)); q.n.append((xf.basis * (d / r)).normalized()); q.c.append(col); q.u.append(Vector2.ZERO)
+	for a in 3:
+		var b := (a + 1) % 3; var e := (a + 2) % 3; var A := 1 << a; var B := 1 << b; var E := 1 << e
+		for sg in 2:
+			var k := A * sg; var n := q.n[o + k * 3 + a]; var t := [o + k * 3 + a, o + (k | B) * 3 + a, o + (k | B | E) * 3 + a, o + (k | E) * 3 + a]; _tri(q, t[0], t[1], t[2], n); _tri(q, t[0], t[2], t[3], n)
+		for m in 4: # the four edges that run along a
+			var k := (B if m & 1 else 0) | (E if m & 2 else 0); var t := [o + k * 3 + b, o + (k | A) * 3 + b, o + (k | A) * 3 + e, o + k * 3 + e]; var n: Vector3 = q.n[t[0]] + q.n[t[3]]; _tri(q, t[0], t[1], t[2], n); _tri(q, t[0], t[2], t[3], n)
+	for k in 8: _tri(q, o + k * 3, o + k * 3 + 1, o + k * 3 + 2, q.n[o + k * 3] + q.n[o + k * 3 + 1] + q.n[o + k * 3 + 2])
+
+## A flat outline (z, y) pushed along x from x0 to x1, closed at both sides. smooth rounds the shading round the outline.
+func extrude(mat: Material, prof: PackedVector2Array, x0: float, x1: float, smooth := false, col := Color.WHITE) -> void:
+	var n := prof.size(); var area := 0.; for i in n: area += prof[i].cross(prof[(i + 1) % n])
+	var sg := 1. if area > 0. else -1.; var q := s(mat); var edge := []
+	for i in n: var d := prof[(i + 1) % n] - prof[i]; edge.append((Vector2(d.y, -d.x) * sg).normalized())
+	for i in n:
+		var j := (i + 1) % n; var o := q.v.size(); var na: Vector2 = edge[i]; var nb := na
+		if smooth: # soften gentle bends, keep real corners sharp
+			if na.dot(edge[i - 1]) > .5: na = (na + edge[i - 1]).normalized()
+			if nb.dot(edge[j]) > .5: nb = (nb + edge[j]).normalized()
+		for w: Array in [[x0, prof[i], na], [x1, prof[i], na], [x1, prof[j], nb], [x0, prof[j], nb]]: q.v.append(xf * Vector3(w[0], w[1].y, w[1].x)); q.n.append((xf.basis * Vector3(0, w[2].y, w[2].x)).normalized()); q.c.append(col); q.u.append(Vector2.ZERO)
+		var out := q.n[o] + q.n[o + 2]; _tri(q, o, o + 1, o + 2, out); _tri(q, o, o + 2, o + 3, out)
+	var tri := Geometry2D.triangulate_polygon(prof)
+	for x: float in [x0, x1]:
+		var o := q.v.size(); var nn := (xf.basis * Vector3(1. if (x == x1) == (x1 > x0) else -1., 0, 0)).normalized()
+		for w in prof: q.v.append(xf * Vector3(x, w.y, w.x)); q.n.append(nn); q.c.append(col); q.u.append(Vector2.ZERO)
+		for i in range(0, tri.size(), 3): _tri(q, o + tri[i], o + tri[i + 1], o + tri[i + 2], nn)

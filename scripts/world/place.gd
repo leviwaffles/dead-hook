@@ -63,7 +63,7 @@ func add_poster(t: Transform3D, i: int, s := 1.) -> void:
 func add_glass(c: Vector3, b: Basis, s: Vector2) -> void:
 	late.xf = Transform3D(b, c); late.quad(Mat.glass(.16), Vector3(-s.x * .5, -s.y * .5, 0), Vector3(s.x * .5, -s.y * .5, 0), Vector3(s.x * .5, s.y * .5, 0), Vector3(-s.x * .5, s.y * .5, 0)); late.xf = Transform3D.IDENTITY
 func add_light(p: Vector3, c: Color, e: float, range_: float, fx := "", shadow := false) -> OmniLight3D:
-	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e; l.omni_range = range_; l.omni_attenuation = 1.3; l.shadow_enabled = shadow; l.light_volumetric_fog_energy = .7; l.distance_fade_enabled = true; l.distance_fade_begin = 70; l.distance_fade_length = 15; l.light_specular = .4; static_root.add_child(l)
+	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e; l.omni_range = range_; l.omni_attenuation = 1.3; l.shadow_enabled = shadow; l.light_volumetric_fog_energy = .4; l.distance_fade_enabled = true; l.distance_fade_begin = 70; l.distance_fade_length = 15; l.light_specular = .4; static_root.add_child(l)
 	lights.append({"l": l, "e": e, "fx": fx, "s": rng.randf() * 100., "m": null, "me": 0.}); return l
 func add_wall_lamp(t: Transform3D, broken: bool) -> void:
 	add_model("industrial_wall_sconce", t); if broken: return
@@ -167,19 +167,27 @@ func _lamp(p: Vector3, dir: Vector3, working := 1) -> void:
 	var k := late; var m := Mat.surf("greenMetal", 1.2, Color(.38, .42, .40), {"desat": .8, "metal": .5}); k.xf = Transform3D(Basis(dir, Vector3.UP, dir.cross(Vector3.UP)), p)
 	k.lathe(m, Vector3.ZERO, PackedVector2Array([Vector2(.22, 0), Vector2(.22, .12), Vector2(.17, .16), Vector2(.16, .75), Vector2(.12, .82), Vector2(.105, .9), Vector2(.065, 7.6)]), 14)
 	var arm := PackedVector3Array(); for i in 9: var t := i / 8.; arm.append(Vector3(t * 2.5, 7.4 + sin(t * PI * .5) * 1.1, 0))
-	k.tube(m, arm, .05, 8, Color.WHITE, .035); k.tube(m, PackedVector3Array([Vector3(.03, 6.6, 0), Vector3(1.2, 8.08, 0)]), .02, 6); k.cbox(m, Vector3(2.78, 8.5, 0), Vector3(.75, .14, .30)); k.cbox(Mat.emissive(Color(1, .58, .22), 16. if working else .1), Vector3(2.83, 8.415, 0), Vector3(.46, .04, .22)); k.xf = Transform3D.IDENTITY
+	k.tube(m, arm, .05, 8, Color.WHITE, .035); k.tube(m, PackedVector3Array([Vector3(.03, 6.6, 0), Vector3(1.2, 8.08, 0)]), .02, 6); k.rbox(m, Vector3(2.38, 8.44, -.16), Vector3(.80, .15, .32), .065); k.rbox(m, Vector3(2.30, 8.47, -.06), Vector3(.20, .09, .12), .03); k.rbox(Mat.emissive(Color(1, .58, .22), 8. if working else .1), Vector3(2.58, 8.40, -.12), Vector3(.52, .07, .24), .03); k.xf = Transform3D.IDENTITY
 	add_box(p + Vector3(0, 2, 0), Vector3(.25, 4, .25))
 	if working == 0: return
-	var l := SpotLight3D.new(); l.position = p + dir * 2.83 + Vector3(0, 8.35, 0); l.rotation.x = -PI / 2; l.spot_range = 19; l.spot_angle = 66; l.spot_angle_attenuation = .75; l.spot_attenuation = 1.15; l.light_color = Color(1, .62, .27); l.light_energy = 21.; l.shadow_enabled = true; l.shadow_bias = .06; l.shadow_normal_bias = 1.4; l.shadow_blur = 1.3; l.light_size = .12; l.light_volumetric_fog_energy = .75; l.distance_fade_enabled = true; l.distance_fade_begin = 95; l.distance_fade_shadow = 42; l.distance_fade_length = 18; static_root.add_child(l); street_lamps.append(l)
+	var l := SpotLight3D.new(); l.position = p + dir * 2.83 + Vector3(0, 8.35, 0); l.rotation.x = -PI / 2; l.spot_range = 19; l.spot_angle = 66; l.spot_angle_attenuation = .75; l.spot_attenuation = 1.15; l.light_color = Color(1, .62, .27); l.light_energy = 21.; l.shadow_enabled = true; l.shadow_bias = .06; l.shadow_normal_bias = 1.4; l.shadow_blur = 1.3; l.light_size = .12; l.light_specular = .3; l.light_volumetric_fog_energy = .38; l.distance_fade_enabled = true; l.distance_fade_begin = 95; l.distance_fade_shadow = 42; l.distance_fade_length = 18; static_root.add_child(l); street_lamps.append(l)
 	lights.append({"l": l, "e": 21., "fx": "flicker" if working == 2 else "", "s": rng.randf() * 100., "m": null, "me": 0.})
-func _mailbox(p: Vector3) -> void:
-	var m := Mat.surf("paintedMetal", 1.1, Color(.16, .26, .50), {"desat": .95, "grime": .8}); late.box(m, p + Vector3(-.26, .15, -.25), Vector3(.52, .85, .5)); add_box(p + Vector3(0, .65, 0), Vector3(.52, 1.3, .5))
-	for i in 8: var a0 := PI * i / 8; var a1 := PI * (i + 1) / 8; late.quad(m, p + Vector3(.26, 1. + sin(a0) * .25, cos(a0) * .25), p + Vector3(.26, 1. + sin(a1) * .25, cos(a1) * .25), p + Vector3(-.26, 1. + sin(a1) * .25, cos(a1) * .25), p + Vector3(-.26, 1. + sin(a0) * .25, cos(a0) * .25)); for sx: float in [-1., 1.]: var e := [p + Vector3(sx * .26, 1., 0), p + Vector3(sx * .26, 1. + sin(a0) * .25, cos(a0) * .25), p + Vector3(sx * .26, 1. + sin(a1) * .25, cos(a1) * .25)]; late.quad(m, e[0], e[2 if sx > 0 else 1], e[1 if sx > 0 else 2], e[0])
-	for sx: float in [-.2, .2]: for sz: float in [-.19, .19]: late.box(m, p + Vector3(sx - .03, 0, sz - .03), Vector3(.06, .16, .06))
-func _newsbox(p: Vector3, rot: float, c: Color) -> void:
-	var m := Mat.surf("paintedMetal", 1., c * 1.8, {"desat": 1., "grime": .9}); late.xf = Transform3D(Basis(Vector3.UP, rot), p); late.box(m, Vector3(-.23, .35, -.2), Vector3(.46, .75, .4)); late.box(m, Vector3(-.05, 0, -.05), Vector3(.1, .36, .1)); late.box(m, Vector3(-.2, 0, -.18), Vector3(.4, .03, .36)); late.quad(Mat.glass(.5), Vector3(-.17, .55, -.205), Vector3(-.17, .95, -.205), Vector3(.17, .95, -.205), Vector3(.17, .55, -.205)); late.xf = Transform3D.IDENTITY; add_box(p + Vector3(0, .55, 0), Vector3(.46, 1.1, .4))
-func _meter(p: Vector3) -> void:
-	var m := Mat.surf("shutter", .6, Color(.45, .46, .48), {"metal": .8, "normal_power": .2}); late.tube(m, PackedVector3Array([p, p + Vector3(0, 1.1, 0)]), .028, 7); late.lathe(m, p + Vector3(0, 1.08, 0), PackedVector2Array([Vector2(.03, 0), Vector2(.07, .04), Vector2(.075, .22), Vector2(.05, .29), Vector2(0, .31)]), 10)
+## The side of the pavement away from the traffic is where people stand to use these.
+func _mailbox(p: Vector3) -> void: Props.mailbox(self, Props.at(p, 0. if p.z < 0. else PI) if absf(p.x) < 58. else Props.at(p, PI * .5 if p.x < 0. else -PI * .5))
+func _newsbox(p: Vector3, rot: float, c: Color) -> void: Props.newsbox(self, Props.at(p, rot + PI), c)
+func _meter(p: Vector3) -> void: Props.meter(self, Props.at(p, 0. if p.z < 0. else PI))
+## The inside of a closed block: paved yards split by board fences, with sheds, a few trees and planted beds. Seen from roofs, gaps and the map.
+func back_yards(r: Rect2) -> void:
+	var a := r.position; var b := r.end; var pave := [Mat.surf("concreteDirty", 3., Color(.36, .36, .36)), Mat.surf("roof", 2.6, Color(.28, .32, .20), {"desat": .2}), Mat.surf("brickRed", 2., Color(.42, .38, .36))]; var ply := Mat.surf("wood", 1.5, Color(.36, .31, .26)); var tar := Mat.surf("roof", 2.4, Color(.30, .30, .31))
+	var n := maxi(2, roundi(r.size.x / 12.)); var mid := (a.y + b.y) * .5; var y := .10; var g := RandomNumberGenerator.new(); g.seed = int(a.x * 7. + a.y * 13.) + bseed
+	for i in n: for j in 2:
+		var x0 := lerpf(a.x, b.x, float(i) / n); var x1 := lerpf(a.x, b.x, float(i + 1) / n); var z0 := a.y if j == 0 else mid; var z1 := mid if j == 0 else b.y
+		late.quad(pave[g.randi() % 3], Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), Vector3(x0, y, z0)); if i > 0: late.box(ply, Vector3(x0 - .04, y, z0), Vector3(.08, 1.8, z1 - z0), Color.WHITE, 1)
+		var what := g.randf(); var c := Vector3((x0 + x1) * .5 + g.randf_range(-1.5, 1.5), y, (z0 + z1) * .5 + g.randf_range(-1.5, 1.5))
+		if what < .35: late.rbox(tar, c + Vector3(-2., 0, -1.6), Vector3(4., 2.5, 3.2), .05) # shed or garage
+		elif what < .8: late.lathe(Mat.surf("wood", .8, Color(.20, .17, .14)), c, PackedVector2Array([Vector2(.2, 0), Vector2(.12, 4.), Vector2(.03, 7.)]), 7); for q in 5: var an := q * 1.26 + what * 9.; late.tube(Mat.surf("wood", .8, Color(.20, .17, .14)), PackedVector3Array([c + Vector3(0, 2.6 + q * .7, 0), c + Vector3(cos(an) * 1.6, 4.4 + q * .7, sin(an) * 1.6)]), .05, 4)
+	late.box(ply, Vector3(a.x, y, mid - .04), Vector3(r.size.x, 1.8, .08), Color.WHITE, 2)
+
 func _dumpster(p: Vector3, s: float) -> void:
 	var m := Mat.surf("greenMetal", 1.8, Color(.65, .70, .62), {"grime": 1.}); late.xf = Transform3D(Basis(Vector3.UP, PI / 2 * s), p); for w: Array in [[Vector3(-1.05, .18, -.62), Vector3(2.1, .42, 1.2)], [Vector3(-1.05, .6, -.62), Vector3(2.1, .63, .05)], [Vector3(-1.05, .6, .53), Vector3(2.1, .63, .05)], [Vector3(-1.05, .6, -.57), Vector3(.05, .63, 1.1)], [Vector3(1., .6, -.57), Vector3(.05, .63, 1.1)], [Vector3(-1.12, 1.18, -.68), Vector3(2.24, .10, .11)], [Vector3(-1.12, 1.18, .53), Vector3(2.24, .10, .11)], [Vector3(-1.12, 1.18, -.57), Vector3(.12, .10, 1.1)], [Vector3(1., 1.18, -.57), Vector3(.12, .10, 1.1)]]: late.box(m, w[0], w[1]) # open tub
 	for i in 5: late.box(m, Vector3(-.98 + i * .47, .2, .58), Vector3(.07, .98, .05))

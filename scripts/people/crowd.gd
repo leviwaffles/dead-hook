@@ -246,6 +246,9 @@ func _physics_process(_dt: float) -> void:
 				continue
 			var l := inv * n.global_position
 			if absf(l.x) < hw and absf(l.z) < hl and l.y < 1.0 and Vector2(l.x, l.z).dot(Vector2(lv.x, lv.z)) > 0.0:
+				if n.role == "mate" and speed < 7.0: # he sees his ride coming, and steps out of its way
+					n._clear_of(v)
+					continue
 				n.hit_by_car(v)
 		if p.car == null and p.state != Player.State.DOWN:
 			var l := inv * p.global_position

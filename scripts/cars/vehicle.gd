@@ -2,14 +2,14 @@ class_name Vehicle extends RigidBody3D
 ## Raycast-suspension car. Weighty body roll, a friction circle per tyre that lets go on wet asphalt, impact damage, lamps and sound.
 signal crashed(force: float)
 var spec: Dictionary = CarSpecs.ALL.sedan; var lamp_ok := [true, true] # see CarSpecs for weights and engines
-var kind := "sedan"; var visual: CarVisual; var d: Dictionary
+var color := Color.GRAY; var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
 var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
 var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node = null; var stolen := false; var target_car := false; var wet_spray: Array[GPUParticles3D] = []; var smoke: GPUParticles3D
 var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.; var last_cam_v := Vector3.ZERO; var hitch: TowHitch; var hitched := false; var keep := false; var coasting := false # keep: the story needs this car, so it is never cleaned away
 
 func setup(k: String, color: Color, seed_: int, opts := {}) -> void:
-	kind = k; spec = CarSpecs.of(k); visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = spec.kg; collision_layer = 2; collision_mask = 1 | 2 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = .015; angular_damp = .35
+	kind = k; self.color = color; spec = CarSpecs.of(k); visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = spec.kg; collision_layer = 2; collision_mask = 1 | 2 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = .015; angular_damp = .35
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, d.wheel_radius + .10, -.05); var pm := PhysicsMaterial.new(); pm.friction = .28; pm.bounce = .12; physics_material_override = pm; var L: float = d.length; var hw: float = d.half_width
 	inertia = Vector3(mass * (L * L + 1.8) / 12., mass * (L * L + 4. * hw * hw) / 12. * 1.05, mass * (4. * hw * hw + 1.8) / 9.)
 	_shape(Vector3(hw * 1.96, d.belt - d.rock - .02, L - .05), Vector3(0, (d.belt + d.rock) * .5 + .05, 0)); var r0: float = d.roof[0] - .35; var r1: float = d.roof[1] + .25; _shape(Vector3(d.glass_half[1] * 2.1, d.height - d.belt, r1 - r0), Vector3(0, (d.height + d.belt) * .5, (r0 + r1) * .5))
@@ -78,6 +78,8 @@ func _physics_process(dt: float) -> void:
 	var lim := minf(.62, atan(base * 11. * spec.grip / maxf(speed * speed, 1.)) + .055)
 	if handbrake and not is_player: lim = minf(.62, lim + .14)
 	if is_player: _drift_state(dt, xf, v)
+	# the player's handbrake is a plain hard brake until the wheel is turned with it; only then do the back wheels lock
+	var locked := handbrake and (not is_player or (absf(steer) > .15 and speed > 7.) or drift > .2)
 	# in a drift the front wheels follow the direction of travel, so the car steers where it is going, not where it points
 	var aim := lerpf(steer * lim, clampf(beta + steer * .16, -.66, .66), drift)
 	steer_now = move_toward(steer_now, aim, dt * (3.0 + drift * 4.) if drift > .1 else dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
@@ -96,17 +98,21 @@ func _physics_process(dt: float) -> void:
 				ff += drv * (.33 if i >= 2 else .17) # some drive to the front, so wet launches bite
 				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
 				if rev and throttle > .01: bk = throttle
-				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); if handbrake and i >= 2: bf = mass * 9.8 * .34; mu *= lerpf(.46, .62, drift)
+				var bf := bk * mass * 9.8 * .30 * (1.15 if i < 2 else .75); 
+				if locked and i >= 2: bf = mass * 9.8 * .34; mu *= lerpf(.46, .62, drift)
+				elif handbrake: bf = maxf(bf, minf(mass * 9.8 * .32, mu * N * .85)) # held just short of locking, so it still steers
+				elif is_player and i >= 2: mu *= lerpf(1.18, 1., drift) # planted unless a slide was asked for
 				if driver == null and ai == null: bf = maxf(bf, mass * (.42 if coasting else 1.6)) # left in gear with nobody at the wheel, it rolls to a stop
 				ff -= clampf(vf * mass * .25 / dt * .5, -bf, bf); var tot := Vector2(fl, ff); var mx := mu * N; var s_ := tot.length() / maxf(mx, 1.)
-				if handbrake and i >= 2 and absf(vf) + absf(vl) > 1.2: # locked tyre: friction simply opposes the slide
+				if locked and i >= 2 and absf(vf) + absf(vl) > 1.2: # locked tyre: friction simply opposes the slide
 					tot = -Vector2(vl, vf).normalized() * mx; slip = maxf(slip, .7)
-				elif s_ > 1.: var ov := clampf((s_ - 1.) * .5, 0., 1.); tot = tot.normalized() * mx * lerpf(1., .78, ov); if absf(vl) > 1.6 or (handbrake and absf(vf) > 3) or (i >= 2 and absf(ff) > mx and absf(vf) < 7. and throttle > .8): slip = maxf(slip, clampf(maxf(absf(vl) - 1.2, 2. if handbrake else 0.) / 5., .25, 1.))
-				apply_force(xf.basis.y * N, o - xf.origin); apply_force(side * tot.x + wf * tot.y, (h.position + xf.basis.y * .16) - xf.origin); w.w = vf / r if not (handbrake and i >= 2) else 0.
+				elif s_ > 1.: var ov := clampf((s_ - 1.) * .5, 0., 1.); tot = tot.normalized() * mx * lerpf(1., .78, ov); if absf(vl) > 1.6 or (locked and absf(vf) > 3) or (i >= 2 and absf(ff) > mx and absf(vf) < 7. and throttle > .8): slip = maxf(slip, clampf(maxf(absf(vl) - 1.2, 2. if locked else 0.) / 5., .25, 1.))
+				apply_force(xf.basis.y * N, o - xf.origin); apply_force(side * tot.x + wf * tot.y, (h.position + xf.basis.y * .16) - xf.origin); w.w = vf / r if not (locked and i >= 2) else 0.
 			else: w.w *= .99
 			w.c = comp; w.spin = fmod(w.spin + w.w * dt, TAU); susp_vis[i] = lerpf(susp_vis[i], (.14 - comp) * -1., .5); var node := visual.wheels[i]; node.position.y = d.wheel_radius + .0 + clampf(comp - .14, -.12, .10); node.rotation.y = steer_now if i < 2 else 0.; (node.get_child(0) as Node3D).rotation.x = -w.spin
 		if drift > .01 and ground > 1: _drift_forces(xf, v)
-		elif handbrake and ground > 2 and absf(speed) > 4.: apply_torque(xf.basis.y * steer * signf(speed) * mass * 3.2) # helps the tail step out
+		elif is_player and ground > 1 and speed > 6.: _hold_line(xf)
+		elif locked and ground > 2 and absf(speed) > 4.: apply_torque(xf.basis.y * steer * signf(speed) * mass * 3.2) # helps the tail step out
 		apply_central_force(-v * v.length() * .42 * (mass / 1600.)); if ground > 0: apply_central_force(-xf.basis.y * absf(speed) * mass * .012)
 		upside = upside + dt if xf.basis.y.y < .35 else 0.
 		if upside > 2. and v.length() < 2.: _set_upright(xf)
@@ -117,7 +123,7 @@ func _physics_process(dt: float) -> void:
 	last_v = v; visual.steering.rotation.z = -steer_now * 6.; _gearbox(dt, on); _fx(dt, on)
 
 # ---- drifting, for the player's car
-# The handbrake with some steering starts a drift. The steering then sets how far the tail hangs out, up to a limit that
+# Only the handbrake together with some steering starts a drift. The steering then sets how far the tail hangs out, up to a limit that
 # shrinks with speed, so the car can't be spun by holding a key. Letting go straightens it; steering the other way swings it across.
 var drift := 0.; var beta := 0.; var path := 0.
 func _drift_state(dt: float, xf: Transform3D, v: Vector3) -> void:
@@ -126,9 +132,14 @@ func _drift_state(dt: float, xf: Transform3D, v: Vector3) -> void:
 	var old := Vector3(last_v.x, 0, last_v.z)
 	path = lerpf(path, old.signed_angle_to(flat, Vector3.UP) / dt if sp > 3. and old.length() > 3. else 0., .25)
 	var go := sp > 8. and xf.basis.y.y > .7 and absf(beta) < 1.7
-	if go and ((handbrake and absf(steer) > .15) or absf(beta) > .24): drift = move_toward(drift, 1., dt * 7.)
+	if go and ((handbrake and absf(steer) > .15) or (drift > .4 and absf(beta) > .24 and absf(steer) > .1)): drift = move_toward(drift, 1., dt * 7.)
 	elif not go or absf(beta) < .09 or (absf(steer) < .1 and absf(beta) < .16): drift = move_toward(drift, 0., dt * 3.)
 
+## Outside a drift the tail is kept behind the nose: the car turns as fast as its path does and no faster, at any speed.
+func _hold_line(xf: Transform3D) -> void:
+	if absf(beta) > 1.3: return
+	var rate := path + clampf(beta * 3., -1.6, 1.6); var off := rate - angular_velocity.y; var w := smoothstep(.05, .16, absf(beta)) * smoothstep(6., 14., speed)
+	apply_torque(xf.basis.y * clampf(off * 8., -10., 10.) * inertia.y * w)
 func _drift_forces(xf: Transform3D, v: Vector3) -> void:
 	var sp := v.length(); var most := lerpf(.68, .42, clampf((sp - 12.) / 30., 0., 1.)) # 39 degrees in town, 24 flat out
 	var gas := 1. if handbrake else lerpf(.35, 1., throttle) # lifting off tightens it up

@@ -130,8 +130,7 @@ func _signal_post(pl: Place) -> void:
 		var p := c + (Vector3(7.2, KERB, 7.2) if q == 0 else Vector3(-7.2, KERB, -7.2)); var d := (Vector3(-1, 0, 0) if q == 0 else Vector3(1, 0, 0)); var g := 0
 		late.tube(pm, PackedVector3Array([p, p + Vector3(0, 5.6, 0)]), .09, 10, Color.WHITE, .07); late.tube(pm, PackedVector3Array([p + Vector3(0, 5.2, 0), p + d * 2.2 + Vector3(0, 5.75, 0), p + d * 5. + Vector3(0, 5.8, 0)]), .05, 8); pl.add_box(p + Vector3(0, 2, 0), Vector3(.25, 4, .25))
 		for h in [[p + d * 4.8 + Vector3(0, 5.2, 0), Vector3(0, 0, 1), 0], [p + d * 4.8 + Vector3(0, 5.2, 0), Vector3(0, 0, -1), 0], [p + Vector3(0, 3.4, 0) + d * .25, Vector3(1, 0, 0), 1], [p + Vector3(0, 3.4, 0) + d * .25, Vector3(-1, 0, 0), 1]]:
-			g = h[2]; var n: Vector3 = h[1]; late.xf = Transform3D(Basis(Vector3.UP.cross(n), Vector3.UP, n), h[0]); late.cbox(ym, Vector3(0, 0, .10), Vector3(.30, .98, .2))
-			for i in 3: late.xf = Transform3D(Basis(Vector3.UP.cross(n), Vector3.UP, n), h[0]) * Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3(0, .31 - i * .31, .20)); late.lathe(signals[g][i], Vector3.ZERO, PackedVector2Array([Vector2(.115, 0), Vector2(.10, .03), Vector2(0, .05)]), 14); late.lathe(ym, Vector3.ZERO, PackedVector2Array([Vector2(.125, 0), Vector2(.13, .16)]), 14)
+			g = h[2]; var n: Vector3 = h[1]; Props.signal_head(late, Transform3D(Basis(Vector3.UP.cross(n), Vector3.UP, n), h[0]), ym, signals[g])
 		late.xf = Transform3D.IDENTITY
 	var sp := c + Vector3(7.2, 0, 7.2); var gs := Mat.surf("plaster", 3., Color(.02, .20, .10), {"desat": 1., "grime": .2}); late.cbox(gs, sp + Vector3(.02, 4.3, .5), Vector3(.03, .24, 1.)); late.cbox(gs, sp + Vector3(-.5, 4.0, .02), Vector3(1., .24, .03))
 
@@ -166,9 +165,39 @@ func _inner() -> void:
 	add_light(Vector3(-3.2, 5.6, 25.5), Color(.62, .80, 1.), 6.5, 15., "")
 	add_light(Vector3(3.2, 5.6, -24.), Color(.62, .80, 1.), 5.5, 15., "hum")
 	add_light(Vector3(2.6, 5.2, 9.), Color(1, .62, .28), 6., 14., "")
-	late.xf = Transform3D(Basis(Vector3.UP, PI), Vector3(13, 0, -4.02)); late.box(Mat.surf("corrugated", 2., Color(.42, .44, .42)), Vector3(-5, 0, 0), Vector3(9, 3.4, 3.4), Color.WHITE, 16); late.xf = Transform3D.IDENTITY; add_box(Vector3(13.5, 1.7, -5.7), Vector3(9, 3.4, 3.4)); add_neon(Transform3D(Basis(Vector3.UP, PI), Vector3(13.5, 2.95, -7.52)), "KESSLER TOWING", Color(1, .45, .08), .5, 6.4, "Tilt", true); add_window(Transform3D(Basis(Vector3.UP, PI), Vector3(15.5, 1.7, -7.45)), .31, 1.2); spots.yard = Vector3(17, 0, -16)
+	late.xf = Transform3D(Basis(Vector3.UP, PI), Vector3(13, 0, -4.02)); late.box(Mat.surf("corrugated", 2., Color(.42, .44, .42)), Vector3(-5, 0, 0), Vector3(9, 3.4, 3.4), Color.WHITE, 16); _office(); late.xf = Transform3D.IDENTITY; add_box(Vector3(13.5, 1.7, -5.7), Vector3(9, 3.4, 3.4)); add_neon(Transform3D(Basis(Vector3.UP, PI), Vector3(13.5, 2.95, -7.52)), "KESSLER TOWING", Color(1, .45, .08), .5, 6.4, "Tilt", true); add_window(Transform3D(Basis(Vector3.UP, PI), Vector3(15.5, 1.7, -7.45)), .31, 1.2); spots.yard = Vector3(17, 0, -16)
 	add_fence(Vector3(4.1, 0, -30), Vector3(14, 0, -30)); add_fence(Vector3(22, 0, -30), Vector3(29.9, 0, -30)); _blade(Vector3(29.9, 5.2, -30.1), "TOWING", Color(1, .5, .1), -1.)
+	_scrap_corner()
 	add_light(Vector3(17, 6.2, -9), Color(1, .72, .42), 7., 17., ""); spots.covered = Transform3D(Basis(Vector3.UP, .1), Vector3(26.5, .02, -9.5)); add_model("covered_car", spots.covered); add_box(Vector3(26.5, .7, -9.5), Vector3(1.8, 1.4, 4.4), .1)
+## East end of the tow yard: a container for parts, racks of salvaged panels, engines on pallets and tyres by the stack.
+func _scrap_corner() -> void:
+	var k := late; k.quad(Mat.ground(), Vector3(30, .02, -4), Vector3(40, .02, -4), Vector3(40, .02, -14), Vector3(30, .02, -14), Color(.1, 1, 0)); var box := Mat.surf("corrugated", 1.6, Color(.36, .13, .08), {"desat": .8, "grime": 1.}); var st := Props.steel(Color(.32, .32, .34)); var rust := Mat.surf("rust", 1.2, Color(.42, .30, .24)); var wood := Mat.surf("wood", 1.4, Color(.50, .40, .30))
+	k.rbox(box, Vector3(33.6, .12, -13.8), Vector3(6.1, 2.5, 2.45), .03); for x: float in [33.55, 39.55]: for z: float in [-13.85, -11.5]: k.rbox(st, Vector3(x, .02, z), Vector3(.2, 2.66, .2), .02)
+	for y: float in [.08, 2.55]: k.rbox(st, Vector3(33.6, y, -11.42), Vector3(6.1, .14, .12), .02)
+	for z: float in [-13.2, -12.6, -12., -11.7]: k.tube(st, PackedVector3Array([Vector3(33.54, .2, z), Vector3(33.54, 2.5, z)]), .022, 6)
+	add_box(Vector3(36.65, 1.35, -12.6), Vector3(6.2, 2.7, 2.6))
+	for i in 5: var n := [6, 5, 7, 4, 6][i] as int; for j in n: add_model("old_tyre", Transform3D(Basis(Vector3.UP, i + j * 1.7) * Basis(Vector3.RIGHT, PI / 2), Vector3(39.2 - (i % 2) * .85, .11 + j * .19, -9.9 + i * .78)))
+	add_box(Vector3(38.8, .7, -8.3), Vector3(1.7, 1.4, 4.2)) # panel rack along the south wall
+	for x: float in [31., 33.4, 35.8]: k.rbox(st, Vector3(x, .02, -4.9), Vector3(.07, 2.1, .07), .01); k.rbox(st, Vector3(x, .02, -4.2), Vector3(.07, 2.1, .07), .01)
+	for y: float in [.5, 1.4, 2.05]: k.rbox(st, Vector3(30.95, y, -4.92), Vector3(4.95, .05, .07), .01); k.rbox(st, Vector3(30.95, y, -4.2), Vector3(4.95, .05, .07), .01)
+	var cols := [Color(.30, .03, .02), Color(.04, .08, .20), Color(.32, .31, .28), Color(.05, .05, .055), Color(.20, .15, .08), Color(.03, .12, .09)]
+	for i in 12: k.xf = Transform3D(Basis(Vector3.BACK, .10 - (i % 3) * .07), Vector3(31.25 + (i % 6) * .74, .56 if i < 6 else 1.46, -4.85)); k.rbox(Mat.surf("paintedMetal", 1., cols[(i * 5) % 6] * 1.6, {"desat": .9, "grime": .8}), Vector3.ZERO, Vector3(.045, .78 if i < 6 else .56, .72), .018) # doors and hoods on edge
+	k.xf = Transform3D.IDENTITY; add_box(Vector3(33.4, 1., -4.55), Vector3(5., 2., .8))
+	for q: Vector3 in [Vector3(31.2, .02, -13.2), Vector3(31.4, .02, -11.2)]: # engines on pallets
+		for i in 5: k.rbox(wood, q + Vector3(-.6, .10, -.5 + i * .22), Vector3(1.2, .03, .14), .006)
+		for x: float in [-.6, -.05, .5]: k.rbox(wood, q + Vector3(x, 0, -.5), Vector3(.1, .10, 1.02), .006)
+		k.rbox(rust, q + Vector3(-.3, .16, -.36), Vector3(.6, .42, .72), .05); for s: float in [-1., 1.]: k.xf = Transform3D(Basis(Vector3.BACK, s * -.7), q + Vector3(s * .16, .50, 0)); k.rbox(rust, Vector3(-.13, 0, -.34), Vector3(.26, .28, .68), .04)
+		k.xf = Transform3D.IDENTITY; k.rbox(rust, q + Vector3(-.12, .68, -.2), Vector3(.24, .14, .4), .03); add_box(q + Vector3(0, .45, 0), Vector3(1.2, .9, 1.05))
+	add_light(Vector3(34.5, 4.6, -8.2), Color(1, .78, .50), 13., 13.)
+## Door, trim, roof edge, step and window frame that turn the yard's cabin from a box into an office. Drawn in the cabin's own frame.
+func _office() -> void:
+	var tr := Mat.surf("paintedMetal", 1.2, Color(.30, .33, .32), {"desat": .7}); var st := Props.steel(); var dr := Props.enamel(Color(.12, .17, .16), 1.); var k := late
+	k.rbox(tr, Vector3(-5.15, 3.38, -.05), Vector3(9.3, .16, 3.65), .03); for x: float in [-5.04, 3.94]: k.rbox(tr, Vector3(x, 0, 3.33), Vector3(.10, 3.4, .10), .015)
+	k.rbox(tr, Vector3(-5., 0, 3.36), Vector3(9., .16, .07), .015); k.rbox(tr, Vector3(1.94, .16, 3.38), Vector3(1.12, 2.22, .07), .015); k.rbox(dr, Vector3(2.0, .18, 3.41), Vector3(1., 2.12, .06), .015); k.rbox(tr, Vector3(2.14, 1.32, 3.465), Vector3(.72, .78, .015), .01); k.quad(Mat.emissive(Color(1, .72, .40), .16), Vector3(2.19, 1.37, 3.483), Vector3(2.81, 1.37, 3.483), Vector3(2.81, 2.05, 3.483), Vector3(2.19, 2.05, 3.483))
+	k.rbox(tr, Vector3(2.485, 1.35, 3.478), Vector3(.03, .72, .012), .004); k.rbox(tr, Vector3(2.17, 1.70, 3.478), Vector3(.66, .03, .012), .004)
+	k.tube(st, Props.bend([Vector3(2.88, 1.05, 3.47), Vector3(2.87, 1.06, 3.53), Vector3(2.76, 1.06, 3.53)], 3), .011, 6); k.rbox(Mat.surf("concrete", 1.5, Color(.55, .55, .53)), Vector3(1.8, 0, 3.4), Vector3(1.4, .14, .8), .02); for y: float in [.35, 1.15, 2.05]: k.tube(st, PackedVector3Array([Vector3(1.985, y, 3.47), Vector3(1.985, y + .11, 3.47)]), .014, 6)
+	k.tube(tr, PackedVector3Array([Vector3(-4.8, 3.36, 3.5), Vector3(-4.8, .1, 3.5), Vector3(-4.8, .04, 3.66)]), .04, 8); k.rbox(tr, Vector3(-5.1, 3.30, 3.42), Vector3(9.2, .09, .12), .02) # gutter and downpipe
+	k.rbox(tr, Vector3(-1.2, 1.1, 3.38), Vector3(1.4, .06, .14), .01)
 func _alley_clutter() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = 91
@@ -184,7 +213,7 @@ func _outer() -> void:
 	for s: float in [-1., 1.]:
 		if s > 0: _row(-56, 56, func(a, b, f): _b(a, 96, b, 110, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: pick.call()}))
 		else: _row(-56, 56, func(a, b, f): _b(a, -110, b, -96, f, [N, S, S if b > 55 else N, S if a < -55 else N], {1: pick.call()}))
-		var z0 := 64. if s > 0 else -96.
+		var z0 := 64. if s > 0 else -96.; back_yards(Rect2(-42, z0, 84, 32))
 		_row(z0, z0 + 32., func(a, b, f): _b(42, a, 56, b, f, [N, N, S, N], {2: pick.call()}))
 		_row(z0, z0 + 32., func(a, b, f): _b(-56, a, -42, b, f, [N, N, N, S], {3: pick.call()}))
 

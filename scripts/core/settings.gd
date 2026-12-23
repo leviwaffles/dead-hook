@@ -16,7 +16,8 @@ var motion_blur := true
 var grain := true
 var subtitles := true
 var shake := 1.0
-const KEYS := ["quality", "fullscreen", "vsync", "volume", "music", "sensitivity", "pad_sensitivity", "invert_y", "fov", "motion_blur", "grain", "subtitles", "shake"]
+var glare := 1.0
+const KEYS := ["quality", "fullscreen", "vsync", "volume", "music", "sensitivity", "pad_sensitivity", "invert_y", "fov", "motion_blur", "grain", "subtitles", "shake", "glare"]
 var env: Environment
 var user_args := {}
 
@@ -54,6 +55,7 @@ func apply() -> void:
 		env.ssr_enabled = true; env.ssr_max_steps = [24, 40, 72][q]; env.ssr_fade_in = 0.12; env.ssr_fade_out = 1.6; env.ssr_depth_tolerance = 0.4
 		env.ssao_enabled = true; env.ssil_enabled = q > 0; env.sdfgi_enabled = false
 		env.volumetric_fog_enabled = true
+		env.glow_intensity = 0.26 * glare
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume, 0.0001)))
 	var mb := AudioServer.get_bus_index("Music")
 	if mb >= 0: AudioServer.set_bus_volume_db(mb, linear_to_db(maxf(music, 0.0001)))

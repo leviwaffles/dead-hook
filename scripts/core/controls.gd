@@ -5,6 +5,7 @@ const KEYS := {
 	"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 	"sprint": [KEY_SHIFT], "shove": [KEY_F], "interact": [KEY_E], "handbrake": [KEY_SPACE], "horn": [KEY_H],
 	"camera": [KEY_C], "map": [KEY_M], "radio": [KEY_R], "look_back": [KEY_Q], "pause": [KEY_ESCAPE], "punch": [], "block": [],
+	"view1": [KEY_1], "view2": [KEY_2], "view3": [KEY_3], "view4": [KEY_4], "view5": [KEY_5], "view6": [KEY_6],
 	"look_l": [], "look_r": [], "look_u": [], "look_d": [], "gas": [KEY_W, KEY_UP], "brake": [KEY_S, KEY_DOWN],
 }
 const MOUSE := {"punch": MOUSE_BUTTON_LEFT, "block": MOUSE_BUTTON_RIGHT}

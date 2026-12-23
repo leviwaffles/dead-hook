@@ -1,13 +1,18 @@
 class_name CityMap extends Control
-## The whole city from above, opened with M. Buildings are the real footprints, so what is on the map is what is on the street.
+## The whole city from above, opened with M. The picture is the city itself: every kind of block was photographed from straight overhead
+## (tools/map-photos.sh) and is laid out here exactly as it stands in the streets, with the traffic that is out there right now on top.
 ## Drag or use the stick to move, wheel or triggers to zoom, click or press A to set a waypoint.
 const INK := Color(0.030, 0.036, 0.046)
 const ROAD := Color(0.190, 0.205, 0.235)
 const AVENUE := Color(0.245, 0.262, 0.298)
 const PAVE := Color(0.062, 0.070, 0.086)
-const NAMES := {1: "Picture house", 3: "Warehouses", 4: "Car park", 5: "Park", 6: "Gas station", 7: "Building site", 8: "Ball court", 9: "Towers", 11: "Market", 12: "Hotel"}
+const NAMES := {1: "Movie theater", 3: "Warehouses", 4: "Parking lot", 5: "Park", 6: "Gas station", 7: "Construction site", 8: "Basketball court", 9: "Apartment towers", 11: "Market", 12: "Hotel"}
 
 var city: City
+const PHOTO := "res://assets/tex/citymap_c.webp"
+const PHOTO_COLS := 4
+var photo: Texture2D         # one aerial picture per block kind, then the three story blocks
+var ways: Control            # streets drawn over the photograph; they fade as you come closer
 var sheet: Control           # the drawn city; moved and scaled as a whole, so it is only drawn once
 var pins: Control            # everything that changes
 var zoom := 1.0
@@ -37,7 +42,14 @@ func setup(c: City) -> void:
 	sheet = Control.new()
 	sheet.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sheet.draw.connect(_draw_city)
+	sheet.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	if ResourceLoader.exists(PHOTO):
+		photo = load(PHOTO)
 	add_child(sheet)
+	ways = Control.new()
+	ways.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ways.draw.connect(_draw_ways)
+	add_child(ways)
 	pins = Control.new()
 	pins.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	pins.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -83,7 +95,7 @@ func close() -> void:
 
 ## The zoom at which the whole city just fits.
 func _least() -> float:
-	return minf((size.x - 80.0) / (City.EX * 2.0 + 90.0), (size.y - 90.0) / (City.EZ * 2.0 + 90.0))
+	return minf((size.x - 80.0) / (City.EX * 2.0 + 90.0), (size.y - 212.0) / (City.EZ * 2.0 + 30.0))
 
 
 func _input(event: InputEvent) -> void:
@@ -176,6 +188,9 @@ func _place() -> void:
 	centre = centre.clamp(-room, room)
 	sheet.scale = Vector2.ONE * zoom
 	sheet.position = to_screen(Vector2.ZERO)
+	ways.scale = sheet.scale
+	ways.position = sheet.position
+	ways.modulate.a = 1.0 if photo == null else 1.0 - smoothstep(1.4, 4.5, zoom) * 0.9
 	var m := Game.world.mission
 	title.text = "Free Roam   $%s" % Style.money(Save.cash) if m.roaming() else ("Night %d: %s" % [m.night, m.objective] if m.objective != "" else Nights.LIST[m.night - 1].title)
 	hint.text = "Stick: move    Triggers: zoom    A: set a waypoint    D-pad up: close" if Game.using_pad else "Drag: move    Wheel: zoom    Click: set a waypoint    Right click: clear it    M: close"
@@ -185,6 +200,11 @@ func _place() -> void:
 # ---------------------------------------------------------------- the city itself, in metres
 
 func _draw_city() -> void:
+	if photo:
+		for cx in range(-City.EDGE - 1, City.EDGE + 2):
+			for cz in range(-City.EDGE - 1, City.EDGE + 2):
+				_draw_photo(Vector2i(cx, cz))
+		return
 	var reach := Vector2(City.EX, City.EZ)
 	var hw := City.RW * 0.5
 	sheet.draw_rect(Rect2(-reach - Vector2(hw, hw), (reach + Vector2(hw, hw)) * 2.0), ROAD)
@@ -194,13 +214,37 @@ func _draw_city() -> void:
 	for cx in range(-City.EDGE, City.EDGE + 1):
 		for cz in range(-City.EDGE, City.EDGE + 1):
 			_draw_block(Vector2i(cx, cz))
+
+
+## One block as it looks from the air, turned the way it stands. Past the closures the city goes on in the dark.
+func _draw_photo(c: Vector2i) -> void:
+	var hand := City.by_hand(c)
+	var n := 14 + c.y if hand else City.kind_at(c)
+	var turned := posmod(c.x * 7 + c.y * 11 + c.x * c.y, 2) == 1 and not hand
+	var tile := Vector2(photo.get_width() / float(PHOTO_COLS), photo.get_height() / 4.0)
+	var from := Rect2(Vector2(n % PHOTO_COLS, n / PHOTO_COLS) * tile, tile).grow(-1.0)
+	var beyond := absi(c.x) > City.EDGE or absi(c.y) > City.EDGE
+	sheet.draw_set_transform(Vector2(c.x * City.PX, c.y * City.PZ), PI if turned else 0.0)
+	sheet.draw_texture_rect_region(photo, Rect2(-City.PX * 0.5, -City.PZ * 0.5, City.PX, City.PZ), from, Color(0.22, 0.24, 0.30) if beyond else Color.WHITE)
+	sheet.draw_set_transform(Vector2.ZERO)
+
+
+func _draw_ways() -> void:
+	var reach := Vector2(City.EX, City.EZ)
+	if photo:
+		for i in range(-City.EDGE - 1, City.EDGE + 1):
+			var x := City.CX + i * City.PX
+			ways.draw_line(Vector2(x, -reach.y), Vector2(x, reach.y), Color(0.62, 0.68, 0.78, 0.55), 8.0)
+		for j in range(-City.EDGE - 1, City.EDGE + 1):
+			var z := City.CZ + j * City.PZ
+			ways.draw_line(Vector2(-reach.x, z), Vector2(reach.x, z), Color(0.62, 0.68, 0.78, 0.42), 6.0)
 	# centre lines
 	for i in range(-City.EDGE - 1, City.EDGE + 1):
 		var x := City.CX + i * City.PX
-		sheet.draw_line(Vector2(x, -reach.y), Vector2(x, reach.y), Color(0.75, 0.55, 0.15, 0.30), 0.7)
+		ways.draw_line(Vector2(x, -reach.y), Vector2(x, reach.y), Color(0.75, 0.55, 0.15, 0.30), 0.7)
 	for j in range(-City.EDGE - 1, City.EDGE + 1):
 		var z := City.CZ + j * City.PZ
-		sheet.draw_line(Vector2(-reach.x, z), Vector2(reach.x, z), Color(0.75, 0.55, 0.15, 0.22), 0.7)
+		ways.draw_line(Vector2(-reach.x, z), Vector2(reach.x, z), Color(0.75, 0.55, 0.15, 0.22), 0.7)
 	# the closures round the edge
 	for i in range(-City.EDGE - 1, City.EDGE + 1):
 		for s: float in [-1.0, 1.0]:
@@ -213,7 +257,7 @@ func _draw_city() -> void:
 func _barrier(at: Vector2, across_x: bool) -> void:
 	for k in 4:
 		var o := Vector2(-6.0 + k * 3.0, -0.8) if across_x else Vector2(-0.8, -6.0 + k * 3.0)
-		sheet.draw_rect(Rect2(at + o, Vector2(3.0, 1.6) if across_x else Vector2(1.6, 3.0)), Style.SODIUM if k % 2 == 0 else Style.PALE)
+		ways.draw_rect(Rect2(at + o, Vector2(3.0, 1.6) if across_x else Vector2(1.6, 3.0)), Style.SODIUM if k % 2 == 0 else Style.PALE)
 
 
 func _draw_block(c: Vector2i) -> void:
@@ -276,6 +320,7 @@ func _draw_pins() -> void:
 	var f := Style.font("BarlowCond")
 	var fb := Style.font("BarlowCondBold")
 	var frame := Rect2(Vector2.ZERO, size)
+	_draw_traffic(w, frame)
 	# street names, once they fit
 	if zoom > 1.0:
 		for j in range(-City.EDGE - 1, City.EDGE + 1):
@@ -283,14 +328,14 @@ func _draw_pins() -> void:
 			for i in range(-City.EDGE, City.EDGE + 1, 2):
 				var at := to_screen(Vector2(i * City.PX, z))
 				if frame.grow(80).has_point(at):
-					pins.draw_string(f, at + Vector2(-80, 5), City.street_name(j), HORIZONTAL_ALIGNMENT_CENTER, 160, 16, Color(Style.PALE, 0.6))
+					_street(at, City.street_name(j), f)
 		for i in range(-City.EDGE - 1, City.EDGE + 1):
 			var x := City.CX + i * City.PX
 			for j in range(-City.EDGE, City.EDGE + 1, 3):
 				var at := to_screen(Vector2(x, j * City.PZ))
 				if frame.grow(80).has_point(at):
 					pins.draw_set_transform(at, -PI * 0.5)
-					pins.draw_string(f, Vector2(-80, 5), City.AVENUES[posmod(i, City.AVENUES.size())], HORIZONTAL_ALIGNMENT_CENTER, 160, 16, Color(Style.PALE, 0.6))
+					_street(Vector2.ZERO, City.AVENUES[posmod(i, City.AVENUES.size())], f)
 					pins.draw_set_transform(Vector2.ZERO)
 	for cx in range(-City.EDGE, City.EDGE + 1):
 		for cz in range(-City.EDGE, City.EDGE + 1):
@@ -314,7 +359,8 @@ func _draw_pins() -> void:
 		var line := PackedVector2Array()
 		for k: Vector2 in _way(me, to):
 			line.append(to_screen(k))
-		pins.draw_polyline(line, Color(q[1], 0.75), 4.0, true)
+		pins.draw_polyline(line, Color(INK, 0.8), 9.0, true)
+		pins.draw_polyline(line, q[1], 5.0, true)
 		var at := to_screen(to).clamp(Vector2(30, 90), size - Vector2(30, 90))
 		var beat := 1.0 + 0.25 * sin(Time.get_ticks_msec() * 0.006)
 		pins.draw_circle(at, 15.0 * beat, Color(q[1], 0.22))
@@ -336,6 +382,38 @@ func _draw_pins() -> void:
 	var side := Vector2(-d.y, d.x)
 	pins.draw_circle(at, 21.0, Color(1, 1, 1, 0.13))
 	pins.draw_colored_polygon(PackedVector2Array([at + d * 17.0, at - d * 11.0 + side * 11.0, at - d * 5.0, at - d * 11.0 - side * 11.0]), Color.WHITE)
+
+
+func _street(at: Vector2, text: String, f: Font) -> void:
+	pins.draw_string_outline(f, at + Vector2(-80, 6), text, HORIZONTAL_ALIGNMENT_CENTER, 160, 17, 7, Color(INK, 0.9))
+	pins.draw_string(f, at + Vector2(-80, 6), text, HORIZONTAL_ALIGNMENT_CENTER, 160, 17, Style.PALE)
+
+
+## Every car and person near you, where they are at this moment.
+func _draw_traffic(w: Node, frame: Rect2) -> void:
+	if zoom < 1.8:
+		return
+	for v: Vehicle in w.traffic.cars:
+		if not is_instance_valid(v) or v.is_player:
+			continue
+		var at := to_screen(Vector2(v.global_position.x, v.global_position.z))
+		if not frame.grow(20).has_point(at):
+			continue
+		var half := Vector2(maxf(1.6, v.d.half_width * zoom), maxf(3.4, v.d.length * 0.5 * zoom))
+		pins.draw_set_transform(at, -v.global_rotation.y)
+		pins.draw_rect(Rect2(-half - Vector2.ONE, half * 2.0 + Vector2(2, 2)), Color(INK, 0.8))
+		pins.draw_rect(Rect2(-half, half * 2.0), v.color.lerp(Style.PALE, 0.35))
+		pins.draw_rect(Rect2(-half.x * 0.8, -half.y * 0.45, half.x * 1.6, half.y * 0.95), Color(INK, 0.55))
+		if v.ai:
+			pins.draw_rect(Rect2(-half.x, -half.y - 1.0, half.x * 2.0, 2.0), Color(1.0, 0.93, 0.75))
+	pins.draw_set_transform(Vector2.ZERO)
+	if zoom < 3.2:
+		return
+	for n in w.crowd.npcs:
+		if is_instance_valid(n) and n.visible:
+			var at := to_screen(Vector2(n.global_position.x, n.global_position.z))
+			pins.draw_circle(at, 3.4, INK)
+			pins.draw_circle(at, 2.3, Style.PALE)
 
 
 func _place_pin(q: Vector2, text: String, tint: Color, frame: Rect2, always := false) -> void:

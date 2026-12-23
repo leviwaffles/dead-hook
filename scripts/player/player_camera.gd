@@ -1,10 +1,17 @@
 class_name PlayerCamera extends Camera3D
 ## First-person, chase and dashboard cameras with weight: stride sway, recoil springs, trauma shake, and the lens pass.
-enum View { FOOT, CHASE, DASH, CINE }
+enum View { FOOT, CHASE, DASH, CINE, MOUNT }
+const SHOTS := 6 # number keys: 1 chase, 2 far chase, 3 driver, 4 bonnet, 5 front bumper, 6 front wheel
 
 var player: Player
 var view := View.FOOT
 var car_view := View.CHASE
+var shot := 1
+var foot_shot := 1           # on foot: 1 through the eyes, 2 behind, 3 over the shoulder with a crosshair
+var eye := Transform3D.IDENTITY # where Nick's own eyes are, whatever the view
+var out := 0.0               # 0 at the eyes, 1 fully in third person
+var shoulder := 0.0
+var far_back := 0.0          # eased distance added by the far view and by a car on the hook
 var yaw := 0.0
 var pitch := 0.0
 var car: Vehicle
@@ -87,7 +94,21 @@ func leave_car(v: Vehicle) -> void:
 
 
 func toggle_view() -> void:
-	car_view = View.DASH if car_view == View.CHASE else View.CHASE
+	set_shot(shot % SHOTS + 1)
+
+
+func set_foot_shot(n: int) -> void:
+	foot_shot = clampi(n, 1, 3)
+
+
+## Out of the head far enough to see it.
+func outside() -> bool:
+	return view != View.DASH and (view != View.FOOT or out > 0.2)
+
+
+func set_shot(n: int) -> void:
+	shot = n
+	car_view = View.CHASE if n < 3 else View.DASH if n == 3 else View.MOUNT
 	view = car_view
 	look = Vector2.ZERO
 
@@ -123,6 +144,9 @@ func _process(dt: float) -> void:
 		View.DASH:
 			goal = _dash(dt)
 			want_fov = Settings.fov - 4.0 + clampf(absf(car.speed) * 0.25, 0.0, 7.0)
+		View.MOUNT:
+			goal = _mount(dt)
+			want_fov = Settings.fov + clampf(absf(car.speed) * 0.3, 0.0, 9.0)
 		View.CINE:
 			_lens(dt)
 			return
@@ -154,7 +178,26 @@ func _foot(dt: float) -> Transform3D:
 	if player.state == Player.State.DOWN:
 		at.y -= 1.15 * minf(1.0, Game.world.mission.down_time)
 		b = b * Basis(Vector3.BACK, 0.9 * minf(1.0, Game.world.mission.down_time))
-	return Transform3D(b, at + b * bob)
+	eye = Transform3D(b, at + b * bob)
+	out = move_toward(out, 0.0 if foot_shot == 1 or player.state == Player.State.DOWN else 1.0, dt * 3.5)
+	shoulder = move_toward(shoulder, 1.0 if foot_shot == 3 else 0.0, dt * 3.5)
+	if out <= 0.0:
+		return eye
+	var e := smoothstep(0.0, 1.0, out)
+	var aim := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, clampf(pitch, -1.15, 0.75))
+	var side_on := smoothstep(0.0, 1.0, shoulder)
+	var base := at + Vector3(0, lerpf(0.12, 0.02, side_on), 0) # first across the shoulder, then back, stopping at walls
+	var far := _clear(base, base + aim.x * 0.56 * side_on * e)
+	far = _clear(far, far + aim.z * lerpf(2.9, 1.65, side_on) * e)
+	return Transform3D(eye.basis.slerp(aim, e).orthonormalized(), eye.origin.lerp(far, e))
+
+
+func _clear(from: Vector3, to: Vector3) -> Vector3:
+	if from.distance_to(to) < 0.01:
+		return to
+	var dir := (to - from).normalized()
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, to + dir * 0.22, 1 | 2, [player.get_rid()]))
+	return from + dir * maxf(0.0, from.distance_to(hit.position) - 0.22) if hit else to
 
 
 func _look_centre(dt: float) -> void:
@@ -172,7 +215,7 @@ func _chase(dt: float) -> Transform3D:
 	if v.length() > 4.0 and car.speed > 0.0:
 		want = nose.lerp(v.normalized(), 0.55)
 	want.y = 0.0
-	chase_dir = chase_dir.slerp(want.normalized(), 1.0 - exp(-dt * (4.2 + absf(car.speed) * 0.06))).normalized()
+	chase_dir = chase_dir.normalized().slerp(want.normalized(), 1.0 - exp(-dt * (4.2 + absf(car.speed) * 0.06))).normalized()
 	var turn_by := look.x + (PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0)
 	var dir := chase_dir.rotated(Vector3.UP, turn_by)
 	var len := car.d.length as float
@@ -186,8 +229,12 @@ func _chase(dt: float) -> Transform3D:
 	surge = lerpf(surge, clampf(pull / 9.0, -1.0, 1.0), 1.0 - exp(-dt * 2.6))
 	var side := xf.basis.x.dot(v) if v.length() > 4.0 else 0.0
 	swing = lerpf(swing, clampf(-side * 0.09 + car.angular_velocity.y * 0.22, -0.9, 0.9), 1.0 - exp(-dt * 3.0))
-	var back := len * 0.5 + 2.75 + surge * 0.65 - fast * 0.35 + tall * 1.5
-	var at := pivot - dir * back + dir.cross(Vector3.UP) * swing + Vector3(0, 1.18 + tall * 0.75 - fast * 0.24 - look.y * 2.4, 0)
+	var room := 3.2 if shot == 2 else 0.0
+	if car.hitch and car.hitch.load:
+		room += car.hitch.load.d.length * 0.8
+	far_back = lerpf(far_back, room, 1.0 - exp(-dt * 2.5))
+	var back := len * 0.5 + 2.75 + surge * 0.65 - fast * 0.35 + tall * 1.5 + far_back
+	var at := pivot - dir * back + dir.cross(Vector3.UP) * swing + Vector3(0, 1.18 + tall * 0.75 - fast * 0.24 + far_back * 0.22 - look.y * 2.4, 0)
 	at += Vector3(noise.get_noise_2d(clock * 26.0, 7.0), noise.get_noise_2d(clock * 31.0, 90.0), 0) * 0.05 * fast * fast # road buzz
 	var q := PhysicsRayQueryParameters3D.create(pivot, at + (at - pivot).normalized() * 0.3, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -213,6 +260,25 @@ func _dash(dt: float) -> Transform3D:
 	var back := PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0
 	var b := Basis(Vector3.UP, look.x + back + car.steer_now * 0.22) * Basis(Vector3.RIGHT, look.y - 0.075)
 	return xf * Transform3D(b, eye + bob)
+
+
+## Cameras bolted to the body: bonnet, front bumper, and beside the front wheel.
+func _mount(dt: float) -> Transform3D:
+	_look_centre(dt)
+	var xf := car.get_global_transform_interpolated()
+	var d := car.d
+	var at := Vector3(0, d.belt + 0.30, d.hood[0] - 0.12)
+	var turn_by := look.x
+	var tilt := look.y - 0.06
+	if shot == 5:
+		at = Vector3(0, d.rock + 0.34, -d.length * 0.5 - 0.22)
+		tilt = look.y
+	elif shot == 6:
+		at = Vector3(-d.half_width - 0.62, d.wheel_radius + 0.42, d.axles[0] + 1.75)
+		turn_by -= 0.16
+	if Input.is_action_pressed("look_back") and Game.playing():
+		turn_by += PI
+	return xf * Transform3D(Basis(Vector3.UP, turn_by) * Basis(Vector3.RIGHT, tilt), at)
 
 
 func _lens(dt: float) -> void:
