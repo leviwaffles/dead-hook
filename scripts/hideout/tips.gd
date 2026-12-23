@@ -281,6 +281,9 @@ func _gang(at: Vector3, n: int) -> void:
 		var a := TAU * i / n + 0.6
 		var o := Game.world.crowd.spawn_at(Crowd.THUGS[i % 2], "thug", at + Vector3(cos(a) * 7.0, 0.1, sin(a) * 2.0))
 		o.say("costa")
+		if i == 0 and n > 1: # one of them brought it, and isn't good with it
+			o.gun = "revolver"
+			o.human.tool(o.gun)
 		o._start_fight()
 		crew.append(o)
 

@@ -53,7 +53,9 @@ var haul: Haul              # someone over the shoulder
 var plates: Plates
 var grab: Grab
 var handles: Handles
-var armed := false          # the crowbar is out
+var armed := false          # something is in his hand that isn't a fist
+var weapon := ""            # what: the crowbar, or one of Arms.LIST
+var arms: Arms
 var click_used := false     # this press of the mouse went to a handle, not to a punch
 var by_click := false       # breaking in with the mouse held on the door handle
 var charge := 0.0           # 0 to 1 while a heavy hit is wound up
@@ -91,6 +93,8 @@ func setup() -> void:
 	body.pose.hide_head = true
 	haul = Haul.new(self)
 	add_child(haul)
+	arms = Arms.new(self)
+	add_child(arms)
 	grab = Grab.new(self)
 	add_child(grab)
 	plates = Plates.new(self)
@@ -119,6 +123,7 @@ func dress(model: String, opts: Dictionary) -> void:
 	body.global_transform = was.global_transform
 	body.pose.hide_head = was.pose.hide_head
 	moves = Brawler.new(body)
+	body.tool(weapon)
 	hand_at.clear()
 	was.queue_free()
 
@@ -245,16 +250,20 @@ func _step_in() -> Vector3:
 		return Vector3.ZERO
 	var to := mark.global_position - global_position
 	to.y = 0.0
-	var far := to.length() - (1.25 if blow == "kick" or blow == "round" or armed else 0.80 if blow in ["knee", "elbow"] else 1.05)
+	var far := to.length() - (arms.stat("far") - 0.8 if weapon != "" else 1.25 if blow == "kick" or blow == "round" else 0.80 if blow in ["knee", "elbow"] else 1.05)
 	return to.normalized() * clampf(far / maxf(0.05, _hit_at() - action_t), 0.0, 6.0) if far > 0.0 else Vector3.ZERO
 
 
 ## Seconds until the blow lands, and until it is over.
 func _hit_at() -> float:
+	if weapon != "" and weapon != "crowbar" and action in ["punch", "heavy"]:
+		return arms.stat("hit") * (1.0 if action == "punch" else 0.55)
 	return HEAVY_HIT if action == "heavy" else PUNCH_HIT if action != "punch" else BAR_HIT if armed else {"kick": 0.24, "round": 0.27, "knee": 0.22, "over": 0.21}.get(blow, PUNCH_HIT)
 
 
 func _long() -> float:
+	if weapon != "" and weapon != "crowbar" and action in ["punch", "heavy"]:
+		return arms.stat("time") * (1.0 if action == "punch" else 0.9)
 	return HEAVY_TIME if action == "heavy" else SHOVE_TIME if action != "punch" else BAR_TIME if armed else {"kick": 0.64, "round": 0.70, "knee": 0.56, "over": 0.56, "elbow": 0.50}.get(blow, PUNCH_TIME)
 
 
@@ -280,6 +289,9 @@ func _ground(dt: float) -> void:
 
 
 func _fight(dt: float) -> void:
+	arms.choose(dt)
+	if arms.run(dt):
+		return
 	blocking = can_act() and Input.is_action_pressed("block") and action == ""
 	block_age = block_age + dt if blocking else 0.0
 	chain = maxf(0.0, chain - dt)
@@ -290,8 +302,6 @@ func _fight(dt: float) -> void:
 	if blocking:
 		queued = 0.0
 		combat = 1.2
-	if can_act() and Input.is_action_just_pressed("weapon"):
-		draw_bar(not armed)
 	held_for = held_for + dt if can_act() and Input.is_action_pressed("punch") and not blocking and not click_used else 0.0
 	if can_act() and action == "":
 		if charge > 0.0 and (held_for == 0.0 or stamina < 0.05): # let go: here it comes
@@ -327,7 +337,10 @@ func _start_action(kind: String) -> void:
 	strong = opening > 0.0 and kind != "shove"
 	opening = 0.0
 	if kind != "shove":
-		if armed:
+		if weapon != "" and weapon != "crowbar":
+			blow = weapon + "2" if chain > 0.0 and blow == weapon else weapon
+			chain = arms.stat("time") + 0.5
+		elif armed:
 			blow = "bar2" if chain > 0.0 and blow == "bar" and kind != "heavy" else "bar"
 			chain = 1.1
 		elif kind == "heavy":
@@ -335,8 +348,8 @@ func _start_action(kind: String) -> void:
 		else: # a jab first, then whatever follows best from the other hand
 			blow = _next_blow() if chain > 0.0 else "jab"
 			chain = 1.1
-		action_side = Brawler.HAND[blow]
-		stamina = maxf(0.0, stamina - (0.24 if kind == "heavy" else 0.09 if armed else 0.05))
+		action_side = Brawler.HAND.get(blow, "R")
+		stamina = maxf(0.0, stamina - (0.24 if kind == "heavy" else arms.stat("tire") if weapon != "" else 0.05))
 	else:
 		blow = "shove"
 	if mark:
@@ -370,8 +383,10 @@ func toss() -> void:
 
 
 func _strike() -> void:
-	var target := Game.world.crowd.nearest_in_front(global_position, forward(), 1.6 if action == "shove" else (2.05 if armed else 1.75), 0.62)
+	var target := Game.world.crowd.nearest_in_front(global_position, forward(), 1.6 if action == "shove" else (arms.stat("far") if weapon != "" else 1.75), 0.62)
 	if target == null:
+		if action != "shove" and weapon != "" and _smash():
+			return
 		var bodywork := _car_in_reach() if action != "shove" else {}
 		if not bodywork.is_empty():
 			var v: Vehicle = bodywork.collider
@@ -379,14 +394,27 @@ func _strike() -> void:
 			cam.shake(0.34 if action == "heavy" else 0.2)
 			return
 		var q := PhysicsRayQueryParameters3D.create(cam.eye.origin, cam.eye.origin + forward() * 1.1, 1 | 2, [get_rid()])
-		if get_world_3d().direct_space_state.intersect_ray(q):
+		var wall := get_world_3d().direct_space_state.intersect_ray(q)
+		if wall and Arms.target(wall.position):
+			cam.shake(0.2)
+		elif wall:
 			Sfx.at(Sfx.rand("block", 3), q.to, -9.0)
 			cam.shake(0.16)
 		return
 	var power := 1.0 if stamina > 0.25 else 0.65
 	if action != "shove":
-		var hard := randf_range(15.0, 22.0) * power * (1.75 if armed else 1.0) * (2.3 if action == "heavy" else 1.0) * (2.0 if strong else 1.0)
-		target.take_hit(hard, global_position, false, action == "heavy" or strong, armed, blow)
+		var hard := randf_range(15.0, 22.0) * power * (arms.power(action == "heavy") if weapon != "" else 1.0) * (2.3 if action == "heavy" else 1.0) * (2.0 if strong else 1.0)
+		var hits: Array[Npc] = [target]
+		if weapon == "chain": # everybody in front of him
+			for n in Game.world.crowd.npcs:
+				if is_instance_valid(n) and n != target and not n.guest and n.state not in [Npc.S.DOWN, Npc.S.DRIVE]:
+					var to := (n.global_position - global_position) * Vector3(1, 0, 1)
+					if to.length() < arms.stat("far") and to.normalized().dot(forward()) > 0.25:
+						hits.append(n)
+		for n in hits:
+			n.take_hit(hard, global_position, false, action == "heavy" or strong or weapon == "sledge", armed and weapon != "bat", blow)
+		if weapon != "" and weapon != "crowbar":
+			arms.landed(target.global_position + Vector3.UP * 1.3)
 		cam.shake(0.52 if action == "heavy" or strong else 0.26)
 		Game.freeze_frame(0.10 if action == "heavy" or strong else 0.045)
 		charge = 0.0
@@ -395,10 +423,19 @@ func _strike() -> void:
 		cam.shake(0.18)
 
 
+## A heavy one on something that is in the way of a job.
+func _smash() -> bool:
+	var crimes := Game.world.mission.crimes
+	if weapon != "sledge" or crimes == null or crimes.active == null or not crimes.active.smash(global_position + forward() * 1.2, 0.34 if action == "heavy" else 0.2):
+		return false
+	cam.shake(0.6)
+	return true
+
+
 ## The part of a car a blow lands on: what the player looks at, else the roof, the door or the hood in front of them. {} when there is none.
 func _car_in_reach() -> Dictionary:
 	var space := get_world_3d().direct_space_state
-	var far := 1.75 if armed else 1.45
+	var far := minf(2.2, arms.stat("far") - 0.3) if weapon != "" else 1.45
 	var tries: Array = []
 	if not cam.outside():
 		tries.append([cam.eye.origin, -cam.eye.basis.z * (far + 0.25)])
@@ -414,12 +451,22 @@ func _car_in_reach() -> Dictionary:
 
 ## The crowbar from the truck, out or put away.
 func draw_bar(on: bool) -> void:
-	if armed == on:
+	draw("crowbar" if on else "")
+
+
+## Whatever is on the belt, in the hand. "" puts it away.
+func draw(id: String) -> void:
+	if weapon == id:
 		return
-	armed = on
+	weapon = id
+	armed = id != "" and id != "knuckles"
 	charge = 0.0
-	body.tool(on)
-	combat = 2.5 if on else combat
+	action = ""
+	body.free_arm("L")
+	body.free_arm("R")
+	body.tool(id)
+	arms.changed(id)
+	combat = 2.5 if id != "" else combat
 	Sfx.at("clank", global_position, -20.0, 2.2)
 
 
@@ -448,6 +495,8 @@ func take_hit(amount: float, from: Vector3, by: Npc = null) -> bool:
 		knock += dir * 1.0
 		moves.hit(dir, 0.12, "shove")
 		hurt(amount * 0.15)
+		if by and randf() < 0.3:
+			arms.knocked()
 		return false
 	Sfx.at(Sfx.rand("punch", 10), cam.global_position, 0.0)
 	if randf() < 0.75 and hp > amount:
@@ -554,7 +603,7 @@ func _break_in(dt: float) -> void:
 	var occupied := focus.driver != null
 	prompt = "Dragging the driver out" if occupied else "Forcing the lock"
 	var before := progress
-	progress += dt / (1.15 if occupied else (1.0 if armed else 2.3)) # the crowbar makes short work of a lock
+	progress += dt / (1.15 if occupied else (arms.stat("open") if weapon != "" else 2.3)) # the crowbar makes short work of a lock
 	if int(before * 5.0) != int(progress * 5.0):
 		Sfx.at("lock", focus.door_pos(break_side), -9.0, randf_range(0.85, 1.2), 3.0)
 		cam.shake(0.1)
@@ -781,7 +830,7 @@ func _process(dt: float) -> void:
 	else:
 		body.play("sprint", spd / 5.0)
 	var fighting := (combat > 0.0 or action != "" or blocking) and haul.who == null and haul.thing == null and state == State.FOOT
-	moves.act = blow if action != "" else ("" if charge <= 0.0 else ("bar" if armed else "heavy"))
+	moves.act = blow if action != "" else ("" if charge <= 0.0 else (weapon if weapon != "" and weapon != "crowbar" else "bar" if armed else "heavy"))
 	if action != "":
 		var long := _long()
 		var hit := _hit_at()
@@ -796,6 +845,9 @@ func _process(dt: float) -> void:
 	if not seen:
 		body.pose.lean.x += clampf(-cam.pitch * 0.35, 0.0, 0.35)
 		body.pose.head_look = Vector2.ZERO
+	if seen and Arms.gun(weapon):
+		arms.carried(body, weapon, clampf(combat * 1.4, 0.0, 1.0))
+		return
 	if seen and moves.w > 0.0:
 		return
 	if seen and gone and not armed:
@@ -810,6 +862,13 @@ func _hands_on_foot(dt: float) -> void:
 		var jig := Vector3(sin(t * 17.0), sin(t * 23.0), sin(t * 13.0)) * 0.012
 		_hand("L", Vector3(-0.17, -0.30, -0.52) + jig, 1.0, 0.7)
 		_hand("R", Vector3(0.12, -0.24, -0.56) - jig, 1.0, 0.8)
+		return
+	if cam.outside() and Arms.HOLD.has(weapon) and haul.who == null and haul.thing == null:
+		arms.carried(body, weapon, 0.0)
+		if not Arms.LIST[weapon].has("two"):
+			body.free_arm("L", dt * 3.0)
+		return
+	if arms.hands(dt):
 		return
 	if haul.thing: # a hand on either side of it
 		var j := haul.thing

@@ -51,17 +51,22 @@ func _materials(id: String, opts: Dictionary) -> void:
 
 func _attach(bone: String, kit: Kit, t := Transform3D.IDENTITY) -> Node3D: # t is in model space at rest
 	var ba := BoneAttachment3D.new(); ba.bone_name = "Bip01 " + bone; sk.add_child(ba); var mi := kit.commit(ba, "gear"); mi.transform = sk.get_bone_global_rest(sk.find_bone("Bip01 " + bone)).affine_inverse() * t; return mi
-## A crowbar in the right hand, or an empty one.
 var bar: BoneAttachment3D
-func tool(on: bool) -> void:
-	if not on:
-		if bar: bar.queue_free(); bar = null
-		return
-	if bar: return
+## A crowbar in the right hand, one of Arms' weapons by name, or nothing.
+var holds := ""
+func tool(what: Variant) -> void:
+	var id: String = what if what is String else ("crowbar" if what else "")
+	if id == holds and (bar != null) == (id != ""): return
+	if bar: bar.queue_free(); bar = null
+	holds = id
+	if id == "": return
 	bar = BoneAttachment3D.new(); bar.bone_name = "Bip01 R Hand"; sk.add_child(bar); var a: Dictionary = pose.arms.R; var f: Vector3 = (a.fdir as Vector3).normalized(); var p: Vector3 = (a.palm as Vector3); p = (p - f * p.dot(f)).normalized()
 	var up := f.cross(p).normalized() # along the knuckles, thumb side
 	var thumb: Vector3 = sk.get_bone_global_rest(a.ha).basis.orthonormalized().inverse() * (sk.get_bone_global_rest(sk.find_bone("Bip01 R Finger1")).origin - sk.get_bone_global_rest(sk.find_bone("Bip01 R Finger4")).origin)
 	if up.dot(thumb) < 0.: up = -up
+	if id != "crowbar":
+		var t := Arms.build(id); bar.add_child(t); var c := 1. / maxf(.01, sk.global_transform.basis.get_scale().x if sk.is_inside_tree() else 1.)
+		t.transform = Transform3D(Basis(f.cross(up), up, -f).orthonormalized().scaled(Vector3.ONE * c), (f * .085 + p * .032) * c); return
 	var m: Node3D = load("res://assets/models/crowbar_01/crowbar_01.gltf").instantiate(); bar.add_child(m); var s := 1. / maxf(.01, sk.global_transform.basis.get_scale().x if sk.is_inside_tree() else 1.)
 	m.transform = Transform3D(Basis(up.cross(f), up, -f if up.cross(f).cross(up).dot(-f) > 0. else f).orthonormalized().scaled(Vector3.ONE * s), (f * .085 + p * .032 + up * .19) * s)
 func _head() -> Vector3: return sk.get_bone_global_rest(sk.find_bone("Bip01 Head")).origin

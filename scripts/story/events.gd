@@ -114,6 +114,10 @@ func begin(kind: String) -> bool:
 			var b := _person(Crowd.THUGS.pick_random(), "thug", s[0] + h * 1.25, s[0])
 			b.armed = randf() < 0.35
 			b.human.tool(b.armed)
+			if Game.night == 0 and randf() < 0.12:
+				b.armed = false
+				b.gun = "revolver"
+				b.human.tool(b.gun)
 			ev = {"victim": a, "thief": b, "people": [a, b], "bag": 60 + 20 * randi_range(0, 5), "stage": 0}
 		"stall":
 			s = _spot(48.0, 100.0, 4.7)

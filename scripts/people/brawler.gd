@@ -81,7 +81,10 @@ func hit(way: Vector3, hard: float, kind := "cross") -> void:
 	var l := h.global_transform.basis.inverse() * way
 	var twist := {"jab": .5, "cross": -.8, "hook": 1.5, "heavy": -1.6, "bar": -1.4, "bar2": 1.5, "over": -1.2, "elbow": -2.0, "round": -2.2}.get(kind, 0.0) as float
 	var pitch := {"body": 1.1, "upper": -1.5, "hook": -.35, "shove": -.8, "knee": 1.2, "kick": .5, "round": -.7, "elbow": -.8}.get(kind, -1.0) as float
-	if kind in ["body", "knee", "kick"] and hard > .3:
+	if Arms.TAKES.has(kind):
+		twist = Arms.TAKES[kind][0]
+		pitch = Arms.TAKES[kind][1]
+	if kind in ["body", "knee", "kick", "sledge", "sledge2", "chain"] and hard > .3:
 		fold = 1.0
 	if hard > .5:
 		loose = maxf(loose, hard)
@@ -156,12 +159,18 @@ func _pose(dt: float) -> void:
 	last_k = k
 	if guard:
 		goal.merge(GUARD, true)
+	var held := h.holds if Arms.HOLD.has(h.holds) else ""
+	if held != "": # both hands go where the weapon is
+		goal.R = Arms.HOLD[held][1 if guard else 0][0]
+		goal.S = Arms.HOLD[held][1 if guard else 0][1]
+	else:
+		now.erase("S")
 	if act == "":
 		var e := 1.0 - exp(-dt * 13.0)
 		for x: String in goal:
 			now[x] = lerp(now.get(x, goal[x]), goal[x], e)
 		return
-	var rows: Array = MOVES[act]
+	var rows: Array = MOVES.get(act, Arms.MOVES.get(act, MOVES.jab))
 	var from := from0
 	var t0 := 0.0
 	for r: Array in rows:
@@ -187,13 +196,20 @@ func _blend(a: Dictionary, b: Dictionary, u: float, dt: float) -> void:
 
 func _arms() -> void:
 	var turn := Basis(Vector3.UP, hurt.y * .6)
+	var held := h.holds if Arms.HOLD.has(h.holds) else ""
 	for s: String in ["L", "R"]:
 		if s == "R" and h.umbrella:
 			continue
+		if held != "" and s == "L" and Arms.LIST[held].has("two"):
+			continue
 		var o := 1.0 if s == "R" else -1.0
 		var v: Vector3 = now[s]
-		var mine: bool = act != "" and not act in LEGS and (HAND[act] == s or act == "shove")
+		var mine: bool = act != "" and not act in LEGS and (HAND.get(act, "R") == s or act == "shove")
 		var at := turn * Vector3(v.x, v.y - now.drop * .8 + .06 + absf(hurt.x) * -.05, -v.z - now.fwd * (.0 if mine else .8) - hurt.x * .28)
+		if held != "" and s == "R":
+			var shaft: Vector3 = now.get("S", Vector3.UP)
+			Arms.hold(h, held, at, Vector3(shaft.x, shaft.y, -shaft.z), at - Vector3(.2, 1.40, 0) + Vector3(0, -.15, -.2), w)
+			continue
 		if not mine:
 			var roll := clock * 4.6 + o * 1.3 # the fists never hang still
 			at += Vector3(sin(roll) * .022, cos(roll) * .026, sin(roll * .5) * .025) * (.4 if act != "" else 1.0)

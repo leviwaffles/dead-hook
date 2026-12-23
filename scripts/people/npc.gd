@@ -42,6 +42,9 @@ var swing_hit := false
 var next_swing := 0.8
 var cover := 0.0             # seconds this one keeps his guard up
 var taken := 0               # blows in a row
+var gun := ""                 # only a few have one: see Arms and _shoot
+var gun_t := 0.0
+var gun_n := 0
 var armed := false           # brought a crowbar
 var car: Vehicle             # car being driven, or owned
 var facing := 0.0
@@ -298,6 +301,8 @@ func _brawl(dt: float) -> void:
 	if p.car:
 		_chase_car(p.car, dt)
 		return
+	if gun != "" and _shoot(p, dt):
+		return
 	_close_in(p, dt, 3.9)
 
 
@@ -390,6 +395,47 @@ func _chase_car(v: Vehicle, dt: float) -> void:
 	_turn_to(v.global_position, dt)
 
 
+## Somebody with a gun stands still, takes aim where everybody can see it, and misses the first two. False when it's no use here.
+func _shoot(p: Player, dt: float) -> bool:
+	var gap := dist_to_player()
+	if gap < 2.3 or gap > 30.0 or stun > 0.0 or not crowd.can_see(self, p.global_position, 30.0):
+		if gun_t > -1.0:
+			gun_t = -1.0
+			human.free_arm("L")
+			human.free_arm("R")
+		return false
+	if gun_t <= -1.0:
+		gun_t = 0.0
+		Game.shout(self, "Hold still!" if role != "cop" else "Drop it! Hands!", 1.6)
+	_move(Vector3.ZERO, 0.0, dt)
+	_turn_to(p.global_position, dt)
+	human.play("idle")
+	gun_t += dt
+	var up := clampf(gun_t * 2.5, 0.0, 1.0)
+	Arms.hold(human, gun, Vector3(0.20, 1.10, -0.30).lerp(Vector3(0.02, 1.52, -0.56), up), Vector3(0, 1, 0), Vector3(0, -1.0 + up, -1.0), 1.0)
+	if gun_t < 1.5:
+		return true
+	gun_t = randf_range(-0.6, 0.4) if gun_n % 5 != 4 else -0.95 # the fifth is the last one for a while
+	gun_n += 1
+	var at := Arms.muzzle(human)
+	var to := p.global_position + Vector3.UP * 1.2 - at
+	var lucky := gun_n > 2 and randf() < clampf(0.55 - gap * 0.013 - Vector3(p.velocity.x, 0, p.velocity.z).length() * 0.07, 0.06, 0.5)
+	if not lucky:
+		to += to.cross(Vector3.UP).normalized() * [-1.0, 1.0].pick_random() * randf_range(0.6, 1.5) + Vector3.UP * randf_range(-0.2, 0.5)
+	Arms.flash(at, to.normalized(), gun)
+	Newspaper.note("shots", {})
+	var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + to.normalized() * 45.0, 1 | 2, [get_rid(), p.get_rid()]))
+	if lucky and (h.is_empty() or at.distance_to(h.position) > gap):
+		p.knock += to.normalized() * Vector3(2.2, 0, 2.2)
+		p.moves.hit(to.normalized(), 0.7, "shot")
+		p.cam.shake(0.7)
+		p.hurt(randf_range(13.0, 19.0))
+	elif h:
+		Sfx.at(Sfx.rand("block", 3), h.position, -5.0, 1.7)
+		Arms.puff(h.position + h.normal * 0.04, h.normal)
+	return true
+
+
 ## Officers on foot: run the player down and hold on until the cuffs are out.
 func _pursue(dt: float) -> void:
 	var p := Game.player()
@@ -404,6 +450,11 @@ func _pursue(dt: float) -> void:
 	if gap < 14.0:
 		say("cop")
 	if p.car == null:
+		if Game.night == 0 and Game.wanted >= 3 and gun == "" and gap > 4.0: # three badges, and they stop asking
+			gun = "revolver"
+			human.tool(gun)
+		if gun != "" and Game.wanted >= 3 and _shoot(p, dt):
+			return
 		_close_in(p, dt, 5.0)
 		var resisting := p.action != "" or p.knock.length() > 2.0
 		if gap < 1.7 and not resisting:
@@ -545,6 +596,14 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	if taken >= 2 and not shove and state in [S.FIGHT, S.PURSUE] and randf() < 0.55: # he has had enough of that and covers up
 		cover = 1.7
 		taken = 0
+	if Arms.TAKES.has(kind):
+		knock = dir * float(Arms.TAKES[kind][2]) * (1.3 if heavy else 1.0)
+		stun = maxf(stun, Arms.TAKES[kind][3])
+	if gun != "" and kind != "shot" and not shove and randf() < 0.65: # it goes under a parked car
+		gun = ""
+		human.tool(false)
+		Sfx.at("clank", global_position, -4.0, 1.3, 5.0)
+		Game.notice.emit("The gun is gone. Now it's even")
 	if metal:
 		Sfx.at("clank", eye(), -13.0, 1.7, 4.0)
 	facing = atan2(dir.x, dir.z)
@@ -567,11 +626,14 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 			"hook", "bar2": way = dir * 55.0 + across * 80.0 + Vector3.UP * 25.0
 			"round", "elbow", "heavy", "bar": way = dir * 70.0 - across * 85.0 + Vector3.UP * 25.0
 			"kick": way = dir * 170.0 + Vector3.UP * 40.0
+		if Arms.FALLS.has(kind):
+			var f: Array = Arms.FALLS[kind]
+			way = dir * float(f[0]) + across * float(f[1]) + Vector3.UP * float(f[2])
 		if shove:
 			way = dir * 60.0 + Vector3.UP * 25.0
 		elif by == null:
 			Game.slow_down(0.55)
-		_knock_out(dir * (3.6 if kind == "kick" else 2.4), way, "Spine2" if shove or kind in ["kick", "body", "knee"] else "Head")
+		_knock_out(dir * (3.6 if kind == "kick" else 2.4), way, "Spine2" if shove or kind in ["kick", "body", "knee", "shot", "sledge2", "chain", "chain2"] else "Head")
 		return
 	if state in [S.FIGHT, S.PURSUE]:
 		return

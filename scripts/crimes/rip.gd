@@ -94,6 +94,19 @@ func _hole() -> void:
 	Crimes.leave_mark(n)
 
 
+## A sledgehammer does it too. It is slower, and the whole street knows.
+func smash(at: Vector3, hard: float) -> bool:
+	if o.sort != "gate" or body or stage not in ["hook", "pull"] or flat(at, o.at) > 2.4:
+		return false
+	loose += hard
+	fixed.rotation.z = randf_range(-0.012, 0.012) * (1.0 + loose)
+	Sfx.at(Sfx.rand("crash", 4), anchor(), -5.0, 0.8)
+	Game.crime(0.3, o.at)
+	if loose >= 1.0:
+		_out(Game.world.traffic.tow)
+	return true
+
+
 func anchor() -> Vector3:
 	var b: Node3D = body if body else fixed
 	return b.to_global(Vector3(0, 0.55 if o.sort == "machine" else 1.05, 0.62 if o.sort == "machine" else 0.12))

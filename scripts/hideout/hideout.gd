@@ -113,6 +113,7 @@ func _ready() -> void:
 	add_child(leads)
 	Newspaper.fresh()
 	Closet.dress(Game.world.player, m.roaming())
+	Arms.show_rack()
 	Game.wanted_changed.connect(_photo)
 	if m.roaming():
 		guests.bring_in()
@@ -428,6 +429,7 @@ func improve(q: String) -> bool:
 		"lift": stuff.put("cart")
 		"coffee": stuff.put("kitchen")
 		"paint", "walls": pass
+		"armory": stuff.put(q); Arms.show_rack()
 		_: stuff.put(q)
 	_look_of_it()
 	return true
