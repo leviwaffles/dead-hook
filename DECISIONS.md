@@ -62,6 +62,17 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 
 **The target of at least 8 everywhere is not met.** Lighting is there in all eight. What holds the others back is mostly the cars, which I generated because I had no licensed realistic ones: up close their shapes are simpler than the scanned surroundings. The tow yard's ground is also plain. Replacing the car models (see ASSETS.md) would help most.
 
+## Version 1.3.0: the garage
+
+- **45 vehicles instead of 15**, from a city car to a garbage truck. Each has its own weight, engine, top speed, grip, toughness and ramming strength in `scripts/cars/car_specs.gd`. A card with its name and four bars shows when you get in.
+- **Shapes**: the generator now bends each finished body, with raked noses and tails, arched roofs, hips and tucked-in lower sides, so profiles differ the way real ones do. All makes are invented.
+- **Ramming**: a heavy car throws lighter ones aside and loses less speed doing it. Parked cars used to be solid blocks while asleep; they now wake as you approach and get knocked away.
+- **Damage**: lamps, grille, chrome, plate and glass bend with the panel they are fixed to. A smashed headlight goes out.
+- **Tow truck**: rebuilt as a twin-boom wrecker with dual rear wheels, bull bar and stacks. It went from 2.9 to 4.6 tonnes, with an engine to match.
+- **Chase camera** rests about half a metre higher, and further back and higher again behind trucks.
+- Long trucks only drive in traffic and never park, because the kerb spaces are too short for them.
+- `scenes/ram_lab.tscn` measures speed, cornering and ramming for every vehicle; `scenes/sleep_lab.tscn` checks they settle when parked.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.
