@@ -32,6 +32,10 @@ var chatter: Array = []
 var chat_t := 0.0
 var last_checkpoint := 0
 var jobs: Jobs               # Free Roam only
+var garage: Garage
+var events: Events           # Free Roam only
+var word: Word               # who has it in for you
+var aside := Vector3.INF     # something going on nearby, marked apart from the job in hand
 
 
 # ---------------------------------------------------------------- start
@@ -48,6 +52,8 @@ func begin(checkpoint: int) -> void:
 		cars.mark.keep = true
 	w.traffic.tow.keep = true
 	w.player.place(Vector3(14.6, 0.05, -15.0), 2.35)
+	word = Word.new(self)
+	add_child(word)
 	if roaming():
 		_objective("", Vector3.INF)
 		_open_jobs()
@@ -608,7 +614,7 @@ func _chat(dt: float) -> void:
 	if chat_t > 0.0 or chatter.is_empty() or talking:
 		return
 	var l: Array = chatter.pop_front()
-	chat_t = 1.3 + (l[1] as String).length() * 0.05
+	chat_t = Game.line_time(l[0], l[1], 1.3 + (l[1] as String).length() * 0.05)
 	Game.say(l[0], l[1], chat_t)
 	chat_t += 0.15
 
@@ -616,8 +622,8 @@ func _chat(dt: float) -> void:
 func _talk(lines: Array) -> void:
 	talking = true
 	for l: Array in lines:
-		var t := 1.1 + (l[1] as String).length() * 0.052
-		Game.say(l[0], l[1], t)
+		var t := Game.line_time(l[0], l[1], 1.1 + (l[1] as String).length() * 0.052)
+		Game.say(l[0], l[1], t, over)
 		while t > 0.0:
 			if skip_talk:
 				break
@@ -714,6 +720,10 @@ func free_roam() -> void:
 func _open_jobs() -> void:
 	jobs = Jobs.new(self)
 	add_child(jobs)
+	garage = Garage.new()
+	add_child(garage)
+	events = Events.new(self)
+	add_child(events)
 
 
 func price(v: Vehicle) -> int:
@@ -727,7 +737,8 @@ func _roam() -> void:
 	if Game.mode != Game.Mode.PLAY:
 		return
 	var v := p.car
-	if jobs.run(get_physics_process_delta_time()):
+	var dt := get_physics_process_delta_time()
+	if events.run(dt) or jobs.run(dt) or garage.run():
 		return
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load
@@ -747,6 +758,7 @@ func _roam() -> void:
 		p.prompt_action = "shove"
 		if Input.is_action_just_pressed("shove"):
 			_paid(price(v))
+			Garage.gone(v)
 			_hand_over(v)
 			jobs.sold(v)
 	elif v == null and Game.wanted > 0 and p.global_position.distance_to(w.city.payphone_pos) < 2.0:
@@ -776,3 +788,4 @@ func dropped(v: Vehicle) -> void:
 			v.set_meta("paid", true)
 			_paid(roundi(price(v) * 0.5 / 10.0) * 10)
 			jobs.towed(v)
+			events.towed(v)

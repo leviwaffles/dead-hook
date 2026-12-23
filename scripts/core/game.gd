@@ -4,6 +4,7 @@ signal mode_changed(mode: int)
 signal wanted_changed(level: int)
 signal subtitle(who: String, text: String, seconds: float)
 signal notice(text: String)
+signal garage_opened
 
 enum Mode { BOOT, TITLE, PLAY, CUTSCENE, PAUSE, DEAD, BUSTED, ENDED }
 const HEAT_STEPS := [0.45, 1.4, 2.4]
@@ -45,6 +46,7 @@ func reset() -> void:
 	spotted = false
 	hostility = 0.0
 	quiet = false
+	hostility = Save.known * 0.35 # the last nights are not forgotten
 	stats = {"time": 0.0, "cars": 0, "knockouts": 0, "crimes": 0, "peak": 0}
 	wanted_changed.emit(0)
 
@@ -70,8 +72,22 @@ func player_pos() -> Vector3:
 	return world.player.where() if world and world.player else Vector3.ZERO
 
 
-func say(who: String, text: String, seconds := 3.6) -> void:
-	subtitle.emit(who, text, seconds)
+## Shows a line and speaks it. Sal, and whoever is on the radio, come over the line unless they are there in person.
+func say(who: String, text: String, seconds := 3.6, there := false) -> void:
+	var long := Sfx.speak(who.to_upper(), text, who in ["SAL", "RADIO", "BUYER"] and not there)
+	subtitle.emit(who, text, maxf(seconds, long + 0.3) if text != "" else seconds)
+
+
+## Somebody on the street says something.
+func shout(n: Npc, text: String, seconds: float, who := "") -> void:
+	var long := Sfx.speak_at(who if who != "" else ("f" if n.voice == 4 else "m"), text, n)
+	subtitle.emit(who, text, maxf(seconds, long + 0.2))
+
+
+## How long a line takes to say.
+func line_time(who: String, text: String, least: float) -> float:
+	var s := Sfx.line_stream(who.to_upper(), text)
+	return maxf(least, s.get_length() + 0.3) if s else least
 
 
 func add_heat(amount: float) -> void:
@@ -93,6 +109,8 @@ func _refresh_wanted() -> void:
 			level += 1
 	if level == wanted:
 		return
+	if level > wanted and world and player() and player().car == world.traffic.tow:
+		Save.known = minf(1.0, Save.known + 0.10)
 	wanted = level
 	stats.peak = maxi(stats.peak, level)
 	wanted_changed.emit(level)
@@ -103,6 +121,9 @@ func crime(amount: float, pos: Vector3) -> void:
 	if world == null or quiet:
 		return
 	stats.crimes += 1
+	var truck := world.traffic.tow
+	if is_instance_valid(truck) and (player().car == truck or truck.global_position.distance_to(pos) < 14.0): # people remember the truck
+		Save.known = minf(1.0, Save.known + amount * 0.07)
 	hostility = minf(1.0, hostility + amount * 0.07)
 	if world.police.witnesses(pos):
 		add_heat(amount)
@@ -141,6 +162,7 @@ func _physics_process(dt: float) -> void:
 		chaos_time += dt
 	else:
 		calm_time += dt
+		Save.known = maxf(0.0, Save.known - dt / 2700.0)
 	if heat <= 0.0:
 		return
 	unseen = 0.0 if world.police.sees_player else unseen + dt
@@ -148,8 +170,9 @@ func _physics_process(dt: float) -> void:
 		spotted = false
 	elif world.police.sees_player:
 		spotted = true
-	if wanted == 0 or unseen > (5.0 if spotted else 40.0): # nobody gives up before they have found you
-		heat = maxf(0.0, heat - dt * (0.02 if wanted == 0 else 0.135))
+	var cover := world.police.cover()
+	if wanted == 0 or unseen > (5.0 if spotted else 40.0) / (cover * cover): # nobody gives up before they have found you, unless you hide well
+		heat = maxf(0.0, heat - dt * (0.02 if wanted == 0 else 0.135 * cover))
 		if wanted > 0 and heat < HEAT_STEPS[0]:
 			heat = 0.0
 		_refresh_wanted()

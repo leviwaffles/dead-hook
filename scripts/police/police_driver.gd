@@ -7,8 +7,11 @@ var replan := 0.0
 var stuck := 0.0
 var reversing := 0.0
 var bail := 0.0
+var circling := 0.0           # seconds spent turning hard towards a place it never reaches
 var clear_run := false
 var beat := Vector3.INF       # where a quiet patrol is heading
+var post := false             # part of a roadblock, waiting for the player to reach it
+var born := 0
 var search := Vector3.INF     # where to look once the trail goes cold
 
 
@@ -29,7 +32,7 @@ func _physics_process(dt: float) -> void:
 	if p == null:
 		return
 	var active := Game.wanted > 0
-	v.police_lights = active
+	v.police_lights = active and (v.body_kit != "unmarked" or police.sees_player and v.global_position.distance_to(p.where()) < 40.0) # these come up quietly
 	var target := p.where() if police.sees_player or police.last_seen == Vector3.ZERO else police.last_seen
 	var here := v.global_position
 	if police.sees_player:
@@ -48,7 +51,7 @@ func _physics_process(dt: float) -> void:
 	var goal := _goal(here, target, p)
 	var on_foot := p.car == null
 	var want := _speed(goal, gap, p, active)
-	if active and police.sees_player and gap < (13.0 if on_foot else 9.0) and (on_foot or absf(p.car.speed) < 1.5):
+	if active and police.sees_player and (v.body_kit != "ram" or on_foot) and gap < (13.0 if on_foot else 9.0) and (on_foot or absf(p.car.speed) < 1.5):
 		want = 0.0
 		bail += dt
 		if absf(v.speed) < 1.2 and bail > (0.25 if on_foot else 1.2):
@@ -93,6 +96,8 @@ func _speed(goal: Vector3, gap: float, p: Player, active: bool) -> float:
 	var top := 30.0 if active else 9.0
 	if clear_run and p.car:
 		top = clampf(p.car.linear_velocity.length() + 1.5 + gap * 0.22, 8.0, 46.0)
+	if v.body_kit == "ram" and clear_run and p.car:
+		return 40.0 if ang < 0.5 else 12.0 # it doesn't slow down for anybody
 	if path.size() > 2 and not clear_run:
 		var bend := (path[1] - path[0]).normalized().dot((path[0] - v.global_position).normalized())
 		if bend < 0.75 and path[0].distance_to(v.global_position) < maxf(22.0, v.speed * v.speed * 0.06):
@@ -116,6 +121,9 @@ func _steer(goal: Vector3, want: float, dt: float) -> void:
 	if gaps[1] < reach * 0.9 or gaps[0] < reach * 0.5 or gaps[2] < reach * 0.5:
 		ang += 0.65 * signf(gaps[0] - gaps[2] + 0.001) * (1.0 - minf(gaps[0], minf(gaps[1], gaps[2])) / reach)
 		want = minf(want, 3.0 + gaps[1] * 1.3)
+	circling = circling + dt if absf(ang) > 0.45 and v.speed > 2.0 else 0.0
+	if circling > 2.4: # slow right down, the turn gets tighter
+		want = minf(want, 3.0)
 	if want > 2.0 and absf(v.speed) < 0.8:
 		stuck += dt
 	else:
@@ -157,6 +165,12 @@ func _wait_for_officer() -> void:
 	if v.hp <= 0.0 or v.is_player:
 		return
 	var p := Game.player()
+	if post:
+		var gap := v.global_position.distance_to(p.where())
+		if gap > 16.0 and Game.wanted > 0 and Time.get_ticks_msec() - born < 40000 and gap < 260.0:
+			v.police_lights = true
+			return
+		post = false
 	for n in police.officers():
 		if n.car != v or n.state == Npc.S.DRIVE:
 			continue

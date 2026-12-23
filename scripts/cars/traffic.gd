@@ -28,7 +28,7 @@ func setup(c: City, night := 1) -> void:
 		junk.hp = 40.
 	var own_truck := spawn("crewcab", Transform3D(Basis(Vector3.UP, PI / 2), OWN_TRUCK), Color(.02, .045, .13), {"age": .08}) # yours, at the kerb by the yard gate
 	own_truck.locked = false; own_truck.has_alarm = false; own_truck.stolen = true; own_truck.keep = true; own_truck.set_meta("mine", true)
-	tow = spawn("tow", Transform3D(Basis(Vector3.UP, 0.12), Vector3(18, .1, -17)), Color(.15, .03, .015), {"age": .75, "color2": Color(.36, .33, .27)}); tow.locked = false
+	tow = spawn("tow", Transform3D(Basis(Vector3.UP, 0.12), Vector3(18, .1, -17)), Color(.15, .03, .015), {"age": .75, "color2": Color(.36, .33, .27)}); tow.locked = false; Garage.fit(tow)
 
 static func _draw_kind(table: Dictionary, r: RandomNumberGenerator) -> String:
 	var sum := 0

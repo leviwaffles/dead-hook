@@ -2225,3 +2225,616 @@ func _watch_limp(n: Npc) -> void:
 				limp_worst[1] = maxf(limp_worst[1], (at[b] as Transform3D).origin.distance_to((last[b] as Transform3D).origin))
 		last = at.duplicate()
 		limp_worst[2] = maxf(limp_worst[2], n.global_position.distance_to(n.human.pose.where_frame().origin))
+
+
+# ---------------------------------------------------------------- version 1.5 systems
+
+func _free_roam() -> void:
+	Game.night = 0
+	await main.play(0)
+	p = main.session.player
+	await secs(1.0)
+	main.session.mission.events.wait = 1e9
+	main.session.mission.word.crew_cd = 1e9
+
+
+func check(what: String, ok: bool) -> void:
+	print("  %s %s" % ["ok  " if ok else "BAD ", what])
+
+
+## Up the front steps, against their side, and off again.
+func stoops() -> void:
+	await _free_roam()
+	var x := -19.0 # the stoop on Mercer
+	p.place(Vector3(x, 0.15, 33.4), 0.0)
+	await secs(0.4)
+	Input.action_press("fwd")
+	var top := 0.0
+	for i in 20:
+		await secs(0.1)
+		top = maxf(top, p.global_position.y)
+	Input.action_release("fwd")
+	print("  up the front: height %.2f at z %.2f" % [p.global_position.y, p.global_position.z])
+	check("climbs to the door", p.global_position.y > 0.70)
+	await snap("top")
+	for from: float in [-1.0, 1.0]:
+		p.place(Vector3(x + from * 2.2, 0.15, 30.7), -from * PI * 0.5 * -1.0)
+		p.cam.yaw = atan2(from, 0.0)
+		await secs(0.4)
+		Input.action_press("fwd")
+		await secs(1.5)
+		Input.action_release("fwd")
+		print("  from the side %.0f: stopped at x %.2f, height %.2f" % [from, p.global_position.x - x, p.global_position.y])
+		check("side stops you", absf(p.global_position.x - x) > 1.1 and signf(p.global_position.x - x) == from)
+		await snap("side")
+
+
+## Buying upgrades, keeping a car, and finding it all there again after loading. Uses a save file of its own.
+func garage() -> void:
+	assert(Settings.user_args.has("savefile"))
+	Save.truck = {}
+	Save.garage = []
+	Save.cash = 60000
+	await _free_roam()
+	var tr: Traffic = main.session.traffic
+	var g: Garage = main.session.mission.garage
+	var stock := tr.tow.spec.duplicate()
+	var v := tr.spawn("muscle", Transform3D(Basis(Vector3.UP, PI), Garage.DOOR + Vector3(0, 0.06, -9.0)), Color(0.3, 0.02, 0.02), {"age": 0.2})
+	v.locked = false
+	v.hp = 71.0
+	await _get_in(v)
+	await secs(0.5)
+	_jump(v, Garage.DOOR + Vector3(0, 0, -6.0), Vector3.BACK)
+	await _halt()
+	print("  prompt '%s'" % p.prompt)
+	check("prompt at the door", p.prompt == "Open the garage")
+	await tap("shove")
+	await secs(0.3)
+	check("page open", Game.mode == Game.Mode.PAUSE)
+	for k: String in Garage.UPGRADES:
+		for i in 3:
+			g.upgrade(k)
+	main.menus._garage_page()
+	await secs(0.4)
+	await snap("page")
+	g.put_away(v)
+	main.menus._garage_page()
+	await secs(0.4)
+	await snap("page2")
+	check("on foot, one car kept", p.car == null and Save.garage.size() == 1)
+	print("  cash %d, truck %s" % [Save.cash, Save.truck])
+	check("cash spent", Save.cash == 60000 - 6900 - 4800 - 6200 - 5500)
+	var s := tr.tow.spec
+	print("  push %.0f>%.0f top %.0f>%.0f hurt %.2f>%.2f ram %.1f>%.1f" % [stock.push, s.push, stock.top, s.top, stock.hurt, s.hurt, stock.ram, s.ram])
+	main.menus._resume()
+	await secs(0.3)
+	p.place(Garage.DOOR + Vector3(-6.5, 0.1, -7.5), 0.0)
+	p.cam.yaw = atan2(-6.5, -3.5)
+	await secs(0.6)
+	await snap("door")
+	for q: Array in [["truck_front", Vector3(-3.6, 1.5, -5.2)], ["truck_side", Vector3(-6.5, 1.6, -0.4)]]:
+		var c := Camera3D.new()
+		main.add_child(c)
+		c.fov = 50
+		c.make_current()
+		c.look_at_from_position(tr.tow.global_transform * (q[1] as Vector3), tr.tow.global_transform * Vector3(0, 0.9, -1.4))
+		await secs(0.4)
+		await snap(q[0])
+		c.queue_free()
+	p.cam.make_current()
+	# load it all again from the file
+	Save.truck = {}
+	Save.garage = []
+	Save.cash = 0
+	Save.read = false
+	Save.fetch()
+	check("truck comes back", Save.truck.get("engine", 0) == 3 and Save.truck.get("ram", 0) == 3)
+	check("car comes back", Save.garage.size() == 1 and Save.garage[0].kind == "muscle" and absf(Save.garage[0].hp - 71.0) < 1.0)
+	print("  cash after loading %d" % Save.cash)
+	await _free_roam()
+	tr = main.session.traffic
+	check("new truck is fitted", absf(tr.tow.spec.push - s.push) < 1.0)
+	var out: Vehicle = main.session.mission.garage.take_out(Save.garage[0])
+	await secs(1.0)
+	await snap("out")
+	check("same car, same colour", out.kind == "muscle" and out.color.is_equal_approx(Color(0.3, 0.02, 0.02)))
+	Garage.gone(out)
+	check("sold cars leave the list", Save.garage.is_empty())
+
+
+## Three badges: who turns up, where, and what a closed street looks like.
+func escalate() -> void:
+	await _free_roam()
+	var tr: Traffic = main.session.traffic
+	var po: Police = main.session.police
+	var v := tr.spawn("sportsedan", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-150, 0.1, 41.8)), Color.DARK_RED, {})
+	v.locked = false
+	await _get_in(v)
+	_jump(v, Vector3(-150, 0, 41.8), Vector3.RIGHT)
+	v.linear_velocity = Vector3(18, 0, 0)
+	Game.set_wanted(2)
+	po.block_cd = 0.0
+	await secs(0.1)
+	var ok := false
+	for i in 20:
+		if not po.barriers.is_empty():
+			ok = true
+			break
+		v.linear_velocity = Vector3(18, 0, 0)
+		await secs(0.1)
+	check("roadblock at two badges", ok)
+	if ok:
+		var post: Vehicle = po.units[-1]
+		print("  %.0f m ahead, %d barriers, officer %s" % [post.global_position.x - v.global_position.x, po.barriers.size(), po.officers().size()])
+		await _look(post.global_transform * Vector3(-4, 2.6, 9), post.global_position + Vector3.UP, "block2")
+		await _look(post.global_position + Vector3(-16, 1.7, -1.0), post.global_position + Vector3.UP, "block2_front")
+		var hp := v.hp
+		var hits := po.barriers.map(func(b: RigidBody3D) -> Vector3: return b.global_position)
+		var target: Vector3 = hits[1]
+		_jump(v, target + Vector3(-22, 0, 0), Vector3.RIGHT)
+		for i in 26:
+			v.linear_velocity = Vector3(20, 0, 0)
+			await secs(0.05)
+		await _look(target + Vector3(3, 2.5, -7), target + Vector3.UP * 0.4, "through")
+		var moved := 0
+		for i in po.barriers.size():
+			if is_instance_valid(po.barriers[i]) and po.barriers[i].global_position.distance_to(hits[i]) > 1.0:
+				moved += 1
+		print("  drove through: %d barriers thrown, car lost %.0f" % [moved, hp - v.hp])
+		check("barriers give way", moved > 0)
+		await secs(4.0)
+		check("the officer goes after you", not post.ai.post)
+	for u in po.units.duplicate():
+		po.units.erase(u)
+		tr.remove(u)
+	for n in po.officers():
+		n.queue_free()
+	await secs(0.2)
+	Game.set_wanted(3)
+	po.last_seen = p.where()
+	var kinds := {}
+	check("the truck is called first", po.next_sort() == "ram")
+	var ahead := 0
+	for i in 30:
+		if absf(v.global_position.x) > 250.0:
+			_jump(v, Vector3(-100, 0, 41.8), Vector3.RIGHT)
+		v.linear_velocity = Vector3(14, 0, 0)
+		var sort: String = ["marked", "unmarked", "ram"][i % 3]
+		_jump(v, Vector3(-100 + i * 6, 0, 41.8), Vector3.RIGHT)
+		var u := po.spawn_unit(62.0, sort, sort != "marked")
+		if u:
+			kinds[u.body_kit] = kinds.get(u.body_kit, 0) + 1
+			ahead += int(sort != "marked" and u.global_position.x > v.global_position.x)
+			if kinds[u.body_kit] == 1:
+				var c := u.global_transform
+				u.linear_velocity = Vector3.ZERO
+				u.police_lights = true
+				await _look(c * Vector3(-3.4, 1.6, -6.4), c * Vector3(0, 0.9, 0), u.body_kit)
+			if u.body_kit != "ram" or kinds.ram > 1:
+				po.units.erase(u)
+				tr.remove(u)
+	print("  units ", kinds, ", from ahead ", ahead)
+	check("all three sorts", kinds.size() == 3)
+	# let the real thing run for a while
+	po.block_cd = 3.0
+	var most := 0
+	var ram_hits := 0
+	for i in 32:
+		Game.set_wanted(3)
+		p.hp = 100.0
+		v.hp = 100.0
+		if p.car == null:
+			break
+		await drive_to(Vector3(66, 0, 41.8) if i % 2 else Vector3(-66, 0, 38.2), 1.0, 14.0)
+		most = maxi(most, po.units.size())
+	release()
+	print("  most units at once %d" % most)
+	check("not too many", most <= 8)
+
+
+func _look(from: Vector3, at: Vector3, label: String) -> void:
+	var c := Camera3D.new()
+	main.add_child(c)
+	c.fov = 50
+	c.make_current()
+	c.look_at_from_position(from, at)
+	await secs(0.15)
+	await snap(label)
+	c.queue_free()
+	p.cam.make_current()
+
+
+## Lights off in a yard, plates off another car, and a change of car.
+func hide() -> void:
+	await _free_roam()
+	var tr: Traffic = main.session.traffic
+	var po: Police = main.session.police
+	var v := tr.spawn("sedan", Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 24)), Color.DARK_RED, {})
+	v.locked = false
+	await _get_in(v)
+	await secs(0.6)
+	Game.set_wanted(2)
+	Game.spotted = true
+	po.known = v.get_instance_id()
+	po.known_plate = 0
+	Game.unseen = 3.0
+	v.lights_on = true
+	await _halt()
+	print("  in the alley, lights on: reach %.0f cover %.1f" % [po.reach(), po.cover()])
+	check("lights on isn't hiding", not po.hidden())
+	await tap("lights")
+	await secs(0.3)
+	print("  lights off: reach %.0f cover %.1f '%s'" % [po.reach(), po.cover(), main.hud._cover_text()])
+	check("lights off hides", po.hidden() and not v.lights_on)
+	await snap("dark")
+	for on: bool in [true, false]:
+		Game.heat = 1.6
+		Game.unseen = 6.0
+		v.lights_on = on
+		var t := 0.0
+		while Game.wanted >= 2 and t < 20.0:
+			po.sees_player = false
+			await secs(0.1)
+			t += 0.1
+		print("  lights %s: a badge lost after %.1f s" % [on, t])
+		Game.set_wanted(2)
+	# plates
+	var other := tr.spawn("wagon", Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 14)), Color.GRAY, {})
+	await tap("interact")
+	await secs(0.5)
+	for q: Vehicle in [other, v]:
+		p.place(q.global_transform * Vector3(0, 0.1, q.d.length * 0.5 + 0.7), 0.0)
+		face(q.global_position)
+		await secs(0.3)
+		print("  behind the %s: '%s'" % [q.spec.name, p.prompt])
+		Input.action_press("shove")
+		await secs(1.95)
+		Input.action_release("shove")
+		await secs(0.2)
+	check("plates fitted", v.plate == 1 and not p.plates.carrying)
+	await _get_in(v)
+	Game.set_wanted(2)
+	po.known = v.get_instance_id()
+	po.known_plate = 0
+	Game.unseen = 3.0
+	check("another plate fools them", po.fooled())
+	print("  reach %.0f '%s'" % [po.reach(), main.hud._cover_text()])
+	po.known_plate = 1
+	check("until they get a look", not po.fooled())
+	await _get_in(other)
+	Game.set_wanted(2)
+	po.known = v.get_instance_id()
+	Game.unseen = 3.0
+	print("  in the other one %s, known %s, plates %d and %d" % [p.car == other, po.known == other.get_instance_id(), po.known_plate, other.plate])
+	check("another car fools them", p.car == other and po.fooled())
+
+
+## Costa's men, and people who know the truck.
+func costa() -> void:
+	await _free_roam()
+	Save.known = 0.9
+	var tr: Traffic = main.session.traffic
+	var w: Word = main.session.mission.word
+	await _get_in(tr.tow)
+	_jump(tr.tow, Vector3(-60, 0, 41.8), Vector3.RIGHT)
+	for i in 24:
+		await drive_to(Vector3(66, 0, 41.8) if i % 8 < 4 else Vector3(-66, 0, 38.2), 1.0, 9.0)
+		if i > 8 and tr.cars.any(func(v: Variant) -> bool: return is_instance_valid(v) and v.has_meta("knows")):
+			break
+	var knew: int = tr.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.has_meta("knows")).size() + main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.has_meta("knows")).size()
+	print("  %d drivers and walkers looked at the truck" % knew)
+	check("the truck is noticed", knew > 0)
+	Game.set_wanted(0)
+	Save.known = 0.0
+	var sent := false
+	for i in 20:
+		sent = w.send()
+		if sent:
+			break
+		await secs(0.3)
+	check("a crew is sent", sent)
+	var c := w.crew
+	var near := 1e9
+	for i in 30:
+		p.hp = 100.0
+		tr.tow.hp = 100.0
+		await drive_to(Vector3(66, 0, 41.8) if i % 8 < 4 else Vector3(-66, 0, 38.2), 1.0, 8.0)
+		near = minf(near, c.v.global_position.distance_to(p.where()))
+		if i % 5 == 0:
+			print("     crew at %s going %.1f, condition %.0f, %d turns to go, clear %s, stuck %.1f; you at %s" % [c.v.global_position.round(), c.v.speed, c.v.hp, c.path.size(), c.clear_run, c.stuck, p.where().round()])
+	print("  chased: closest %.1f m" % near)
+	check("they catch up", near < 9.0)
+	release()
+	await _halt()
+	var t := 0.0
+	while c.standing().any(func(n: Npc) -> bool: return n.state == Npc.S.DRIVE) and t < 25.0:
+		p.hp = 100.0
+		await secs(0.25)
+		t += 0.25
+	print("  out of the car after %.1f s" % t)
+	check("both get out", t < 25.0)
+	await tap("interact")
+	await secs(1.2)
+	await snap("crew")
+	var cash := Save.cash
+	for n in c.standing():
+		n.take_hit(200.0, p.global_position, false)
+	await secs(1.0)
+	check("beaten and paid for", Save.cash > cash and Save.beaten > 0)
+
+
+## A counter, a heavy hit, a raised guard and the crowbar.
+func brawl2() -> void:
+	await _free_roam()
+	Game.quiet = true
+	p.place(Vector3(1, 0.1, 8), 0.0)
+	var cr: Crowd = main.session.crowd
+	var foe := func(hp: float) -> Npc:
+		for o in cr.npcs:
+			if is_instance_valid(o) and o.role == "thug":
+				o.queue_free()
+		var n: Npc = cr.spawn_at(Crowd.THUGS[0], "thug", p.global_position + p.forward() * 1.4)
+		n.keep = true
+		n.hp = hp
+		n._start_fight()
+		n.timer = 1e9
+		return n
+	var n: Npc = foe.call(500.0)
+	var parried := 0
+	var early := 0
+	for i in 8:
+		n.swing = -1.0
+		n.cover = 0.0
+		n.stun = 0.0
+		n.next_swing = 0.1
+		p.hp = 100.0
+		p.stamina = 1.0
+		p.block_age = 9.0
+		var t := 0.0
+		while n.swing < (0.25 if i < 6 else 0.0) and t < 3.0:
+			face(n.global_position)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		Input.action_press("block")
+		if i >= 6: # held up from the start: an ordinary block
+			while n.swing < 0.36 and n.swing >= 0.0:
+				await get_tree().physics_frame
+		await secs(0.3)
+		if p.opening > 0.0:
+			parried += int(i < 6)
+			early += int(i >= 6)
+		Input.action_release("block")
+		if i == 1:
+			await snap("countered")
+		await secs(0.2)
+		p.place(Vector3(1, 0.1, 8), 0.0)
+		n.global_position = Vector3(1, 0.1, 6.6)
+		n.knock = Vector3.ZERO
+	print("  turned aside %d of 6 late blocks, %d of 2 early ones" % [parried, early])
+	check("late blocks counter", parried >= 5)
+	var hits := {}
+	for kind: String in ["punch", "answer", "heavy", "bar", "bar heavy", "guarded", "guard broken"]:
+		n = foe.call(1000.0)
+		n.set_physics_process(false)
+		p.stamina = 1.0
+		p.hp = 100.0
+		p.draw_bar(kind.begins_with("bar"))
+		p.place(Vector3(1, 0.1, 8), 0.0)
+		n.global_position = Vector3(1, 0.1, 6.7)
+		await secs(0.4)
+		face(n.global_position)
+		n.cover = 5.0 if kind.begins_with("guard") else 0.0
+		p.opening = 1.0 if kind == "answer" else 0.0
+		if kind in ["heavy", "bar heavy", "guard broken"]:
+			Input.action_press("punch")
+			await secs(1.35)
+			check("%s wound up" % kind, p.charge > 0.9)
+			n.hp = 1000.0
+			n.cover = 5.0 if kind == "guard broken" else 0.0
+			n.global_position = Vector3(1, 0.1, 6.7)
+			await snap(kind.replace(" ", "_") + "_wound")
+			Input.action_release("punch")
+			await secs(0.08)
+			await snap(kind.replace(" ", "_") + "_hit")
+		else:
+			await tap("punch")
+			await secs(0.2)
+			if kind.begins_with("bar"):
+				await snap("bar_swing")
+		await secs(0.8)
+		hits[kind] = roundi(1000.0 - n.hp)
+	print("  damage ", hits)
+	check("heavy hurts more", hits.heavy > hits.punch * 1.7)
+	check("guard stops a punch, not a heavy hit", hits.guarded < 8 and hits["guard broken"] > 25)
+	check("crowbar hurts more", hits.bar > hits.punch)
+	p.cam.set_foot_shot(2)
+	p.draw_bar(true)
+	await secs(1.0)
+	await snap("bar_carried")
+	await _look(p.global_position + Vector3(1.3, 1.4, -1.9), p.global_position + Vector3.UP * 1.1, "bar_front")
+	p.draw_bar(false)
+
+
+## Each street event, start to finish.
+func street() -> void:
+	await _free_roam()
+	var e: Events = main.session.mission.events
+	var tr: Traffic = main.session.traffic
+	var start := func(kind: String) -> bool:
+		Game.set_wanted(0)
+		for i in 40:
+			if e.begin(kind):
+				return true
+			await secs(0.1)
+		return false
+	var cash := Save.cash
+	check("mugging starts", await start.call("mugging"))
+	var th: Npc = e.ev.thief
+	p.place(e.ev.at + Vector3(0, 0.1, 5.0) * (1.0 if absf(e.ev.at.z - City.street_z(e.ev.at.z)) < 9.0 else 0.0) + Vector3(3, 0.1, 0), 0.0)
+	face(th.global_position)
+	await secs(0.8)
+	await snap("mugging")
+	print("  he is ", Npc.S.keys()[th.state])
+	th.take_hit(200.0, p.global_position, false)
+	await secs(2.5)
+	p.place(Vector3(th.lying_at().x, 0.15, th.lying_at().z + 0.8), 0.0)
+	await secs(0.3)
+	print("  '%s'" % p.prompt)
+	await tap("shove")
+	await secs(0.3)
+	var a: Npc = e.ev.victim
+	p.place(a.global_position + Vector3(1.2, 0, 0), 0.0)
+	await secs(0.3)
+	print("  '%s'" % p.prompt)
+	await tap("shove")
+	await secs(0.3)
+	check("bag returned, paid", Save.cash > cash and e.ev.is_empty())
+	e.wait = 1e9
+	cash = Save.cash
+	check("stalled car", await start.call("stall"))
+	var v: Vehicle = e.ev.car
+	var mine := tr.spawn("sedan", v.global_transform * Transform3D(Basis.IDENTITY, Vector3(-3.0, 0.05, -14)), Color.GRAY, {})
+	mine.locked = false
+	await _get_in(mine)
+	_jump(mine, v.global_transform * Vector3(-1.2, 0, -v.d.length - 0.8), v.global_transform.basis.z)
+	await _halt()
+	await secs(0.5)
+	await snap("stall")
+	print("  '%s'" % p.prompt)
+	Input.action_press("shove")
+	await secs(3.0)
+	Input.action_release("shove")
+	await secs(1.5)
+	check("jump started and drove off", Save.cash > cash and v.driver != null)
+	e.wait = 1e9
+	cash = Save.cash
+	check("racers", await start.call("racers"))
+	print("  %d racing" % e.ev.cars.size())
+	var t := 0.0
+	var gap := 1e9
+	while not e.ev.is_empty() and t < 60.0:
+		var lead: Variant = null
+		for c: Variant in e.ev.cars:
+			if is_instance_valid(c) and c.hp > 0.0 and c.driver and (lead == null or c.global_position.distance_to(p.where()) < lead.global_position.distance_to(p.where())):
+				lead = c
+		mine.hp = 100.0
+		p.hp = 100.0
+		if is_instance_valid(lead):
+			gap = lead.global_position.distance_to(p.where())
+			if gap > 25.0 and e.ev.age > 6.0:
+				_jump(mine, lead.global_transform * Vector3(0, 0, 13), -lead.global_transform.basis.z)
+				mine.linear_velocity = lead.linear_velocity
+			if gap < 16.0:
+				mine.linear_velocity = lead.linear_velocity
+				await secs(0.25)
+			else:
+				await drive_to(lead.global_position, 0.25, 22.0)
+			if fmod(t, 8.0) < 0.2 and not e.ev.is_empty():
+				print("     with them for %.0f s, leader %.1f m/s, you %.1f, %d stops left" % [e.ev["with"], lead.speed, p.car.speed if p.car else -1.0, lead.ai.stops.size()])
+			if t < 0.3 or absf(t - 9.0) < 0.13:
+				await snap("racers")
+		else:
+			await secs(0.25)
+		t += 0.25
+	print("  over after %.0f s, last gap %.0f" % [t, gap])
+	check("kept up and was paid", Save.cash > cash)
+	release()
+	for robber: bool in [false, true]:
+		e.wait = 1e9
+		cash = Save.cash
+		check("stranger", await start.call("ride"))
+		e.ev.robber = robber
+		mine.hp = 100.0
+		p.hp = 100.0
+		var n: Npc = e.ev.who
+		_jump(mine, e.ev.at + (Vector3(City.avenue_x(e.ev.at.x), 0, e.ev.at.z) - e.ev.at if absf(e.ev.at.x - City.avenue_x(e.ev.at.x)) < 9.0 else Vector3(e.ev.at.x, 0, City.street_z(e.ev.at.z)) - e.ev.at) * 0.45, Vector3.RIGHT if absf(e.ev.at.z - City.street_z(e.ev.at.z)) < 9.0 else Vector3.BACK)
+		await _halt()
+		await secs(0.4)
+		print("  '%s'" % p.prompt)
+		await snap("ride")
+		await tap("shove")
+		await secs(0.4)
+		check("they get in", n.state == Npc.S.DRIVE and n.car == mine)
+		_jump(mine, e.ev.to, Vector3.RIGHT)
+		await _halt()
+		await secs(0.5)
+		if robber:
+			print("     stage %s, state %s, car speed %.2f, %.1f m from the place" % [e.ev.get("stage"), Npc.S.keys()[n.state], mine.speed, mine.global_position.distance_to(e.ev.to) if e.ev.has("to") else -1.0])
+			check("they turn on you", n.state == Npc.S.FIGHT and n.armed)
+			await tap("interact")
+			await secs(0.6)
+			await snap("robber")
+			n.take_hit(300.0, p.global_position, false)
+			await secs(0.4)
+		check("ride paid", Save.cash > cash)
+		if p.car == null:
+			await _get_in(mine)
+
+
+## Records what comes out of the speakers: every engine through its range, each radio station, the voices. Run with --audio.
+func listen() -> void:
+	await _free_roam()
+	for i in 2:
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(["Ambience", "Music"][i]), i == 0)
+	Sfx.music.ambient.volume_db = -80.0
+	var rec := AudioEffectRecord.new()
+	AudioServer.add_bus_effect(0, rec)
+	var take := func(name_: String, seconds: float) -> void:
+		rec.set_recording_active(true)
+		await secs(seconds)
+		rec.set_recording_active(false)
+		rec.get_recording().save_to_wav("res://.cache/heard_%s.wav" % name_)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	for v in tr.cars.duplicate():
+		if v != tr.tow:
+			tr.remove(v)
+	for kind: String in ["muscle", "compact", "sports", "boxtruck"]:
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-20, 0.1, 41.8)), Color.GRAY, {})
+		v.locked = false
+		await _get_in(v)
+		p._tune_radio(3)
+		await secs(0.6)
+		v.set_physics_process(false)
+		v.freeze = true
+		v.throttle = 1.0
+		var run := func() -> void:
+			for i in 60:
+				v.rpm = 0.13 + 0.87 * i / 60.0
+				v._sound(true)
+				await secs(0.1)
+		run.call()
+		await take.call("engine_%s" % v.engine_sort(), 6.0)
+		if kind == "muscle":
+			v.engine_on = false
+			v._sound(false)
+			for i in 3:
+				p._tune_radio(i)
+				await take.call("radio_%d" % i, 5.0)
+				check("station %d plays" % i, p.radio.speaker.playing)
+				print("     item %d, %.1f s into it, %.0f dB, %.1f m off" % [p.radio.item, p.radio.speaker.get_playback_position(), p.radio.speaker.volume_db, p.radio.speaker.global_position.distance_to(p.cam.global_position)])
+			p._tune_radio(3)
+		p._exit_car()
+		await secs(0.3)
+		tr.remove(v)
+	var lines := []
+	for n in range(1, Nights.count() + 1):
+		_lines(Nights.steps(n), lines)
+	var mute := lines.filter(func(l: Array) -> bool: return Sfx.line_stream(l[0], l[1]) == null)
+	print("  %d lines in the story, %d without a voice %s" % [lines.size(), mute.size(), mute.slice(0, 6)])
+	check("every line is spoken", mute.is_empty())
+	Game.say("SAL", lines.filter(func(l: Array) -> bool: return l[0] == "SAL")[0][1], 3.0)
+	await take.call("sal", 4.0)
+	Game.say("NICK", "Too close. Back off.", 3.0)
+	await take.call("nick", 2.5)
+
+
+func _lines(x: Variant, out: Array) -> void:
+	if x is Array and x.size() == 2 and x[0] is String and x[1] is String and x[0] == x[0].to_upper():
+		out.append(x)
+	elif x is Array:
+		for y: Variant in x:
+			_lines(y, out)
+	elif x is Dictionary:
+		for y: Variant in x.values():
+			_lines(y, out)

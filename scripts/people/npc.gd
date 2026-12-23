@@ -7,6 +7,9 @@ const LINES := {
 	"pulled": ["What the hell, man!", "Take it! Just take it!", "Somebody call the cops!"],
 	"report": ["Yeah, police? Corner of Mercer.", "Somebody's stealing a car out here!", "Send somebody. Now."],
 	"hostile": ["You're that tow guy.", "Wrong block, tonight.", "We know what you did."],
+	"truck": ["That's the truck that took my car!", "Hey! That's Kessler's guy!", "Keep that hook away from me!", "There he is. The repo man."],
+	"callin": ["Yeah, police? That tow truck is back.", "Officer! That's him! In the truck!"],
+	"costa": ["Costa says hello.", "You took something of ours.", "End of the road, tow man."],
 	"cop": ["Police! Don't move!", "Hands! Let me see hands!", "Stay right there!"],
 }
 
@@ -27,6 +30,9 @@ var swing := -1.0            # time into the current swing, below zero when idle
 var swing_side := "R"
 var swing_hit := false
 var next_swing := 0.8
+var cover := 0.0             # seconds this one keeps his guard up
+var taken := 0               # blows in a row
+var armed := false           # brought a crowbar
 var car: Vehicle             # car being driven, or owned
 var facing := 0.0
 var reported_heat := 0.0
@@ -81,7 +87,7 @@ func say(kind: String) -> void:
 	if spoke > 0.0 or global_position.distance_to(Game.player_pos()) > 22.0:
 		return
 	spoke = 7.0
-	Game.say("", LINES[kind].pick_random(), 2.2)
+	Game.shout(self, LINES[kind].pick_random(), 2.2)
 
 
 func alive() -> bool:
@@ -120,6 +126,7 @@ func _physics_process(dt: float) -> void:
 	lod += 1
 	spoke = maxf(0.0, spoke - dt)
 	breath = maxf(0.0, breath - dt)
+	cover = maxf(0.0, cover - dt)
 	timer -= dt
 	flinch = lerpf(flinch, 0.0, 1.0 - exp(-dt * 7.0))
 	human.pose.lean = Vector3(-flinch, 0, flinch * 0.3)
@@ -240,7 +247,7 @@ func _swing(p: Player, gap: float, dt: float) -> void:
 	var guard := {"L": Vector3(-0.13, 1.40, -0.36), "R": Vector3(0.15, 1.36, -0.28)}
 	if swing >= 0.0:
 		swing += dt
-		var k := swing / 0.62
+		var k := swing / (0.92 if armed else 0.78) # slow enough to read: a block at the last moment turns it aside
 		var wind := smoothstep(0.0, 0.38, k) * (1.0 - smoothstep(0.38, 0.5, k))
 		var reach := smoothstep(0.38, 0.54, k) * (1.0 - smoothstep(0.6, 1.0, k))
 		var o := 1.0 if swing_side == "R" else -1.0
@@ -249,16 +256,19 @@ func _swing(p: Player, gap: float, dt: float) -> void:
 		if not swing_hit and k > 0.5:
 			swing_hit = true
 			if gap < 1.65:
-				p.take_hit(randf_range(7.0, 11.0) * (1.25 if role == "cop" else 1.0), global_position)
+				p.take_hit(randf_range(8.0, 12.0) * (1.25 if role == "cop" else 1.0) * (1.6 if armed else 1.0), global_position, self)
 		if k >= 1.0:
 			swing = -1.0
-			next_swing = randf_range(0.55, 1.5) * (0.8 if Game.hostility > 0.5 else 1.0)
+			next_swing = randf_range(0.45, 1.3) * (0.8 if Game.hostility > 0.5 else 1.0)
 	else:
+		if cover > 0.0: # both arms up in front of the face
+			guard = {"L": Vector3(-0.09, 1.55, -0.27), "R": Vector3(0.09, 1.53, -0.25)}
 		next_swing -= dt
 		if next_swing <= 0.0 and gap < 1.6:
+			cover = 0.0
 			swing = 0.0
 			swing_hit = false
-			swing_side = "L" if swing_side == "R" else "R"
+			swing_side = "R" if armed else ("L" if swing_side == "R" else "R")
 	for s: String in guard:
 		if s == "R" and human.umbrella:
 			continue
@@ -395,7 +405,21 @@ func _look_ahead(dir: Vector3) -> void:
 
 # ---------------------------------------------------------------- being hit
 
-func take_hit(amount: float, from: Vector3, shove: bool) -> void:
+## Thrown off balance by a blow of his own that was turned aside.
+func stagger(seconds: float) -> void:
+	if state in [S.DOWN, S.DRIVE]:
+		return
+	swing = -1.0
+	cover = 0.0
+	human.pose.twist = 0.0
+	stun = seconds
+	flinch = 0.7
+	knock = (global_position - Game.player_pos()).normalized() * 1.6
+	next_swing = 0.7
+
+
+## heavy breaks through a raised guard and staggers; metal is the crowbar.
+func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal := false) -> void:
 	if state == S.DOWN:
 		return
 	var dir := global_position - from
@@ -403,12 +427,26 @@ func take_hit(amount: float, from: Vector3, shove: bool) -> void:
 	dir = dir.normalized()
 	if state == S.DRIVE:
 		return
+	if cover > 0.0 and not shove and not heavy: # caught on the forearms
+		amount *= 0.25
+		Sfx.at(Sfx.rand("block", 3), eye(), -2.0, 1.0, 4.0)
+		hp -= amount
+		knock = dir * 1.0
+		if hp > 0.0:
+			next_swing = minf(next_swing, 0.25)
+			return
+	taken = taken + 1 if stun > 0.0 or taken == 0 else 1
 	hp -= amount
-	flinch = 0.55
+	flinch = 0.55 if not heavy else 0.95
 	swing = -1.0
 	human.pose.twist = 0.0
-	stun = 0.85 if shove else 0.34
-	knock = dir * (5.2 if shove else 2.2)
+	stun = 0.85 if shove else (1.05 if heavy else 0.34)
+	knock = dir * (5.2 if shove else (4.6 if heavy else 2.2))
+	if taken >= 2 and not shove and state in [S.FIGHT, S.PURSUE] and randf() < 0.55: # he has had enough of that and covers up
+		cover = 1.7
+		taken = 0
+	if metal:
+		Sfx.at("clank", eye(), -13.0, 1.7, 4.0)
 	facing = atan2(dir.x, dir.z)
 	rotation.y = facing
 	Sfx.at(Sfx.rand("punch", 10), eye(), 0.0 if not shove else -7.0, 0.78 if shove else 1.0, 4.0)
@@ -418,7 +456,7 @@ func take_hit(amount: float, from: Vector3, shove: bool) -> void:
 	if role == "cop":
 		Game.add_heat(0.5)
 	else:
-		Game.crime(0.4, global_position)
+		Game.crime(0.75 if metal else 0.4, global_position)
 	if hp <= 0.0 or (shove and randf() < 0.22):
 		_knock_out(dir * 2.4, dir * (90.0 if not shove else 60.0) + Vector3.UP * 25.0, "Head" if not shove else "Spine2")
 		return
@@ -443,6 +481,7 @@ func hit_by_car(v: Vehicle) -> void:
 		_knock_out(vel * 1.05 + Vector3.UP * clampf(vel.length() * 0.24, 0.8, 3.4), Vector3.ZERO, "Pelvis")
 	else: # brushed by the flank: spun off sideways, and left behind
 		_knock_out(out * (1.6 + minf(vel.length() * 0.10, 2.2)) + vel * 0.16 + Vector3.UP * 0.5, Vector3.ZERO, "Pelvis")
+	human.tool(false)
 	_let_go(v)
 	if v.is_player:
 		Game.player().cam.shake(0.6)
@@ -485,6 +524,7 @@ func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 	reported_heat = 0.0
 	collision_layer = 0
 	collision_mask = 0
+	human.tool(false)
 	human.ragdoll(vel, impulse, bone)
 	Sfx.voice("fall", voice, eye(), -3.0, 0.04)
 	Sfx.at(Sfx.rand("bodyfall", 3), global_position, -1.0, 1.0, 5.0, 0.55)

@@ -142,6 +142,55 @@ func _pause_page() -> void:
 	_focus(box)
 
 
+## Kessler's garage: the truck's upgrades on top, the cars kept there below.
+func garage() -> void:
+	Game.set_mode(Game.Mode.PAUSE)
+	_garage_page()
+
+
+func _garage_page() -> void:
+	var g := Game.world.mission.garage
+	var p := Game.world.player
+	var box := _new_page(0.78)
+	back_to = _resume
+	box.add_child(Style.label("Garage", 84, "Oswald"))
+	box.add_child(Style.label("$%s in your pocket" % Style.money(Save.cash), 30, "BarlowCond", Style.DIM))
+	_gap(box, 14)
+	box.add_child(Style.label("Tow truck", 32, "BarlowCondBold", Style.SODIUM))
+	for k: String in Garage.UPGRADES:
+		var u: Dictionary = Garage.UPGRADES[k]
+		var n := Garage.level(k)
+		var c := Garage.cost(k)
+		if c == 0:
+			box.add_child(Style.label("%s, level 3 of 3" % u.name, 30, "BarlowCond", Style.DIM))
+		elif Save.cash < c:
+			box.add_child(Style.label("%s, level %d of 3: %s. Next costs $%s" % [u.name, n, u.what, Style.money(c)], 30, "BarlowCond", Style.DIM))
+		else:
+			box.add_child(Style.button("%s, level %d of 3: %s. $%s" % [u.name, n, u.what, Style.money(c)], func() -> void:
+				g.upgrade(k)
+				_garage_page(), 30))
+	_gap(box, 14)
+	box.add_child(Style.label("Your cars, %d of %d spaces" % [Save.garage.size(), Garage.SPACES], 32, "BarlowCondBold", Style.SODIUM))
+	var no := g.refuses(p.car)
+	if no == "":
+		box.add_child(Style.button("Put the %s away" % p.car.spec.name, func() -> void:
+			g.put_away(p.car)
+			_garage_page(), 30))
+	else:
+		box.add_child(Style.label(no, 30, "BarlowCond", Style.DIM))
+	for e: Dictionary in Save.garage:
+		var name_: String = CarSpecs.of(e.kind).name
+		if e.get("out", false):
+			box.add_child(Style.label("%s, out on the street" % name_, 30, "BarlowCond", Style.DIM))
+		else:
+			box.add_child(Style.button("Take out the %s, %d%% sound" % [name_, roundi(e.hp)], func() -> void:
+				g.take_out(e)
+				_resume(), 30))
+	_gap(box, 18)
+	box.add_child(Style.button("Close", _resume, 34))
+	_focus(box)
+
+
 func _resume() -> void:
 	clear()
 	Game.set_mode(Game.Mode.PLAY)
@@ -225,7 +274,7 @@ func controls(back: Callable) -> void:
 	grid.add_theme_constant_override("h_separation", 48)
 	grid.add_theme_constant_override("v_separation", 3)
 	box.add_child(grid)
-	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Use, break in, get in or out", "E", "Y"], ["Pick up, lay in a bed or trunk, put down", "E", "Y"], ["Free Roam: take a job, pay, sell a car", "F", "X"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Hard brake (add steering to drift)", "Space", "A"], ["Tow truck: hook a car, or drop it (even on the move)", "F", "X"], ["City map", "M", "D-pad up"], ["Camera views (3 on foot, 6 in a car)", "1 to 6, or C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
+	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Heavy hit", "Hold left mouse, let go", "Hold right trigger, let go"], ["Counter", "Block just before it lands, then punch", "Same"], ["Crowbar", "X", "D-pad down"], ["Use, break in, get in or out", "E", "Y"], ["Pick up, lay in a bed or trunk, put down", "E", "Y"], ["Free Roam: take a job, pay, sell a car", "F", "X"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Hard brake (add steering to drift)", "Space", "A"], ["Tow truck: hook a car, or drop it (even on the move)", "F", "X"], ["Headlights on or off", "L", "D-pad left"], ["City map", "M", "D-pad up"], ["Camera views (3 on foot, 6 in a car)", "1 to 6, or C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
 		for i in 3:
 			grid.add_child(Style.label(row[i], 28, "BarlowCondBold" if i > 0 and row[0] != "" else "BarlowCond", Style.DIM if i == 0 or row[0] == "" else Style.PALE))
 	_gap(box, 26)

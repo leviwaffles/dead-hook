@@ -97,6 +97,15 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Brakes** grow with top speed: up to 60 m/s a car brakes as before, the fastest stop in about two thirds of the distance.
 - **Alleys** (`scripts/world/alleys.gd`): seven block types that were closed all round now have an alley from each street and lanes behind the houses, wide enough for the tow truck, each with its own character. People hang about there.
 - **Things to do in Free Roam** (`scripts/story/jobs.gd`), shown on the map: tow orders, skipped bail, parcels against the clock, street races, a fight ring, dice, food, and a body shop that repairs, repaints and shakes off the police. The garage pays double for one kind of car at a time.
+- **Steps** in front of the houses are solid: you can climb them from the front, and their railings stop you at the sides.
+- **Garage** (`scripts/story/garage.gd`): twelve upgrades for 23,400 dollars in all, visible on the truck (plates, ram bar). A car that is out when the game closes is back inside next time, unless it was wrecked or sold.
+- **Police** (`police.gd`): roadblocks are set 150 to 200 m ahead of a moving player, about every 40 s at two badges and 27 s at three. With one car the rest of the road is closed by light wooden barriers, so there is always a way through.
+- **Hiding**: they look for one particular car with one particular set of plates. Sight distance is 44 m, 27 m with the lights off, 13 m in a car they don't know and 9 m when hidden, and they give up sooner in the last two.
+- **Costa's men** (`hunter.gd`, `word.gd`) come every 4 to 7 minutes in Free Roam once night 7 is open, and once a night in nights 7 to 9.
+- **Fighting**: swings are a little slower (0.78 s) so a counter can be read. A block started less than 0.3 s before the blow lands turns it aside and doubles the next hit.
+- **Engines** are three recordings per type, each played at the speed that matches the engine's turns, so the pitch climbs evenly between them.
+- **Radio** (`radio.gd`): the stations run on one clock, whether or not anybody listens.
+- **Voices** are generated once, not while playing. Lines with a changing name or price in them are text only.
 
 ## Tests
 
