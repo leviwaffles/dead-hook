@@ -351,7 +351,7 @@ func chase() -> void:
 		Game.set_wanted(3)
 		p.hp = 100.0
 		if is_instance_valid(v):
-			v.hp = maxf(v.hp, 60.0)
+			v.hp = v.hp if Settings.user_args.has("norepair") else maxf(v.hp, 60.0)
 	measure(false, "chase %s quality %d" % [str(get_viewport().size), Settings.quality])
 
 
