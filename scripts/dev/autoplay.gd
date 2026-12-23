@@ -974,6 +974,9 @@ var hardy := false      # nobody arrests or hurts the test driver
 
 func story() -> void:
 	hardy = true
+	if Settings.user_args.has("album"):
+		_album(float(Settings.user_args.album))
+	var gauge := int(Settings.user_args.get("fps", "-1")) # frame rate of this step
 	for n: String in str(Settings.user_args.get("nights", "1")).split(","):
 		Game.night = int(n)
 		await main.play(int(Settings.user_args.get("from", "0")))
@@ -988,6 +991,12 @@ func story() -> void:
 			if m.step != last:
 				last = m.step
 				t = Game.stats.time
+				if gauge >= 0 and m.step == gauge:
+					await secs(1.5)
+					measure(true)
+				elif gauge >= 0 and m.step == gauge + 1:
+					measure(false, "night %s step %d" % [n, gauge])
+					gauge = -1
 				print("  [night %s] step %d %s | %s" % [n, m.step, m.now().get("do", "-"), m.objective])
 				if Settings.user_args.has("again") and m.step > 0 and m.now().has("cp"):
 					m = await _die_and_return(m)
@@ -1009,6 +1018,16 @@ func story() -> void:
 		await secs(0.5)
 		if Settings.user_args.has("shots"):
 			await snap("end%s" % n)
+
+
+## A picture every few seconds, and none while the screen is black.
+func _album(every: float) -> void:
+	while true:
+		await get_tree().create_timer(every).timeout
+		if main.session and is_instance_valid(main.session) and Game.mode in [Game.Mode.PLAY, Game.Mode.CUTSCENE, Game.Mode.ENDED]:
+			var img := get_viewport().get_texture().get_image()
+			img.save_jpg("%s_n%02d_%02d_s%d.jpg" % [pre, Game.night, shot, main.session.mission.step], 0.85)
+			shot += 1
 
 
 ## Back to the checkpoint this step has just set, the way the button does it. Everything has to be where it was.
@@ -1961,7 +1980,7 @@ func play_crime(c: Crime) -> void:
 				Input.action_press("shove")
 				for i in 24:
 					await secs(0.1)
-					if c.stage != "talk":
+					if not is_instance_valid(c) or c.stage != "talk":
 						break
 				Input.action_release("shove")
 				await secs(0.1)

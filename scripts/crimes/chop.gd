@@ -97,7 +97,7 @@ func work(dt: float) -> void:
 		return
 	var loose := parts.filter(func(e: Dictionary) -> bool: return e.off and is_instance_valid(e.get("piece")) and not e.get("in", false))
 	if piece and piece.has_meta("chop") and piece.get_meta("chop") == get_instance_id():
-		goal("Bring it to the bench (%d of %d)" % [stocked, parts.size()], Garage.BENCH)
+		goal("Bring it to the bench (%d of %d)" % [_benched(), parts.size()], Garage.BENCH)
 		if flat(me.global_position, Garage.BENCH) < 3.0 and ask("Put the %s on the bench" % piece.tag):
 			_shelve(piece)
 		return
@@ -110,7 +110,7 @@ func work(dt: float) -> void:
 		if near.is_empty() or flat(at, me.global_position) < flat(v.to_global(near.at), me.global_position):
 			near = e
 	var to: Vector3 = v.to_global(near.at) if not near.is_empty() else loose[0].piece.global_position
-	goal("%s (%d of %d on the bench)" % [o.get("text", "Strip the %s" % v.spec.name), stocked, parts.size()], to)
+	goal("%s (%d of %d on the bench)" % [o.get("text", "Strip the %s" % v.spec.name), _benched(), parts.size()], to)
 	if near.is_empty() or me.car or me.haul.thing or me.haul.who or flat(me.global_position, to) > 1.05:
 		if not story and me.car == null and not me.haul.thing and stocked > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
 			_finished()
@@ -195,6 +195,11 @@ func _jack(at: Vector3) -> void:
 	var h: float = v.d.get("rock", 0.25)
 	k.rbox(Mat.surf("concrete", 1.0, Color(0.5, 0.48, 0.45)), Vector3(at.x * 0.72 - 0.11, 0.0, at.z - 0.16), Vector3(0.22, maxf(0.14, h), 0.32), 0.012)
 	k.commit(stands, "block", false, 60.0)
+
+
+## How much of this car is on the bench. The story takes several apart.
+func _benched() -> int:
+	return parts.filter(func(e: Dictionary) -> bool: return e.get("in", false)).size()
 
 
 func _shelve(j: Junk) -> void:

@@ -119,6 +119,10 @@ func _talk_to(me: Player, dt: float) -> void:
 		if push >= 5 and not story:
 			alert(2)
 		return
+	if keeper.state in [Npc.S.FLEE, Npc.S.WALK, Npc.S.REPORT]: # it's his shop: he stays in the door whatever goes on in the street
+		keeper.state = Npc.S.WAIT
+		keeper.timer = 1e9
+		keeper.velocity = Vector3.ZERO
 	face(keeper, me.global_position)
 	goal("Deal with %s" % str(s.name).capitalize(), keeper.global_position)
 	if flat(me.global_position, keeper.global_position) > 14.0 and t > 3.0:
