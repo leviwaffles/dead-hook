@@ -343,6 +343,7 @@ func chase() -> void:
 			await snap("chase%d" % i)
 			for u in main.session.police.units:
 				if is_instance_valid(u):
+					print("     car condition %.2f" % main.session.mission.condition())
 					print("     unit at %.0f m, speed %.1f, hp %.0f, driver %s" % [u.global_position.distance_to(p.where()), u.speed, u.hp, u.driver != null])
 		if i == 3:
 			p.cam.toggle_view()
@@ -1487,3 +1488,41 @@ func ramparked() -> void:
 		tr.remove(v)
 		tr.remove(o)
 		await secs(0.3)
+
+
+## Wrecks the car on every delivery, for real, against a wall: the night has to fail. Also a dead tow truck, and a few light taps that must not fail it.
+func failures() -> void:
+	for q: Array in [[1, 3], [1, 4], [3, 3], [6, 3], [6, 4], [7, 2], [7, 4], [7, 6], [9, 3], [9, 4], [2, 3], [10, 6]]:
+		Game.night = q[0]
+		await main.play(0)
+		p = main.session.player
+		await secs(0.5)
+		var m: Mission = main.session.mission
+		m._enter(q[1])
+		var s := m.now()
+		var tow: Vehicle = main.session.traffic.tow
+		var v: Vehicle = tow if s.do == "drop" else m._car(s.car, true)
+		m._drive_off(v)
+		Game.set_wanted(0)
+		if s.do == "lose":
+			Game.set_wanted(1)
+		var hits := 0
+		var taps := 0
+		while Game.mode == Game.Mode.PLAY and hits < 40:
+			hits += 1
+			m._move_car(v, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-30, 0.1, 30)).rotated_local(Vector3.UP, -PI * 0.5)) # facing the shopfronts
+			var speed := 4.0 if hits <= 2 else 24.0
+			v.linear_velocity = -v.global_transform.basis.z * speed
+			v.last_v = v.linear_velocity
+			p.hp = 100.0
+			await secs(0.9)
+			if hits == 2 and Game.mode == Game.Mode.PLAY:
+				taps = 1
+				if Settings.user_args.has("shots"):
+					await snap("bar%d" % q[0])
+		print("  [night %d %s] two taps ok %s, then %s after %d hits: %s (health %.0f) step %d" % [q[0], s.do, taps == 1, "FAILED" if Game.mode == Game.Mode.DEAD else "STILL GOING mode %d" % Game.mode, hits - 2, m.fail_text, v.hp, m.step])
+		if Settings.user_args.has("shots"):
+			await secs(2.5)
+			await snap("fail%d" % q[0])
+			if q[0] == 3:
+				break

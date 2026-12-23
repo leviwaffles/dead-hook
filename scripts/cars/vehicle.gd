@@ -158,7 +158,7 @@ func _impact(dv: float, dir: Vector3) -> void:
 	hit_cd = .18; var lp := to_local(global_position + dir * 10.); var hw: float = d.half_width; var L: float = d.length * .5; var s := maxf(absf(lp.x) / hw, absf(lp.z) / L); var p := Vector3(clampf(lp.x / s, -hw, hw), clampf(d.belt * .72, .4, 1.), clampf(lp.z / s, -L, L)); var f := clampf((dv - 1.2) / 11., 0., 1.); if f <= .02: return
 	for z: float in d.axles: # a hit beside a wheel caves in the arch itself
 		if absf(p.z - z) < .75 and absf(p.x) > hw * .6: p.y = d.wheel_radius * 1.9; break
-	visual.dent(p, f * .34 * lerpf(1., spec.hurt, .6)); hp -= f * 21. * spec.hurt * (.75 if is_police else 1.);
+	visual.dent(p, f * .34 * lerpf(1., spec.hurt, .6)); hp -= f * 21. * spec.hurt * (.75 if is_police else 1.) * (.35 if is_player and get_colliding_bodies().any(func(b: Node) -> bool: return b is Vehicle and b.is_police) else 1.); # police ramming you is not your bad driving
 	for i in 2: if f > .3 and head_lights[i].position.distance_to(p) < .85 and visual.dents.any(func(q: Vector4) -> bool: return q.w > .20 and Vector3(q.x, q.y, q.z).distance_to(head_lights[i].position) < .85): lamp_ok[i] = false
 	crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
 	if f > .22: visual.body.set_instance_shader_parameter("cracked", minf(1., f + .3)); Sfx.at(Sfx.rand("glass", 2), global_position, -5.)

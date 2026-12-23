@@ -27,6 +27,7 @@ var mate: Npc                # Danny, when he rides along
 var owner_timer := -1.0
 var trouble := 0.0           # how long a tail has gone wrong
 var over := false
+var warned := false          # about the state of the car
 var chatter: Array = []
 var chat_t := 0.0
 var last_checkpoint := 0
@@ -158,6 +159,7 @@ func _car(id: String, force := false) -> Vehicle:
 		v.locked = false
 		v.lights_on = true
 		v.audio_on()
+	v.hp = 100.0
 	cars[id] = v
 	return v
 
@@ -200,6 +202,7 @@ func _enter(i: int) -> void:
 		last_checkpoint = i
 	owner_timer = -1.0
 	trouble = 0.0
+	warned = false
 	clock = s.get("clock", -1.0)
 	if s.has("begin"):
 		_say(s.begin)
@@ -363,6 +366,16 @@ func _tick(s: Dictionary, dt: float) -> void:
 	if v and s.do not in ["ram", "enter"] and (v.hp <= 0.0 or v.global_position.y < -6.0):
 		_fail("THE CAR IS SCRAP")
 		return
+	if (s.do in ["hook", "drop"] or s.get("car", "") == "tow") and w.traffic.tow.hp <= 0.0:
+		_fail("YOUR TRUCK IS DEAD")
+		return
+	var left := condition()
+	if left == 0.0:
+		_fail("TOO MANY DENTS" if car_limit() >= 75.0 else "YOU WRECKED THE CAR")
+		return
+	if left > 0.0 and left < 0.5 and not warned:
+		warned = true
+		_say([["NICK", "Can't bend this one much more. They won't take it."]])
 	match s.do:
 		"call":
 			if p.car == null and p.global_position.distance_to(w.city.payphone_pos) < 2.0 and not talking:
@@ -407,9 +420,6 @@ func _tick(s: Dictionary, dt: float) -> void:
 			if Game.wanted == 0 and (v == null or p.car == v):
 				_next()
 		"deliver":
-			if s.has("min_hp") and v and v.hp < s.min_hp:
-				_fail("TOO MANY DENTS")
-				return
 			if p.car == v and v and Game.wanted == 0 and _arrived(v, s.at) and absf(v.speed) < 2.5:
 				clock = -1.0
 				if s.get("leave", false):
@@ -475,6 +485,26 @@ func _tick(s: Dictionary, dt: float) -> void:
 					foes.append(n)
 					n._start_fight()
 				_next()
+
+
+## The least health the car being delivered may have left, from the delivery that is under way or comes next. Zero if it doesn't matter.
+func car_limit() -> float:
+	var s := now()
+	if s.get("do", "") not in ["lose", "deliver"] or not s.has("car"):
+		return 0.0
+	for i in range(step, steps.size()):
+		if steps[i].do == "deliver" and steps[i].car == s.car:
+			return steps[i].min_hp
+	return 0.0
+
+
+## How much more the car can take, from 1 down to 0 when nobody would accept it. Below zero when no car is being delivered.
+func condition() -> float:
+	var limit := car_limit()
+	if limit <= 0.0 or over:
+		return -1.0
+	var v := _car(now().car)
+	return clampf((v.hp - limit) / (100.0 - limit), 0.0, 1.0) if v else -1.0
 
 
 func _arrived(v: Vehicle, at: Vector3) -> bool:

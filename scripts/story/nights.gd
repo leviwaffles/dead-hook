@@ -77,7 +77,7 @@ static func steps(night: int) -> Array[Dictionary]:
 				{"do": "goto", "car_at": "mark", "r": 15.0, "text": "Find the red coupe outside Lucky 9 Liquor", "end": [["NICK", "There she is. Quick and quiet."]], "cp": true},
 				{"do": "steal", "car": "mark", "text": "Break into the coupe", "owner": true, "wanted": 2, "end": [["NICK", "Somebody called it in. Move."]]},
 				{"do": "lose", "car": "mark", "name": "the coupe"},
-				{"do": "deliver", "car": "mark", "name": "the coupe", "at": Vector3(0, 0, 2), "text": "Deliver the coupe to Delancey Auto Glass", "begin": [["NICK", "Okay. Okay. The alley, off Delancey."]]},
+				{"do": "deliver", "min_hp": 40.0, "car": "mark", "name": "the coupe", "at": Vector3(0, 0, 2), "text": "Deliver the coupe to Delancey Auto Glass", "begin": [["NICK", "Okay. Okay. The alley, off Delancey."]]},
 				{"do": "end", "lines": [["SAL", "Look at that. She's beautiful."], ["NICK", "That's it. Danny's done."], ["SAL", "That's forty-five hundred. Leaves thirty-one five."], ["NICK", "You said..."], ["SAL", "I said closer. Same phone tomorrow night, Nick."]]},
 			]
 		2:
@@ -93,7 +93,7 @@ static func steps(night: int) -> Array[Dictionary]:
 				{"do": "call", "lines": [["SAL", "Silver import, by the picture house. Keys are in it."], ["NICK", "Who leaves keys in a car like that?"], ["SAL", "Somebody who was told to. Take it to the Tillary towers. Man's got a train to catch."], ["SAL", "He's particular, Nick. Dent it and he won't take it. Be late and he won't be there."]]},
 				{"do": "goto", "car_at": "mark", "r": 14.0, "text": "Get to the silver import by the cinema", "cp": true},
 				{"do": "steal", "car": "mark", "text": "Take the import. The keys are in it"},
-				{"do": "deliver", "car": "mark", "name": "the import", "at": at(-4, 1, 0, 37.6), "clock": 120.0, "min_hp": 55.0, "text": "Get to the Tillary towers. Keep it clean", "cp": {"in": "mark"}, "begin": [["NICK", "Two minutes, clear across town. Sure."]]},
+				{"do": "deliver", "min_hp": 80.0, "car": "mark", "name": "the import", "at": at(-4, 1, 0, 37.6), "clock": 120.0, "text": "Get to the Tillary towers. Keep it clean", "cp": {"in": "mark"}, "begin": [["NICK", "Two minutes, clear across town. Sure."]]},
 				{"do": "end", "lines": [["BUYER", "You're the driver? You're wet."], ["NICK", "It's New York."], ["BUYER", "Tell Sal the trunk was heavier than he said."], ["NICK", "I don't look in trunks."], ["BUYER", "Smart. Stay that way."]]},
 			]
 		4:
@@ -120,18 +120,18 @@ static func steps(night: int) -> Array[Dictionary]:
 				{"do": "goto", "car_at": "mark", "r": 16.0, "text": "Find Costa's delivery truck", "cp": true},
 				{"do": "steal", "car": "mark", "text": "Steal the delivery truck", "guards": 2, "wanted": 2, "end": [["NICK", "There goes the neighborhood."]]},
 				{"do": "lose", "car": "mark", "name": "the truck", "cp": {"in": "mark", "wanted": 2}},
-				{"do": "deliver", "car": "mark", "name": "the truck", "at": at(-1, 4, 0, 37.6), "text": "Take the truck to the building site", "min_hp": 1.0},
+				{"do": "deliver", "min_hp": 40.0, "car": "mark", "name": "the truck", "at": at(-1, 4, 0, 37.6), "text": "Take the truck to the building site"},
 				{"do": "end", "lines": [["FOREMAN", "You drove that? In this?"], ["NICK", "It mostly drove me."], ["FOREMAN", "Sal says you're good for it now. Says you've got one more brother than you've got sense."], ["NICK", "Sal says a lot."]]},
 			]
 		7:
 			out = [
 				{"do": "call", "lines": [["SAL", "Got a pencil? Wagon with the wood sides. White sports car. Orange muscle car, old one, loud."], ["NICK", "Three. In one night."], ["SAL", "Boat leaves at six. They all go to the alley."], ["NICK", "And after that?"], ["SAL", "After that you're on the home stretch, kid."]]},
 				{"do": "steal", "car": "wagon", "text": "1 of 3: the wagon with wood sides", "cp": true},
-				{"do": "deliver", "car": "wagon", "name": "the wagon", "at": Vector3(0, 0, 2), "text": "1 of 3: bring the wagon to the alley", "leave": true, "end": [["NICK", "One."]]},
+				{"do": "deliver", "min_hp": 40.0, "car": "wagon", "name": "the wagon", "at": Vector3(0, 0, 2), "text": "1 of 3: bring the wagon to the alley", "leave": true, "end": [["NICK", "One."]]},
 				{"do": "steal", "car": "sports", "text": "2 of 3: the white sports car", "wanted": 1, "owner": true, "cp": {"truck": "yard"}},
-				{"do": "deliver", "car": "sports", "name": "the sports car", "at": Vector3(0, 0, 2), "text": "2 of 3: bring the sports car to the alley", "leave": true, "end": [["NICK", "Two."]]},
+				{"do": "deliver", "min_hp": 40.0, "car": "sports", "name": "the sports car", "at": Vector3(0, 0, 2), "text": "2 of 3: bring the sports car to the alley", "leave": true, "end": [["NICK", "Two."]]},
 				{"do": "steal", "car": "muscle", "text": "3 of 3: the orange muscle car", "wanted": 2, "owner": true, "cp": {"truck": "yard"}, "end": [["NICK", "Whole street heard that."]]},
-				{"do": "deliver", "car": "muscle", "name": "the muscle car", "at": Vector3(0, 0, 2), "text": "3 of 3: bring the muscle car to the alley"},
+				{"do": "deliver", "min_hp": 40.0, "car": "muscle", "name": "the muscle car", "at": Vector3(0, 0, 2), "text": "3 of 3: bring the muscle car to the alley"},
 				{"do": "end", "lines": [["SAL", "Three for three. The man in Jersey sends his love."], ["NICK", "Eleven thousand left."], ["SAL", "Listen to you. Counting."], ["NICK", "Somebody has to."]]},
 			]
 		8:
@@ -151,7 +151,7 @@ static func steps(night: int) -> Array[Dictionary]:
 				{"do": "goto", "car_at": "mark", "r": 12.0, "text": "Find the police car on Mercer", "cp": true},
 				{"do": "steal", "car": "mark", "text": "Steal the police car", "wanted": 3, "end": [["RADIO", "All units. All units. Somebody just... took Paulie's car."], ["NICK", "Oh, that's everybody."]]},
 				{"do": "lose", "car": "mark", "name": "the police car", "text": "Lose every cop in the city", "cp": {"in": "mark", "wanted": 3}},
-				{"do": "deliver", "car": "mark", "name": "the police car", "at": Vector3(0, 0, 2), "text": "Bring the police car to the alley", "min_hp": 1.0, "begin": [["NICK", "I'm never doing that again. I'm never doing any of this again."]]},
+				{"do": "deliver", "min_hp": 40.0, "car": "mark", "name": "the police car", "at": Vector3(0, 0, 2), "text": "Bring the police car to the alley", "begin": [["NICK", "I'm never doing that again. I'm never doing any of this again."]]},
 				{"do": "end", "lines": [["NICK", "That's thirty-six thousand. We're done."], ["SAL", "That's the thirty-six. Then there's the interest."], ["NICK", "Danny paid you in March. I saw the book."], ["SAL", "I thought you didn't read, Nick."], ["SAL", "Go home. Phone rings tomorrow, you pick it up. Same as always."]]},
 			]
 		10:

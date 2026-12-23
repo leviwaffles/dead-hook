@@ -70,6 +70,7 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Damage**: lamps, grille, chrome, plate and glass bend with the panel they are fixed to. A smashed headlight goes out.
 - **Tow truck**: rebuilt as a twin-boom wrecker with dual rear wheels, bull bar and stacks. It went from 2.9 to 4.6 tonnes, with an engine to match.
 - **Chase camera** rests about half a metre higher, and further back and higher again behind trucks.
+- **Wrecking the car fails the job**: every delivery now has a damage limit, shown as a condition bar. Night 3 ("keep it clean") fails after one hard crash, the others after about two to five. Damage from police ramming counts for about a third, or chases would fail through no fault of the player. A dead tow truck fails the towing nights instead of leaving them stuck.
 - Long trucks only drive in traffic and never park, because the kerb spaces are too short for them.
 - `scenes/ram_lab.tscn` measures speed, cornering and ramming for every vehicle; `scenes/sleep_lab.tscn` checks they settle when parked.
 
