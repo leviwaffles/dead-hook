@@ -2,6 +2,7 @@ class_name TowHitch extends Node
 ## The gear on the back of the tow truck. Hooks run out and grab the car, the winch pulls it in, the lift slides under it, closes
 ## its claws behind the wheels and raises it. The car then follows on its other axle until it is let down, or dropped on the move.
 enum S { REST, REACH, PULL, GRAB, LIFT, HELD, LOWER, AWAY }
+const SLOW := 7.0            # m/s, under which a car counts as going slowly
 var truck: Vehicle
 var load: Vehicle
 var end := -1.0              # which end is on the hook: -1 nose, 1 tail
@@ -16,6 +17,8 @@ var raise := 0.0
 var start := Transform3D.IDENTITY
 var haul := 1.0
 var rolling := false         # hooked on the move: everything happens relative to the truck
+var slack := false           # snatched while it stood or crawled: it stays behind until the hooks have caught
+var own := Vector3.ZERO      # how fast it was going by itself
 var rig: TowRig
 var motor: AudioStreamPlayer3D
 
@@ -41,7 +44,7 @@ func _candidate() -> Array:
 	var best := []
 	var gap := 3.0
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.hitched or v.mass > [3400.0, 4300.0, 5200.0, 10000.0][Garage.level("winch")] or v.linear_velocity.length() > 1.0:
+		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.hitched or v.linear_velocity.length() > 1.0:
 			continue
 		for s: float in [-1.0, 1.0]:
 			var away := _hook().distance_to(_end_of(v, s))
@@ -51,21 +54,28 @@ func _candidate() -> Array:
 	return best
 
 
-## With the snatch hook: a car on the move, near enough and about as fast as the truck. Its driver has no say in it.
+## With the snatch hook: a car near enough that keeps pace with the truck, or one that is parked or going slowly. Its driver has no say in it.
 func _moving() -> Array:
 	var best := []
-	var gap := 6.5
+	var gap := 13.1
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v == truck or v.is_police or v.hitched or v.d.length > 7.5 or v.mass > [3400.0, 4300.0, 5200.0, 10000.0][Garage.level("winch")]:
+		if not is_instance_valid(v) or v == truck or v.is_police or v.hitched:
 			continue
 		if v.driver is Player or (v.ai and not v.ai is TrafficDriver) or v.target_car:
 			continue
-		if (v.linear_velocity - truck.linear_velocity).length() > 5.0:
+		var slow := v.linear_velocity.length() < SLOW
+		if (v.linear_velocity - truck.linear_velocity).length() > (13.0 if slow else 5.0):
 			continue
 		var s := -1.0 if (-v.global_basis.z).dot(-truck.global_basis.z) > 0.0 else 1.0
 		if absf(v.global_basis.z.dot(truck.global_basis.z)) < 0.75:
-			continue
+			if not slow:
+				continue
+			s = -1.0 if _hook().distance_to(_end_of(v, -1.0)) < _hook().distance_to(_end_of(v, 1.0)) else 1.0
 		var away := _hook().distance_to(_end_of(v, s))
+		if away > 6.5:
+			continue
+		if (v.linear_velocity - truck.linear_velocity).length() > 5.0: # one that keeps pace comes before the parked ones along the way
+			away += 6.5
 		if away < gap:
 			gap = away
 			best = [v, s]
@@ -98,13 +108,16 @@ func offer(p: Player) -> void:
 	var fast := absf(truck.speed) > 1.6
 	if state not in [S.REST, S.AWAY] or (fast and Garage.level("snatch") == 0):
 		return
-	var c := _moving() if fast else _candidate()
+	var c := [] if fast else _candidate()
+	var snatch := c.is_empty() and Garage.level("snatch") > 0
+	if snatch:
+		c = _moving()
 	if c.is_empty():
 		return
-	p.prompt = "Snatch it" if fast else "Hook it up"
+	p.prompt = "Snatch it" if snatch else "Hook it up"
 	p.prompt_action = "shove"
 	if Input.is_action_just_pressed("shove"):
-		attach(c[0], c[1], false, fast)
+		attach(c[0], c[1], false, snatch)
 
 
 ## The chase camera swings round to watch, unless the player is looking about.
@@ -120,6 +133,8 @@ func attach(v: Vehicle, s: float, at_once := false, on_the_move := false) -> voi
 	if v.ai:
 		v.ai.queue_free()
 		v.ai = null
+	own = v.linear_velocity * Vector3(1, 0, 1)
+	slack = rolling and (own - truck.linear_velocity).length() > 2.0
 	load = v
 	end = s
 	v.hitched = true
@@ -198,6 +213,30 @@ func release() -> void:
 		Game.world.mission.dropped(v)
 
 
+## Somebody gets in at the wheel: the car is set down on its wheels, standing still, before it may drive.
+func set_down() -> void:
+	var v := load
+	load = null
+	state = S.AWAY
+	if not is_instance_valid(v):
+		return
+	load = v # the pose is worked out from it
+	v.global_transform = _pose(0.0).translated(Vector3.UP * 0.05)
+	load = null
+	v.hitched = false
+	v.collision_mask = 1 | 2 | 16
+	v.freeze = false
+	v.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+	v.linear_velocity = Vector3.ZERO
+	v.angular_velocity = Vector3.ZERO
+	v.last_v = Vector3.ZERO
+	v.hit_cd = 0.6
+	v.idle_frames = 0
+	v.reset_physics_interpolation()
+	_free(v)
+	Sfx.at("clank", v.global_position, -3.0, 0.8)
+
+
 ## The two may touch again once there is room between them, so a dropped car isn't flung off the truck.
 func _free(v: Vehicle) -> void:
 	while is_instance_valid(v) and is_inside_tree() and v.is_inside_tree() and v != load:
@@ -241,6 +280,8 @@ func _physics_process(dt: float) -> void:
 		load = null
 		state = S.AWAY
 	dt *= [1.0, 1.45, 2.1, 3.0][Garage.level("winch")]
+	if is_instance_valid(load): # buses and garbage trucks come in slowly, less so with a good winch
+		dt *= clampf(4200.0 / load.mass, 0.45, 1.0)
 	_hum(state in [S.PULL, S.GRAB, S.LIFT, S.LOWER] or (state == S.AWAY and reach > 0.0))
 	match state:
 		S.REST:
@@ -257,11 +298,14 @@ func _physics_process(dt: float) -> void:
 				Sfx.at("clank", _hook(), -12.0, 1.3)
 			return
 		S.REACH:
-			reach = move_toward(reach, 1.0, dt / 0.95)
+			reach = move_toward(reach, 1.0, dt / (0.4 if slack else 0.95))
 			low = move_toward(low, 1.0, dt / 1.2)
 			if reach == 1.0:
-				_knock(1.0, 0.18)
+				_knock(1.0, 0.35 if slack else 0.18)
 				state = S.PULL
+				if slack: # the line is out and goes tight
+					start = truck.global_transform.affine_inverse() * load.global_transform
+					haul = 0.7 + clampf(_hook().distance_to(_end_of(load, end)), 0.0, 6.0) * 0.25
 		S.PULL:
 			pull = move_toward(pull, 1.0, dt / haul)
 			low = move_toward(low, 1.0, dt / 1.0)
@@ -292,6 +336,9 @@ func _physics_process(dt: float) -> void:
 	var pose := _pose(smoothstep(0.0, 1.0, raise))
 	if state == S.REACH:
 		pose = truck.global_transform * start if rolling else start
+		if slack:
+			own = own.move_toward(Vector3.ZERO, get_physics_process_delta_time() * 3.0)
+			pose = v.global_transform.translated(own * get_physics_process_delta_time())
 		axle = pose * Vector3(0, 0, free)
 	elif state == S.PULL:
 		pose = (truck.global_transform * start if rolling else start).interpolate_with(pose, smoothstep(0.0, 1.0, pull))
@@ -299,7 +346,7 @@ func _physics_process(dt: float) -> void:
 	var step := (pose * Vector3(0, 0, free) - was).dot(-pose.basis.z) / float(v.d.wheel_radius)
 	for i in ([0, 1, 2, 3] if raise == 0.0 else [2, 3] if end < 0.0 else [0, 1]):
 		(v.visual.wheels[i].get_child(0) as Node3D).rotation.x -= step
-	truck.apply_central_force(-truck.linear_velocity * v.mass * 0.05)
+	truck.apply_central_force(-truck.linear_velocity * minf(v.mass, 5200.0) * 0.05)
 	v.last_v = truck.linear_velocity
 	if absf(fold) > 1.2 and absf(truck.speed) > 2.0:
 		truck.slip = maxf(truck.slip, 0.4)

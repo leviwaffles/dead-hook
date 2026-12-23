@@ -23,9 +23,6 @@ func setup(c: City, night := 1) -> void:
 	target_car = spawn("coupe", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-29, .05, City.CZ - 4.75)), Color(.13, .008, .012), {"age": .02}); target_car.has_alarm = true
 	if night == 1: target_car.target_car = true
 	else: target_car = null # just another parked car on other nights
-	for w: Array in [[7.6, -13.5, 1.45], [7.4, -19.4, 1.7], [26.4, -16.6, -1.5], [25.6, -21.8, -1.7]]: # impounded
-		var junk := spawn(_varied(PARKED, rng, 5.3), Transform3D(Basis(Vector3.UP, w[2]), Vector3(w[0], .05, w[1])), COLORS[rng.randi() % COLORS.size()], {"age": .95})
-		junk.hp = 40.
 	var own_truck := spawn("crewcab", Transform3D(Basis(Vector3.UP, PI / 2), OWN_TRUCK), Color(.02, .045, .13), {"age": .08}) # yours, at the kerb by the yard gate
 	own_truck.locked = false; own_truck.has_alarm = false; own_truck.stolen = true; own_truck.keep = true; own_truck.set_meta("mine", true)
 	tow = spawn("tow", Transform3D(Basis(Vector3.UP, 0.12), Vector3(18, .1, -17)), Color(.15, .03, .015), {"age": .75, "color2": Color(.36, .33, .27)}); tow.locked = false; Garage.fit(tow)
@@ -53,7 +50,7 @@ func ordinary(kind: String, t: Transform3D, r: RandomNumberGenerator) -> Vehicle
 	if luck > .80: # knocks and dents it already had
 		for i in r.randi_range(1, 3): v.visual.dent(Vector3(v.d.half_width * (1. if r.randf() < .5 else -1.), r.randf_range(.45, .8), r.randf_range(-.48, .48) * v.d.length), r.randf_range(.07, .16))
 		v.hp = r.randf_range(68., 88.)
-		if r.randf() < .3: v.visual.look("cracked", r.randf_range(.4, .9))
+		if r.randf() < .3: v.visual.smash(v.visual.pane(Vector3(r.randf_range(-.8, .8), 0., -9. if r.randf() < .7 else 9.), r.randf_range(.1, .8)), r.randf_range(.2, .7))
 	return v
 func spawn(kind: String, t: Transform3D, c: Color, opts := {}) -> Vehicle:
 	idc += 1; var v := Vehicle.new(); v.setup(kind, c, idc, opts); add_child(v); v.global_transform = t; v.reset_physics_interpolation(); cars.append(v); return v

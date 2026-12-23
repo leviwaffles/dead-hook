@@ -3,6 +3,7 @@ class_name Word extends Node
 const AFTER := 7                 # Costa's men come once this night is open
 var m: Mission
 var look_cd := 2.0
+var talk_cd := 45.0             # until somebody may say something about the truck again
 var call_cd := 60.0
 var crew_cd := 0.0
 var crew: Hunter
@@ -19,6 +20,7 @@ func _physics_process(dt: float) -> void:
 		return
 	look_cd -= dt
 	call_cd -= dt
+	talk_cd -= dt
 	if look_cd <= 0.0:
 		look_cd = 0.6
 		_recognise()
@@ -42,11 +44,13 @@ func _recognise() -> void:
 		v.set_meta("knows", true) # each makes up their mind once
 		if randf() > k * 0.9:
 			continue
-		v.honk(1.1)
+		if randf() < 0.4:
+			v.honk(1.1)
 		var d := v.ai as TrafficDriver
 		if k > 0.45: # gets out of the way in a hurry
 			d.panic = 6.0
-		if randf() < 0.5 and gap < 18.0:
+		if talk_cd <= 0.0 and randf() < 0.3 and gap < 18.0:
+			talk_cd = randf_range(180.0, 320.0)
 			(v.driver as Npc).say("truck")
 		if k > 0.7 and randf() < 0.35 and absf(truck.speed) < 6.0 and gap < 14.0:
 			(v.driver as Npc).courage = 1.0
@@ -64,7 +68,8 @@ func _recognise() -> void:
 			call_cd = 100.0
 			n.say("callin")
 			n.panic(0.5) # runs off and phones, unless somebody stops them
-		else:
+		elif talk_cd <= 0.0 and randf() < 0.4:
+			talk_cd = randf_range(180.0, 320.0)
 			n.say("truck")
 		return
 

@@ -51,7 +51,10 @@ var body_yaw := 0.0
 var numb := 0.0             # a drink takes the edge off for a while
 var haul: Haul              # someone over the shoulder
 var plates: Plates
+var handles: Handles
 var armed := false          # the crowbar is out
+var click_used := false     # this press of the mouse went to a handle, not to a punch
+var by_click := false       # breaking in with the mouse held on the door handle
 var charge := 0.0           # 0 to 1 while a heavy hit is wound up
 var held_for := 0.0
 var block_age := 9.0
@@ -60,6 +63,9 @@ var strong := false         # this hit answers one
 var had_f := false          # the F key belonged to a prompt a moment ago
 var moves: Brawler           # how the body fights
 var blow := "jab"            # the punch being thrown
+var queued := 0.0           # a click during a blow: the next one follows straight on
+var mark: Npc                # who the blow is meant for
+var hand_at := {}            # where the hands were, so they move and never jump
 var chain := 0.0            # seconds left to follow one punch with the next
 var body_back := 0.13       # keeps the hood and collar behind the eye
 
@@ -86,6 +92,9 @@ func setup() -> void:
 	add_child(haul)
 	plates = Plates.new(self)
 	add_child(plates)
+	handles = Handles.new()
+	add_child(handles)
+	handles.setup(self)
 	cam = PlayerCamera.new()
 	cam.player = self
 	add_child(cam)
@@ -136,9 +145,14 @@ func _physics_process(dt: float) -> void:
 				if Input.is_action_just_pressed("camera"):
 					cam.set_foot_shot(cam.foot_shot % 3 + 1)
 			_walk(dt)
-			if haul.who == null and haul.thing == null:
+			if click_used and not Input.is_action_pressed("punch"):
+				click_used = false
+			var clicked := handles.run()
+			if haul.who == null and haul.thing == null and not clicked and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")):
 				_fight(dt)
-			if not haul.run(dt):
+			if clicked:
+				pass
+			elif not haul.run(dt):
 				_look_for_car(dt)
 				plates.run(dt)
 			else:
@@ -146,6 +160,7 @@ func _physics_process(dt: float) -> void:
 				progress = 0.0
 				if prompt.begins_with("Open the "):
 					plates.run(dt)
+			handles.say()
 		State.BREAK_IN:
 			_break_in(dt)
 		State.CAR:
@@ -180,8 +195,10 @@ func _walk(dt: float) -> void:
 	knock = knock.move_toward(Vector3.ZERO, dt * 11.0)
 	velocity = flat + knock
 	velocity.y = 0.0
+	var step_in := _step_in()
+	velocity += step_in
 	move_and_slide()
-	velocity -= knock
+	velocity -= knock + step_in
 	_ground(dt)
 	var spd := Vector3(velocity.x, 0, velocity.z).length()
 	stride += spd * dt / (0.78 if spd < 2.2 else (1.05 if spd < 4.0 else 1.45))
@@ -189,6 +206,25 @@ func _walk(dt: float) -> void:
 		last_step = int(stride)
 		Sfx.at(Sfx.rand("step", 6), global_position, -15.0 if spd < 2.2 else -9.0, randf_range(0.9, 1.05), 4.0)
 		cam.step(spd)
+
+
+## The feet carry a blow to the one it is meant for.
+func _step_in() -> Vector3:
+	if action == "" or action_done or not is_instance_valid(mark) or not mark.alive():
+		return Vector3.ZERO
+	var to := mark.global_position - global_position
+	to.y = 0.0
+	var far := to.length() - (1.25 if blow == "kick" or blow == "round" or armed else 0.80 if blow in ["knee", "elbow"] else 1.05)
+	return to.normalized() * clampf(far / maxf(0.05, _hit_at() - action_t), 0.0, 6.0) if far > 0.0 else Vector3.ZERO
+
+
+## Seconds until the blow lands, and until it is over.
+func _hit_at() -> float:
+	return HEAVY_HIT if action == "heavy" else PUNCH_HIT if action != "punch" else BAR_HIT if armed else {"kick": 0.24, "round": 0.27, "knee": 0.22, "over": 0.21}.get(blow, PUNCH_HIT)
+
+
+func _long() -> float:
+	return HEAVY_TIME if action == "heavy" else SHOVE_TIME if action != "punch" else BAR_TIME if armed else {"kick": 0.64, "round": 0.70, "knee": 0.56, "over": 0.56, "elbow": 0.50}.get(blow, PUNCH_TIME)
 
 
 func _ground(dt: float) -> void:
@@ -217,15 +253,19 @@ func _fight(dt: float) -> void:
 	block_age = block_age + dt if blocking else 0.0
 	chain = maxf(0.0, chain - dt)
 	numb = maxf(0.0, numb - dt)
+	queued = maxf(0.0, queued - dt)
+	if action != "" and action_t > 0.06 and can_act() and Input.is_action_just_pressed("punch"):
+		queued = 0.45
 	if blocking:
+		queued = 0.0
 		combat = 1.2
 	if can_act() and Input.is_action_just_pressed("weapon"):
 		draw_bar(not armed)
-	held_for = held_for + dt if can_act() and Input.is_action_pressed("punch") and not blocking else 0.0
+	held_for = held_for + dt if can_act() and Input.is_action_pressed("punch") and not blocking and not click_used else 0.0
 	if can_act() and action == "":
 		if charge > 0.0 and (held_for == 0.0 or stamina < 0.05): # let go: here it comes
 			_start_action("heavy" if charge > 0.35 else "punch")
-		elif Input.is_action_just_pressed("punch"):
+		elif Input.is_action_just_pressed("punch") or queued > 0.0:
 			_start_action("punch")
 		elif Input.is_action_just_pressed("shove") and not had_f:
 			_start_action("shove")
@@ -236,10 +276,12 @@ func _fight(dt: float) -> void:
 		return
 	action_t += dt
 	combat = 4.5
-	if not action_done and action_t > (HEAVY_HIT if action == "heavy" else BAR_HIT if armed and action == "punch" else PUNCH_HIT):
+	if not action_done and action_t > _hit_at():
 		action_done = true
 		_strike()
-	if action_t > (HEAVY_TIME if action == "heavy" else BAR_TIME if armed and action == "punch" else PUNCH_TIME if action == "punch" else SHOVE_TIME):
+	if action == "punch" and queued > 0.0 and action_done and action_t > _long() * 0.68: # one blow runs into the next
+		_start_action("punch")
+	if action_t > _long():
 		action = ""
 
 
@@ -247,22 +289,44 @@ func _start_action(kind: String) -> void:
 	action = kind
 	action_t = 0.0
 	action_done = false
+	queued = 0.0
+	mark = Game.world.crowd.nearest_in_front(global_position, forward(), 2.7, 0.72)
+	if mark and mark.global_position.distance_to(global_position) > 1.75 and not mark.state in [Npc.S.FIGHT, Npc.S.PURSUE] and not _car_in_reach().is_empty():
+		mark = null # it was the car he meant
 	strong = opening > 0.0 and kind != "shove"
 	opening = 0.0
 	if kind != "shove":
 		if armed:
-			blow = "bar"
+			blow = "bar2" if chain > 0.0 and blow == "bar" and kind != "heavy" else "bar"
+			chain = 1.1
 		elif kind == "heavy":
 			blow = "heavy"
 		else: # a jab first, then whatever follows best from the other hand
-			blow = {"jab": "cross", "cross": "hook", "hook": ["upper", "body"].pick_random()}.get(blow, "jab") if chain > 0.0 else "jab"
+			blow = _next_blow() if chain > 0.0 else "jab"
 			chain = 1.1
 		action_side = Brawler.HAND[blow]
 		stamina = maxf(0.0, stamina - (0.24 if kind == "heavy" else 0.09 if armed else 0.05))
 	else:
 		blow = "shove"
+	if mark:
+		mark.evade(blow)
 	var way := 1.0 if action_side == "L" else -1.0
-	cam.kick({"cross": Vector3(-0.010, 0.030, 0.020), "hook": Vector3(0.0, -0.045, -0.045), "upper": Vector3(0.035, 0.018, 0.020), "body": Vector3(-0.045, 0.022, 0.018), "heavy": Vector3(-0.03, 0.05, 0.05), "bar": Vector3(-0.04, 0.03, 0.03)}.get(blow, Vector3(0.012, 0.02 * way, 0.012 * way)))
+	cam.kick({"cross": Vector3(-0.010, 0.030, 0.020), "hook": Vector3(0.0, -0.045, -0.045), "upper": Vector3(0.035, 0.018, 0.020), "body": Vector3(-0.045, 0.022, 0.018), "heavy": Vector3(-0.03, 0.05, 0.05), "bar": Vector3(-0.04, 0.03, 0.03), "bar2": Vector3(-0.02, -0.04, -0.03), "over": Vector3(-0.045, 0.035, 0.03), "elbow": Vector3(0.0, 0.05, 0.04), "kick": Vector3(0.035, 0.0, 0.01), "round": Vector3(0.01, 0.05, 0.05), "knee": Vector3(0.03, 0.02, 0.01)}.get(blow, Vector3(0.012, 0.02 * way, 0.012 * way)))
+
+
+## What goes best after the last one: hands first, then a knee or an elbow in close, a kick with room for it, and something big to finish.
+func _next_blow() -> String:
+	var gap := mark.global_position.distance_to(global_position) if mark else 9.0
+	if mark and mark.hp < 24.0 and blow != "jab":
+		return ["upper", "over", "round", "kick"].pick_random() if gap > 1.0 else ["upper", "elbow", "knee"].pick_random()
+	match blow:
+		"jab":
+			return "cross"
+		"cross":
+			return ["hook", "hook", "body"].pick_random()
+		"hook", "body":
+			return ["upper", "elbow", "knee"].pick_random() if gap < 1.1 else ["upper", "over", "kick", "round"].pick_random()
+	return "jab"
 
 
 ## The follow-through of a throw: arms and body go out after it, and nobody gets shoved.
@@ -277,17 +341,16 @@ func toss() -> void:
 func _strike() -> void:
 	var target := Game.world.crowd.nearest_in_front(global_position, forward(), 1.6 if action == "shove" else (2.05 if armed else 1.75), 0.62)
 	if target == null:
+		var bodywork := _car_in_reach() if action != "shove" else {}
+		if not bodywork.is_empty():
+			var v: Vehicle = bodywork.collider
+			v.vandalize(bodywork.position, forward(), armed, action == "heavy")
+			cam.shake(0.34 if action == "heavy" else 0.2)
+			return
 		var q := PhysicsRayQueryParameters3D.create(cam.eye.origin, cam.eye.origin + forward() * 1.1, 1 | 2, [get_rid()])
-		var wall := get_world_3d().direct_space_state.intersect_ray(q)
-		if wall:
-			Sfx.at(Sfx.rand("block", 3), wall.position, -9.0)
+		if get_world_3d().direct_space_state.intersect_ray(q):
+			Sfx.at(Sfx.rand("block", 3), q.to, -9.0)
 			cam.shake(0.16)
-			if wall.collider is Vehicle and action != "shove":
-				wall.collider.bump_alarm()
-				if armed:
-					var v: Vehicle = wall.collider
-					v.visual.dent(v.to_local(wall.position), 0.09 if action == "punch" else 0.16)
-					Sfx.at(Sfx.rand("crash", 4), wall.position, -13.0, 1.3)
 		return
 	var power := 1.0 if stamina > 0.25 else 0.65
 	if action != "shove":
@@ -299,6 +362,23 @@ func _strike() -> void:
 	else:
 		target.take_hit(6.0, global_position, true)
 		cam.shake(0.18)
+
+
+## The part of a car a blow lands on: what the player looks at, else the roof, the door or the hood in front of them. {} when there is none.
+func _car_in_reach() -> Dictionary:
+	var space := get_world_3d().direct_space_state
+	var far := 1.75 if armed else 1.45
+	var tries: Array = []
+	if not cam.outside():
+		tries.append([cam.eye.origin, -cam.eye.basis.z * (far + 0.25)])
+	for turn: float in [0.0, 0.35, -0.35]:
+		for h: float in [1.25, 0.8, 1.6]:
+			tries.append([global_position + Vector3.UP * h, forward().rotated(Vector3.UP, turn) * far])
+	for t: Array in tries:
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(t[0], t[0] + t[1], 1 | 2, [get_rid()]))
+		if hit and hit.collider is Vehicle:
+			return hit
+	return {}
 
 
 ## The crowbar from the truck, out or put away.
@@ -399,6 +479,8 @@ func _look_for_car(dt: float) -> void:
 			continue
 		if v.global_position.distance_squared_to(global_position) > 25.0:
 			continue
+		if v.hitched and (Game.world.traffic.tow.hitch.busy() or Game.world.traffic.tow.linear_velocity.length() > 0.8):
+			continue
 		for sx: float in [-1.0, 1.0]:
 			var gap := v.door_pos(sx).distance_to(global_position)
 			var facing := (v.global_position - global_position).normalized().dot(forward())
@@ -414,12 +496,15 @@ func _look_for_car(dt: float) -> void:
 	elif focus.locked:
 		prompt = "Hold to break in"
 	else:
-		prompt = "Get in"
+		prompt = "Get in and take it off the hook" if focus.hitched else "Get in"
+	var click := handles.on_driver(focus) and Input.is_action_just_pressed("punch")
+	click_used = click_used or click
+	by_click = click
 	if focus.driver or focus.locked:
-		if Input.is_action_pressed("interact"):
+		if Input.is_action_pressed("interact") or click:
 			state = State.BREAK_IN
 			progress = 0.0
-	elif Input.is_action_just_pressed("interact"):
+	elif Input.is_action_just_pressed("interact") or click:
 		_enter(focus)
 
 
@@ -429,7 +514,7 @@ func _break_in(dt: float) -> void:
 		var to := focus.door_pos(break_side).lerp(focus.global_position, 0.45) - global_position
 		cam.yaw = lerp_angle(cam.yaw, atan2(-to.x, -to.z), 1.0 - exp(-dt * 5.0))
 		cam.pitch = lerpf(cam.pitch, -0.55, 1.0 - exp(-dt * 5.0))
-	var held := can_act() and Input.is_action_pressed("interact")
+	var held := can_act() and (Input.is_action_pressed("interact") or (by_click and Input.is_action_pressed("punch")))
 	var gone := not is_instance_valid(focus) or focus.linear_velocity.length() > 5.0 or focus.door_pos(break_side).distance_to(global_position) > 2.6
 	if not held or gone or knock.length() > 1.0:
 		state = State.FOOT
@@ -463,6 +548,8 @@ func _break_in(dt: float) -> void:
 
 
 func _enter(v: Vehicle) -> void:
+	if v.hitched:
+		Game.world.traffic.tow.hitch.set_down()
 	car = v
 	state = State.CAR
 	focus = null
@@ -641,6 +728,8 @@ func _process(dt: float) -> void:
 	var way := cam.yaw
 	if seen and cam.foot_shot == 2 and combat <= 0.0 and not blocking and state == State.FOOT: # seen from behind, he turns the way he walks
 		way = atan2(-velocity.x, -velocity.z) if Vector3(velocity.x, 0, velocity.z).length() > 0.4 else body_yaw
+	if seen and action != "" and is_instance_valid(mark) and mark.alive(): # squares up to him
+		way = atan2(at.x - mark.global_position.x, at.z - mark.global_position.z)
 	body_yaw = lerp_angle(body_yaw, way, 1.0 - exp(-dt * 11.0)) if seen else way
 	var yaw := Basis(Vector3.UP, body_yaw)
 	body.pose.hide_head = not seen
@@ -661,8 +750,8 @@ func _process(dt: float) -> void:
 	var fighting := (combat > 0.0 or action != "" or blocking) and haul.who == null and haul.thing == null and state == State.FOOT
 	moves.act = blow if action != "" else ("" if charge <= 0.0 else ("bar" if armed else "heavy"))
 	if action != "":
-		var long := HEAVY_TIME if action == "heavy" else BAR_TIME if armed and action == "punch" else PUNCH_TIME if action == "punch" else SHOVE_TIME
-		var hit := HEAVY_HIT if action == "heavy" else BAR_HIT if armed and action == "punch" else PUNCH_HIT
+		var long := _long()
+		var hit := _hit_at()
 		moves.k = 0.5 * action_t / hit if action_t < hit else 0.5 + 0.5 * (action_t - hit) / (long - hit)
 		if action == "heavy" and armed: # it starts wound up
 			moves.k = maxf(moves.k, 0.3 + 0.2 * minf(1.0, action_t / hit) if action_t < hit else 0.5)
@@ -724,15 +813,22 @@ func _hands_on_foot(dt: float) -> void:
 		var reach := smoothstep(hit * 0.62, hit * 1.08, k)
 		var back := smoothstep(hit * 1.5, 1.0, k)
 		var tip := Vector3(-0.10, -0.26, -0.74) if armed else Vector3(-0.05, -0.08, -0.84)
+		if blow == "bar2": # the backhand
+			up = Vector3(-0.32, 0.02, -0.26)
+			tip = Vector3(0.22, -0.20, -0.72)
 		guard.R = (guard.R as Vector3).lerp(up, wind).lerp(tip, reach).lerp(Vector3(0.16, -0.23, -0.36), back)
+	elif action == "punch" and blow in Brawler.LEGS: # the hands swing against the leg
+		var u := sin(clampf(action_t / _long(), 0.0, 1.0) * PI)
+		guard.L += (Vector3(0.03, -0.14, -0.10) if blow == "knee" else Vector3(-0.03, 0.02, 0.05)) * u
+		guard.R += (Vector3(-0.02, -0.12, -0.14) if blow == "knee" else Vector3(0.16, -0.16, 0.16)) * u
 	elif action == "punch":
 		var o: float = 1.0 if action_side == "R" else -1.0
-		var k := action_t / PUNCH_TIME
+		var k := action_t / _long()
 		var reach := smoothstep(0.12, 0.36, k) * (1.0 - smoothstep(0.42, 1.0, k))
 		var wind := smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.12, 0.3, k))
 		var from: Vector3 = guard[action_side]
 		match blow:
-			"hook": # round from the side, elbow high, and on across
+			"hook", "elbow": # round from the side, elbow high, and on across
 				from = from.lerp(Vector3(o * 0.44, -0.20, -0.30), smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.55, 1.0, k)))
 				guard[action_side] = from.lerp(Vector3(o * 0.04, -0.09, -0.62), reach) + Vector3(-o * 0.20, 0, 0.12) * smoothstep(0.36, 0.6, k) * (1.0 - smoothstep(0.6, 1.0, k))
 			"upper": # dips, and comes up under the chin
@@ -751,7 +847,8 @@ func _hands_on_foot(dt: float) -> void:
 			guard[s] = (guard[s] as Vector3).lerp(Vector3(-0.13 if s == "L" else 0.13, -0.20, -0.74), reach)
 	var w := clampf(combat * 1.4, 0.0, 1.0)
 	for s: String in ["L", "R"]:
-		_hand(s, guard[s], w, 0.15 if action == "shove" else 1.0)
+		hand_at[s] = (hand_at.get(s, guard[s]) as Vector3).lerp(guard[s], 1.0 - exp(-dt * 48.0))
+		_hand(s, hand_at[s], w, 0.15 if action == "shove" else 1.0)
 
 
 ## Places a hand relative to the camera.
@@ -761,8 +858,8 @@ func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
 	var dir := view.basis * (Vector3(-o * 0.12, 1.0, -0.3) if action == "shove" else (Vector3(-o * 0.2, 0.9, -0.55) if blocking else Vector3(-o * 0.10, 0.35, -1.0)))
 	if armed and o > 0.0 and action != "shove" and not haul.who: # held so the bar stands up out of the fist, and comes down with the swing
 		dir = view.basis * Vector3(-0.35, 0.10, -1.0)
-	if action == "punch" and not armed and s == action_side and blow in ["hook", "upper"]:
-		dir = view.basis * (Vector3(-o * 0.9, 0.15, -0.5) if blow == "hook" else Vector3(-o * 0.1, 1.0, -0.4))
+	if action == "punch" and not armed and s == action_side and blow in ["hook", "upper", "elbow"]:
+		dir = view.basis * (Vector3(-o * 0.9, 0.15, -0.5) if blow != "upper" else Vector3(-o * 0.1, 1.0, -0.4))
 	var palm := view.basis * (Vector3(-o, 0.0, 0.35) if blocking else (Vector3(0, 0, -1.0) if action == "shove" else Vector3(-o * 0.8, -0.6, 0)))
 	var inv := body.global_transform.basis.inverse()
 	body.arm(s, body.to_local(view * at), w, {"fist": fist, "dir": inv * dir, "palm": inv * palm, "pole": Vector3(o * 0.75, -1.0, 0.25)})

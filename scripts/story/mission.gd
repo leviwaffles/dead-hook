@@ -744,7 +744,7 @@ func _roam() -> void:
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load
 		var fee := roundi(price(load) * 0.5 / 10.0) * 10
-		p.prompt = "Leave it in the yard" if load.has_meta("paid") else "Leave it at the yard for $%d" % fee
+		p.prompt = "Leave it in the yard" if load.has_meta("paid") or load.has_meta("slot") or load.has_meta("mine") else "Leave it at the yard for $%d" % fee
 		p.prompt_action = "shove"
 	elif v and v != w.traffic.tow and _arrived(v, ALLEY) and absf(v.speed) < 2.0:
 		if Game.wanted > 0:
@@ -753,6 +753,10 @@ func _roam() -> void:
 			return
 		if v.has_meta("mine"):
 			p.prompt = "This one is yours. It isn't for sale"
+			p.prompt_action = ""
+			return
+		if v.has_meta("paid"):
+			p.prompt = "The yard paid for this one. They won't touch it"
 			p.prompt_action = ""
 			return
 		p.prompt = "Sell it for $%d" % price(v)
@@ -782,11 +786,43 @@ func _paid(amount: int) -> void:
 	Sfx.ui("ui", -8.0, 1.3)
 
 
-## The hook lets go of a car. At the yard, in Free Roam, that is worth money.
+## The hook lets go of a car. At the yard, in Free Roam, that is worth money, and the yard parks the car along the wall. Cars of the player's own just stand there.
 func dropped(v: Vehicle) -> void:
 	if roaming() and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 17.0:
-		if not v.has_meta("paid"): # once for each car; it stays in the yard
+		if v.has_meta("slot") or v.has_meta("mine"):
+			return
+		if not v.has_meta("paid"): # once for each car
 			v.set_meta("paid", true)
 			_paid(roundi(price(v) * 0.5 / 10.0) * 10)
 			jobs.towed(v)
 			events.towed(v)
+		_take_in(v)
+
+
+## The yard man puts it with the others along the wall, as soon as nobody is looking.
+func _take_in(v: Vehicle) -> void:
+	if v.has_meta("yard") and v.get_meta("yard").has("row"):
+		return
+	v.locked = true
+	v.has_alarm = false
+	var cam := get_viewport().get_camera_3d()
+	var seen := func(at: Vector3) -> bool: return cam != null and at.distance_to(Game.player_pos()) < 70.0 and cam.is_position_in_frustum(at + Vector3.UP * 0.7)
+	for i in 100000:
+		await get_tree().create_timer(0.25).timeout
+		if not is_instance_valid(v) or not is_inside_tree() or v.is_player or v.hitched:
+			return
+		cam = get_viewport().get_camera_3d()
+		if i < 7 or seen.call(v.global_position) or garage == null or v.linear_velocity.length() > 0.5:
+			continue
+		if v.global_position.distance_to(Game.player_pos()) < v.d.length * 0.5 + 0.8 or p_near(v):
+			continue
+		var spot := garage.wall_spot(v)
+		if spot.is_empty() or (i < 40 and seen.call(spot[0])):
+			continue
+		garage.line_up(v, spot)
+		return
+
+
+## Somebody is busy at this car: the player has a hand in it.
+func p_near(v: Vehicle) -> bool:
+	return Game.world.player.haul.laying.any(func(e: Dictionary) -> bool: return (e.has("who") and is_instance_valid(e.who) and e.who.lies_in == v) or (e.has("junk") and is_instance_valid(e.junk) and e.junk.lies_in == v))

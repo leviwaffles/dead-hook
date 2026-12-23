@@ -115,11 +115,30 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Seats**: every car but the buses, garbage and step vans has a passenger door that opens. Two people go on the front seat; the back row takes two in the footwell and as many on the seat as the roof allows (4 to 7 in all). With two doors, the back is reached past the front seat. An empty passenger side still means getting in.
 - **Trash** (`junk.gd`) is part of the street's instanced meshes until it is lifted; then that one instance is hidden and a loose object takes its place. A street gets its trash back once you have been far away.
 - **Garage** (`garage.gd`, `roll_door.gd`): the hall is real space in the house at the south side of the yard. Anything up to 7 m fits. The door stays shut while the police are after you.
-- **Yard**: "cars that I leave in the tow yard don't disappear" is read as: they stay, also after the game was closed. Past fourteen the oldest goes to the crusher.
-- **Snatch hook**: needs a car going the same way, at most 6.5 m from the hook and within 5 m/s of the truck's speed. Its driver stays in until truck and car have stopped. Police cars and long trucks are out of reach.
+- **Yard**: cars driven in and parked stay, also after the game was closed. Past fourteen the oldest goes to the crusher. Cars let down off the tow truck are paid for (since 1.7.0) and stand along the wall from then on; garage cars and the crew cab are left alone and pay nothing. The yard starts empty but for the tow truck: the four impounded wrecks and the car under a tarp are gone.
+- **Snatch hook**: needs a car going the same way, at most 6.5 m from the hook and within 5 m/s of the truck's speed. Its driver stays in until truck and car have stopped. Police cars are out of reach.
 - **Fights** (`brawler.gd`): the whole body is posed by code. Feet are planted and step, hips and shoulders wind up and turn into each blow, and every hit throws the body its own way.
 - **Buses and cargo trucks** go straight on where they can, as they take up too much of a crossing.
 - **Voices**: shouts, cries and the ringside crowd are recordings. Story lines are computer speech from a better model, each checked by a speech recogniser.
+
+## Version 1.7.0
+
+- **Glass** (`carglass.gdshader`, `CarVisual.smash`): up to four separate cracks per car. Each starts where the blow landed and grows if the same spot is hit again. Crashes crack the pane nearest to the impact; people thrown over the hood, crowbars and thrown trash hit the exact spot.
+- **Armor and ram bar** (`tools/build-rig.py`): modelled on real recovery-truck parts and fitted to the measured surface of the truck. Door plates carry the truck's own paint and dent with it. Run it again after rebuilding the tow truck.
+- **Garage**: runs on under the shops behind it, 35 by 28 metres with 16 spaces round an open floor (28 by 17 metres and 8 before). Cars saved in the old one move back with the wall.
+- **Things thrown into a truck bed** become cargo where there is room (`Haul.take_in`). They used to lie on the collision box at the height of the rim, where a truck on the hook shook them about.
+- **Cars on the hook** can be opened and loaded like any other while the truck stands still. The **snatch hook** also takes cars that are parked or going under 7 m/s, from a truck that stands or passes at up to 13 m/s.
+- **Getting into a car on the hook** sets it down first (`TowHitch.set_down`). Before, its own physics woke up while the gear still held it, which counted as a deadly crash.
+- **Vandalizing** (`Vehicle.vandalize`): fists and the crowbar dent bodywork, break headlamps, and crack and knock out side and rear windows, on parked and passing cars. A windshield only cracks. It counts as a crime, and alarms, owners and drivers react.
+- **Handles** (`handles.gd`, `grips()` in `tools/car_openings.py`): every door and tail has one, listed in `cars.json`. The one under the crosshair lights up and a click works it. Not with the crowbar out or in a fight, when a click is a blow.
+- **Corners**: drivers choose their turn 34 m ahead, slow to 6 m/s and follow a true arc between lane centres. The player's tires hold up to a third better while turning at street speeds, fading out between 27 and 60 mph.
+- **Livelier fights**: kicks, knees, elbows and overhands join the punches. A blow starts from the pose the last one left, clicks made during a blow are kept, and the player steps up to 1 m into it. Opponents duck now and then, step out after a flurry and go down the way they were hit.
+- **Along the wall** (`Garage.wall_spot`, `line_up`): towed-in cars are moved to the nearest free place by the yard walls once nobody looks. Places are found with a physics test, so mixed sizes fit; long trucks stand beside the wall. When it is full, the oldest goes. They are saved, and the alley won't buy them.
+- **Any weight on the hook**: buses and garbage trucks can be hooked and snatched. The gear moves them slower, down to 45 % of its pace, and the winch upgrade makes up for it.
+- **Bodies stay inside** (`Limp.fit`, `Haul.room_of`): a pose is shifted and its limbs are turned until every joint is inside the walls of the seat, trunk or bed. The walls lean in above the belt line like the windows do.
+- **Throwing people** (`Haul._fling`): from the shoulder at 7.6 m/s. They knock others over, dent cars and break windows, and become cargo in a bed, an open trunk or an open dumpster.
+- **Doors take along what is on them**: lettering and armor plates move with an open door (`CarParts._share_out`). The trunk used to take the rear window with it and cut a slit through side windows; both came from one variable reused in `car_openings.py`.
+- **Street talk** (`chatter.gd`): one voice every 9 to 18 seconds near the player, sometimes with an answer. Remarks about the truck come at most every three minutes.
 
 ## Tests
 

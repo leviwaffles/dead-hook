@@ -22,6 +22,7 @@ var top := 0.0                            # how high it reaches where it is stow
 var foot := Vector2.ONE                   # half its width and length there
 var flying := 0.0                         # seconds left in which it hurts whoever it meets
 var quiet := 0.0
+var full := 0.0                          # seconds until a bed without room is tried again
 
 
 func _notification(what: int) -> void:
@@ -223,19 +224,52 @@ static func _tidy() -> void:
 		loose[0].body.queue_free()
 
 
+## Above the floor of this one's open bed.
+func _over_bed(v: Vehicle) -> bool:
+	if not v.d.has("bed"):
+		return false
+	var l := v.to_local(global_position)
+	var b: Array = v.d.bed
+	return absf(l.x) < float(b[2]) + 0.12 and l.z > float(b[0]) - 0.05 and l.z < float(b[1]) + 0.12 and l.y > float(b[3]) - 0.1 and l.y < float(b[3]) + 1.9
+
+
+## What comes down in a truck bed is cargo from then on, and rides along like anything put there by hand.
+func _settle() -> bool:
+	for o in body.get_colliding_bodies():
+		if o is Vehicle and _over_bed(o):
+			if Game.world.player.haul.take_in(o, self):
+				return true
+			full = 1.0
+	return false
+
+
+## How fast somebody riding on it sees this go. A car on the hook moves with the tow truck.
+func _speed_to(other: Node) -> float:
+	var v := Vector3.ZERO
+	if other is Vehicle:
+		v = Game.world.traffic.tow.linear_velocity if other.hitched and is_instance_valid(Game.world.traffic.tow) else other.linear_velocity
+	return (body.linear_velocity - v).length()
+
+
 func _meets(other: Node) -> void:
 	if body == null or quiet > 0.0:
 		return
-	var v := body.linear_velocity.length()
-	if v < 1.2 and flying <= 0.0:
+	if _speed_to(other) < 1.2 and flying <= 0.0:
 		return
-	quiet = 0.18
+	quiet = 0.6 if other is Vehicle else 0.18
 	var s: Array = KINDS[id].snd
 	Sfx.at(s[0], global_position, float(s[1]) - (0.0 if flying > 0.0 else 7.0), s[2], 5.0)
-	if other is Vehicle and flying > 0.0:
+	if other is Vehicle and _over_bed(other):
+		flying = 0.0
+	elif other is Vehicle and flying > 0.0:
 		other.bump_alarm()
 		if KINDS[id].hurt > 15.0:
-			other.visual.dent(other.to_local(global_position), 0.07)
+			var at: Vector3 = other.to_local(global_position)
+			if at.y > float(other.d.belt) + 0.03: # through the air into a window
+				other.visual.smash(other.visual.pane(at), 0.4 + KINDS[id].mass * 0.02)
+				Sfx.at(Sfx.rand("glass", 2), global_position, -4.0)
+			else:
+				other.visual.dent(at, 0.07)
 			Sfx.at(Sfx.rand("crash", 4), global_position, -14.0, 1.4)
 		flying = 0.0
 
@@ -247,6 +281,9 @@ func _physics_process(dt: float) -> void:
 	if body.global_position.y < -6.0:
 		all.erase(self)
 		body.queue_free()
+		return
+	full = maxf(0.0, full - dt)
+	if full <= 0.0 and not body.sleeping and _settle():
 		return
 	if flying <= 0.0:
 		return

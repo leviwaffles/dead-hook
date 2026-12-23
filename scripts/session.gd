@@ -34,4 +34,5 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	mission = Mission.new()
 	add_child(mission)
 	mission.begin(checkpoint)
+	add_child(Chatter.new())
 	crowd.populate()

@@ -312,7 +312,10 @@ def extras(m, name, c, k):
                 m.rbox('paint', (0, y1 + .015, z - z0), (w * 1.9, .05, .08), .015)
             for sx in two:  # the hopper: tall cheeks sloping down to the loading sill
                 q = np.array([[b, y0 - .22], [b, y1 + .10], [b + .45, y1 + .10], [a1 - .02, y0 + hh * .46], [a1, y0 - .22]]); 
-                for x in (w, w - .07): P = np.stack([np.full(5, sx * x), q[:, 1], q[:, 0] - z0], -1); C = np.repeat(P.mean(0)[None], 5, 0); m.grid('paint', np.stack([C, P], 0)[:, [0, 1, 2, 3, 4]], None, None, False, np.tile([float(sx), 0, 0], (2, 5, 1))); m.grid('paint', np.stack([np.repeat(P.mean(0)[None], 2, 0), P[[4, 0]]], 0), None, None, False, np.tile([float(sx), 0, 0], (2, 2, 1)))
+                for x, o_ in ((w, sx), (w - .07, -sx)):  # each cheek has an outer and an inner face, turned the right way
+                    P = np.stack([np.full(5, sx * x), q[:, 1], q[:, 0] - z0], -1); C = np.repeat(P.mean(0)[None], 6, 0); m.grid('paint', np.stack([C, P[[0, 1, 2, 3, 4, 0]]], 0), None, None, o_ < 0, np.tile([float(o_), 0, 0], (2, 6, 1)))
+                E_ = np.stack([np.stack([np.full(6, sx * x), q[[0, 1, 2, 3, 4, 0], 1], q[[0, 1, 2, 3, 4, 0], 0] - z0], -1) for x in (w, w - .07)], 0)
+                for i in range(5): openings.facing(m, 'paint', E_[:, i:i + 2], (sx * w, (y0 + y1) / 2 + 9 * (E_[0, i:i + 2, 1].mean() - (y0 + y1) / 2), (b + a1) / 2 - z0 + 9 * (E_[0, i:i + 2, 2].mean() - (b + a1) / 2 + z0)))
                 m.tube('steel', [[sx * (w + .05), y0 + .25, b + .10 - z0], [sx * (w + .05), y1 - .05, b + .36 - z0]], .045, 10); m.tube('chrome', [[sx * (w + .05), y0 - .10, b + .04 - z0], [sx * (w + .05), y0 + .25, b + .10 - z0]], .026, 8); m.tube('steel', [[sx * (w + .03), y0 + .30, a1 - .04 - z0], [sx * (w + .10), y0 + .32, a1 + .02 - z0], [sx * (w + .10), y0 + .95, a1 - .16 - z0], [sx * (w + .02), y0 + .97, a1 - .20 - z0]], .018, 8)
             for (za, ya, zb_, yb_) in ((b, y1 + .10, b + .45, y1 + .10), (b + .45, y1 + .10, a1 - .28, y0 + hh * .74)): P = np.array([[[-w, ya, za - z0], [-w, yb_, zb_ - z0]], [[w, ya, za - z0], [w, yb_, zb_ - z0]]]); m.grid('paint', P, None, None, False); m.grid('paint', P, None, None, True)
             m.rbox('steel', (0, y0 - .16, a1 - .30 - z0), (w * 1.92, .14, .62), .03); m.rbox('under', (0, y0 + hh * .30, b + .06 - z0), (w * 1.9, hh * .75, .04), .01); m.rbox('stripe', (0, y0 - .16, a1 + .012 - z0), (w * 1.9, .10, .012), .004)
@@ -658,13 +661,14 @@ def build(name, c):
         for g in ring(8): t.rbox('under', (hwid - .044, np.cos(g) * rr * .74, np.sin(g) * rr * .74), (.014, .05, .06), .012, rx(g)); t.rbox('chrome', (hwid + .018, np.cos(g + .39) * rr * .38, np.sin(g + .39) * rr * .38), (.03, .022, .022), .006)
     if hub not in ('wire', 'cover', 'truck'):
         for q in range(5): g = q / 5 * 2 * np.pi; t.rbox('chrome', (hwid - .010, np.cos(g) * rr * .23, np.sin(g) * rr * .23), (.014, .017, .017), .005)
-    lid = not (truck or bed or solid or s4 > L - .55); parts, hold, bench = openings.plan(m, name, c, dict(L=L, hw=hw, R=R, z0=z0, s=(s1, s2, s3, s4), yb=yb, yr=yr, wb=wb, wr=wr, Ra=Ra, uf=uf, bt=bt, iw=iw, fl=fl, lid=lid, rows=rows, sy=sy, sz=sz, top=top, width=width, load=LOAD[cargo](c) if cargo in LOAD else None)); own = openings.gather(m, parts); P0 = {q: np.concatenate(d[0]) for q, d in m.p.items()}
-    warp(m, c, dict(L=L, hw=hw, z0=z0, s=(s1, s2, s3, s4), yb=yb, yr=yr, by=by, rock=c['rock'], hoody=c['hood']), lamps)
+    lid = not (truck or bed or solid or s4 > L - .55); grips = []; parts, hold, bench = openings.plan(m, name, c, dict(L=L, hw=hw, R=R, z0=z0, s=(s1, s2, s3, s4), yb=yb, yr=yr, wb=wb, wr=wr, Ra=Ra, uf=uf, bt=bt, iw=iw, fl=fl, lid=lid, rows=rows, sy=sy, sz=sz, top=top, width=width, load=LOAD[cargo](c) if cargo in LOAD else None)); grips = openings.grips(m, c, parts, dict(L=L, hw=hw, z0=z0, yb=yb, width=width, load=LOAD[cargo](c) if cargo in LOAD else None)); own = openings.gather(m, parts); P0 = {q: np.concatenate(d[0]) for q, d in m.p.items()}
+    warp(m, c, dict(L=L, hw=hw, z0=z0, s=(s1, s2, s3, s4), yb=yb, yr=yr, by=by, rock=c['rock'], hoody=c['hood']), dict(lamps, grips=[g['at'] for g in grips]))
     seat_plates(m, bool(c.get('truck'))); openings.split(m, P0, parts, own)
     nodes = [('body', m, (0, 0, 0)), ('steering', w, st), ('wheel', t, (0, 0, 0))]
     if dual: nodes.append(('wheel2', rear_wheel(R, hwid, rr), (0, 0, 0)))
     tris = write_glb(f'{OUT}/{name}.glb', nodes)
     print(name, tris, 'tris'); d = dict(length=L, half_width=hw, height=yr, belt=yb, rock=c['rock'], wheel_radius=R, axles=[a - z0 for a in c['ax']], track=hw - hwid - .035, doors=[d - z0 for d in c['doors']][:4], hood=[s1 - z0], deck=[s4 - z0], roof=[s2 - z0, s3 - z0], steering=st, driver=[drv, sy + .02, sz - z0], passenger=[-drv, sy + .02, sz - z0], lamps=lamps, windshield=[s1 - z0, yb, s2 - z0, yr], glass_v=gv, glass_half=[wb, wr], wheel_half_width=hwid, mirrors=[[-hw - .08, my, mz + .04, mw / 2, mh / 2], [hw + .08, my, mz + .04, mw / 2, mh / 2], [0, iy, iz + .017, .12, .029]], lid=lid, parts=[{q: p[q] for q in ('name', 'kind', 'tag', 'pivot', 'axis', 'angle')} for p in parts])
+    d['handles'] = grips  # what a hand can take hold of: the part it opens and where it sits
     if hold: d['hold'] = [float(q) for q in hold]  # where someone can lie behind the seats: half width, floor, front, back
     if bench: d['bench'] = [float(q) for q in bench]  # the back seat: height, middle, half width
     if c.get('bed'): d['bed'] = [s4 + .07 - z0, L - .10 - z0, hw - .16, c['rock'] + .28]  # where a load can lie: front, back, half width, floor

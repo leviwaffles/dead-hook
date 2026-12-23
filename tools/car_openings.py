@@ -29,7 +29,7 @@ def plan(m, name, c, k):
     rows = k['rows']
     if lidded:
         X = hw * (.86 if 'lip' in ex else .80); zf = s4 - z0 + .03; cut = c['tail'] - .080
-        parts.append(dict(name='trunk', kind='trunk', skip=never | {'liner', 'dash', 'plate', 'door'}, own=True, axis='x', angle=-1.15, pivot=[0, c['deck'] + .02, zf], fields=[lambda P, Q: np.abs(P[:, 0]) - X, lambda P, Q: zf - P[:, 2], lambda P, Q: cut - P[:, 1]]))
+        parts.append(dict(name='trunk', kind='trunk', skip=never | {'liner', 'dash', 'plate', 'door'}, own=True, axis='x', angle=-1.15, pivot=[0, c['deck'] + .02, zf], fields=[lambda P, Q: np.abs(P[:, 0]) - X, lambda P, Q, zf=zf: zf - P[:, 2], lambda P, Q: cut - P[:, 1]]))  # zf is bound here: further down it means the front of a door
         Xf = min(X, hw - .41); zr = L - z0 - .035; floor = c['rock'] + .13; ns, nx = 14, 10
         def ring(x, y, za, zb):  # round the opening: front, right, back, left
             z = np.linspace(za, zb, ns); xs = np.linspace(-x, x, nx); Y = lambda zz: k['top'](np.clip(zz + z0, 0, L)) + y[0] if isinstance(y, tuple) else np.full(np.shape(zz), y)
@@ -96,6 +96,38 @@ def plan(m, name, c, k):
     if len(rows) > 1 and name not in ('citybus', 'bus', 'step', 'armored', 'hearse'): bench = [k['sy'] + .085, rows[-1][0], iw * .92]
     for i, p in enumerate(parts): p['tag'] = i + 1
     return parts, hold, bench
+
+
+def tail_z(m, x, y):
+    """How far back the finished body reaches at a point seen from behind."""
+    best = -9.
+    for mat, d in m.p.items():
+        if mat.split('~')[0] not in ('paint', 'trim', 'chrome', 'cargo', 'vinyl', 'canvas', 'steel'): continue
+        P = np.concatenate(d[0]); T = P[np.concatenate(d[3]).reshape(-1, 3)]; T = T[(T[:, :, 0].min(1) <= x) & (T[:, :, 0].max(1) >= x) & (T[:, :, 1].min(1) <= y) & (T[:, :, 1].max(1) >= y)]
+        if not len(T): continue
+        a = T[:, 0, :2]; v0, v1, v2 = T[:, 1, :2] - a, T[:, 2, :2] - a, np.array([x, y]) - a; q = v0[:, 0] * v1[:, 1] - v1[:, 0] * v0[:, 1]; ok = np.abs(q) > 1e-10; q = np.where(ok, q, 1)
+        u = (v2[:, 0] * v1[:, 1] - v1[:, 0] * v2[:, 1]) / q; w = (v0[:, 0] * v2[:, 1] - v2[:, 0] * v0[:, 1]) / q; hit = ok & (u >= -1e-6) & (w >= -1e-6) & (u + w <= 1 + 1e-6)
+        if hit.any(): best = max(best, float((T[:, 0, 2] + u * (T[:, 1, 2] - T[:, 0, 2]) + w * (T[:, 2, 2] - T[:, 0, 2]))[hit].max()))
+    return best
+
+
+def grips(m, c, parts, k):
+    """Handles on whatever closes the back, and a list of all handles with the part each one opens. The side doors have theirs already."""
+    L, z0, yb = k['L'], k['z0'], k['yb']; out = []; names = {p['name'] for p in parts}
+    for sx in (1, -1):
+        for i, d in enumerate(c['doors'][1:3]):
+            who = ('door_f' if sx > 0 else 'driver') if i == 0 else ('door_r' if sx > 0 else 'door_l')
+            if who == 'driver' or who in names: out.append(dict(part=who, at=[sx * (float(k['width'](np.array(d))) - .012), yb - .13, d - .16 - z0]))
+    for p in parts:
+        if p['kind'] == 'door': continue
+        box = k['load']; x = 0.
+        if p['kind'] == 'trunk': y = c['tail'] - .050
+        elif p['kind'] == 'roll': y = box[3] + .20
+        elif p['kind'] == 'hatch': y = min(c['tail'] - .035, yb - .045)
+        else: y = box[3] + .75 if box else yb - .16; x = {'back_r': .075, 'back_l': -.075}.get(p['name'], -(abs(p['pivot'][0]) - .13))
+        z = tail_z(m, x, y); z = z if z > 0 else L - z0; tall = p['kind'] == 'gate'; s = (.026, .15, .030) if tall else (.15, .026, .030)
+        m.rbox('trim~' + p['name'], (x, y, z + .004), (s[0] + .022, s[1] + .022, .016), .006); m.rbox(('chrome' if c['trim'] != 'black' else 'trim') + '~' + p['name'], (x, y, z + .022), s, .010); out.append(dict(part=p['name'], at=[x, y, z + .020]))
+    return out
 
 
 def gather(m, parts):
