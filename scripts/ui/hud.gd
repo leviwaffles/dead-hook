@@ -18,6 +18,7 @@ var card_time := -1.0
 var clock: Label
 var last_car: Vehicle
 var car_time := 0.0
+var shown_condition := -1.0
 
 
 func _ready() -> void:
@@ -147,6 +148,7 @@ func _draw() -> void:
 	if p == null or Game.mode == Game.Mode.CUTSCENE:
 		return
 	_draw_health(p)
+	_draw_condition()
 	_draw_wanted()
 	if car_time > 0.0 and p.car:
 		_draw_car(p.car)
@@ -176,6 +178,20 @@ func _draw_car(v: Vehicle) -> void:
 		draw_rect(Rect2(at.x + 140, y - 9, 160, 6), Color(0, 0, 0, a * 0.5))
 		draw_rect(Rect2(at.x + 140, y - 9, 160.0 * b[1], 6), Color(Style.PALE, a))
 		y += 26.0
+
+
+## What the car you have to deliver can still take, above your own health.
+func _draw_condition() -> void:
+	var left := Game.world.mission.condition()
+	shown_condition = left if shown_condition < 0.0 or left < 0.0 else lerpf(shown_condition, left, 0.12)
+	if left < 0.0:
+		return
+	var at := Vector2(64, size.y - 122)
+	var bad := left < 0.35
+	draw_string_outline(Style.font("BarlowCond"), at + Vector2(0, -9), "Car condition", HORIZONTAL_ALIGNMENT_LEFT, 250, 20, 5, Color(0, 0, 0, 0.5))
+	draw_string(Style.font("BarlowCond"), at + Vector2(0, -9), "Car condition", HORIZONTAL_ALIGNMENT_LEFT, 250, 20, Style.PALE)
+	draw_rect(Rect2(at, Vector2(250, 7)), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(at, Vector2(250.0 * shown_condition, 7)), Style.BLOOD if bad else Style.SODIUM)
 
 
 func _draw_health(p: Player) -> void:

@@ -155,6 +155,19 @@ func _restart() -> void:
 	start.emit(Game.world.mission.checkpoint())
 
 
+## A line under each way a night can go wrong.
+const WHY := {
+	"TOO MANY DENTS": "He said clean. He looked at it once and walked away.",
+	"YOU WRECKED THE CAR": "Nobody pays for a car in that state.",
+	"THE CAR IS SCRAP": "Nobody pays for a car in that state.",
+	"YOUR TRUCK IS DEAD": "No truck, no job.",
+	"TOO LATE": "He didn't wait.",
+	"YOU LOST HIM": "One wrong light and he was gone.",
+	"DANNY SAW YOU": "He knows your headlights better than anyone.",
+	"HE GOT AWAY": "And the book went with him.",
+}
+
+
 func failed(dead: bool) -> void:
 	var box := _new_page(0.55)
 	var text := "YOU'RE DEAD" if dead else "ARRESTED"
@@ -167,7 +180,8 @@ func failed(dead: bool) -> void:
 		Save.earn(-lost)
 		box.add_child(Style.label("It cost you $%s." % Style.money(lost) if lost > 0 else "You had nothing on you worth taking.", 32, "BarlowCond", Style.DIM))
 	else:
-		box.add_child(Style.label("Nobody comes looking for a tow driver." if dead else "Danny isn't going to make your bail.", 32, "BarlowCond", Style.DIM))
+		var why: String = WHY.get(Game.world.mission.fail_text, "Nobody comes looking for a tow driver.")
+		box.add_child(Style.label(why if dead else "Danny isn't going to make your bail.", 32, "BarlowCond", Style.DIM))
 	_gap(box, 48)
 	box.add_child(Style.button("Back on the street" if free else "Try again", _restart))
 	box.add_child(Style.button("Quit to title", func() -> void: to_title.emit()))
