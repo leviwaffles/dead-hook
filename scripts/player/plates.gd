@@ -26,7 +26,8 @@ func _burnt(v: Vehicle) -> bool:
 
 
 func run(dt: float) -> void:
-	if p.prompt != "" or not p.can_act() or p.action != "":
+	var lid := p.prompt.begins_with("Open the ") # E opens the trunk, F still takes the plates
+	if (p.prompt != "" and not lid) or not p.can_act() or p.action != "":
 		work = 0.0
 		return
 	var v := _behind()
@@ -35,13 +36,17 @@ func run(dt: float) -> void:
 		return
 	var fit := carrying and (_burnt(v) or v.stolen)
 	if not fit and (carrying or not (Game.wanted > 0 or Save.known > 0.2) or _burnt(v)):
-		if not carrying and _burnt(v):
+		if not carrying and _burnt(v) and not lid:
 			p.prompt = "These plates are known. Take a set off another car"
 			p.prompt_action = ""
 		work = 0.0
 		return
-	p.prompt = "Hold to fit the other plates" if fit else "Hold to take the plates"
-	p.prompt_action = "shove"
+	if lid:
+		p.haul.shuts = true # F is taken
+		p.prompt += ". Hold %s to %s" % [Controls.label("shove"), "fit the other plates" if fit else "take the plates"]
+	else:
+		p.prompt = "Hold to fit the other plates" if fit else "Hold to take the plates"
+		p.prompt_action = "shove"
 	if not Input.is_action_pressed("shove"):
 		work = 0.0
 		return
@@ -57,12 +62,12 @@ func run(dt: float) -> void:
 	if fit:
 		carrying = false
 		v.plate += 1
-		v.visual.body.set_instance_shader_parameter("serial", randf() * 97.0)
+		v.visual.look("serial", randf() * 97.0)
 		if v == Game.world.traffic.tow:
 			Save.known *= 0.5
 		Game.notice.emit("Other plates on. Stay out of sight and they won't know the car")
 	else:
 		carrying = true
-		v.visual.body.set_instance_shader_parameter("serial", randf() * 97.0)
+		v.visual.look("serial", randf() * 97.0)
 		Game.crime(0.15, p.global_position)
 		Game.notice.emit("You have a set of plates. Fit them to the back of your own car")

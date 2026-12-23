@@ -362,7 +362,7 @@ func _ride(p: Player, dt: float) -> bool:
 			elif gap < 6.5 and p.car and absf(p.car.speed) < 0.8 and Game.wanted == 0:
 				if p.prompt != "":
 					return false
-				if p.car.hp < 40.0 or p.car.d.has("passenger") == false:
+				if p.car.hp < 40.0 or p.car.d.has("passenger") == false or not p.haul._aboard(p.car, "front").is_empty():
 					p.prompt = "They won't get into that"
 					p.prompt_action = ""
 					return true

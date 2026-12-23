@@ -2,6 +2,7 @@ class_name Place extends Node3D
 ## Shared builder for pieces of city: registers walls, windows, props, lamps and signs, then batches them into few meshes.
 const KERB := .15
 var static_root: Node3D; var phys: StaticBody3D; var late := Kit.new(); var rng := RandomNumberGenerator.new()
+var loose: Array[Dictionary] = [] # rubbish that can be picked up
 var windows := {}; var panes := {}; var models := {}; var lights: Array[Dictionary] = []; var parking: Array[Transform3D] = []; var street_lamps: Array[SpotLight3D] = []; var drips: Array[Array] = []; var steam_spots: Array[Vector3] = []
 var decal_n := 0; var merge: Kit = null; var solid: Array[AABB] = [] # merge: buildings share this kit; solid: boxes that hide what is behind them
 static var win_meshes := []; static var fonts := {}
@@ -191,7 +192,8 @@ func back_yards(r: Rect2) -> void:
 func _dumpster(p: Vector3, s: float) -> void:
 	var m := Mat.surf("greenMetal", 1.8, Color(.65, .70, .62), {"grime": 1.}); late.xf = Transform3D(Basis(Vector3.UP, PI / 2 * s), p); for w: Array in [[Vector3(-1.05, .18, -.62), Vector3(2.1, .42, 1.2)], [Vector3(-1.05, .6, -.62), Vector3(2.1, .63, .05)], [Vector3(-1.05, .6, .53), Vector3(2.1, .63, .05)], [Vector3(-1.05, .6, -.57), Vector3(.05, .63, 1.1)], [Vector3(1., .6, -.57), Vector3(.05, .63, 1.1)], [Vector3(-1.12, 1.18, -.68), Vector3(2.24, .10, .11)], [Vector3(-1.12, 1.18, .53), Vector3(2.24, .10, .11)], [Vector3(-1.12, 1.18, -.57), Vector3(.12, .10, 1.1)], [Vector3(1., 1.18, -.57), Vector3(.12, .10, 1.1)]]: late.box(m, w[0], w[1]) # open tub
 	for i in 5: late.box(m, Vector3(-.98 + i * .47, .2, .58), Vector3(.07, .98, .05))
-	late.box(Mat.surf("leather", 1., Color(.06, .06, .07)), Vector3(-1.08, 1.28, -.66), Vector3(1.06, .05, 1.28)); late.xf = Transform3D(Basis(Vector3.UP, PI / 2 * s), p) * Transform3D(Basis(Vector3.RIGHT, -1.2), Vector3(.02, 1.3, -.62)); late.box(Mat.surf("leather", 1., Color(.06, .06, .07)), Vector3(0, 0, 0), Vector3(1.06, .05, 1.28)); late.xf = Transform3D.IDENTITY; add_box(p + Vector3(0, .65, 0), Vector3(1.3, 1.3, 2.2)); for i in 5: add_model("trashbag", Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * 1.3), p + Vector3(rng.randf_range(-.2, .2), .62, rng.randf_range(-.6, .6))))
+	var lids := Dumpster.new(); lids.transform = Transform3D(Basis(Vector3.UP, PI / 2 * s), p) * Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(0, 0, -.02)); add_child(lids)
+	late.xf = Transform3D.IDENTITY; add_box(p + Vector3(0, .65, 0), Vector3(1.3, 1.3, 2.2)); for i in 5: add_model("trashbag", Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * 1.3), p + Vector3(rng.randf_range(-.2, .2), .62, rng.randf_range(-.6, .6))))
 func _scaffold(p: Vector3, w: float) -> void:
 	var st := Mat.surf("rust", 1.1, Color(.42, .42, .44), {"desat": .5}); var ply := Mat.surf("wood", 1.5, Color(.30, .42, .36)); var n := int(w / 2.4); var d := 3.1; late.xf = Transform3D(Basis.IDENTITY, p + Vector3(0, 0, 1.75))
 	for i in n + 1:
@@ -220,7 +222,7 @@ func _mm(mesh: Mesh, xs: Array, custom := false, shadow := true, vis := 0.) -> M
 func _flush() -> void:
 	for d in [windows, panes]: for c in d: _mm(win_meshes[1], d[c], true, false); _mm(win_meshes[0], d[c].map(func(e): return e[0]), false, false)
 	_occluder(); if merge: merge.commit(static_root, "buildings")
-	late.commit(static_root, "details")
+	late.commit(static_root, "details"); var seen := {}
 	for key: String in models:
 		var id := key.get_slice("|", 0); var part := key.get_slice("|", 1); var s: Node = load("res://assets/models/%s/%s.gltf" % [id, id]).instantiate(); var cells := {}
 		for t: Transform3D in models[key]:
@@ -236,7 +238,9 @@ func _flush() -> void:
 			var keep_o := part in ["", "new"]
 			if part.begins_with("modular_fire_escape"): x = Transform3D.IDENTITY
 			for i in mi.mesh.get_surface_count(): _wet_material(mi.mesh.surface_get_material(i))
-			for c in cells: _mm(mi.mesh, cells[c].map(func(t): return t * x), false, true, 70. if keep_o and id != "covered_car" else 95.)
+			for c in cells:
+				var m := _mm(mi.mesh, cells[c].map(func(t): return t * x), false, true, 70. if keep_o and id != "covered_car" else 95.)
+				for i in cells[c].size(): Junk.note(self, id, cells[c][i], n, m.get_index(), i, mi.mesh, x, seen)
 		s.free()
 func _wet_material(m: Material) -> void:
 	if m is BaseMaterial3D and not m.has_meta("wet"): m.set_meta("wet", true); m.albedo_color = m.albedo_color * Color(.62, .62, .64); m.roughness = m.roughness * .55; m.metallic_specular = .6; m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

@@ -72,7 +72,6 @@ Keep the same file name and the game picks the new file up. Then run `tools/expo
 | `subway.ogg`, `steam.wav`, `neon.wav` | `assets/audio/` | Subway pass heard from the street, steam vent loop, neon transformer hum loop |
 | `phone_ring.wav`, `phone_pick.wav`, `heartbeat.wav` | `assets/audio/` | Payphone bell, handset pick-up, heartbeat |
 | `music_ambient.ogg` (96 s), `music_chase.ogg` (64 beats at 104 bpm) | `assets/audio/` | Composed, looping score at any length |
-| Dialogue is subtitles only | – | Voice recordings; lines are in `scripts/story/mission.gd` and `scripts/people/npc.gd` |
 | Hoods, beanies, masks and umbrellas (built in `scripts/people/human.gd`) | – | Modelled wet-weather clothing rigged to the Rocketbox skeleton |
 | Buildings, scaffold, subway entrance, signs and posters (built in code, using the scanned materials above) | – | Nothing is required; scanned facade kits could be added |
 
@@ -86,7 +85,9 @@ Engine recordings from Freesound, `https://freesound.org/s/<number>/`, cut into 
 
 | Sound | Author | Used for |
 | --- | --- | --- |
-| 432508 Open header V8 cars idling and revving | holderall | V8 cars and the tow truck |
+| 432508 Open header V8 cars idling and revving | holderall | V8 cars and the tow truck, idling |
+| 680686 Truck Revving Idling Engine Sound | wesleywestmusic | V8, low |
+| 213977 V-8HotRodApproachRevUpsDrivePast | Ears68 | V8, high |
 | 141459 auto5.wav | escortmarius | four-cylinder cars |
 | 585215 Maserati GranTurismo Switch to Sport Mode and Launch | myeclecticself | sports cars |
 | 443319 Diesel Start-Idle-Revs | DAVESTALKER | heavy trucks and buses |
@@ -99,4 +100,43 @@ Songs from OpenGameArt, `https://opengameart.org/content/<name>`, converted by `
 | The Blue Room 88.3 | jazzy-blues (LushoGames), jazz-slower, once-in-a-while (Pro Sensory), coffee-house-bump (OatCog), blue-intermission (congusbongus) |
 | Fuse 104.9 | funked-up (Joth), wednesday-night-funk-fusion (Zane Little Music), done-rock-and-jazz (Pro Sensory), basically-not-fusion-jazz (Spring Spring), acid-detective (obscure music) |
 
-The stations are made up. All voices in `assets/voice`, announcers included, are spoken by [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (Apache 2.0) through [kokoro-onnx](https://github.com/thewh1teagle/kokoro-onnx) (MIT), using its stock voices. `tools/build-voices.py` makes them; the model itself is not part of the game.
+The stations are made up.
+
+## People and voices (version 1.6.0)
+
+Cries, falls, screams, gasps, moans and the crowd at the fight ring are recordings of real people, cut by `tools/build-people.py`. All are CC0 Freesound recordings, `https://freesound.org/s/<number>/`, taken from the [FSD50K](https://huggingface.co/datasets/Fhrozen/FSD50k) copy:
+
+| Author | Recordings |
+| --- | --- |
+| Reitanna | 252231, 343878, 343918, 343952, 343965, 343966, 344047, 344051 |
+| jayfrosting (ringside) | 333391, 333392, 333404, 333405, 333421 |
+| jawbutch | 344407, 344415, 344416 |
+| AlineAudio | 416537, 416538, 416545 |
+| missozzy | 169810, 169811 |
+| queen_westeros | 222537, 222584 |
+| Ellenskellington | 220311, 220312 |
+| Vidrik | 384213 |
+| pyro13djt | 331907 |
+| BlueSiren | 377738 |
+| EricSueiro | 220814 |
+| RutgerMuller | 50924 |
+| FngerSounds | 249791 |
+| scorpion67890 | 396799 |
+| Artmasterrich | 345450 |
+| Rickplayer | 398007 |
+| JohnsonBrandEditing | 243380 |
+| EagleClaw | 178313 |
+| AndreOnate | 156510 |
+| nooc | 259675 |
+| Grubzyy | 422724 |
+| ryandeschamps | 332451 |
+| ckvoiceover | 401333 |
+| iokera | 414213 |
+| qubodup | 166943 |
+| Adam_N (ringside) | 324895 |
+| benjaminharveydesign (ringside) | 316640 |
+
+Spoken lines in `assets/voice`, the announcers included, are computer speech: [Chatterbox](https://github.com/resemble-ai/chatterbox) (MIT) speaking in the voices of people who gave a recording for that. `tools/build-voices.py` makes them; neither the model nor the recordings are part of the game. The voices, from [kyutai/tts-voices](https://huggingface.co/kyutai/tts-voices):
+
+- Volunteers of the Unmute Voice Donation Project (CC0): Greggy, Hannah, Jeffrey, Jeremy_Q, Jimmy, Nick.
+- Speakers p297, p306, p311, p334, p345, p360 and p361 of the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) by Christophe Veaux, Junichi Yamagishi and Kirsten MacDonald, University of Edinburgh ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Changed: new sentences, pitch and loudness.

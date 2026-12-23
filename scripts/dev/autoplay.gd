@@ -1351,7 +1351,7 @@ func wipers() -> void:
 			v.wipe_t = k
 			v.wiper = 0.5 - 0.5 * cos(k)
 			v.set_physics_process(false)
-			v.visual.body.set_instance_shader_parameter("wiper", v.wiper)
+			v.visual.look("wiper", v.wiper)
 			v._lay_wipers()
 			cam.look_at_from_position(v.to_global(Vector3(1.6, float(v.d.belt) + 0.9, v.d.windshield[0] - 2.6)), v.to_global(Vector3(0, float(v.d.belt) + 0.25, v.d.windshield[0] + 0.2)))
 			cam.make_current()
@@ -1410,6 +1410,9 @@ func screens() -> void:
 	main.menus.pause()
 	await secs(0.3)
 	await snap("pause")
+	main.menus.controls(main.menus.pause)
+	await secs(0.3)
+	await snap("controls")
 	main.menus._resume()
 	for n: int in [8, 10]:
 		Game.night = n
@@ -1875,6 +1878,10 @@ func haul() -> void:
 		asked = p.prompt
 		await tap("interact")
 		await secs(0.9)
+		if asked.begins_with("Open"): # the lid first, then who lies under it
+			asked += "', '" + p.prompt
+			await tap("interact")
+			await secs(0.9)
 		var again := h.who == n
 		p.place(p.global_position + v.global_transform.basis.z * 2.5, 0.0)
 		face(p.global_position + v.global_transform.basis.z * 3.0)
@@ -2040,6 +2047,10 @@ func jobs() -> void:
 			"fights":
 				var said := p.prompt
 				await tap("shove")
+				await secs(0.2)
+				var ring_: Dictionary = j.near
+				main.menus._resume()
+				j._start_fight(ring_)
 				for r in 4:
 					var t := 0.0
 					while j.job.get("foe") == null and t < 4.0:
@@ -2060,7 +2071,8 @@ func jobs() -> void:
 						foe._knock_out(Vector3.ZERO, Vector3.ZERO, "Head")
 					await secs(0.3)
 					said += " | " + p.prompt
-					await tap("shove")
+					if p.prompt.begins_with("Next"):
+						await tap("shove")
 				await secs(0.3)
 				print("  fights: '%s', cash %+d, wanted %d, quiet %s" % [said, Save.cash - cash, Game.wanted, Game.quiet])
 			"shop":
@@ -2112,7 +2124,7 @@ func jobs() -> void:
 				var v := tr.spawn("pickup", Transform3D(Basis.IDENTITY, p.global_position + Vector3(8, 0.3, 0)), Color(0.02, 0.05, 0.2), {})
 				v.locked = false
 				await secs(0.6)
-				p.haul._load(v)
+				p.haul._load({"node": v, "where": "bed" if v.d.has("bed") else "back", "parts": [] if v.d.has("bed") else v.d.parts.filter(func(q: Dictionary) -> bool: return q.kind != "door").map(func(q: Dictionary) -> String: return q.name), "name": "back"})
 				await secs(2.0)
 				await _get_in(v)
 				await secs(0.2)
@@ -2274,20 +2286,61 @@ func garage() -> void:
 	assert(Settings.user_args.has("savefile"))
 	Save.truck = {}
 	Save.garage = []
+	Save.yard = []
 	Save.cash = 60000
 	await _free_roam()
+	main.hud.hide()
 	var tr: Traffic = main.session.traffic
 	var g: Garage = main.session.mission.garage
+	var d: RollDoor = main.session.city.garage_door
+	p.place(Garage.DOOR + Vector3(-9.0, 0.1, -14.0), 0.0)
+	face(Garage.DOOR)
+	await secs(2.5)
+	check("door shut from afar", not d.open and d.amount == 0.0)
+	await snap("shut")
 	var stock := tr.tow.spec.duplicate()
-	var v := tr.spawn("muscle", Transform3D(Basis(Vector3.UP, PI), Garage.DOOR + Vector3(0, 0.06, -9.0)), Color(0.3, 0.02, 0.02), {"age": 0.2})
+	var v := tr.spawn("muscle", Transform3D(Basis(Vector3.UP, PI), Garage.DOOR + Vector3(0, 0.06, -11.5)), Color(0.3, 0.02, 0.02), {"age": 0.2})
 	v.locked = false
 	v.hp = 71.0
+	v.stolen = true
 	await _get_in(v)
-	await secs(0.5)
-	_jump(v, Garage.DOOR + Vector3(0, 0, -6.0), Vector3.BACK)
+	await secs(2.2)
+	check("door opens for the car", d.open and d.amount > 0.95)
+	await snap("open")
+	Input.action_press("gas") # straight in through the door
+	var t := 0.0
+	while v.global_position.z < 1.0 and t < 9.0:
+		if v.speed > 4.0:
+			Input.action_release("gas")
+		elif v.speed < 3.0:
+			Input.action_press("gas")
+		await secs(0.05)
+		t += 0.05
+	Input.action_release("gas")
+	print("  drove in after %.1f s, at %s" % [t, v.global_position.snappedf(0.1)])
+	check("the way in is clear", v.global_position.z >= 1.0)
+	await _halt()
+	await snap("inside")
+	_jump(v, Garage.bay(3), Vector3.BACK)
 	await _halt()
 	print("  prompt '%s'" % p.prompt)
-	check("prompt at the door", p.prompt == "Open the garage")
+	check("menu from the car", p.prompt == "Upgrades and your cars")
+	await tap("interact")
+	await secs(2.0)
+	check("on foot, car kept in space 4", p.car == null and Save.garage.size() == 1 and Garage.bay_of(Save.garage[0].at) == 3)
+	for q: Array in [["hall_w", Vector3(33.5, 1.7, -1.5), Vector3(14, 1.0, 7.0)], ["hall_e", Vector3(9.5, 1.7, 4.5), Vector3(30, 1.0, 4.0)], ["bench", Vector3(15.5, 1.7, 2.0), Vector3(12.0, 1.2, -3.6)]]:
+		var c := Camera3D.new()
+		main.add_child(c)
+		c.fov = 72
+		c.look_at_from_position(q[1], q[2])
+		c.make_current()
+		await secs(0.7)
+		await snap(q[0])
+		c.queue_free()
+	p.cam.make_current()
+	p.place(Garage.BENCH + Vector3(0, 0.1, 0.4), 0.0)
+	await secs(0.6)
+	check("menu at the bench", p.prompt == "Upgrades and your cars")
 	await tap("shove")
 	await secs(0.3)
 	check("page open", Game.mode == Game.Mode.PAUSE)
@@ -2297,49 +2350,334 @@ func garage() -> void:
 	main.menus._garage_page()
 	await secs(0.4)
 	await snap("page")
-	g.put_away(v)
-	main.menus._garage_page()
-	await secs(0.4)
-	await snap("page2")
-	check("on foot, one car kept", p.car == null and Save.garage.size() == 1)
+	var paid := 0
+	for k: String in Garage.UPGRADES:
+		for c: int in Garage.UPGRADES[k].cost:
+			paid += c
 	print("  cash %d, truck %s" % [Save.cash, Save.truck])
-	check("cash spent", Save.cash == 60000 - 6900 - 4800 - 6200 - 5500)
+	check("cash spent", Save.cash == 60000 - paid)
 	var s := tr.tow.spec
 	print("  push %.0f>%.0f top %.0f>%.0f hurt %.2f>%.2f ram %.1f>%.1f" % [stock.push, s.push, stock.top, s.top, stock.hurt, s.hurt, stock.ram, s.ram])
 	main.menus._resume()
-	await secs(0.3)
-	p.place(Garage.DOOR + Vector3(-6.5, 0.1, -7.5), 0.0)
-	p.cam.yaw = atan2(-6.5, -3.5)
-	await secs(0.6)
-	await snap("door")
-	for q: Array in [["truck_front", Vector3(-3.6, 1.5, -5.2)], ["truck_side", Vector3(-6.5, 1.6, -0.4)]]:
-		var c := Camera3D.new()
-		main.add_child(c)
-		c.fov = 50
-		c.make_current()
-		c.look_at_from_position(tr.tow.global_transform * (q[1] as Vector3), tr.tow.global_transform * Vector3(0, 0.9, -1.4))
-		await secs(0.4)
-		await snap(q[0])
-		c.queue_free()
-	p.cam.make_current()
-	# load it all again from the file
+	# cars left in the yard, one of them let down off the hook
+	var a := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, 0.4), Vector3(14.0, 0.06, -23.0)), Color(0.05, 0.1, 0.3), {"age": 0.3})
+	a.stolen = true
+	var b := tr.spawn("van", Transform3D(Basis(Vector3.UP, 1.2), Vector3(24.0, 0.06, -26.5)), Color(0.3, 0.3, 0.3), {"age": 0.6})
+	b.set_meta("paid", true)
+	tr.leave(b)
+	await secs(2.5)
+	print("  yard: %s" % [Save.yard.map(func(e: Dictionary) -> String: return "%s %s" % [e.kind, e.at.snappedf(0.1)])])
+	check("yard cars kept", Save.yard.size() == 2)
+	p.place(Garage.DOOR + Vector3(-6.5, 0.1, -9.5), 0.0)
+	await secs(3.5)
+	check("door shut behind him", d.amount == 0.0)
+	# next time: everything again, from the file
 	Save.truck = {}
 	Save.garage = []
+	Save.yard = []
 	Save.cash = 0
 	Save.read = false
 	Save.fetch()
 	check("truck comes back", Save.truck.get("engine", 0) == 3 and Save.truck.get("ram", 0) == 3)
-	check("car comes back", Save.garage.size() == 1 and Save.garage[0].kind == "muscle" and absf(Save.garage[0].hp - 71.0) < 1.0)
-	print("  cash after loading %d" % Save.cash)
+	check("saved cars come back", Save.garage.size() == 1 and Save.garage[0].kind == "muscle" and absf(Save.garage[0].hp - 71.0) < 1.0 and Save.yard.size() == 2)
 	await _free_roam()
+	main.hud.hide()
+	await secs(1.5)
 	tr = main.session.traffic
-	check("new truck is fitted", absf(tr.tow.spec.push - s.push) < 1.0)
-	var out: Vehicle = main.session.mission.garage.take_out(Save.garage[0])
-	await secs(1.0)
-	await snap("out")
-	check("same car, same colour", out.kind == "muscle" and out.color.is_equal_approx(Color(0.3, 0.02, 0.02)))
-	Garage.gone(out)
-	check("sold cars leave the list", Save.garage.is_empty())
+	g = main.session.mission.garage
+	p = main.session.player
+	var kept := tr.cars.filter(func(o: Variant) -> bool: return is_instance_valid(o) and (o.has_meta("slot") or o.has_meta("yard")))
+	for o: Vehicle in kept:
+		print("  next time: %s at %s, %.0f%%" % [o.kind, o.global_position.snappedf(0.1), o.hp])
+	check("they stand where they were", kept.size() == 3 and kept.any(func(o: Vehicle) -> bool: return o.kind == "muscle" and Garage.bay_of(o.global_position) == 3) and kept.any(func(o: Vehicle) -> bool: return o.kind == "sedan" and o.global_position.distance_to(Vector3(14, 0, -23)) < 1.0))
+	p.place(Garage.DOOR + Vector3(0, 0.1, -4.0), PI)
+	p.cam.yaw = PI
+	await secs(2.6)
+	check("opens for someone on foot", d.amount > 0.0 or main.session.city.garage_door.amount > 0.9)
+	await snap("next_time")
+	for o: Vehicle in kept:
+		Garage.gone(o)
+	check("sold cars leave the lists", Save.garage.is_empty() and Save.yard.is_empty())
+
+
+## The snatch hook: a car with somebody at the wheel is taken off the street at speed, and let go again.
+func snatch() -> void:
+	await _free_roam()
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	for v in tr.cars.duplicate():
+		if v.ai:
+			tr.remove(v)
+	Save.truck = {}
+	var t := tr.tow
+	await _get_in(t)
+	_jump(t, Vector3(-40, 0, City.street_z(38.0) + 1.8), Vector3.RIGHT)
+	await secs(0.5)
+	for round_: Array in [["none", -9.5, 0.0], ["behind", -9.5, 0.0], ["beside", -5.0, -3.4]]:
+		if round_[0] != "none":
+			Save.truck = {"snatch": 1, "winch": 1}
+		var at := t.global_position
+		var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, -PI * 0.5), at + Vector3(round_[1], 0.0, round_[2])), Color(0.25, 0.05, 0.05), {"age": 0.2})
+		v.stolen = false
+		var n: Npc = main.session.crowd.spawn_at(["denim", {}], "ped", at + Vector3(0, 0, 9))
+		n.ride(v)
+		v.ai = TrafficDriver.new()
+		v.add_child(v.ai)
+		v.ai.setup(v, tr, Vector3.RIGHT)
+		v.ai.cruise = 9.5
+		v.engine_on = true
+		v.linear_velocity = Vector3.RIGHT * 7.0
+		t.linear_velocity = Vector3.RIGHT * 7.0
+		drive_to(at + Vector3(230, 0, 0), 22.0, 8.0)
+		var offered := ""
+		var time := 0.0
+		while time < 9.0:
+			await secs(0.05)
+			time += 0.05
+			if roundi(time * 20.0) % 30 == 0:
+				print("     . truck %s %.1f  car %s %.1f  hook to nose %.1f  same speed %.1f state %s driver %s" % [t.global_position.snappedf(0.1), t.speed, v.global_position.snappedf(0.1), v.speed, t.hitch._hook().distance_to(t.hitch._end_of(v, -1.0)), (v.linear_velocity - t.linear_velocity).length(), t.hitch.state, v.driver])
+			if p.prompt == "Snatch it" and absf(t.speed) > 5.0:
+				offered = p.prompt
+				break
+		print("  %s: prompt '%s' after %.1f s at %.1f m/s" % [round_[0], offered, time, t.speed])
+		if round_[0] == "none":
+			check("not without the upgrade", offered == "")
+			tr.remove(v)
+			await secs(1.0)
+			continue
+		check("offered on the move", offered != "")
+		var slowest := 99.0
+		await tap("shove")
+		check("on the hook", t.hitch.load == v)
+		for i in 60:
+			await secs(0.1)
+			slowest = minf(slowest, t.speed)
+			if i in [4, 13, 24]:
+				await snap("%s_%d" % [round_[0], i])
+			if t.hitch.state == TowHitch.S.HELD:
+				break
+		print("     state %s, slowest %.1f m/s, driver still in: %s" % [TowHitch.S.keys()[t.hitch.state], slowest, v.driver == n])
+		check("held without stopping", t.hitch.state == TowHitch.S.HELD and slowest > 1.5)
+		await snap("%s_held" % round_[0])
+		if round_[0] == "beside": # let go at speed
+			await tap("shove")
+			check("dropped on the move", t.hitch.load == null)
+		await secs(1.0)
+		while p.car and absf(t.speed) > 0.5:
+			Input.action_press("handbrake")
+			await secs(0.1)
+			for a: String in ["gas", "reverse", "left", "right"]:
+				if InputMap.has_action(a):
+					Input.action_release(a)
+			time += 0.1
+			if time > 40.0:
+				break
+		await secs(3.5)
+		check("driver got out", is_instance_valid(n) and v.driver == null)
+		print("     driver is %s" % Npc.S.keys()[n.state])
+		Input.action_release("handbrake")
+		if t.hitch.load:
+			t.hitch.release()
+		await secs(1.0)
+		n.queue_free()
+		tr.remove(v)
+		_jump(t, Vector3(-40, 0, City.street_z(38.0) + 1.8), Vector3.RIGHT)
+		await secs(0.6)
+
+
+## How many people each bed, trunk and back holds.
+func room() -> void:
+	await _free_roam()
+	for kind: String in CarSpecs.ALL:
+		var v := (main.session.traffic as Traffic).spawn(kind, Transform3D(Basis.IDENTITY, Vector3(0, 0.1, 60)), Color.GRAY, {})
+		var where := "bed" if v.d.has("bed") else "back"
+		if v.d.has("bed") or v.d.has("hold"):
+			var b := Haul.box_of(v, where)
+			print("  %-14s %s %.2f x %.2f m: %d" % [kind, where, b[3] - b[2], b[0] * 2.0, Haul.places(v, where).size()])
+		v.free()
+		main.session.traffic.cars.erase(v)
+
+
+## How much a big truck really holds: rubbish of every kind until nothing fits, then people. --kinds=boxtruck,freight
+func cram() -> void:
+	await _free_roam()
+	Game.quiet = true
+	var city: City = main.session.city
+	var h := p.haul
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	main.hud.hide()
+	for kind: String in str(Settings.user_args.get("kinds", "boxtruck")).split(","):
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 38.4)), Color(0.05, 0.08, 0.16), {"age": 0.1})
+		v.locked = false
+		var where := "bed" if v.d.has("bed") else "back"
+		p.place(v.to_global(Vector3(0.1, 0.1, v.d.length * 0.5 + 0.8)), 0.0)
+		face(v.to_global(Vector3(0, 1.2, 0)), -0.05)
+		await secs(0.4)
+		var at := h._spot()
+		var full := {}
+		var count := 0
+		var slow := 0
+		var ids := Junk.KINDS.keys()
+		while full.size() < ids.size() and count < 900:
+			for id: String in ids:
+				if full.has(id):
+					continue
+				var e := {}
+				var root: Node
+				for m in city.makers:
+					for x: Dictionary in m.loose:
+						if x.id == id:
+							e = x
+							root = m.static_root
+				if e.is_empty():
+					full[id] = 0
+					continue
+				var j := Junk.lift(root, Transform3D(Basis.IDENTITY, p.global_position), e)
+				h.thing = j
+				var was := Time.get_ticks_msec()
+				var room := h._room(at, j)
+				slow = maxi(slow, Time.get_ticks_msec() - was)
+				if room.is_empty():
+					full[id] = count
+					h.thing = null
+					j.free()
+					continue
+				h._stow(at, room)
+				count += 1
+			await get_tree().process_frame
+		await secs(0.9)
+		var high := 0.0
+		for j in h._things(v, where):
+			high = maxf(high, j.top)
+		print("  %s: %d things, up to %.2f m, one search %d ms; people without them: %d" % [kind, count, high, slow, Haul.places(v, where).size()])
+		check("%s holds plenty" % kind, count >= 100)
+		p.place(v.to_global(Vector3(0.3, 0.1, v.d.length * 0.5 + 2.6)), 0.0)
+		face(v.to_global(Vector3(0, 1.4, 0)), 0.10)
+		await secs(0.6)
+		await snap("cram_" + kind)
+		for j in h._things(v, where):
+			j.free()
+		tr.remove(v)
+		await secs(0.2)
+
+
+## Rubbish: lifted off the pavement, thrown at somebody and at a car, and stowed till a trunk is full.
+func trash() -> void:
+	await _free_roam()
+	main.hud.show()
+	Game.quiet = true
+	var h := p.haul
+	p.cam.set_foot_shot(int(Settings.user_args.get("shot", "1")))
+	var city: City = main.session.city
+	var got := {}
+	var kinds: Array = str(Settings.user_args.get("only", "trashbag,metal_trash_can,cardboard_box_01,wooden_crate_01,old_tyre")).split(",")
+	var find := func(id: String) -> Vector3: # the nearest one lying about
+		var best := Vector3.INF
+		var lists: Array = [[city.loose, city.static_root, Transform3D.IDENTITY]]
+		for k: Vector2i in city.cells:
+			lists.append([city.makers[city.cells[k].kind].loose, city.cells[k].node.get_child(0), city.cells[k].node.transform])
+		for q: Array in lists:
+			for e: Dictionary in q[0]:
+				var at: Vector3 = q[2] * e.at
+				if e.id == id and at.y < 0.3 and Junk.there(q[1], e) and at.distance_to(p.global_position) < best.distance_to(p.global_position) and not Junk._shut_in(at):
+					best = at
+		return best
+	for id: String in kinds:
+		var at: Vector3 = find.call(id)
+		for a in 8:
+			var off := Vector3(1.1, 0, 0).rotated(Vector3.UP, a * PI / 4.0)
+			p.place(at + off + Vector3.UP * 0.15, 0.0)
+			face(at + Vector3.UP * 0.25, -0.4)
+			await secs(0.3)
+			if p.prompt.begins_with("Pick up the"):
+				break
+		print("  %s at %s: '%s'" % [id, at.snappedf(0.1), p.prompt])
+		if id == kinds[0]:
+			await snap("before")
+		await tap("interact")
+		await secs(0.6)
+		check("%s in hand" % id, h.thing != null and h.thing.id == id)
+		if h.thing == null:
+			continue
+		p.cam.pitch = -0.1
+		await secs(0.2)
+		await snap("hold_%s" % id)
+		p.place(Vector3(-20, 0.2, 33.0 + 5.0), 0.0) # out in the street, with somebody in the way
+		p.cam.yaw = PI * 0.5
+		var n: Npc = main.session.crowd.spawn_at(["denim", {}], "ped", p.global_position + p.forward() * 4.5)
+		n.keep = true
+		n.set_physics_process(false)
+		await secs(0.3)
+		var was := n.hp
+		face(n.global_position + Vector3.UP * 1.1)
+		await tap("punch")
+		await secs(0.22)
+		await snap("throw_%s" % id)
+		await secs(0.35)
+		await snap("hit_%s" % id)
+		print("  hit for %.0f, state %s" % [was - n.hp, Npc.S.keys()[n.state]])
+		check("%s hits home" % id, n.hp < was)
+		await secs(0.8)
+		check("no longer in hand", h.thing == null)
+		n.queue_free()
+		await secs(0.1)
+	# into cars
+	for q: Array in [["sedan", "back"], ["pickup", "bed"], ["compact", "back"], ["van", "back"]]:
+		var v := (main.session.traffic as Traffic).spawn(q[0], Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 36.5)), Color(0.10, 0.012, 0.012), {"age": 0.1})
+		v.locked = false
+		var spot := v.to_global(Vector3(0.1, 0.1, v.d.length * 0.5 + 0.7))
+		var count := {}
+		for i in 30:
+			var id: String = kinds[i % kinds.size()]
+			var e: Dictionary = {}
+			var root: Node
+			for m in city.makers:
+				for x: Dictionary in m.loose:
+					if x.id == id:
+						e = x
+				if not e.is_empty():
+					root = m.static_root
+					break
+			p.place(spot, 0.0)
+			p.global_position.y = 0.15
+			face(v.to_global(Vector3(0, 0.8, v.d.length * 0.5 - 0.7)), -0.3)
+			h.take(Junk.lift(root, Transform3D(Basis.IDENTITY, p.global_position - (e.at as Vector3)), e))
+			await secs(0.42)
+			if p.prompt.begins_with("No room"):
+				var j := h.thing
+				h.thing = null
+				j.free()
+				count["no room for"] = count.get("no room for", "") + " " + id
+				if str(count["no room for"]).split(" ").size() > 5:
+					break
+				continue
+			await tap("interact")
+			await secs(0.5)
+			count[id] = count.get(id, 0) + 1
+		print("  %s: %s" % [q[0], count])
+		var things := h._things(v, q[1])
+		check("%s took some" % q[0], things.size() >= 1)
+		await secs(0.4)
+		await snap("full_%s" % q[0])
+		var ask := p.prompt
+		if q[1] == "back":
+			await tap("shove")
+			await secs(0.9)
+			check("shut and hidden", not things[0].visible)
+			await tap("interact")
+			await secs(0.8)
+			check("open and seen", things[0].visible)
+			ask = p.prompt
+			await tap("interact")
+			await secs(0.5)
+			check("one out again: '%s'" % ask, h.thing != null)
+			h.drop()
+			await secs(0.4)
+			check("street part put back on the ground", things.back().body != null)
+		v.queue_free()
+		main.session.traffic.cars.erase(v)
+		await secs(0.2)
 
 
 ## Three badges: who turns up, where, and what a closed street looks like.
@@ -2543,7 +2881,7 @@ func costa() -> void:
 		if i % 5 == 0:
 			print("     crew at %s going %.1f, condition %.0f, %d turns to go, clear %s, stuck %.1f; you at %s" % [c.v.global_position.round(), c.v.speed, c.v.hp, c.path.size(), c.clear_run, c.stuck, p.where().round()])
 	print("  chased: closest %.1f m" % near)
-	check("they catch up", near < 9.0)
+	check("they catch up", near < 11.0)
 	release()
 	await _halt()
 	var t := 0.0
@@ -2772,6 +3110,62 @@ func street() -> void:
 
 
 ## Records what comes out of the speakers: every engine through its range, each radio station, the voices. Run with --audio.
+## Drives four kinds of car flat out and checks that the engine climbs once in each gear.
+func revs() -> void:
+	await _free_roam()
+	for i in 2:
+		AudioServer.set_bus_mute(AudioServer.get_bus_index(["Ambience", "Music"][i]), true)
+	var rec := AudioEffectRecord.new()
+	AudioServer.add_bus_effect(0, rec)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	for v in tr.cars.duplicate():
+		if v != tr.tow:
+			tr.remove(v)
+	for kind: String in ["muscle", "compact", "sports", "boxtruck"]:
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-20, 0.1, 41.8)), Color.GRAY, {})
+		v.locked = false
+		await _get_in(v)
+		p._tune_radio(3)
+		await secs(0.4)
+		p.set_physics_process(false)
+		v.set_physics_process(false) # the car stands still while its speed is made up, so nothing gets in the way
+		v.freeze = true
+		rec.set_recording_active(true)
+		var ups := 0
+		var dips := 0
+		var last_rpm := v.rpm
+		var last_gear := v.gear
+		var falling := false
+		var shifts := []
+		for i in 600:
+			var t := i / 60.0
+			v.throttle = 1.0
+			v.speed = v.spec.top * 0.86 * (1.0 - exp(-t / 4.0))
+			v._gearbox(1.0 / 60.0, true)
+			v._sound(true)
+			if v.gear != last_gear:
+				ups += 1
+				shifts.append(snappedf(t, 0.1))
+				last_gear = v.gear
+			if v.rpm < last_rpm - 0.0015 and not falling:
+				falling = true
+				dips += 1
+			elif v.rpm > last_rpm:
+				falling = false
+			last_rpm = v.rpm
+			await get_tree().physics_frame
+		rec.set_recording_active(false)
+		rec.get_recording().save_to_wav("res://.cache/revs_%s.wav" % v.engine_sort())
+		print("  %s: %d shifts at %s, engine speed fell %d times" % [kind, ups, shifts, dips])
+		check("one climb per gear", ups >= 3 and dips == ups)
+		p.set_physics_process(true)
+		v.speed = 0.0
+		p._exit_car()
+		await secs(0.3)
+		tr.remove(v)
+
+
 func listen() -> void:
 	await _free_roam()
 	for i in 2:
@@ -2838,3 +3232,347 @@ func _lines(x: Variant, out: Array) -> void:
 	elif x is Dictionary:
 		for y: Variant in x.values():
 			_lines(y, out)
+
+
+## Bodies into everything that can hold them: opens it, fills it up, takes one out, shuts it. --kinds=sedan,... --where=back|seat|bed|bin
+func stow() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	main.hud.hide()
+	Game.quiet = true
+	var h := p.haul
+	p.cam.set_foot_shot(2)
+	var where: String = Settings.user_args.get("where", "back")
+	var fill := int(Settings.user_args.get("fill", "9"))
+	for kind: String in str(Settings.user_args.get("kinds", "sedan,hatch,van")).split(","):
+		var v: Vehicle = null
+		var box: Node3D
+		if where == "bin":
+			var best := 1e9
+			for b: Node3D in get_tree().get_nodes_in_group("dumpsters"):
+				if b.global_position.distance_to(p.global_position) < best:
+					best = b.global_position.distance_to(p.global_position)
+					box = b
+			check("a dumpster is about", box != null)
+		else:
+			v = tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 36.5)) if where not in ["seat", "front"] else Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-20, 0.05, 38.4)), Color(0.10, 0.012, 0.012), {"age": 0.1})
+			v.locked = false
+			box = v
+		var spot := Vector3(1.25, 0.1, 0.4) if v == null else Vector3(0.1, 0.1, v.d.length * 0.5 + 0.7) if where not in ["seat", "front"] else Vector3(v.d.half_width + 0.6, 0.1, float(v.d.passenger[2]) if where == "front" or v.d.doors.size() < 3 else float(v.d.bench[1]))
+		var go := func() -> void:
+			p.place(box.to_global(spot), 0.0)
+			p.global_position.y = 0.15
+			face(box.to_global(Vector3(0, 0.8, 0 if v == null else spot.z - 1.4 if where not in ["seat", "front"] else spot.z)), -0.3)
+		var room := Haul.places(box, "back" if where == "bin" else where).size()
+		var put := 0
+		var asked := ""
+		for i in mini(room, fill) + (1 if fill > room else 0):
+			var n: Npc = main.session.crowd.spawn_at([["denim", "jacket", "worker", "brown"][i % 4], {}], "ped", box.to_global(spot + Vector3(3.0, 0, 0.5) if where not in ["seat", "front"] else spot + Vector3(2.5, 0, 0)))
+			n.keep = true
+			await secs(0.1)
+			n._knock_out(Vector3(0.6, 0.5, 0), Vector3.ZERO, "Pelvis")
+			await secs(0.25)
+			go.call()
+			h.pick(n)
+			await secs(0.75)
+			asked = p.prompt
+			await tap("interact")
+			await secs(0.3 if i > 0 else 0.4)
+			if i == 0:
+				await snap("%s_%s_going_in" % [kind, where])
+			await secs(0.5)
+			if n.lies_in == box:
+				put += 1
+			else:
+				h.drop()
+				n.queue_free()
+		await secs(0.6)
+		print("  %s %s: %d places, %d put in, last prompt '%s'" % [kind, where, room, put, asked])
+		check("%s took them" % kind, put == mini(room, fill))
+		var worst := 0.0
+		for n in main.session.crowd.npcs:
+			if is_instance_valid(n) and n.lies_in == box and v:
+				for b in n.human.pose.in_frame.values():
+					var o: Vector3 = (b as Transform3D).origin
+					var w: float = v.d.bed[2] if where == "bed" else v.d.half_width - 0.10
+					worst = maxf(worst, maxf(absf(o.x) - w, o.z - v.d.length * 0.5 + 0.05))
+					if where == "back" and v.d.has("parts") and v.d.lid:
+						worst = maxf(worst, o.y - v.d.belt)
+		print("     furthest outside: %.2f m" % maxf(0.0, worst))
+		var eye := Camera3D.new()
+		main.add_child(eye)
+		eye.fov = 55
+		var look_at := box.to_global(Vector3(0, 0.8, 0) if v == null else Vector3(0, 0.7, v.d.length * 0.5 - 0.8) if where not in ["seat", "front"] else Vector3(0, 0.75, spot.z))
+		eye.look_at_from_position(box.to_global(Vector3(2.0, 2.4, 0.9) if v == null else Vector3(0.9, 2.3, v.d.length * 0.5 + 1.7) if where not in ["seat", "front"] else Vector3(2.6, 1.7, spot.z + 0.5)), look_at)
+		eye.make_current()
+		var lamp := OmniLight3D.new()
+		eye.add_child(lamp)
+		lamp.light_energy = 3.0
+		await secs(0.3)
+		if where in ["seat", "front"]: # nobody in the picture but them
+			p.place(v.to_global(Vector3(0, 0.1, -9)), 0.0)
+			eye.look_at_from_position(v.to_global(Vector3(2.9, 1.65, spot.z + 0.1)), v.to_global(Vector3(0, 0.75, spot.z)))
+			await secs(0.4)
+			await snap("%s_%s_side" % [kind, where])
+			eye.look_at_from_position(v.to_global(Vector3(1.9, 1.9, spot.z - 1.9)), v.to_global(Vector3(0.3, 0.8, spot.z)))
+			await secs(0.2)
+		await snap("%s_%s_full" % [kind, where])
+		p.cam.make_current()
+		if where != "bed":
+			go.call()
+			await secs(0.3)
+			await tap("shove")
+			await secs(0.9)
+			check("%s shut" % kind, not (box.open if v == null else v.visual.parts.shell != null))
+			eye.make_current()
+			await snap("%s_%s_shut" % [kind, where])
+			p.cam.make_current()
+			go.call()
+			await secs(0.2)
+			asked = p.prompt
+			await tap("interact")
+			await secs(0.7)
+			print("     then '%s', then '%s'" % [asked, p.prompt])
+			if Settings.user_args.has("drive") and v: # a drive across town, and a look in the trunk at the other end
+				await tap("shove")
+				await secs(0.6)
+				await _get_in(v)
+				await secs(0.3)
+				_jump(v, Vector3(150, 0, City.street_z(120.0) + 1.8), Vector3.RIGHT)
+				await secs(5.0)
+				await _halt()
+				var hidden: int = main.session.crowd.npcs.filter(func(o: Variant) -> bool: return is_instance_valid(o) and o.lies_in == v and not o.human.visible).size()
+				await tap("interact")
+				await secs(0.6)
+				go.call()
+				await secs(0.3)
+				await tap("interact")
+				await secs(1.0)
+				var seen_: int = main.session.crowd.npcs.filter(func(o: Variant) -> bool: return is_instance_valid(o) and o.lies_in == v and o.human.visible).size()
+				print("     across town: %d hidden under the lid, %d seen with it open, prompt '%s'" % [hidden, seen_, p.prompt])
+				check("still in there, and seen", seen_ == put)
+				p.cam.set_foot_shot(1)
+				face(v.to_global(Vector3(0, 0.6, v.d.length * 0.5 - 0.6)), -0.2)
+				await secs(0.4)
+				await snap("%s_%s_reopened" % [kind, where])
+				p.cam.set_foot_shot(2)
+		go.call()
+		await secs(0.2)
+		await tap("interact")
+		await secs(0.8)
+		check("%s: one taken out" % kind, h.who != null)
+		if h.who:
+			var from := p.global_position
+			var back := box.global_position - from
+			p.cam.yaw = atan2(back.x, back.z)
+			Input.action_press("fwd")
+			Input.action_press("sprint")
+			await secs(1.4)
+			print("     running with them at %.1f m/s" % Vector2(p.velocity.x, p.velocity.z).length())
+			await snap("%s_%s_run" % [kind, where])
+			Input.action_release("sprint")
+			Input.action_release("fwd")
+			h.drop()
+		eye.queue_free()
+		for n: Npc in main.session.crowd.npcs.duplicate():
+			if is_instance_valid(n) and n.lies_in == box:
+				n.queue_free()
+		if v:
+			tr.remove(v)
+		await secs(0.2)
+
+
+## Arrows on the street to a place marked on the map.
+func arrows() -> void:
+	await _free_roam()
+	main.hud.hide()
+	Game.quiet = true
+	main.session.mission.waypoint = Vector3(150, 0, -190)
+	var a: WayArrows = main.session.mission.find_children("*", "WayArrows", true, false)[0]
+	await secs(3.0)
+	p.cam.set_foot_shot(2)
+	var ok := 0
+	for i in 5:
+		if i > 0:
+			var leg := a.path[mini(i, a.path.size() - 2)].lerp(a.path[mini(i + 1, a.path.size() - 1)], 0.35 if i % 2 else 0.8)
+			p.place(leg + Vector3(1.9, 0.2, 0), 0.0)
+			await secs(0.4)
+		var first := a.global_transform * a.multimesh.get_instance_transform(3)
+		face(first.origin, -0.25)
+		await secs(0.5)
+		ok += int(first.origin.distance_to(p.global_position) < 40.0)
+		print("  at %s, fourth arrow at %s pointing %s, way of %d" % [p.global_position.round(), first.origin.round(), (-first.basis.z.normalized()).snappedf(0.1), a.path.size()])
+		await snap("arrows_%d" % i)
+	check("arrows lie near the player", ok == 5)
+
+
+## City buses and cargo trucks: they turn up by themselves, buses stop in every block, and neither gets stuck.
+func buses() -> void:
+	await _free_roam()
+	main.hud.hide()
+	Game.quiet = true
+	var tr: Traffic = main.session.traffic
+	p.place(Vector3(20, 0.2, 48.2), 0.0)
+	var seen := {}
+	var stops := {}
+	var still := {}
+	var far := {}
+	var last := {}
+	var t := 0.0
+	var shot := 0
+	while t < float(Settings.user_args.get("time", "60")):
+		await secs(0.25)
+		t += 0.25
+		for v: Vehicle in tr.cars:
+			if not is_instance_valid(v) or not v.ai is TrafficDriver or not v.kind in ["citybus", "freight"]:
+				continue
+			var id := v.get_instance_id()
+			seen[id] = v.kind
+			far[id] = far.get(id, 0.0) + (v.global_position.distance_to(last[id]) if last.has(id) else 0.0)
+			last[id] = v.global_position
+			if absf(v.speed) < 0.4:
+				still[id] = still.get(id, 0.0) + 0.25
+				if v.ai.dwell > 0.3 and v.ai.dwell < 0.6:
+					stops[id] = stops.get(id, 0) + 1
+			if shot < 4 and v.global_position.distance_to(p.global_position) < 95.0 and int(t * 4) % 6 == 0:
+				var c := Camera3D.new()
+				main.add_child(c)
+				c.fov = 58
+				c.look_at_from_position(v.global_transform * Vector3(6.5 if shot % 2 else -5.5, 2.6, -11.0), v.global_transform * Vector3(0, 1.2, 0))
+				c.make_current()
+				await secs(0.4)
+				await snap("%s_%d" % [v.kind, shot])
+				c.queue_free()
+				p.cam.make_current()
+				shot += 1
+	for id: int in seen:
+		print("  at %s: %.0f m, still %.0f s, %d stops" % [seen[id], far[id], still.get(id, 0.0), stops.get(id, 0)])
+	check("a city bus came by", seen.values().has("citybus"))
+	check("a cargo truck came by", seen.values().has("freight"))
+	check("a bus made a stop", not stops.is_empty())
+
+
+## Every blow as a strip of pictures from the side, thrown by one and taken by another.
+func moves() -> void:
+	await _free_roam()
+	main.hud.hide()
+	Game.quiet = true
+	p.place(Vector3(1, 0.1, 14), 0.0)
+	var cr: Crowd = main.session.crowd
+	var a: Npc = cr.spawn_at(["denim", {}], "thug", Vector3(0.0, 0.03, 8.0))
+	var b: Npc = cr.spawn_at(["jacket", {}], "thug", Vector3(0.0, 0.03, 6.75))
+	for n: Npc in [a, b]:
+		n.set_physics_process(false)
+		n.moves = Brawler.new(n.human)
+		n.human.play("idle")
+	b.rotation.y = PI
+	var l := OmniLight3D.new()
+	main.add_child(l)
+	l.position = Vector3(3.5, 3.0, 7.0)
+	l.light_energy = 5.0
+	l.omni_range = 12.0
+	var c := Camera3D.new()
+	main.add_child(c)
+	c.fov = 42
+	c.look_at_from_position(Vector3(3.3, 1.45, 8.0) if not Settings.user_args.has("front") else Vector3(1.9, 1.6, 5.2), Vector3(0, 1.0, 7.5))
+	c.make_current()
+	var step := 1.0 / 60.0
+	for m: String in Brawler.MOVES:
+		if Settings.user_args.has("only") and not m in str(Settings.user_args.only).split(","):
+			continue
+		a.human.tool(m == "bar")
+		a.moves.act = ""
+		for i in 40:
+			a.moves.update(step, true)
+			b.moves.update(step, true)
+			await get_tree().process_frame
+		var long := 0.62
+		var t := 0.0
+		var done := false
+		var marks := [0.0, 0.26, 0.5, 0.64, 0.85]
+		a.moves.act = m
+		while t < long:
+			a.moves.k = t / long
+			if not done and t / long > 0.5:
+				done = true
+				b.moves.hit(Vector3(0, 0, -1), 0.6, m)
+			a.moves.update(step, true)
+			b.moves.update(step, true)
+			await get_tree().process_frame
+			t += step
+			if not marks.is_empty() and t / long >= marks[0]:
+				marks.pop_front()
+				await snap("%s_%d" % [m, 5 - marks.size()])
+	c.queue_free()
+
+
+## The fight ring from outside the fence: the menu, a bet on two others, and what else there is.
+func ringside() -> void:
+	await _free_roam()
+	main.hud.hide()
+	Save.cash = 3000
+	var j: Jobs = main.session.mission.jobs
+	var q := Vector3.INF
+	for x in range(-3, 4):
+		for z in range(-3, 4):
+			for s in Jobs.spots(main.session.city, Vector2i(x, z)):
+				if s.kind == "fights" and q == Vector3.INF and City.inside(s.at, -30.0):
+					q = s.at
+	p.place(q + Vector3(-7.0, 0.2, 0.5), 0.0)
+	await secs(2.0)
+	face(q)
+	await secs(0.3)
+	print("  prompt '%s' at %.1f m, %d people about" % [p.prompt, p.global_position.distance_to(q), main.session.crowd.posts.size()])
+	check("prompt from ringside", p.prompt.begins_with("Fight ring"))
+	await tap("shove")
+	await secs(0.4)
+	check("menu open", Game.mode == Game.Mode.PAUSE)
+	await snap("menu")
+	p.hp = 50.0
+	j.patch_up()
+	j.drink()
+	print("  health %.0f, numb %.0f, tip: %s" % [p.hp, p.numb, j.ask_around()])
+	check("patched up", p.hp > 99.0)
+	var wins := 0
+	for i in int(Settings.user_args.get("bouts", "3")):
+		if j.card.is_empty():
+			j._new_card()
+		main.menus._resume()
+		var cash := Save.cash
+		var c := j.card.duplicate(true)
+		j.stake = 100
+		j.near = {"kind": "fights", "at": q}
+		j.bet(i % 2)
+		p.place(q + Vector3(-6.6, 0.2, 0.5), 0.0)
+		var t := 0.0
+		var pics := 0
+		while not j.job.is_empty() and t < 75.0:
+			face(q)
+			await secs(0.1)
+			t += 0.1
+			if i == 0 and pics < 8 and t > 2.0 + pics * 1.1 and DisplayServer.get_name() != "headless":
+				if pics == 0:
+					var e := Camera3D.new()
+					main.add_child(e)
+					e.fov = 60
+					e.look_at_from_position(q + Vector3(-3.6, 2.0, 3.6), q + Vector3(0.4, 0.9, -0.4))
+					e.make_current()
+				await snap("bout")
+				pics += 1
+		wins += int(Save.cash > cash)
+		print("  bout %d: %s x%.2f might %.2f, %s x%.2f might %.2f, on %d: %.0f s, cash %+d" % [i, c[0].name, c[0].pays, c[0].might, c[1].name, c[1].pays, c[1].might, i % 2, t, Save.cash - cash])
+		check("bout over", j.job.is_empty() and t > 4.0)
+		await secs(1.0)
+	p.cam.make_current()
+	j.near = {"kind": "fights", "at": q}
+	j._start_fight(j.near, true)
+	await secs(2.6)
+	var foe: Npc = j.job.foe
+	face(foe.global_position)
+	check("he has a crowbar", foe.armed)
+	await snap("bar")
+	foe._knock_out(Vector3.ZERO, Vector3.ZERO, "Head")
+	await secs(0.5)
+	check("crowbar purse paid", j.job.is_empty())

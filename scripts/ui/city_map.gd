@@ -370,7 +370,7 @@ func _draw_pins() -> void:
 			continue
 		var to := Vector2(q[0].x, q[0].z)
 		var line := PackedVector2Array()
-		for k: Vector2 in _way(me, to):
+		for k: Vector2 in way(me, to):
 			line.append(to_screen(k))
 		pins.draw_polyline(line, Color(INK, 0.8), 9.0, true)
 		pins.draw_polyline(line, q[1], 5.0, true)
@@ -451,7 +451,7 @@ func _place_pin(q: Vector2, text: String, tint: Color, frame: Rect2, always := f
 
 
 ## A route along the streets: out to the nearest street, along it, one corner, and in.
-func _way(a: Vector2, b: Vector2) -> Array[Vector2]:
+static func way(a: Vector2, b: Vector2) -> Array[Vector2]:
 	var on_road := func(q: Vector2) -> Vector2:
 		var ax := clampf(City.avenue_x(q.x), -City.EX, City.EX)
 		var az := clampf(City.street_z(q.y), -City.EZ, City.EZ)

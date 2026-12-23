@@ -117,3 +117,33 @@ static func flat(hip: Vector3, way: int, tight: bool) -> Dictionary:
 		p.Rt = Vector3(0.30, 0.66, 0.70)
 		p.Rc = Vector3(0.10, -0.80, 0.60)
 	return p
+
+
+## On one side with the knees pulled up, head toward +x and face toward +z: for a trunk.
+static func curled(hip: Vector3, way: int) -> Dictionary:
+	var w := 0.10 if way % 2 == 0 else -0.08
+	return {"hip": hip, "up": Vector3(1, 0.02, 0.10), "front": Vector3(-0.10, 0.30 + w, 1), "spine": Vector3(0.93, 0.05, 0.30), "head": Vector3(0.72, -0.05, 0.62),
+		"Lu": Vector3(-0.35, -0.10, 0.90), "Lf": Vector3(0.62, 0.02, 0.60), "Ru": Vector3(-0.55, 0.22, 0.72), "Rf": Vector3(-0.15, -0.30, 0.85),
+		"Lt": Vector3(0.42, 0.06, 0.90), "Lc": Vector3(-0.92, -0.04, -0.30), "Rt": Vector3(0.22, 0.20 + w, 0.95), "Rc": Vector3(-0.90, -0.16, -0.36)}
+
+
+## Out cold in a car seat, facing -z: the first against the backrest with the chin down, the next on their lap, folded forward.
+## Under a low roof (low = 1) they sag further, the first toward the middle of the car.
+static func slumped(hip: Vector3, way: int, low := 0.0) -> Dictionary:
+	if way % 2 == 0:
+		return {"hip": hip, "up": Vector3(0.04, 0.96, 0.26), "front": Vector3(0, 0.26, -0.96), "spine": Vector3(0.10, 0.97, 0.18).lerp(Vector3(-0.44, 0.78, 0.12), low), "head": Vector3(0.40, 0.78, -0.46).lerp(Vector3(-0.72, 0.36, -0.55), low),
+			"Lu": Vector3(-0.24, -0.92, -0.20), "Lf": Vector3(0.22, -0.40, -0.88), "Ru": Vector3(0.20, -0.95, -0.14), "Rf": Vector3(-0.10, -0.62, -0.78),
+			"Lt": Vector3(-0.18, 0.05, -1), "Lc": Vector3(-0.02, -0.92, -0.32), "Rt": Vector3(0.18, 0.03, -1), "Rc": Vector3(0.05, -0.94, -0.26)}
+	return {"hip": hip, "up": Vector3(0.05, 0.86, -0.50), "front": Vector3(0, -0.50, -0.86), "spine": Vector3(0.16, 0.66, -0.72).lerp(Vector3(0.12, 0.30, -0.95), low), "head": Vector3(0.30, -0.10, -0.94).lerp(Vector3(0.20, -0.62, -0.76), low),
+		"Lu": Vector3(-0.22, -0.96, -0.16), "Lf": Vector3(0.10, -0.92, -0.36), "Ru": Vector3(0.16, -0.97, -0.10), "Rf": Vector3(-0.06, -0.96, -0.26),
+		"Lt": Vector3(-0.30, -0.02, -0.95), "Lc": Vector3(-0.06, -0.96, -0.20), "Rt": Vector3(0.26, -0.04, -0.96), "Rc": Vector3(0.05, -0.97, -0.16)}
+
+
+## On the back across a car seat, head toward -x, legs hanging off the front edge (-z).
+static func on_seat(hip: Vector3, way: int) -> Dictionary:
+	var p := {"hip": hip, "up": Vector3(-1, 0.06, 0), "front": Vector3(0, 1, -0.25), "spine": Vector3(-0.98, 0.12, 0.05), "head": Vector3(-0.90, 0.32, -0.10),
+		"Lu": Vector3(0.75, -0.10, -0.55), "Lf": Vector3(0.70, 0.12, -0.30), "Ru": Vector3(0.62, -0.05, 0.20), "Rf": Vector3(0.55, 0.45, -0.60),
+		"Lt": Vector3(0.62, 0.42, -0.62), "Lc": Vector3(0.10, -0.92, -0.30), "Rt": Vector3(0.80, 0.52, -0.20), "Rc": Vector3(0.12, -0.95, -0.12)}
+	if way % 2 == 1:
+		p.head = Vector3(-0.92, 0.05, -0.38)
+	return p

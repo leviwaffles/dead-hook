@@ -38,7 +38,6 @@ var facing := 0.0
 var reported_heat := 0.0
 var stuck := 0.0
 var dodge := 0.0
-var flinch := 0.0
 var spoke := 0.0
 var down_age := 0.0
 var lod := 0
@@ -47,7 +46,14 @@ var voice := 0               # which of the recorded voices this person has
 var breath := 0.0
 var keep := false            # the story needs this one
 var held := false            # out cold, and carried or loaded into something
-var lies_in: Vehicle         # the bed, trunk or van they lie in
+var lies_in: Node3D          # the vehicle or dumpster they lie in
+var lies_at := ""            # which part of it: bed, back, seat or front
+var lies_no := 0             # which place there
+var moves: Brawler           # how the body fights
+var blow := "jab"            # the punch being thrown
+var string := 0              # punches left in this flurry
+var foe: Npc                 # someone other than the player to fight
+var might := 1.0             # how hard they hit
 
 
 func setup(c: Crowd, look: Array, r: String) -> void:
@@ -67,7 +73,7 @@ func setup(c: Crowd, look: Array, r: String) -> void:
 	add_child(human)
 	human.setup(look[0], look[1])
 	human.pose.hide_head = false
-	voice = 4 if (look[0] as String).begins_with("woman") else randi() % 4
+	voice = randi_range(4, 6) if (look[0] as String).begins_with("woman") else randi() % 4
 	pace = randf_range(1.15, 1.6)
 	courage = randf()
 	hp = randf_range(45.0, 70.0)
@@ -120,7 +126,7 @@ func _physics_process(dt: float) -> void:
 		if down_age > 5.0 and down_age - dt <= 5.0:
 			human.settle()
 		for t: float in [2.2, 6.5]:
-			if down_age > t and down_age - dt <= t and dist_to_player() < 14.0 and voice < 4:
+			if down_age > t and down_age - dt <= t and dist_to_player() < 14.0:
 				Sfx.voice("moan", voice, human.rag_pos(), -13.0)
 		return
 	lod += 1
@@ -128,12 +134,11 @@ func _physics_process(dt: float) -> void:
 	breath = maxf(0.0, breath - dt)
 	cover = maxf(0.0, cover - dt)
 	timer -= dt
-	flinch = lerpf(flinch, 0.0, 1.0 - exp(-dt * 7.0))
-	human.pose.lean = Vector3(-flinch, 0, flinch * 0.3)
 	if stun > 0.0:
 		stun -= dt
 		_move(Vector3.ZERO, 0.0, dt)
 		human.play("idle")
+		_body(dt)
 		return
 	match state:
 		S.WALK:
@@ -151,6 +156,37 @@ func _physics_process(dt: float) -> void:
 			_brawl(dt)
 		S.PURSUE:
 			_pursue(dt)
+	_body(dt)
+
+
+func _body(dt: float) -> void:
+	if state == S.DOWN or not human.rag.is_empty():
+		return
+	var on := state in [S.FIGHT, S.PURSUE] and (swing >= 0.0 or _gap() < 3.2)
+	if moves == null:
+		if not on and stun <= 0.0:
+			return
+		moves = Brawler.new(human)
+	if not on and moves.w > 0.0 and moves.w - dt * 3.0 <= 0.0:
+		human.free_arm("L")
+		human.free_arm("R")
+	moves.act = blow if swing >= 0.0 else ""
+	moves.k = clampf(swing / (0.92 if armed else 0.78), 0.0, 1.0)
+	moves.guard = cover > 0.0
+	moves.update(dt, on)
+
+
+## Fists up, for whoever stands round a fight.
+func cheer(seconds: float) -> void:
+	if state != S.WAIT:
+		return
+	if moves == null:
+		moves = Brawler.new(human)
+	moves.cheer = seconds
+
+
+func _gap() -> float:
+	return global_position.distance_to(foe.global_position) if is_instance_valid(foe) else dist_to_player()
 
 
 func _walk(dt: float) -> void:
@@ -216,6 +252,17 @@ func _start_fight() -> void:
 
 
 func _brawl(dt: float) -> void:
+	if foe != null:
+		if not is_instance_valid(foe) or foe.state == S.DOWN:
+			foe = null
+			swing = -1.0
+			state = S.WAIT
+			timer = 7.0 # takes the applause, then goes home
+			moves.cheer = 6.0
+			return
+		timer = 20.0
+		_close_in(foe, dt, 3.4)
+		return
 	var p := Game.player()
 	if p == null or not Game.playing() or (timer <= 0.0 and dist_to_player() > 4.0) or dist_to_player() > 30.0:
 		_calm()
@@ -227,7 +274,7 @@ func _brawl(dt: float) -> void:
 
 
 ## Runs at the player, keeps a boxer's distance, circles, and swings.
-func _close_in(p: Player, dt: float, speed: float) -> void:
+func _close_in(p: Node3D, dt: float, speed: float) -> void:
 	var to := p.global_position - global_position
 	to.y = 0.0
 	var gap := to.length()
@@ -237,43 +284,41 @@ func _close_in(p: Player, dt: float, speed: float) -> void:
 		_gait(speed if gap > 2.4 else 1.7)
 	else:
 		var side := dir.cross(Vector3.UP) * signf(sin(float(get_instance_id() % 97) + Time.get_ticks_msec() * 0.0006))
-		_move((side * 0.6 - dir * (0.8 if gap < 0.95 else 0.0)), 0.8, dt)
+		_move((side * 0.6 - dir * (0.8 if gap < 0.95 else 0.0)) if swing < 0.0 else dir * (0.5 if gap > 1.0 else 0.0), 0.8, dt)
 		human.play("idle", 1.4)
 	_turn_to(p.global_position, dt)
 	_swing(p, gap, dt)
 
 
-func _swing(p: Player, gap: float, dt: float) -> void:
-	var guard := {"L": Vector3(-0.13, 1.40, -0.36), "R": Vector3(0.15, 1.36, -0.28)}
+func _swing(p: Node3D, gap: float, dt: float) -> void:
 	if swing >= 0.0:
 		swing += dt
 		var k := swing / (0.92 if armed else 0.78) # slow enough to read: a block at the last moment turns it aside
-		var wind := smoothstep(0.0, 0.38, k) * (1.0 - smoothstep(0.38, 0.5, k))
-		var reach := smoothstep(0.38, 0.54, k) * (1.0 - smoothstep(0.6, 1.0, k))
-		var o := 1.0 if swing_side == "R" else -1.0
-		guard[swing_side] = (guard[swing_side] as Vector3).lerp(Vector3(0.0, 1.52, -0.78), reach) + Vector3(o * 0.12, 0.02, 0.26) * wind
-		human.pose.twist = o * (wind * 0.35 - reach * 0.45)
 		if not swing_hit and k > 0.5:
 			swing_hit = true
 			if gap < 1.65:
-				p.take_hit(randf_range(8.0, 12.0) * (1.25 if role == "cop" else 1.0) * (1.6 if armed else 1.0), global_position, self)
+				var hurt := randf_range(8.0, 12.0) * (1.25 if role == "cop" else 1.0) * (1.6 if armed else 1.0) * might
+				if p is Player:
+					p.take_hit(hurt, global_position, self)
+				else:
+					(p as Npc).take_hit(hurt, global_position, false, false, armed, blow, self)
 		if k >= 1.0:
 			swing = -1.0
-			next_swing = randf_range(0.45, 1.3) * (0.8 if Game.hostility > 0.5 else 1.0)
-	else:
-		if cover > 0.0: # both arms up in front of the face
-			guard = {"L": Vector3(-0.09, 1.55, -0.27), "R": Vector3(0.09, 1.53, -0.25)}
-		next_swing -= dt
-		if next_swing <= 0.0 and gap < 1.6:
-			cover = 0.0
-			swing = 0.0
-			swing_hit = false
-			swing_side = "R" if armed else ("L" if swing_side == "R" else "R")
-	for s: String in guard:
-		if s == "R" and human.umbrella:
-			continue
-		var o := 1.0 if s == "R" else -1.0
-		human.arm(s, guard[s], 1.0, {"fist": 1.0, "dir": Vector3(-o * 0.2, 0.7, -0.7), "palm": Vector3(-o, 0, 0), "pole": Vector3(o * 0.6, -1.0, 0.1)})
+			string -= 1
+			next_swing = 0.1 if string > 0 else randf_range(0.45, 1.3) * (0.8 if Game.hostility > 0.5 else 1.0)
+		return
+	next_swing -= dt
+	if next_swing <= 0.0 and gap < 1.6:
+		cover = 0.0
+		swing = 0.0
+		swing_hit = false
+		if string <= 0:
+			string = 2 if randf() < 0.3 else 1
+			blow = ["jab", "jab", "cross", "hook", "body"].pick_random()
+		else: # one punch leads to another from the other side
+			blow = {"jab": "cross", "cross": "hook", "hook": "upper", "body": "hook"}.get(blow, "jab")
+		if armed:
+			blow = "bar"
 
 
 func _chase_car(v: Vehicle, dt: float) -> void:
@@ -329,9 +374,6 @@ func _pursue(dt: float) -> void:
 
 func _calm() -> void:
 	swing = -1.0
-	human.pose.twist = 0.0
-	human.free_arm("L")
-	human.free_arm("R")
 	state = S.WALK
 	crowd.nearest_goal(self)
 
@@ -411,15 +453,17 @@ func stagger(seconds: float) -> void:
 		return
 	swing = -1.0
 	cover = 0.0
-	human.pose.twist = 0.0
 	stun = seconds
-	flinch = 0.7
+	string = 0
+	if moves == null:
+		moves = Brawler.new(human)
+	moves.hit((global_position - Game.player_pos()).normalized(), 0.8, "hook")
 	knock = (global_position - Game.player_pos()).normalized() * 1.6
 	next_swing = 0.7
 
 
 ## heavy breaks through a raised guard and staggers; metal is the crowbar.
-func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal := false) -> void:
+func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal := false, kind := "cross", by: Npc = null) -> void:
 	if state == S.DOWN:
 		return
 	var dir := global_position - from
@@ -427,19 +471,22 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	dir = dir.normalized()
 	if state == S.DRIVE:
 		return
+	if moves == null:
+		moves = Brawler.new(human)
 	if cover > 0.0 and not shove and not heavy: # caught on the forearms
 		amount *= 0.25
 		Sfx.at(Sfx.rand("block", 3), eye(), -2.0, 1.0, 4.0)
 		hp -= amount
 		knock = dir * 1.0
+		moves.hit(dir, 0.1, "shove")
 		if hp > 0.0:
 			next_swing = minf(next_swing, 0.25)
 			return
 	taken = taken + 1 if stun > 0.0 or taken == 0 else 1
 	hp -= amount
-	flinch = 0.55 if not heavy else 0.95
 	swing = -1.0
-	human.pose.twist = 0.0
+	string = 0
+	moves.hit(dir, 0.6 if shove else (1.0 if heavy else 0.6), "shove" if shove else kind)
 	stun = 0.85 if shove else (1.05 if heavy else 0.34)
 	knock = dir * (5.2 if shove else (4.6 if heavy else 2.2))
 	if taken >= 2 and not shove and state in [S.FIGHT, S.PURSUE] and randf() < 0.55: # he has had enough of that and covers up
@@ -453,7 +500,9 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	if hp > 0.0 and breath <= 0.0 and randf() < (0.5 if shove else 0.9):
 		breath = 0.35
 		Sfx.voice("hurt", voice, eye(), -4.0, 0.05)
-	if role == "cop":
+	if by:
+		pass
+	elif role == "cop":
 		Game.add_heat(0.5)
 	else:
 		Game.crime(0.75 if metal else 0.4, global_position)
@@ -537,6 +586,8 @@ func panic(report: float) -> void:
 		return
 	reported_heat = maxf(reported_heat, report)
 	if state != S.FLEE:
+		if randf() < 0.45 and Game.world and crowd.player_gap(global_position) < 40.0:
+			Sfx.voice("fear", voice, eye(), -3.0, randf() * 0.35)
 		state = S.FLEE
 		timer = randf_range(1.8, 3.4)
 
@@ -609,7 +660,8 @@ func pulled_out(v: Vehicle, side: float) -> void:
 	var out := (global_position - v.global_position).normalized()
 	knock = out * 4.0
 	stun = 1.5
-	flinch = 0.8
+	moves = Brawler.new(human)
+	moves.hit(-global_transform.basis.x * side, 0.8, "shove")
 	car = v
 	if courage + Game.hostility * 0.5 > 0.55:
 		say("owner")

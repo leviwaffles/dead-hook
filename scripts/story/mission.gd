@@ -54,6 +54,7 @@ func begin(checkpoint: int) -> void:
 	w.player.place(Vector3(14.6, 0.05, -15.0), 2.35)
 	word = Word.new(self)
 	add_child(word)
+	add_child(WayArrows.new())
 	if roaming():
 		_objective("", Vector3.INF)
 		_open_jobs()

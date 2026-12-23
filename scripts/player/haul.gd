@@ -1,13 +1,22 @@
 class_name Haul extends Node
-## Picking up someone who is out cold: over the shoulder, onto an open bed, or into a trunk or the back of a van.
+## Picking up someone who is out cold: over the shoulder, and into a truck bed, a trunk, the back of a van, the back seat or a dumpster.
+## Lids and doors stand open while bodies go in, and shut on request or as soon as the car drives.
 const REACH := 2.2
-const ROOM := {"van": 4, "conversion": 4, "step": 6, "armored": 6, "bus": 8, "boxtruck": 8, "garbage": 8, "ambulance": 4}
+const LAYER := 0.23                       # how much higher the next body on a pile lies
 var p: Player
 var who: Npc                              # over the shoulder now
+var thing: Junk                           # rubbish in both hands
+var near := {}                            # rubbish within reach, looked for a few times a second
+var looked := 0.0
+var asked := []                           # what room was last looked for, and the answer
+var found := {}
+var heave := -1.0                         # winding up to throw it
 var lift := 0.0                           # 0 on the ground, 1 on the shoulder
 var from := {}                            # the pose they were picked up in
 var anchor := Node3D.new()                # where the carrier stands and faces, updated with every drawn frame
-var laying: Array[Dictionary] = []        # being lowered into a bed
+var laying: Array[Dictionary] = []        # being lowered into something
+var ajar: Array = []             # with something standing open
+var shuts := false                        # the F key closes a lid just now
 
 
 func _init(player: Player) -> void:
@@ -20,6 +29,7 @@ func _init(player: Player) -> void:
 
 ## Called while on foot. Sets the prompt and acts on the key; true when it has the player's attention instead of a car door.
 func run(dt: float) -> bool:
+	shuts = false
 	if who:
 		if not is_instance_valid(who):
 			who = null
@@ -27,33 +37,244 @@ func run(dt: float) -> bool:
 		lift = minf(1.0, lift + dt / 0.6)
 		if not p.can_act():
 			return true
-		var v := _vehicle()
-		p.prompt = _load_words(v) if v else "Put down"
+		var to := _spot()
+		p.prompt = _load_words(to) if not to.is_empty() else "Put down"
 		if lift >= 1.0 and Input.is_action_just_pressed("interact"):
-			if v:
-				_load(v)
-			else:
+			if to.is_empty():
 				drop()
+			else:
+				_load(to)
 		return true
+	if thing:
+		return _carry(dt)
 	if not p.can_act() or p.action != "" or p.blocking:
 		return false
 	var n := _nearest()
+	var at := _spot()
 	if n:
 		p.prompt = "Pick up"
 		if Input.is_action_just_pressed("interact"):
 			pick(n)
 		return true
-	var back := _vehicle()
-	var inside: Array[Npc] = []
-	if back:
-		inside = _aboard(back)
-	if back and not back.d.has("bed") and not inside.is_empty():
-		p.prompt = "Take them out"
-		if Input.is_action_just_pressed("interact"):
-			Sfx.at("door_open", back.global_position, -4.0)
-			pick(inside.back())
+	looked -= dt
+	if looked <= 0.0:
+		looked = 0.12
+		near = Junk.nearest(p, 1.7)
+	if not at.is_empty() and at.where != "bed" and (near.is_empty() or _is_open(at)):
+		return _lid(at)
+	if near.is_empty() or (near.has("junk") and not is_instance_valid(near.junk)):
+		return false
+	p.prompt = "Pick up the %s" % Junk.KINDS[near.id].name
+	if Input.is_action_just_pressed("interact"):
+		take(near.junk if near.has("junk") else Junk.lift(near.root, near.world, near.entry))
+		near = {}
+	return true
+
+
+## Rubbish in both hands: put it down, stow it, or throw it.
+func _carry(dt: float) -> bool:
+	if not is_instance_valid(thing):
+		thing = null
+		return false
+	lift = minf(1.0, lift + dt / 0.35)
+	if heave >= 0.0:
+		heave += dt
+		if heave > 0.20:
+			_throw()
 		return true
-	return false
+	if not p.can_act():
+		return true
+	var to := _spot()
+	var room := {} if to.is_empty() else _room_now(to)
+	var also := ". %s to throw it" % Controls.label("punch")
+	p.prompt = "Put down" + also if to.is_empty() else "No room in there" + also if room.is_empty() else {"bed": "Put in the bed", "rear door": "Put on the back seat", "passenger door": "Put on the back seat", "dumpster": "Throw in the dumpster", "back": "Put in the back"}.get(to.name, "Put in the " + str(to.name)) + also
+	if lift < 1.0:
+		return true
+	if Input.is_action_just_pressed("punch"):
+		heave = 0.0
+	elif Input.is_action_just_pressed("interact"):
+		if to.is_empty():
+			drop()
+		elif not room.is_empty():
+			_stow(to, room)
+	return true
+
+
+func take(j: Junk) -> void:
+	thing = j
+	lift = 0.0
+	heave = -1.0
+	_place_anchor()
+	j.hold(anchor)
+	from = {"t": j.transform}
+	Sfx.at("bodyfall_2", j.global_position, -16.0, 1.6, 4.0)
+
+
+func _throw() -> void:
+	var j := thing
+	thing = null
+	heave = -1.0
+	var dir := -p.cam.eye.basis.z
+	if p.cam.outside():
+		dir = p.forward() + Vector3.UP * clampf(-p.cam.eye.basis.z.y, -0.3, 0.6)
+	var heavy := clampf(float(Junk.KINDS[j.id].mass) / 11.0, 0.3, 1.0)
+	j.release(dir.normalized() * lerpf(13.5, 10.5, heavy) + Vector3.UP * 1.7 + p.velocity * 0.7, anchor.global_basis * Vector3(-5.0, randf_range(-1.0, 1.0), randf_range(-1.5, 1.5)), true)
+	p.toss()
+	Sfx.at("whoosh", p.global_position + Vector3.UP * 1.3, -8.0, 0.8, 4.0)
+
+
+## The same answer until something changes: a big truck with hundreds of things in it takes a while to search.
+func _room_now(at: Dictionary) -> Dictionary:
+	var key := [at.node, at.where, thing, _aboard(at.node, at.where).size(), _things(at.node, at.where).size()]
+	if key != asked:
+		asked = key
+		found = _room(at, thing)
+	return found
+
+
+## Where a thing fits: on the floor of the bed or trunk, or on top of what lies there already.
+func _room(at: Dictionary, j: Junk) -> Dictionary:
+	var spots := places(at.node, at.where)
+	if spots.is_empty():
+		return {}
+	var box := box_of(at.node, at.where)
+	var size := j.size
+	var turn := Basis.IDENTITY
+	if j.id == "metal_trash_can" or j.id == "old_tyre": # these lie down
+		turn = Basis(Vector3.RIGHT, PI * 0.5)
+		size = Vector3(size.x, size.z, size.y)
+	if (size.z > size.x) != (box[3] - box[2] > box[0] * 2.0):
+		turn = Basis(Vector3.UP, PI * 0.5) * turn
+		size = Vector3(size.z, size.y, size.x)
+	var half := Vector2(size.x, size.z) * 0.5
+	if half.x > box[0] + 0.05 or half.y * 2.0 > box[3] - box[2] + 0.10:
+		return {}
+	var cols: Array[Vector2] = [] # tried from the front to the back, and from one side to the other
+	var play := Vector2(maxf(0.0, box[0] - half.x), maxf(0.0, box[3] - box[2] - half.y * 2.0))
+	var deep := ceili(play.y / 0.16)
+	var wide := ceili(play.x * 2.0 / 0.16)
+	for i in deep + 1:
+		for k in wide + 1:
+			cols.append(Vector2(-play.x + k * play.x * 2.0 / maxi(1, wide), box[2] + half.y + i * play.y / maxi(1, deep)))
+	var mates := _aboard(at.node, at.where)
+	var things := _things(at.node, at.where)
+	var best := {}
+	var low := 1e9
+	for q in cols:
+		var base: float = box[1]
+		for n in mates:
+			var e := spots[n.lies_no]
+			var r := Vector2(0.24, 0.88) if e.how == "flat" else Vector2(0.62, 0.26) if e.how == "curl" else Vector2(0.24, 0.3)
+			var o := Vector2(e.hip.x if e.how != "curl" else 0.0, e.hip.z)
+			if absf(o.x - q.x) < (r.x + half.x) * 0.8 and absf(o.y - q.y) < (r.y + half.y) * 0.8:
+				base = maxf(base, e.hip.y + (0.12 if e.how != "seat" else 0.5))
+		for o in things:
+			if absf(o.position.x - q.x) < (o.foot.x + half.x) * 0.86 and absf(o.position.z - q.y) < (o.foot.y + half.y) * 0.86:
+				base = maxf(base, o.top)
+		var free: float = box[1] + box[4] - base
+		var squash := clampf(free / size.y, 0.0, 1.0) if j.id == "trashbag" else 1.0 # a bag gives, a can doesn't
+		if squash < 0.5 or size.y * squash > free + 0.05 or base >= low - 0.02:
+			continue
+		low = base
+		best = {"at": Transform3D(turn, Vector3(q.x, base + size.y * squash * 0.5, q.y)), "top": base + size.y * squash * 0.92, "foot": half, "squash": squash}
+		if base <= box[1] + 0.001: # on the floor: it can't get any better
+			break
+	return best
+
+
+func _stow(at: Dictionary, room: Dictionary) -> void:
+	if not _is_open(at):
+		_open(at, true)
+	var j := thing
+	thing = null
+	j.hold(at.node)
+	j.lies_in = at.node
+	j.lies_at = at.where
+	j.top = room.top
+	j.foot = room.foot
+	laying.append({"junk": j, "from": j.transform, "to": room.at, "squash": room.squash, "t": 0.0})
+
+
+func _things(v: Node3D, where: String) -> Array[Junk]:
+	var out: Array[Junk] = []
+	for j in Junk.all:
+		if is_instance_valid(j) and j.lies_in == v and j.lies_at == where:
+			out.append(j)
+	out.sort_custom(func(a: Junk, b: Junk) -> bool: return a.top < b.top)
+	return out
+
+
+## Standing at a lid or a rear door with empty hands.
+func _lid(at: Dictionary) -> bool:
+	var inside := _aboard(at.node, at.where)
+	var things := _things(at.node, at.where)
+	if not _is_open(at):
+		if at.node is Vehicle and (at.node.driver or at.node.is_police):
+			return false
+		p.prompt = "Open the %s" % at.name
+		if Input.is_action_just_pressed("interact"):
+			_open(at, true)
+		return true
+	shuts = not at.parts.is_empty() or at.node is Dumpster
+	if inside.is_empty() and things.is_empty():
+		if not shuts:
+			return false
+		p.prompt = "Close the %s" % at.name
+		if Input.is_action_just_pressed("interact"):
+			_open(at, false)
+		return true
+	var bag: bool = not things.is_empty() and (inside.is_empty() or things.back().top > places(at.node, at.where)[inside.back().lies_no].hip.y + 0.12)
+	p.prompt = ("Take the %s out" % things.back().label() if bag else "Take them out") + (". Press %s to close" % Controls.label("shove") if shuts else "")
+	if Input.is_action_just_pressed("interact"):
+		if bag:
+			take(things.back())
+		else:
+			pick(inside.back())
+	elif shuts and Input.is_action_just_pressed("shove"):
+		_open(at, false)
+	return true
+
+
+func _is_open(at: Dictionary) -> bool:
+	if at.node is Dumpster:
+		return at.node.open
+	return at.parts.is_empty() or (at.node.visual.parts != null and at.node.visual.parts.is_open(at.parts[0]))
+
+
+func _open(at: Dictionary, on: bool) -> void:
+	if at.node is Dumpster:
+		at.node.swing(on)
+		return
+	var v: Vehicle = at.node
+	for q: String in at.parts:
+		v.visual.doors().swing(q, on)
+	_lamp(v, on and at.where == "back")
+	if on:
+		Sfx.at("door_open", v.to_global(Vector3(0, 0.9, v.d.length * 0.4)), -5.0, 0.9)
+		if v not in ajar:
+			ajar.append(v)
+		if v.locked:
+			v.bump_alarm()
+
+
+## The bulb in a trunk: on while the lid is up, so whoever lies in there can be seen at night.
+func _lamp(v: Vehicle, on: bool) -> void:
+	var l: OmniLight3D = v.get_node_or_null("trunk_lamp")
+	if not on:
+		if l:
+			l.free()
+		return
+	if l or not v.d.has("hold"):
+		return
+	var h: Array = v.d.hold
+	l = OmniLight3D.new()
+	l.name = "trunk_lamp"
+	l.light_color = Color(1.0, 0.84, 0.62)
+	l.light_energy = 1.5 if v.d.lid else 2.2
+	l.omni_range = 1.5 + maxf(0.4, h[3] - h[2]) * 0.6
+	l.light_specular = 0.2
+	l.position = Vector3(float(h[0]) * 0.55, maxf(float(v.d.belt) + 0.12, float(h[1]) + 0.9) if v.d.lid else float(v.d.height) - 0.25, float(h[3]) - 0.12 if v.d.lid else lerpf(h[2], h[3], 0.7))
+	v.add_child(l)
 
 
 ## Someone lying within reach whom the player looks at.
@@ -62,7 +283,7 @@ func _nearest() -> Npc:
 	var score := 0.80
 	var eye := p.cam.eye
 	for n in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.state != Npc.S.DOWN or not n.human.visible or n.human.rag.is_empty():
+		if not is_instance_valid(n) or n.state != Npc.S.DOWN or not n.human.visible or n.human.rag.is_empty() or n.lies_at in ["back", "seat", "front"]:
 			continue
 		var at := n.lying_at()
 		if Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() > REACH or absf(at.y - p.global_position.y) > 1.6:
@@ -75,55 +296,170 @@ func _nearest() -> Npc:
 	return best
 
 
-## A stopped vehicle whose bed or back is within reach.
-func _vehicle() -> Vehicle:
-	var best: Vehicle = null
+## Where a body could go within reach: the vehicle or dumpster, which part of it, the lids over that part, and what to call them.
+func _spot() -> Dictionary:
+	var best := {}
 	var near := 1.25
+	var me := p.global_position
 	for v in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v.global_position.distance_squared_to(p.global_position) > 60.0 or v.linear_velocity.length() > 0.8:
+		if not is_instance_valid(v) or v.global_position.distance_squared_to(me) > 60.0 or v.linear_velocity.length() > 0.8 or v.hitched:
 			continue
-		var l := v.to_local(p.global_position)
+		var l := v.to_local(me)
 		var hw: float = v.d.half_width + (0.15 if v.d.dual else 0.0)
 		var end: float = v.d.length * 0.5
-		var gap := 9.0
+		var list: Array[Dictionary] = []
 		if v.d.has("bed"): # an open bed can be reached from behind and from both sides
-			gap = Vector2(maxf(0.0, absf(l.x) - hw), maxf(maxf(0.0, l.z - end), float(v.d.bed[0]) + 0.2 - l.z)).length()
-		elif l.z > end - 0.3:
-			gap = Vector2(maxf(0.0, absf(l.x) - hw * 0.8), l.z - end).length()
-		var to := v.to_global(Vector3(0, 0, end - 1.0)) - p.global_position
+			list.append({"where": "bed", "parts": [], "name": "bed", "gap": Vector2(maxf(0.0, absf(l.x) - hw), maxf(maxf(0.0, l.z - end), float(v.d.bed[0]) + 0.2 - l.z)).length(), "to": Vector3(0, 0, end - 1.0)})
+		elif v.d.has("hold") and l.z > end - 0.3:
+			var flaps: Array = []
+			for q: Dictionary in v.d.parts:
+				if q.kind != "door":
+					flaps.append(q.name)
+			list.append({"where": "back", "parts": flaps, "name": "trunk" if v.d.lid else "hatch" if flaps == ["hatch"] else "back", "gap": Vector2(maxf(0.0, absf(l.x) - hw * 0.8), l.z - end).length(), "to": Vector3(0, 0, end - 1.0)})
+		if v.d.has("bench") and absf(l.x) > hw - 0.1:
+			var seat: float = v.d.bench[1]
+			var s := signf(l.x)
+			if v.visual.data.parts.any(func(q: Dictionary) -> bool: return q.name == "door_l") and l.z > seat - (0.45 if who == null else 0.9) and l.z < seat + 0.8:
+				list.append({"where": "seat", "parts": ["door_r" if s > 0.0 else "door_l"], "name": "rear door", "gap": Vector2(absf(l.x) - hw, maxf(0.0, absf(l.z - seat) - 0.45)).length() + 0.15, "to": Vector3(0, 0, seat)})
+		if l.x > hw - 0.1 and not v.driver and v.visual.data.parts.any(func(q: Dictionary) -> bool: return q.name == "door_f"):
+			var pz: float = v.d.passenger[2]
+			if l.z > pz - 1.0 and l.z < pz + 0.6:
+				var q := {"where": "front", "parts": ["door_f"], "name": "passenger door", "gap": Vector2(l.x - hw, maxf(0.0, absf(l.z - pz) - 0.45)).length() + 0.15, "to": Vector3(0, 0, pz), "node": v}
+				var behind: bool = v.d.has("bench") and not v.visual.data.parts.any(func(e: Dictionary) -> bool: return e.name == "door_l") # two doors: the back seat is reached past the front one
+				if who == null and thing == null:
+					if _aboard(v, "front").is_empty() and behind and not (_aboard(v, "seat").is_empty() and _things(v, "seat").is_empty()):
+						q.where = "seat"
+					if _is_open(q) or not _aboard(v, q.where).is_empty() or not _things(v, q.where).is_empty(): # otherwise this side is for getting in
+						list.append(q)
+				else:
+					if behind and (thing != null or _free_place(q) < 0):
+						q.where = "seat"
+					if thing == null or q.where == "seat":
+						list.append(q)
+		for q in list:
+			var to := v.to_global(q.to) - me
+			if q.gap < near and Vector3(to.x, 0, to.z).normalized().dot(p.forward()) > 0.25:
+				near = q.gap
+				best = q
+				best.node = v
+	for b: Dumpster in get_tree().get_nodes_in_group("dumpsters"):
+		if b.global_position.distance_squared_to(me) > 9.0:
+			continue
+		var l := b.to_local(me)
+		var gap := Vector2(maxf(0.0, absf(l.x) - 0.65), maxf(0.0, absf(l.z) - 1.12)).length()
+		var to := b.global_position - me
 		if gap < near and Vector3(to.x, 0, to.z).normalized().dot(p.forward()) > 0.25:
 			near = gap
-			best = v
+			best = {"node": b, "where": "back", "parts": [], "name": "dumpster"}
 	return best
 
 
-func _aboard(v: Vehicle) -> Array[Npc]:
+func _aboard(v: Node3D, where: String) -> Array[Npc]:
 	var out: Array[Npc] = []
 	for n in Game.world.crowd.npcs:
-		if is_instance_valid(n) and n.lies_in == v:
+		if is_instance_valid(n) and n.lies_in == v and n.lies_at == where:
 			out.append(n)
+	out.sort_custom(func(a: Npc, b: Npc) -> bool: return a.lies_no < b.lies_no)
 	return out
 
 
-func _room(v: Vehicle) -> int:
-	return (2 if v.kind == "tow" else 4) if v.d.has("bed") else int(ROOM.get(v.kind, 2 if v.d.lid else 3))
+## The room in there: half the width, the floor, the front and back end, and how high it can be filled.
+static func box_of(v: Node3D, where: String) -> Array[float]:
+	if where == "front":
+		return [0.3, float(v.d.passenger[1]), float(v.d.passenger[2]) - 0.3, float(v.d.passenger[2]) + 0.3, 0.5]
+	if where == "seat":
+		return [0.66, float(v.d.bench[0]), float(v.d.bench[1]) - 0.30, float(v.d.bench[1]) + 0.28, 0.62]
+	if v is Dumpster:
+		return [0.50, 0.82, -1.0, 1.0, 0.55]
+	if where == "bed":
+		return [v.d.bed[2], v.d.bed[3], v.d.bed[0], v.d.bed[1], 1.45]
+	var h: Array = v.d.hold
+	return [h[0], h[1], h[2], h[3], (float(v.d.belt) - float(h[1])) if v.d.lid else float(v.d.cargo[4]) - float(h[1]) - 0.12 if v.d.has("cargo") else (float(v.d.height) - float(h[1])) * 0.80] # box trucks fill up to the roof
 
 
-func _load_words(v: Vehicle) -> String:
-	if _aboard(v).size() >= _room(v):
+## Every place for a body in there, the lowest layer first: how they lie, where the hips go, and which way they are turned.
+static func places(v: Node3D, where: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	if where == "seat":
+		var b: Array = v.d.bench
+		var ledge: float = float(b[1]) - 0.26 # the front edge of the seat
+		if ledge - float(v.d.passenger[2]) > 0.50: # room for their feet: two go down there first
+			for i in 2:
+				out.append({"how": "well", "hip": Vector3(0.10 if i == 0 else -0.10, float(v.d.rock) + 0.26 + i * 0.19, ledge - 0.12), "yaw": PI * 0.5 if i == 0 else -PI * 0.5, "flip": false})
+		for i in clampi(int((float(v.d.height) - float(b[0]) - 0.20) / 0.19), 2, 5):
+			out.append({"how": "seat", "hip": Vector3(0.12 if i % 2 == 0 else -0.12, float(b[0]) + 0.13 + i * 0.19, float(b[1]) + (-0.02 if i % 2 == 0 else 0.03)), "yaw": 0.0, "flip": i % 2 == 1})
+		return out
+	if where == "front": # one in the seat, one on their lap
+		var s: Array = v.d.passenger
+		var x := absf(float(s[0]))
+		var low := clampf((0.98 - float(v.d.height) + float(s[1])) / 0.18, 0.0, 1.6)
+		return [{"how": "slump", "hip": Vector3(x, float(s[1]) + 0.10, float(s[2]) + 0.06), "yaw": 0.0, "flip": false, "low": low}, {"how": "slump", "hip": Vector3(x + 0.02, float(s[1]) + 0.27 - 0.03 * low, float(s[2]) - 0.12 + 0.12 * low), "yaw": 0.0, "flip": false, "low": low}]
+	var box := box_of(v, where)
+	var hw := box[0]
+	var floor_ := box[1]
+	var z0 := box[2]
+	var z1 := box[3]
+	var layers := clampi(int(box[4] / LAYER), 1, 12)
+	var length := z1 - z0
+	if length > 1.55: # stretched out, side by side
+		var rows := maxi(1, int(length / 1.72))
+		var across := clampi(int((hw * 2.0 + 0.12) / 0.52), 1, 4)
+		for lay in layers:
+			var cols := across if lay % 2 == 0 or across == 1 else across - 1
+			for r in rows:
+				var mid := z0 + length * (r + 0.5) / rows
+				for c in cols:
+					var x := (c - (cols - 1) * 0.5) * minf(0.56, (hw * 2.0 - 0.46) / maxf(1.0, across - 1.0))
+					out.append({"how": "flat", "hip": Vector3(x, floor_ + 0.12 + lay * LAYER, mid + (0.02 if lay % 2 == 0 else -0.02)), "yaw": 0.0 if (lay + c) % 2 == 0 else PI, "flip": false, "tight": length / rows < 1.95})
+		return out
+	var cols := maxi(1, int((length + 0.12) / 0.56)) # curled up, across
+	if where == "back" and v is Vehicle and not v.d.lid and length < 0.75: # a small hatch: one across the back, under the glass
+		layers = 1
+	for lay in layers:
+		for c in cols:
+			var z := minf(z0 + length * (c + 0.5) / cols, z1 - 0.44 if (lay + c) % 2 == 0 else z1)
+			var turn := (lay + c) % 2 == 1
+			out.append({"how": "curl", "hip": Vector3((0.36 if turn else -0.36) * minf(1.0, hw / 0.52), floor_ + 0.15 + lay * LAYER, z + (0.14 if turn else -0.14)), "yaw": PI if turn else 0.0, "flip": false})
+	return out
+
+
+func _free_place(at: Dictionary) -> int:
+	var used := _aboard(at.node, at.where).map(func(n: Npc) -> int: return n.lies_no)
+	var spots := places(at.node, at.where)
+	var things := _things(at.node, at.where)
+	for i in spots.size():
+		if i in used:
+			continue
+		var e := spots[i]
+		var r := Vector2(0.24, 0.88) if e.how == "flat" else Vector2(0.62, 0.26) if e.how == "curl" else Vector2(0.24, 0.3)
+		var o := Vector2(e.hip.x if e.how != "curl" else 0.0, e.hip.z)
+		if not things.any(func(j: Junk) -> bool: return j.top > e.hip.y - 0.06 and absf(j.position.x - o.x) < (j.foot.x + r.x) * 0.8 and absf(j.position.z - o.y) < (j.foot.y + r.y) * 0.8):
+			return i
+	return -1
+
+
+func _load_words(at: Dictionary) -> String:
+	if _free_place(at) < 0:
 		return "No room in there"
-	return "Lay in the bed" if v.d.has("bed") else "Put in the trunk" if v.d.lid else "Put in the back"
+	match at.name:
+		"bed": return "Lay in the bed"
+		"rear door": return "Put on the back seat"
+		"passenger door": return "Put in the front seat" if at.where == "front" else "Put on the back seat"
+		"dumpster": return "Throw in the dumpster"
+		"back": return "Put in the back"
+	return "Put in the trunk"
 
 
 func pick(n: Npc) -> void:
 	who = n
-	laying = laying.filter(func(e: Dictionary) -> bool: return e.who != n)
+	laying = laying.filter(func(e: Dictionary) -> bool: return e.get("who") != n)
 	_place_anchor()
 	var now := n.human.parts_in(anchor.global_transform)
 	from = Limp.read(n.human.sk, now)
 	n.human.attach(anchor)
 	n.human.pose.in_frame = Limp.build(n.human.sk, from)
 	n.lies_in = null
+	n.lies_at = ""
 	n.human.visible = true
 	n.hold(true)
 	lift = 0.0
@@ -137,26 +473,81 @@ func _place_anchor() -> void:
 
 
 func _process(dt: float) -> void:
+	_mind_lids()
 	if who and is_instance_valid(who):
 		_place_anchor()
 		var own := not p.cam.outside() # from the carrier's own eyes the body sits lower and further out, clear of the view
 		var to := Limp.shoulder(Vector3(0.38, 1.30, 0.06) if own else Vector3(0.24, 1.50, 0.0), sin(p.stride * PI), absf(sin(p.stride * PI)) * 0.02)
 		who.human.pose.in_frame = Limp.build(who.human.sk, Limp.blend(from, Limp.sided(who.human.sk, to), smoothstep(0.0, 1.0, lift)))
+	if thing and is_instance_valid(thing):
+		_place_anchor()
+		var own := not p.cam.outside()
+		var tall := thing.size.y * 0.5
+		var to := Transform3D(Basis(Vector3.RIGHT, -0.10), Vector3(0, (maxf(1.02, 1.43 - tall) if own else 1.12 - maxf(0.0, tall - 0.30) * 0.8) + absf(sin(p.stride * PI)) * 0.02, -(0.42 + thing.size.z * 0.5) - (0.10 if own else 0.0)))
+		if thing.id == "old_tyre":
+			to.basis = Basis(Vector3.RIGHT, 1.2)
+		if heave >= 0.0: # back over the shoulder, then out
+			var k := heave / 0.20
+			to.origin += Vector3(0, 0.34, 0.16) * sin(minf(1.0, k * 1.3) * PI * 0.5) + Vector3(0, 0, -0.35) * smoothstep(0.6, 1.0, k)
+		thing.transform = (from.t as Transform3D).interpolate_with(to, smoothstep(0.0, 1.0, lift))
 	for e: Dictionary in laying.duplicate():
+		if e.has("junk"):
+			if not is_instance_valid(e.junk) or e.junk.lies_in == null:
+				laying.erase(e)
+				continue
+			e.t = minf(1.0, e.t + dt / 0.45)
+			var w := smoothstep(0.0, 1.0, e.t)
+			e.junk.transform = (e.from as Transform3D).interpolate_with(e.to, w)
+			e.junk.position.y += sin(e.t * PI) * 0.35
+			e.junk.inner.scale = Vector3.ONE.lerp(Vector3(1.0, e.squash, 1.0), w)
+			if e.t >= 1.0:
+				laying.erase(e)
+				var snd: Array = Junk.KINDS[e.junk.id].snd
+				Sfx.at(snd[0], e.junk.global_position, float(snd[1]) - 3.0, snd[2], 5.0)
+			continue
 		if not is_instance_valid(e.who) or not is_instance_valid(e.who.lies_in):
 			laying.erase(e)
 			continue
 		e.t = minf(1.0, e.t + dt / 0.7)
 		var n: Npc = e.who
 		var pose := Limp.blend(e.from, e.to, smoothstep(0.0, 1.0, e.t))
-		pose.hip += Vector3.UP * sin(e.t * PI) * 0.18 # over the side, then down
+		pose.hip += Vector3.UP * sin(e.t * PI) * float(e.high) # over the side, then down
 		n.human.pose.in_frame = Limp.build(n.human.sk, pose)
 		if e.t >= 1.0:
 			laying.erase(e)
 			Sfx.at(Sfx.rand("bodyfall", 3), n.lies_in.global_position, -4.0, 0.95, 5.0)
 
 
+## Shuts what was left open on a car that drives off, and hides who lies under a closed lid.
+func _mind_lids() -> void:
+	for v: Variant in ajar.duplicate():
+		if not is_instance_valid(v):
+			ajar.erase(v)
+			continue
+		if v == p.car or v.linear_velocity.length() > 1.5:
+			v.visual.doors().shut_all()
+			_lamp(v, false)
+		if v.visual.parts.shell == null:
+			ajar.erase(v)
+	for j in Junk.all:
+		if is_instance_valid(j) and j.lies_in and is_instance_valid(j.lies_in) and j.lies_at == "back":
+			j.visible = _seen_in(j.lies_in)
+	for n in Game.world.crowd.npcs:
+		if is_instance_valid(n) and n.lies_in and is_instance_valid(n.lies_in) and n.lies_at == "back":
+			n.human.visible = _seen_in(n.lies_in)
+
+
+static func _seen_in(v: Node3D) -> bool:
+	return v.shown() if v is Dumpster else v.d.parts.is_empty() or (v.visual.parts != null and v.visual.parts.shell != null) or v.d.parts[0].kind == "hatch"
+
+
 func drop() -> void:
+	if thing:
+		var j := thing
+		thing = null
+		heave = -1.0
+		if is_instance_valid(j):
+			j.release(p.forward() * 0.8 + p.velocity * 0.3, Vector3.ZERO, false)
 	if who == null:
 		return
 	var n := who
@@ -169,25 +560,40 @@ func drop() -> void:
 	Sfx.at(Sfx.rand("bodyfall", 3), p.global_position, -8.0, 0.9, 4.0)
 
 
-func _load(v: Vehicle) -> void:
-	if _aboard(v).size() >= _room(v):
+func _load(at: Dictionary) -> void:
+	var no := _free_place(at)
+	if no < 0:
 		return
+	if not _is_open(at):
+		_open(at, true)
+	var v: Node3D = at.node
 	var n := who
-	var place := _aboard(v).size()
 	who = null
 	n.lies_in = v
+	n.lies_at = at.where
+	n.lies_no = no
 	var now := Limp.read(n.human.sk, n.human.parts_in(v.get_global_transform_interpolated()))
 	n.human.attach(v)
 	n.human.pose.in_frame = Limp.build(n.human.sk, now)
-	if not v.d.has("bed"):
-		n.human.visible = false
-		Sfx.at("door_open", v.global_position, -5.0)
-		Sfx.at("door_close", v.global_position, -2.0, 0.85)
-		return
-	var bed: Array = v.d.bed
-	var length: float = bed[1] - bed[0]
-	var short := length < 2.05
-	var side: float = [0.0, -0.44, 0.44, 0.1][place % 4] * minf(1.0, bed[2])
-	# hips: far enough back for the head to clear the front of the bed, on the floor or on whoever lies there already
-	var hip := Vector3(side, float(bed[3]) + 0.12 + (0.20 if place > 2 else 0.0), minf(float(bed[0]) + 0.98, float(bed[1]) - (0.55 if short else 0.95)))
-	laying.append({"who": n, "from": now, "to": Limp.turned(Limp.sided(n.human.sk, Limp.flat(hip, place, short)), randf_range(-0.07, 0.07)), "t": 0.0})
+	laying.append({"who": n, "from": now, "to": pose_at(n, places(v, at.where)[no], no), "t": 0.0, "high": 0.18 if at.where == "bed" else 0.10 if at.where in ["seat", "front"] else 0.42})
+	if at.where != "bed":
+		Game.crime(0.25, p.global_position)
+
+
+## How somebody lies in one of the places.
+static func pose_at(n: Npc, e: Dictionary, no: int) -> Dictionary:
+	var pose: Dictionary
+	match e.how:
+		"flat": pose = Limp.flat(e.hip, no, e.tight)
+		"curl": pose = Limp.curled(e.hip, no)
+		"well": pose = Limp.flat(e.hip, no, true)
+		"slump": pose = Limp.slumped(e.hip, no, e.low)
+		_: pose = Limp.on_seat(e.hip, no)
+	if e.flip: # the other way round on the seat, still facing forward
+		for k: String in Limp.PARTS:
+			pose[k] = (pose[k] as Vector3) * Vector3(-1, 1, 1)
+		var was := pose.duplicate()
+		for k: String in ["u", "f", "t", "c"]:
+			pose["L" + k] = was["R" + k]
+			pose["R" + k] = was["L" + k]
+	return Limp.turned(Limp.sided(n.human.sk, pose), float(e.yaw) + (randf_range(-0.07, 0.07) if e.how == "flat" else 0.0))

@@ -47,13 +47,6 @@ seg = []
 for fn in (lambda u: 900 + 900 * (u * 8 % 1), lambda u: np.where(u * 6 % 1 < .5, 1500, 1100), lambda u: 2000 - 1000 * (u * 3 % 1), lambda u: 1300 + 500 * np.sin(2 * np.pi * 12 * u)):
     u = T(1.6); seg.append(tone(2 * np.pi * np.cumsum(fn(u)) / SR))
 save('car_alarm', bp(np.concatenate(seg), 700, 4500), p=.7)
-def engine(rate, rough, n=2.0):  # cross-plane V8: uneven bank pulses through exhaust resonances. rate = crank rev/s, whole cycles so it loops
-    cyc = max(1, round(n * rate / 2)); L = int(cyc * 2 / rate * SR); y = np.zeros(L); order = [0, .125, .25, .375, .5, .625, .75, .875]; amp = [1, .62, .9, .7, 1.05, .58, .82, .74]
-    for c in range(cyc):
-        for o, a in zip(order, amp): y[int((c + o + rng.normal(0, .0025 * rough)) / cyc * L) % L] += a * (1 + rng.normal(0, .08 * rough))
-    k = T(.09); ir = np.exp(-k * 55) * (np.sin(2 * np.pi * 74 * k) + .7 * np.sin(2 * np.pi * 131 * k) + .35 * np.sin(2 * np.pi * 262 * k + 1) + .16 * np.sin(2 * np.pi * 610 * k)) + .12 * noise(len(k)) * np.exp(-k * 90)
-    z = np.real(np.fft.ifft(np.fft.fft(y) * np.fft.fft(ir, L))); nz = np.real(np.fft.ifft(np.fft.fft(noise(L)) * np.fft.fft(np.exp(-T(.02) * 300) * np.sin(2 * np.pi * 420 * T(.02)), L))); return np.tanh(1.6 * norm(z) + .05 * norm(nz))
-save('engine_idle', engine(12, 1.6)); save('engine_low', engine(26, .8)); save('engine_high', engine(58, .4))
 n = int(3.5 * SR); w = noise(n); tt = np.arange(n) / SR
 save('skid', loop(bp(w, 700, 1500, 3) + .5 * bp(w, 2000, 5000) + .3 * norm(bp(w, 880, 960, 2)), .5)); save('wet_road', loop(bp(w, 900, 7000) * (1 + .15 * np.sin(2 * np.pi * 3 * tt)), .5)); save('steam', loop(hp(noise(n), 2500), .5), p=.6)
 t = T(2); save('neon', sum(np.sin(2 * np.pi * 120 * k * t) / k for k in range(1, 14)) * .4 + .06 * hp(noise(len(t)), 5000), p=.5)
@@ -66,9 +59,6 @@ t = T(1.1); hb = np.zeros(len(t))
 for d, a in ((0, 1), (.27, .7)): u = np.clip(t - d, 0, None); hb += a * (t >= d) * np.sin(2 * np.pi * 52 * u) * np.exp(-u * 17)
 save('heartbeat', hb); t = T(.5); save('wiper', bp(noise(len(t)), 300, 1400) * np.sin(np.pi * t / .5)**2 + .1 * np.sin(2 * np.pi * (380 + 90 * t) * t) * np.sin(np.pi * t / .5)**6, p=.5)
 t = T(.9); save('splash', bp(noise(len(t)), 500, 6000) * np.minimum(t * 25, 1) * np.exp(-t * 5.5))
-for i in range(3):  # radio chatter: unintelligible speech-like formant bursts between squelches
-    n = int((1.6 + i * .5) * SR); tt = np.arange(n) / SR; sy = np.clip(np.sin(2 * np.pi * (3.4 + .5 * i) * tt + np.sin(5 * tt)), 0, 1)**.5; ph = 2 * np.pi * np.cumsum(115 + 22 * np.sin(2.3 * tt + i) + 9 * np.sin(11 * tt)) / SR; src = sum(np.sin(k * ph) for k in range(1, 26)); a = .5 + .5 * np.sin(7.3 * tt + i * 2)
-    v = (bp(src, 450, 800) * a + bp(src, 1100, 1900) * (1 - a)) * sy + bp(noise(n), 1500, 3000) * .5 * (sy < .2); y = np.tanh(3 * norm(bp(v, 450, 2900))) + .12 * noise(n); q = int(.09 * SR); y[:q] = noise(q) * .8; y[-q:] = noise(q) * .8; save(f'radio_{i}', bp(y, 400, 3200), p=.6)
 # --- music
 def mix(L, ev):
     x = np.zeros(int(L * SR) + SR * 8)

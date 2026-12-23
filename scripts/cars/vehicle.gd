@@ -54,8 +54,8 @@ func _taxi_kit() -> void:
 	var k := Kit.new(); var y: float = d.height + .03; var z: float = d.roof[0] + .45; k.cbox(Mat.emissive(Color(1, .72, .28), 2.4), Vector3(0, y + .10, z), Vector3(.62, .19, .22)); k.cbox(Mat.car("trim", ""), Vector3(0, y, z), Vector3(.68, .04, .28)); k.commit(self, "roofsign"); var l := Label3D.new(); l.text = "TAXI"; l.font = load("res://assets/fonts/Overpass.ttf"); l.font_size = 80; l.pixel_size = .0021; l.modulate = Color(.05, .04, .03); l.outline_size = 0; l.position = Vector3(0, y + .10, z - .114); l.rotation.y = PI; add_child(l); for sx: float in [-1., 1.]: _decal_text("METRO TAXI", Vector3(sx * (d.half_width + .012), (d.belt + d.rock) * .5 + .13, .2), sx, .13, Color(.04, .04, .04))
 
 ## Recorded engines: the speed each recording was made at, and what the engine idles and tops out at, in turns a minute.
-const ENGINES := {"v8": {"at": [800., 1740., 3540.], "idle": 760., "top": 5400.}, "four": {"at": [1170., 1560., 3840.], "idle": 950., "top": 6300.}, "sport": {"at": [840., 2580., 2580. * 1.02], "idle": 850., "top": 6000.}, "diesel": {"at": [820., 1400., 2050.], "idle": 700., "top": 2900.}}
-const SORTS := {"four": ["compact", "econo", "mini", "hatch", "hothatch", "minitruck", "euro", "eurowagon", "turbo", "roadster", "midsize"], "sport": ["sports", "gt", "wedge", "sportsedan", "exec"], "diesel": ["boxtruck", "flatbed", "garbage", "bus", "step", "ambulance", "dually"]}
+const ENGINES := {"v8": {"at": [761., 1326., 3645.], "idle": 760., "top": 5200.}, "four": {"at": [1195., 1583., 3815.], "idle": 950., "top": 6200.}, "sport": {"at": [749., 1685., 2562.], "idle": 850., "top": 6000.}, "diesel": {"at": [822., 1355., 1992.], "idle": 700., "top": 2700.}}
+const SORTS := {"four": ["compact", "econo", "mini", "hatch", "hothatch", "minitruck", "euro", "eurowagon", "turbo", "roadster", "midsize"], "sport": ["sports", "gt", "wedge", "sportsedan", "exec"], "diesel": ["boxtruck", "freight", "citybus", "flatbed", "garbage", "bus", "step", "ambulance", "dually"]}
 func engine_sort() -> String:
 	for s: String in SORTS: if kind in SORTS[s]: return s
 	return "v8"
@@ -189,8 +189,19 @@ func _dim_beams(dt: float) -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, from - b.z * 12., 1 | 2, [get_rid()]); var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	near_dim = lerpf(near_dim, clampf(from.distance_to(hit.position) / 12., .16, 1.) if hit else 1., 1. - exp(-dt * 7.))
 
+## Five gears, each reaching a higher road speed. Engine speed follows the wheels, so it climbs once through a gear and drops once at the shift.
+const GEARS := [.17, .32, .50, .72, 1.02]
+var shifting := 0.
 func _gearbox(dt: float, on: bool) -> void:
-	var a := absf(speed); var band: float = spec.top * .19; gear = clampi(int(a / band) + 1, 1, 5); var t := (a - (gear - 1) * band) / band; var goal := 0. if not on else clampf(.13 + (t * .62 if gear == 1 else .32 + t * .48) * (1. if a > .6 else 0.) + throttle * .13, .12, 1.); rpm = lerpf(rpm, goal, 1. - exp(-dt * 6.))
+	var a: float = absf(speed) / float(spec.top); shifting = maxf(0., shifting - dt)
+	if shifting <= 0.:
+		if speed < -.5: gear = 1
+		elif gear < 5 and a > GEARS[gear - 1] * lerpf(.70, .97, throttle): gear += 1; shifting = .28
+		elif gear > 1 and a < GEARS[gear - 2] * lerpf(.50, .72, throttle): gear -= 1; shifting = .22
+	var goal := 0.
+	if on: # below a walking pace the clutch slips, so the engine never drops under idle
+		goal = clampf(maxf(.13 + (.10 * throttle if a < .06 else 0.), a / GEARS[gear - 1] * .93), .13, 1.)
+	rpm = lerpf(rpm, goal, 1. - exp(-dt * (11. if shifting > 0. else 7.)))
 
 func _impact(dv: float, dir: Vector3) -> void:
 	hit_cd = .18; var lp := to_local(global_position + dir * 10.); var hw: float = d.half_width; var L: float = d.length * .5; var s := maxf(absf(lp.x) / hw, absf(lp.z) / L); var p := Vector3(clampf(lp.x / s, -hw, hw), clampf(d.belt * .72, .4, 1.), clampf(lp.z / s, -L, L)); var f := clampf((dv - 1.2) / 11., 0., 1.); if f <= .02: return
@@ -199,7 +210,7 @@ func _impact(dv: float, dir: Vector3) -> void:
 	visual.dent(p, f * .34 * lerpf(1., spec.hurt, .6)); hp -= f * 21. * spec.hurt * (.75 if is_police else 1.) * (.35 if is_player and get_colliding_bodies().any(func(b: Node) -> bool: return b is Vehicle and b.is_police) else 1.); # police ramming you is not your bad driving
 	for i in 2: if f > .3 and head_lights[i].position.distance_to(p) < .85 and visual.dents.any(func(q: Vector4) -> bool: return q.w > .20 and Vector3(q.x, q.y, q.z).distance_to(head_lights[i].position) < .85): lamp_ok[i] = false
 	crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
-	if f > .22: visual.body.set_instance_shader_parameter("cracked", minf(1., f + .3)); Sfx.at(Sfx.rand("glass", 2), global_position, -5.)
+	if f > .22: visual.look("cracked", minf(1., f + .3)); Sfx.at(Sfx.rand("glass", 2), global_position, -5.)
 	if alarm <= 0 and has_alarm and driver == null: start_alarm()
 	if hp < 35 and smoke == null: smoke = Weather.smoke(22, 2.6, 1.5, Color(.16, .17, .18, .42), 1.4); smoke.position = Vector3(0, d.belt, -L + .5); add_child(smoke)
 	for n in get_colliding_bodies(): if n is Vehicle: _shove(n, dv)
@@ -240,15 +251,16 @@ func _fx(dt: float, on: bool) -> void:
 		var ph := fmod(clock * 2.3, 1.)
 		for i in 2: var a := 1. if police_lights and ((ph < .5) == (i == 0)) and fmod(ph * 6., 1.) < .72 else 0.; bar_mats[i].emission_energy_multiplier = a * 16. + .05; bar_lights[i].light_energy = a * 8.; bar_lights[i].visible = police_lights
 	if on or not snd.is_empty(): _sound(on)
-	if is_player: wiper = _wipe(dt); visual.body.set_instance_shader_parameter("wiper", wiper); _lay_wipers()
-	if is_player or is_police: visual.body.set_instance_shader_parameter("speed", clampf(absf(speed) * 2.237 / 120., 0, 1)); visual.body.set_instance_shader_parameter("rpm", rpm)
+	if is_player: wiper = _wipe(dt); visual.look("wiper", wiper); _lay_wipers()
+	if is_player or is_police: visual.look("speed", clampf(absf(speed) * 2.237 / 120., 0, 1)); visual.look("rpm", rpm)
 	for g in wet_spray: g.emitting = Weather.wet > .3 and (absf(speed) > 5.5 or slip > .4); g.amount_ratio = clampf(absf(speed) / 22. + slip * .4, .1, 1.)
 
+var load_now := 0.
 func _sound(on: bool) -> void:
 	if snd.is_empty(): return
-	var m := 1. if is_player else .75; var a := .0 if not on else 1.; var load_ := .55 + throttle * .45; var r := rpm
+	var m := 1. if is_player else .75; var a := .0 if not on else 1.; load_now = lerpf(load_now, throttle * (.35 if shifting > 0. else 1.), 1. - exp(-get_physics_process_delta_time() * 9.)); var load_ := .5 + load_now * .5; var r := rpm
 	var e: Dictionary = ENGINES[engine_sort()]; var tone := clampf(pow(1500. / mass, .10), .86, 1.10); var rev := lerpf(e.idle, e.top, clampf((r - .13) / .87, 0., 1.)) * tone; var x := log(rev) # the three recordings overlap, each played at the speed that gives this engine speed
-	var a1 := log(e.at[0]); var a2 := log(e.at[1]); var a3 := log(e.at[2]); var w2 := smoothstep(a1, a2, x); var w3 := smoothstep(a2, a3, x)
+	var a1 := log(e.at[0]); var a2 := log(e.at[1]); var a3 := log(e.at[2]); var m1 := lerpf(a1, a2, .5); var m2 := lerpf(a2, a3, .5); var w2 := smoothstep(m1 - .16, m1 + .16, x); var w3 := smoothstep(m2 - .16, m2 + .16, x)
 	for q: Array in [["idle", 0, 1. - w2, .85], ["low", 1, w2 * (1. - w3), 1.], ["high", 2, w3, 1.05]]:
 		var p: AudioStreamPlayer3D = snd[q[0]]; p.pitch_scale = clampf(rev / e.at[q[1]], .5, 2.4); p.volume_db = linear_to_db(maxf(.0001, a * m * sqrt(q[2]) * q[3] * lerpf(.62, 1., r) * lerpf(1., load_, w2) * 1.9))
 	snd.skid.volume_db = linear_to_db(maxf(.0001, slip * .42)); snd.skid.pitch_scale = .8 + slip * .35; snd.road.volume_db = linear_to_db(maxf(.0001, clampf(absf(speed) / 24., 0, 1) * lerpf(.16, .55, Weather.wet))); snd.road.pitch_scale = .75 + clampf(absf(speed) / 40., 0, .6)
