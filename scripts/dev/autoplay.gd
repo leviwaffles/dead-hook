@@ -3207,6 +3207,7 @@ func trash() -> void:
 			h.drop()
 			await secs(0.4)
 			check("street part put back on the ground", things.back().body != null)
+			things.back().body.queue_free() # out of the way of the next car
 		v.queue_free()
 		main.session.traffic.cars.erase(v)
 		await secs(0.2)
