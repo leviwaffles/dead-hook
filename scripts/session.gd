@@ -8,6 +8,7 @@ var crowd: Crowd
 var police: Police
 var player: Player
 var mission: Mission
+var sleepers: Sleepers
 
 
 func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> void:
@@ -19,6 +20,7 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	Junk.reset()
 	var free := Game.night == 0
 	w.roam = free
+	c.set_power(true)
 	w.change = 150.0
 	w.set_kind("rain" if Game.mode == Game.Mode.TITLE else (["rain", "drizzle", "after", "fog", "overcast"].pick_random() if free else Nights.LIST[Game.night - 1].weather), true)
 	traffic = Traffic.new()
@@ -31,6 +33,8 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	player = Player.new()
 	add_child(player)
 	player.setup()
+	sleepers = Sleepers.new()
+	add_child(sleepers)
 	mission = Mission.new()
 	add_child(mission)
 	mission.begin(checkpoint)

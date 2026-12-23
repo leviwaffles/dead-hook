@@ -16,6 +16,7 @@ var waypoint := Vector3.INF  # set by the player on the map
 var clock := -1.0            # seconds left, below zero when there is no limit
 var ring: AudioStreamPlayer3D
 var down_time := 0.0
+var resumed := false         # just put back at a checkpoint
 var fail_text := ""
 var chase_time := 0.0
 var skip_talk := false
@@ -35,6 +36,9 @@ var jobs: Jobs               # Free Roam only
 var garage: Garage
 var events: Events           # Free Roam only
 var word: Word               # who has it in for you
+var tasks: Tasks             # the steps with trunks, seats, plates and passengers
+var crimes: Crimes           # Free Roam only
+static var snap := {}        # how everything stood at the last checkpoint
 var aside := Vector3.INF     # something going on nearby, marked apart from the job in hand
 
 
@@ -54,15 +58,25 @@ func begin(checkpoint: int) -> void:
 	w.player.place(Vector3(14.6, 0.05, -15.0), 2.35)
 	word = Word.new(self)
 	add_child(word)
+	tasks = Tasks.new(self)
+	add_child(tasks)
+	tasks.begin(0 if roaming() else night)
 	add_child(WayArrows.new())
 	if roaming():
 		_objective("", Vector3.INF)
 		_open_jobs()
 		return
 	last_checkpoint = clampi(checkpoint, 0, steps.size() - 1)
-	if checkpoint > 0:
+	var back: bool = checkpoint > 0 and not snap.is_empty() and snap.night == night and snap.step == checkpoint
+	if back:
+		tasks.load_state(snap)
+	elif checkpoint > 0:
 		_restore(checkpoint)
+	else:
+		snap = {}
+	resumed = true
 	_enter(last_checkpoint)
+	resumed = false
 
 
 func roaming() -> bool:
@@ -89,6 +103,8 @@ func _restore(i: int) -> void:
 	if c.get("danny", false):
 		_make_danny()
 		mate.ride(w.traffic.tow, 1.0)
+	for id: String in c.get("folk", []): # story people who are there by now
+		tasks.who(id, true)
 	if c.has("in"):
 		var v: Vehicle = _car(c["in"], true)
 		if c.has("near"):
@@ -168,6 +184,8 @@ func _car(id: String, force := false) -> Vehicle:
 		v.locked = false
 		v.lights_on = true
 		v.audio_on()
+	if s.get("stay", false):
+		v.set_meta("stay", true)
 	v.hp = 100.0
 	cars[id] = v
 	return v
@@ -181,8 +199,7 @@ func _car_place(id: String) -> Vector3:
 
 
 func _make_danny() -> void:
-	mate = Game.world.crowd.spawn_at(["denim", {}], "mate", Game.player_pos() + Vector3(2, 0, 0))
-	mate.keep = true
+	mate = tasks.who("danny", true)
 
 
 func _foe(at: Vector3, look := -1) -> Npc:
@@ -209,12 +226,17 @@ func _enter(i: int) -> void:
 	var w := Game.world
 	if s.has("cp"):
 		last_checkpoint = i
+		if not resumed:
+			snap = tasks.save_state(i)
 	owner_timer = -1.0
 	trouble = 0.0
 	warned = false
 	clock = s.get("clock", -1.0)
 	if s.has("begin"):
 		_say(s.begin)
+	tasks.enter(s)
+	if s.has("tip") and not resumed:
+		Game.notice.emit(s.tip)
 	match s.do:
 		"call":
 			ring = Sfx.loop3d("phone_ring", self, -2.0, 7.0, 90.0)
@@ -222,12 +244,20 @@ func _enter(i: int) -> void:
 		"beat":
 			for q: Array in s.who:
 				var at: Vector3 = q[0]
+				if q.size() > 1 and q[1] is Dictionary:
+					tasks.foe(q)
+					continue
 				if at == Vector3.INF: # out of the doorway beside the player
 					var here := Game.player_pos()
 					var o := City.cell_pos(City.cell_of(here))
 					at = Vector3(here.x + 6.0 + foes.size() * 3.0, 0, o.z + 31.6 * (1.0 if here.z > o.z else -1.0))
 				_foe(at, foes.size() % 2)
 		"board":
+			if s.who is String:
+				mate = tasks.who(s.who, true)
+				mate.role = "mate"
+				_guide()
+				return
 			if mate == null:
 				_make_danny()
 			mate.global_position = (s.who as Vector3) + Vector3.UP * 0.15
@@ -249,7 +279,7 @@ func _enter(i: int) -> void:
 				for c: Array in s.stops:
 					r.stops.append(Vector3(City.CX + (c[0] - 1) * City.PX, 0, City.CZ + (c[1] - 1) * City.PZ))
 				var last: Vector3 = r.stops[-1]
-				r.stops[-1] = last + Vector3(-City.PX * 0.45, 0, 0)
+				r.stops[-1] = last + Vector3(s.get("park", -City.PX * 0.45), 0, 0)
 		"end":
 			_ending(s.lines)
 	_guide()
@@ -261,7 +291,7 @@ func _next() -> void:
 		_alert(s.wanted)
 	if s.has("end"):
 		_say(s.end)
-	if s.do == "beat":
+	if s.do in ["beat", "defend"]:
 		foes.clear()
 	if not over:
 		_enter(step + 1)
@@ -283,6 +313,8 @@ func _guide() -> void:
 	var p := w.player
 	var up := Vector3.UP * 1.6
 	var text: String = s.get("text", "")
+	if tasks.guide(s):
+		return
 	match s.do:
 		"call":
 			_objective("Answer the payphone", w.city.payphone_pos + Vector3(0, 1.4, -0.6))
@@ -329,7 +361,7 @@ func _guide() -> void:
 			_objective(text, near + up if near != Vector3.INF else near)
 		"board":
 			if p.car != _car(s.car):
-				_objective("Get back in the tow truck", _car_place(s.car) + up)
+				_objective("Get back in the car" if s.car != "tow" else "Get back in the tow truck", _car_place(s.car) + up)
 			elif is_instance_valid(mate):
 				_objective(text, mate.global_position + up)
 		"tail", "ram":
@@ -369,10 +401,10 @@ func _tick(s: Dictionary, dt: float) -> void:
 	if clock > 0.0:
 		clock -= dt
 		if clock <= 0.0:
-			_fail("TOO LATE")
+			_fail(s.get("late", "TOO LATE"))
 			return
 	var v: Vehicle = _car(s.car) if s.has("car") and s.car != "" else null
-	if v and s.do not in ["ram", "enter"] and (v.hp <= 0.0 or v.global_position.y < -6.0):
+	if v and s.do not in ["ram", "enter", "race"] and (v.hp <= 0.0 or v.global_position.y < -6.0):
 		_fail("THE CAR IS SCRAP")
 		return
 	if (s.do in ["hook", "drop"] or s.get("car", "") == "tow") and w.traffic.tow.hp <= 0.0:
@@ -385,6 +417,11 @@ func _tick(s: Dictionary, dt: float) -> void:
 	if left > 0.0 and left < 0.5 and not warned:
 		warned = true
 		_say([["NICK", "Can't bend this one much more. They won't take it."]])
+	if not tasks.always(s, dt):
+		return
+	if s.do in Tasks.KINDS:
+		tasks.tick(s, dt)
+		return
 	match s.do:
 		"call":
 			if p.car == null and p.global_position.distance_to(w.city.payphone_pos) < 2.0 and not talking:
@@ -403,7 +440,13 @@ func _tick(s: Dictionary, dt: float) -> void:
 					p.prompt = "Not with the police behind you"
 					p.prompt_action = ""
 		"enter":
-			if p.car and (s.car == "" or p.car == v):
+			if s.car == "" and p.car == w.traffic.tow and s.get("not_tow", false):
+				p.prompt = s.get("no_tow", "Not in the truck. He knows the truck")
+				p.prompt_action = ""
+			elif s.get("fresh", false) and p.car and p.car.get_instance_id() in tasks.used:
+				p.prompt = "They know this one. Find another"
+				p.prompt_action = ""
+			elif p.car and (s.car == "" or p.car == v):
 				_next()
 		"steal":
 			if v == null:
@@ -452,13 +495,13 @@ func _tick(s: Dictionary, dt: float) -> void:
 				_next()
 		"board":
 			if not is_instance_valid(mate) or mate.state == Npc.S.DOWN:
-				_fail("DANNY'S DOWN")
+				_fail("%s'S DOWN" % (Tasks.upper(mate.nick) if is_instance_valid(mate) and mate.nick != "" else "DANNY"))
 				return
 			if p.car == v and v and absf(v.speed) < 2.5:
 				var door := v.door_pos(1.0) if v.door_pos(1.0).distance_to(mate.global_position) < v.door_pos(-1.0).distance_to(mate.global_position) else v.door_pos(-1.0)
 				var gap := Vector2(door.x - mate.global_position.x, door.z - mate.global_position.z).length()
 				if gap < 1.5:
-					mate.ride(v, 1.0)
+					mate.ride(v, s.get("seat", 1.0))
 					Sfx.at("door_close", v.global_position, -3.0)
 					_next()
 				elif gap < 22.0:
@@ -491,6 +534,11 @@ func _tick(s: Dictionary, dt: float) -> void:
 					n.step_out(v, -1.0)
 					n.role = "thug"
 					n.courage = 1.0
+					if s.has("who"):
+						tasks.folk[s.who] = n
+						n.nick = s.who
+						n.pinned = true
+						n.keep = true
 					foes.append(n)
 					n._start_fight()
 				_next()
@@ -499,7 +547,7 @@ func _tick(s: Dictionary, dt: float) -> void:
 ## The least health the car being delivered may have left, from the delivery that is under way or comes next. Zero if it doesn't matter.
 func car_limit() -> float:
 	var s := now()
-	if s.get("do", "") not in ["lose", "deliver"] or not s.has("car"):
+	if s.get("do", "") not in ["lose", "deliver", "hide"] or not s.has("car"):
 		return 0.0
 	for i in range(step, steps.size()):
 		if steps[i].do == "deliver" and steps[i].car == s.car:
@@ -549,7 +597,23 @@ func _bystanders(s: Dictionary, v: Vehicle, dt: float) -> void:
 func _tail(v: Vehicle, dt: float) -> void:
 	var gap := v.global_position.distance_to(Game.player_pos())
 	var r := v.ai as Runner
-	if gap < 11.0:
+	var s := now()
+	var pc := Game.world.player.car
+	var dark: bool = r != null and r.stops.size() <= int(s.get("dark", -1))
+	if dark and not tasks.fired.has("dark"):
+		tasks.fired.dark = true
+		_say(s.dark_say)
+		Game.notice.emit("Turn the lights off: %s" % Controls.label("lights"))
+		tasks.hold = 6.0
+	tasks.hold = maxf(0.0, tasks.hold - dt)
+	if pc == Game.world.traffic.tow and gap < 90.0 and s.get("not_tow", false):
+		_fail("HE KNOWS THAT TRUCK")
+		return
+	if dark and tasks.hold <= 0.0 and pc and pc.lights_on and gap < 80.0:
+		trouble += dt
+		if chatter.is_empty() and chat_t <= 0.0 and trouble < 1.0:
+			_say([["NICK", "The lights. Turn the lights off."]])
+	elif gap < 11.0:
 		trouble += dt
 	elif gap > 130.0:
 		trouble += dt * 0.7
@@ -565,8 +629,12 @@ func _tail(v: Vehicle, dt: float) -> void:
 		var n := v.driver as Npc
 		if n:
 			n.step_out(v, -1.0)
-			n.keep = false
+			n.keep = s.has("name")
 			n.role = "mate"
+			if s.has("name"): # he goes on from here on foot
+				tasks.folk[s.name] = n
+				n.nick = s.name
+				n.pinned = true
 		v.engine_on = false
 		v.lights_on = false
 		r.queue_free()
@@ -709,6 +777,8 @@ func free_roam() -> void:
 	p.cam.view = PlayerCamera.View.FOOT
 	steps = []
 	over = false
+	Garage.lent = false
+	w.city.set_power(true)
 	clock = -1.0
 	w.weather.roam = true
 	w.weather.change = 200.0
@@ -725,10 +795,12 @@ func _open_jobs() -> void:
 	add_child(garage)
 	events = Events.new(self)
 	add_child(events)
+	crimes = Crimes.new(self)
+	add_child(crimes)
 
 
 func price(v: Vehicle) -> int:
-	return (jobs.pay_for(v) if jobs else 1) * roundi(v.spec.pay * clampf(v.hp / 100.0, 0.1, 1.0) * (1.4 if v.is_police else 1.0) / 10.0) * 10
+	return (jobs.pay_for(v) if jobs else 1) * roundi(v.spec.pay * Crimes.ALLEY * Crimes.worth("cars") * clampf(v.hp / 100.0, 0.1, 1.0) * (1.4 if v.is_police else 1.0) / 10.0) * 10
 
 
 ## Ways to make money, and to spend it: the garage buys cars, the yard pays for tows, the payphone makes trouble go away.
@@ -739,7 +811,7 @@ func _roam() -> void:
 		return
 	var v := p.car
 	var dt := get_physics_process_delta_time()
-	if events.run(dt) or jobs.run(dt) or garage.run():
+	if events.run(dt) or crimes.run(dt) or jobs.run(dt) or garage.run():
 		return
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load
@@ -763,6 +835,7 @@ func _roam() -> void:
 		p.prompt_action = "shove"
 		if Input.is_action_just_pressed("shove"):
 			_paid(price(v))
+			Crimes.warm("cars", 0.16)
 			Garage.gone(v)
 			_hand_over(v)
 			jobs.sold(v)
@@ -788,6 +861,10 @@ func _paid(amount: int) -> void:
 
 ## The hook lets go of a car. At the yard, in Free Roam, that is worth money, and the yard parks the car along the wall. Cars of the player's own just stand there.
 func dropped(v: Vehicle) -> void:
+	if crimes and crimes.dropped(v):
+		return
+	if not roaming() and tasks.crime:
+		tasks.crime.dropped(v)
 	if roaming() and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 17.0:
 		if v.has_meta("slot") or v.has_meta("mine"):
 			return

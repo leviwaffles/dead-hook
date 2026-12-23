@@ -2,6 +2,7 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "common.gdshaderinc"
+global uniform float g_power;
 uniform sampler2D t_wall : source_color, filter_linear_mipmap, repeat_enable;
 uniform vec3 room = vec3(1.0, 1.7, 3.4); // width scale, height, depth
 varying vec3 opos; varying vec3 odir; varying flat vec4 inst; varying vec3 onrm;
@@ -26,6 +27,6 @@ void fragment() {
 	else if (cm < .75) { float dn = .5 - fract(seed * 37.) * .95; cov = step(dn, g.y) * smoothstep(.0, .25, fract(g.y * 24.)); cc = vec3(.62, .58, .5) * (.4 + .6 * fract(g.y * 24.)); }
 	inside = mix(inside, cc * (lcol * lit * .42 + .004), cov);
 	float broken = step(.965, fract(seed * 53.)); inside *= 1. - broken * .8; float dirt = fbm(p.xy * 5. + seed * 20.); vec3 run = runnels(p.xy * 1.6 + seed, TIME) * g_rain; float cd = length(VERTEX); float nr2 = smoothstep(18., 5., cd);
-	ALBEDO = vec3(.012, .014, .016) + vec3(.05) * smoothstep(.5, .85, dirt); ROUGHNESS = mix(.06, .42, smoothstep(.45, .8, dirt)); SPECULAR = .7; METALLIC = 0.; EMISSION = inside * (1. - .45 * smoothstep(.45, .9, dirt)) * 1.5;
+	ALBEDO = vec3(.012, .014, .016) + vec3(.05) * smoothstep(.5, .85, dirt); ROUGHNESS = mix(.06, .42, smoothstep(.45, .8, dirt)); SPECULAR = .7; METALLIC = 0.; EMISSION = (inside * (1. - .45 * smoothstep(.45, .9, dirt)) * 1.5) * g_power;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(run.xy * .5 * nr2 + (vec2(vnoise(p.xy * 2. + seed * 9.), vnoise(p.yx * 2. + seed * 5.)) - .5) * .05, 0., 0.)).xyz);
 }

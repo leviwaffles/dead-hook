@@ -5,7 +5,7 @@ var spec: Dictionary = CarSpecs.ALL.sedan; var lamp_ok := [true, true] # see Car
 var color := Color.GRAY; var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
 var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
-var opts := {}; var plate := 0; var body_kit := "" # plate: which set of plates is on it; body_kit: marked, unmarked or ram
+var wears := 0; var opts := {}; var plate := 0; var body_kit := "" # plate: which set of plates is on it; body_kit: marked, unmarked or ram
 static var stoppers := true # off only to compare in tests
 var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node = null; var stolen := false; var target_car := false; var wet_spray: Array[GPUParticles3D] = []; var smoke: GPUParticles3D
 var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.; var last_cam_v := Vector3.ZERO; var hitch: TowHitch; var hitched := false; var keep := false; var coasting := false # keep: the story needs this car, so it is never cleaned away
@@ -218,7 +218,8 @@ func _impact(dv: float, dir: Vector3) -> void:
 		if absf(p.z - z) < .75 and absf(p.x) > hw * .6: p.y = d.wheel_radius * 1.9; break
 	visual.dent(p, f * .34 * lerpf(1., spec.hurt, .6)); hp -= f * 21. * spec.hurt * (.75 if is_police else 1.) * (.35 if is_player and get_colliding_bodies().any(func(b: Node) -> bool: return b is Vehicle and b.is_police) else 1.); # police ramming you is not your bad driving
 	for i in 2: if f > .3 and head_lights[i].position.distance_to(p) < .85 and visual.dents.any(func(q: Vector4) -> bool: return q.w > .20 and Vector3(q.x, q.y, q.z).distance_to(head_lights[i].position) < .85): lamp_ok[i] = false
-	crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
+	crashed.emit(dv); if Game.world and Game.world.sleepers: Game.world.sleepers.jolt(self, dv); Game.world.player.haul.jolted(self, dv)
+	Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
 	if f > .22: visual.smash(visual.pane(p, .9 if dir.y > .75 else .20), f * .9 + .1); Sfx.at(Sfx.rand("glass", 2), global_position, -5.) # it cracks from the edge nearest to the blow
 	if alarm <= 0 and has_alarm and driver == null: start_alarm()
 	if hp < 35 and smoke == null: smoke = Weather.smoke(22, 2.6, 1.5, Color(.16, .17, .18, .42), 1.4); smoke.position = Vector3(0, d.belt, -L + .5); add_child(smoke)
@@ -279,6 +280,10 @@ func bump_alarm() -> void:
 func wake() -> void:
 	if hitched: return
 	freeze = false; idle_frames = 0
+## Somebody inside throws their weight about.
+func rock(far := .014) -> void:
+	var t := create_tween(); var side := -1. if randf() < .5 else 1.
+	for q: float in [1., -.7, .35, 0.]: t.tween_property(visual, "rotation:z", side * far * q, .085)
 func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1.2 if mass < 1100. else (.72 if mass > 4000. else (.86 if mass > 1900. else 1.)), 8.)
 
 func _fx(dt: float, on: bool) -> void:

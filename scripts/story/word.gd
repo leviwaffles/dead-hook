@@ -1,6 +1,7 @@
 class_name Word extends Node
 ## What the city remembers: drivers and people on the pavement know the tow truck once it has done enough harm, and Costa sends men after night 6.
 const AFTER := 7                 # Costa's men come once this night is open
+const TRUCE := [14, 26]          # from this night open until that one, Nick works for him and nobody comes
 var m: Mission
 var look_cd := 2.0
 var talk_cd := 45.0             # until somebody may say something about the truck again
@@ -80,8 +81,10 @@ func _wants() -> bool:
 	if Save.reached < AFTER and not Settings.user_args.has("costa"):
 		return false
 	if m.roaming():
+		if (Save.reached >= TRUCE[0] and Save.reached < TRUCE[1]) or Save.reached > Nights.count(): # working for him, or he is gone
+			return false
 		return m.jobs != null and m.jobs.job.get("kind", "") != "fights"
-	return m.night >= AFTER and m.night <= 9 and not sent and m.now().get("do", "") in ["goto", "steal"]
+	return ((m.night >= AFTER and m.night <= 9) or (m.night >= TRUCE[1] and m.night in [27, 30, 33, 35])) and not sent and m.now().get("do", "") in ["goto", "steal"]
 
 
 func _costa(dt: float) -> void:
@@ -93,14 +96,20 @@ func _costa(dt: float) -> void:
 		send()
 
 
-func send() -> bool:
+func send(o := {}) -> bool:
 	var spot := Game.world.police.find_spot(70.0)
 	if spot.is_empty():
 		return false
 	sent = true
-	var v := Game.world.traffic.spawn(["luxury", "exec", "yacht"].pick_random(), Transform3D(Basis.looking_at(spot[1]), spot[0] + Vector3.UP * 0.05), Color(0.008, 0.008, 0.01), {"age": 0.05})
+	var v := Game.world.traffic.spawn(o.get("kind", ["luxury", "exec", "yacht"].pick_random()), Transform3D(Basis.looking_at(spot[1]), spot[0] + Vector3.UP * 0.05), o.get("color", Color(0.008, 0.008, 0.01)), {"age": 0.05})
 	crew = Hunter.new()
 	crew.start(v, Game.world.police)
+	crew.called = o.get("who", crew.called)
+	crew.greeting = o.get("say", "")
+	if m.night > 25 or (m.roaming() and Save.reached > 26): # the ones he sends in the end are harder
+		for n in crew.men:
+			n.hp = 105.0
+			n.might = 1.25
 	v.linear_velocity = spot[1] * 12.0
 	crew.finished.connect(_settled)
 	return true

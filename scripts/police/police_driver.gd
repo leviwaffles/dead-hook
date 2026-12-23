@@ -12,6 +12,7 @@ var clear_run := false
 var beat := Vector3.INF       # where a quiet patrol is heading
 var post := false             # part of a roadblock, waiting for the player to reach it
 var born := 0
+var curious := 0.0            # seconds left to have a look at somebody who turned round
 var search := Vector3.INF     # where to look once the trail goes cold
 
 
@@ -32,6 +33,8 @@ func _physics_process(dt: float) -> void:
 	if p == null:
 		return
 	var active := Game.wanted > 0
+	if curious > 0.0 and not active:
+		_curious(p, dt)
 	v.police_lights = active and (v.body_kit != "unmarked" or police.sees_player and v.global_position.distance_to(p.where()) < 40.0) # these come up quietly
 	var target := p.where() if police.sees_player or police.last_seen == Vector3.ZERO else police.last_seen
 	var here := v.global_position
@@ -60,6 +63,17 @@ func _physics_process(dt: float) -> void:
 	else:
 		bail = 0.0
 	_steer(goal, want, dt)
+
+
+## Follows at a distance, and takes a closer look at what can be seen from the street.
+func _curious(p: Player, dt: float) -> void:
+	curious -= dt
+	beat = p.where()
+	replan = minf(replan, 0.7)
+	if v.global_position.distance_to(p.where()) < 20.0 and p.car and (Checkpoint.trouble(p.car) != "" or Sleepers.noise_in(p.car)):
+		Game.add_heat(0.8)
+	if curious <= 0.0:
+		beat = Vector3.INF
 
 
 func _plan(here: Vector3, target: Vector3, active: bool) -> void:

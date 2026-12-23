@@ -74,7 +74,7 @@ func run(dt: float) -> bool:
 		return _lid(at)
 	if near.is_empty() or (near.has("junk") and not is_instance_valid(near.junk)):
 		return false
-	p.prompt = "Pick up the %s" % Junk.KINDS[near.id].name
+	p.prompt = "Pick up the %s" % (near.junk.label() if near.has("junk") else Junk.KINDS[near.id].name)
 	if Input.is_action_just_pressed("interact"):
 		take(near.junk if near.has("junk") else Junk.lift(near.root, near.world, near.entry))
 		near = {}
@@ -407,7 +407,7 @@ func _nearest() -> Npc:
 	var score := 0.80
 	var eye := p.cam.eye
 	for n in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.state != Npc.S.DOWN or not n.human.visible or n.human.rag.is_empty() or n.lies_at in ["back", "seat", "front"]:
+		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.awake or not n.human.visible or n.human.rag.is_empty() or n.lies_at in ["back", "seat", "front"]:
 			continue
 		var at := n.lying_at()
 		if Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() > REACH or absf(at.y - p.global_position.y) > 1.6:
@@ -485,6 +485,31 @@ func _spot() -> Dictionary:
 			near = gap
 			best = {"node": b, "where": "back", "parts": [], "name": "dumpster"}
 	return best
+
+
+## A hard knock throws things out of an open bed, or out of the back of a truck that was left open.
+func jolted(v: Vehicle, force: float) -> void:
+	if force > 6.5 and v.d.has("bed"):
+		_spill(v, "bed")
+
+
+func _spill(v: Vehicle, where: String) -> void:
+	var list := _things(v, where)
+	if list.is_empty():
+		return
+	var j: Junk = list.back()
+	if j == thing or laying.any(func(e: Dictionary) -> bool: return e.get("junk") == j):
+		return
+	var out: Vector3 = v.global_basis.z * 2.2 + Vector3.UP * 2.0 + v.global_basis.x * randf_range(-1.5, 1.5)
+	if where == "back":
+		j.global_position = v.to_global(Vector3(0, float(v.d.hold[1]) + 0.4, v.d.length * 0.5 + 0.5))
+	j.release(v.linear_velocity * 0.7 + out, Vector3(randf_range(-3, 3), randf_range(-3, 3), 0), false)
+	Sfx.at("block_2", j.global_position, -4.0, 0.9, 6.0)
+	spilled.emit(j)
+
+
+signal spilled(j: Junk)
+var spill_cd := 0.0
 
 
 func _aboard(v: Node3D, where: String) -> Array[Npc]:
@@ -663,6 +688,13 @@ func _mind_lids() -> void:
 	for v: Variant in ajar.duplicate():
 		if not is_instance_valid(v):
 			ajar.erase(v)
+			continue
+		if v.d.has("cargo") and _is_open({"node": v, "parts": v.visual.doors().names(["trunk", "hatch", "gate", "roll"]).slice(0, 1)}) and not _things(v, "back").is_empty(): # nobody shuts the back of a loaded truck but the driver
+			if pace(v) > 4.0:
+				spill_cd -= get_process_delta_time()
+				if spill_cd <= 0.0:
+					spill_cd = 2.2
+					_spill(v, "back")
 			continue
 		if v == p.car or pace(v) > 1.5:
 			v.visual.doors().shut_all()

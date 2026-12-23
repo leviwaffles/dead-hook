@@ -3,6 +3,8 @@ class_name Place extends Node3D
 const KERB := .15
 var static_root: Node3D; var phys: StaticBody3D; var late := Kit.new(); var rng := RandomNumberGenerator.new()
 var loose: Array[Dictionary] = [] # rubbish that can be picked up
+var bins: Array[Transform3D] = [] # where the dumpsters stand
+var fronts: Array[Dictionary] = [] # shops along the streets: at, out (away from the wall), w, type, sign
 var windows := {}; var panes := {}; var models := {}; var lights: Array[Dictionary] = []; var parking: Array[Transform3D] = []; var street_lamps: Array[SpotLight3D] = []; var drips: Array[Array] = []; var steam_spots: Array[Vector3] = []
 var decal_n := 0; var merge: Kit = null; var solid: Array[AABB] = [] # merge: buildings share this kit; solid: boxes that hide what is behind them
 static var win_meshes := []; static var fonts := {}
@@ -192,7 +194,7 @@ func back_yards(r: Rect2) -> void:
 func _dumpster(p: Vector3, s: float) -> void:
 	var m := Mat.surf("greenMetal", 1.8, Color(.65, .70, .62), {"grime": 1.}); late.xf = Transform3D(Basis(Vector3.UP, PI / 2 * s), p); for w: Array in [[Vector3(-1.05, .18, -.62), Vector3(2.1, .42, 1.2)], [Vector3(-1.05, .6, -.62), Vector3(2.1, .63, .05)], [Vector3(-1.05, .6, .53), Vector3(2.1, .63, .05)], [Vector3(-1.05, .6, -.57), Vector3(.05, .63, 1.1)], [Vector3(1., .6, -.57), Vector3(.05, .63, 1.1)], [Vector3(-1.12, 1.18, -.68), Vector3(2.24, .10, .11)], [Vector3(-1.12, 1.18, .53), Vector3(2.24, .10, .11)], [Vector3(-1.12, 1.18, -.57), Vector3(.12, .10, 1.1)], [Vector3(1., 1.18, -.57), Vector3(.12, .10, 1.1)]]: late.box(m, w[0], w[1]) # open tub
 	for i in 5: late.box(m, Vector3(-.98 + i * .47, .2, .58), Vector3(.07, .98, .05))
-	var lids := Dumpster.new(); lids.transform = Transform3D(Basis(Vector3.UP, PI / 2 * s), p) * Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(0, 0, -.02)); add_child(lids)
+	var lids := Dumpster.new(); lids.transform = Transform3D(Basis(Vector3.UP, PI / 2 * s), p) * Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(0, 0, -.02)); add_child(lids); bins.append(lids.transform)
 	late.xf = Transform3D.IDENTITY; add_box(p + Vector3(0, .65, 0), Vector3(1.3, 1.3, 2.2)); for i in 5: add_model("trashbag", Transform3D(Basis(Vector3.UP, i * 1.7).scaled(Vector3.ONE * 1.3), p + Vector3(rng.randf_range(-.2, .2), .62, rng.randf_range(-.6, .6))))
 func _scaffold(p: Vector3, w: float) -> void:
 	var st := Mat.surf("rust", 1.1, Color(.42, .42, .44), {"desat": .5}); var ply := Mat.surf("wood", 1.5, Color(.30, .42, .36)); var n := int(w / 2.4); var d := 3.1; late.xf = Transform3D(Basis.IDENTITY, p + Vector3(0, 0, 1.75))

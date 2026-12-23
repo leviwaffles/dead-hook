@@ -28,6 +28,21 @@ func _init() -> void:
 	set_process(false)
 
 
+## This piece of city goes away, with whatever was thrown in here.
+static func empty(under: Node3D) -> void:
+	for d in under.get_children():
+		if not d is Dumpster:
+			continue
+		for j in Junk.all.duplicate():
+			if is_instance_valid(j) and j.lies_in == d:
+				j.queue_free()
+		if Game.world and Game.world.crowd:
+			for n in Game.world.crowd.npcs.duplicate():
+				if is_instance_valid(n) and n.lies_in == d:
+					Game.world.crowd.npcs.erase(n)
+					n.queue_free()
+
+
 ## Whether anyone could see what lies in it.
 func shown() -> bool:
 	return at[0] + at[1] > 0.02

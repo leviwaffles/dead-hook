@@ -199,13 +199,18 @@ func _draw_car(v: Vehicle) -> void:
 ## What the car you have to deliver can still take, above your own health.
 func _draw_condition() -> void:
 	var left := Game.world.mission.condition()
+	var what := "Car condition"
+	var other: Array = Game.world.mission.tasks.bar() if left < 0.0 else []
+	if not other.is_empty():
+		left = other[0]
+		what = other[1]
 	shown_condition = left if shown_condition < 0.0 or left < 0.0 else lerpf(shown_condition, left, 0.12)
 	if left < 0.0:
 		return
 	var at := Vector2(64, size.y - 122)
 	var bad := left < 0.35
-	draw_string_outline(Style.font("BarlowCond"), at + Vector2(0, -9), "Car condition", HORIZONTAL_ALIGNMENT_LEFT, 250, 20, 5, Color(0, 0, 0, 0.5))
-	draw_string(Style.font("BarlowCond"), at + Vector2(0, -9), "Car condition", HORIZONTAL_ALIGNMENT_LEFT, 250, 20, Style.PALE)
+	draw_string_outline(Style.font("BarlowCond"), at + Vector2(0, -9), what, HORIZONTAL_ALIGNMENT_LEFT, 250, 20, 5, Color(0, 0, 0, 0.5))
+	draw_string(Style.font("BarlowCond"), at + Vector2(0, -9), what, HORIZONTAL_ALIGNMENT_LEFT, 250, 20, Style.PALE)
 	draw_rect(Rect2(at, Vector2(250, 7)), Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(at, Vector2(250.0 * shown_condition, 7)), Style.BLOOD if bad else Style.SODIUM)
 

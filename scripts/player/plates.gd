@@ -2,6 +2,7 @@ class_name Plates extends Node
 ## Standing behind a car: unscrew its plates, and put them on the one the police are looking for.
 var p: Player
 var carrying := false
+var source := 0              # whose plates these are
 var work := 0.0
 
 
@@ -34,8 +35,13 @@ func run(dt: float) -> void:
 	if v == null:
 		work = 0.0
 		return
-	var fit := carrying and (_burnt(v) or v.stolen)
-	if not fit and (carrying or not (Game.wanted > 0 or Save.known > 0.2) or _burnt(v)):
+	var job := Game.world.mission.now() if Game.world.mission and not Game.world.mission.roaming() else {}
+	var asked: bool = job.get("do", "") == "plates" or job.get("plates", false)
+	var target: bool = asked and job.has("car") and v == Game.world.mission._car(job.car)
+	var fit := carrying and (_burnt(v) or v.stolen or asked)
+	if asked and carrying and source == v.get_instance_id():
+		fit = false
+	if not fit and (carrying or not (Game.wanted > 0 or Save.known > 0.2 or asked) or _burnt(v) or (target and not job.get("any", false))):
 		if not carrying and _burnt(v) and not lid:
 			p.prompt = "These plates are known. Take a set off another car"
 			p.prompt_action = ""
@@ -62,12 +68,18 @@ func run(dt: float) -> void:
 	if fit:
 		carrying = false
 		v.plate += 1
+		var old := v.wears if v.wears != 0 else v.get_instance_id()
+		v.wears = source
+		if job.get("trade", false): # the plates that came off are in your hands now
+			carrying = true
+			source = old
 		v.visual.look("serial", randf() * 97.0)
 		if v == Game.world.traffic.tow:
 			Save.known *= 0.5
 		Game.notice.emit("Other plates on. Stay out of sight and they won't know the car")
 	else:
 		carrying = true
+		source = v.wears if v.wears != 0 else v.get_instance_id()
 		v.visual.look("serial", randf() * 97.0)
 		Game.crime(0.15, p.global_position)
 		Game.notice.emit("You have a set of plates. Fit them to the back of your own car")

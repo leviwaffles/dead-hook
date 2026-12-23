@@ -7,6 +7,7 @@ const ROAD := Color(0.190, 0.205, 0.235)
 const AVENUE := Color(0.245, 0.262, 0.298)
 const PAVE := Color(0.062, 0.070, 0.086)
 const JOB_TINTS := {"dice": Color(0.93, 0.90, 0.82), "fights": Color(0.86, 0.16, 0.12), "race": Color(0.98, 0.80, 0.12), "shop": Color(0.20, 0.82, 0.90), "food": Color(0.42, 0.82, 0.32), "bounty": Color(0.93, 0.45, 0.62), "courier": Color(0.66, 0.48, 0.98), "tow": Color(0.98, 0.64, 0.20)}
+const FILTERS := ["showing everything", "crimes only", "jobs only", "streets only"]
 const NAMES := {1: "Movie theater", 3: "Warehouses", 4: "Parking lot", 5: "Park", 6: "Gas station", 7: "Construction site", 8: "Basketball court", 9: "Apartment towers", 11: "Market", 12: "Hotel"}
 
 var city: City
@@ -136,6 +137,9 @@ func _input(event: InputEvent) -> void:
 			centre -= by / zoom
 	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A and event.pressed:
 		_mark(size * 0.5)
+	elif (event is InputEventKey and event.keycode == KEY_F and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X and event.pressed):
+		filter = (filter + 1) % 4
+		Sfx.ui("ui", -12.0, 1.2)
 	get_viewport().set_input_as_handled()
 
 
@@ -194,7 +198,7 @@ func _place() -> void:
 	ways.modulate.a = 1.0 if photo == null else 1.0 - smoothstep(1.4, 4.5, zoom) * 0.9
 	var m := Game.world.mission
 	title.text = "Free Roam   $%s   The garage pays double for a %s" % [Style.money(Save.cash), m.jobs.hot_name() if m.jobs else ""] if m.roaming() else ("Night %d: %s" % [m.night, m.objective] if m.objective != "" else Nights.LIST[m.night - 1].title)
-	hint.text = "Stick: move    Triggers: zoom    A: set a waypoint    D-pad up: close" if Game.using_pad else "Drag: move    Wheel: zoom    Click: set a waypoint    Right click: clear it    M: close"
+	hint.text = "Stick: move    Triggers: zoom    A: set a waypoint    X: %s    D-pad up: close" % FILTERS[filter] if Game.using_pad else "Drag: move    Wheel: zoom    Click: set a waypoint    Right click: clear it    F: %s    M: close" % FILTERS[filter]
 	pins.queue_redraw()
 
 
@@ -349,7 +353,7 @@ func _draw_pins() -> void:
 				if zoom > 1.5:
 					pins.draw_string_outline(fb, at + Vector2(-90, 6), NAMES[kind], HORIZONTAL_ALIGNMENT_CENTER, 180, 17, 5, Color(INK, 0.8))
 					pins.draw_string(fb, at + Vector2(-90, 6), NAMES[kind], HORIZONTAL_ALIGNMENT_CENTER, 180, 17, Color(0.72, 0.78, 0.86, 0.85))
-	if m.roaming() and m.jobs: # what there is to do, each with its own colour
+	if m.roaming() and m.jobs and shows("jobs"): # what there is to do, each with its own colour
 		for cx in range(-City.EDGE, City.EDGE + 1):
 			for cz in range(-City.EDGE, City.EDGE + 1):
 				for s in Jobs.spots(w.city, Vector2i(cx, cz)):
@@ -361,9 +365,22 @@ func _draw_pins() -> void:
 						if zoom > 1.5:
 							pins.draw_string_outline(fb, at + Vector2(14, 6), Jobs.NAMES[s.kind], HORIZONTAL_ALIGNMENT_LEFT, 180, 18, 5, Color(INK, 0.85))
 							pins.draw_string(fb, at + Vector2(14, 6), Jobs.NAMES[s.kind], HORIZONTAL_ALIGNMENT_LEFT, 180, 18, Style.PALE)
+	if m.roaming() and m.crimes:
+		for s: Dictionary in m.crimes.spots:
+			if not shows("crimes"):
+				break
+			var at := to_screen(Vector2(s.at.x, s.at.z))
+			if frame.grow(30).has_point(at):
+				_crime_icon(at, s.kind, clampf(5.0 + zoom * 2.2, 7.0, 13.0))
+				if zoom > 1.5:
+					pins.draw_string_outline(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, 5, Color(INK, 0.85))
+					pins.draw_string(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, Style.PALE)
 	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing and garage", Style.PALE, frame)
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
 	_place_pin(Vector2(w.city.payphone_pos.x, w.city.payphone_pos.z), "Payphone", Style.PALE, frame)
+	for c in w.police.checks:
+		if is_instance_valid(c) and (c.seen or Garage.level("scanner") > 0) and not c.spent:
+			_place_pin(Vector2(c.global_position.x, c.global_position.z), "Police checkpoint", Style.COP_BLUE, frame, true)
 	var me := Vector2(w.player.where().x, w.player.where().z)
 	for q: Array in [[m.waypoint, Style.COP_BLUE], [m.aside, Style.PALE], [m.marker, Style.SODIUM]]:
 		if q[0] == Vector3.INF:
@@ -381,14 +398,24 @@ func _draw_pins() -> void:
 	var tow := w.traffic.tow
 	if is_instance_valid(tow) and w.player.car != tow:
 		_place_pin(Vector2(tow.global_position.x, tow.global_position.z), "Your truck" if tow.global_position.distance_to(Mission.YARD) > 45.0 else "", Style.SODIUM, frame, true)
-	if Game.wanted > 0:
+	if Game.wanted > 0 or (m.roaming() and Garage.level("scanner") > 0):
 		for u in w.police.units:
 			if is_instance_valid(u):
 				var at := to_screen(Vector2(u.global_position.x, u.global_position.z))
 				pins.draw_circle(at, 7.0, Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD)
 	pins.draw_rect(Rect2(0, 0, size.x, 104), Color(INK, 0.82))
 	pins.draw_rect(Rect2(0, size.y - 78, size.x, 78), Color(INK, 0.82))
-	if m.roaming() and m.jobs: # what the colours stand for
+	if m.roaming() and m.crimes and shows("crimes"): # the same for the crimes, one line higher
+		pins.draw_rect(Rect2(0, size.y - 124, size.x, 46), Color(INK, 0.82))
+		var cx := size.x - 64.0
+		var all: Array = Crime.KINDS.keys()
+		all.reverse()
+		for k: String in all:
+			cx -= f.get_string_size(Crime.KINDS[k].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
+			pins.draw_string(f, Vector2(cx, size.y - 92), Crime.KINDS[k].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Style.PALE)
+			_crime_icon(Vector2(cx - 16.0, size.y - 99.0), k, 8.0)
+			cx -= 46.0
+	if m.roaming() and m.jobs and shows("jobs"): # what the colours stand for
 		var lx := size.x - 64.0
 		var keys: Array = Jobs.NAMES.keys()
 		keys.reverse()
@@ -404,6 +431,51 @@ func _draw_pins() -> void:
 	var side := Vector2(-d.y, d.x)
 	pins.draw_circle(at, 21.0, Color(1, 1, 1, 0.13))
 	pins.draw_colored_polygon(PackedVector2Array([at + d * 17.0, at - d * 11.0 + side * 11.0, at - d * 5.0, at - d * 11.0 - side * 11.0]), Color.WHITE)
+
+
+## Which of the three things the map can show: everything, crimes only, jobs only, or neither.
+var filter := 0
+func shows(what: String) -> bool:
+	return filter == 0 or (filter == 1 and what == "crimes") or (filter == 2 and what == "jobs")
+
+
+## Each crime has a sign of its own on a dark disc.
+func _crime_icon(at: Vector2, kind: String, r: float) -> void:
+	var c: Color = Crime.KINDS[kind].tint
+	pins.draw_circle(at, r + 2.0, Color(INK, 0.9))
+	pins.draw_arc(at, r, 0.0, TAU, 24, c, maxf(1.5, r * 0.16), true)
+	var s := r * 0.55
+	var w := maxf(1.5, r * 0.18)
+	var line := func(q: Array) -> void: pins.draw_polyline(PackedVector2Array(q.map(func(v: Vector2) -> Vector2: return at + v * s)), c, w, true)
+	match kind:
+		"rip": # a cable, pulled tight, and a bolt
+			line.call([Vector2(-1, 0.8), Vector2(0.2, -0.1)])
+			pins.draw_rect(Rect2(at + Vector2(0.0, -0.95) * s, Vector2(0.95, 0.95) * s), c)
+		"scam": # a price tag
+			line.call([Vector2(-0.9, 0), Vector2(-0.2, -0.75), Vector2(0.9, -0.75), Vector2(0.9, 0.75), Vector2(-0.2, 0.75), Vector2(-0.9, 0)])
+		"hijack": # a truck
+			pins.draw_rect(Rect2(at + Vector2(-1.0, -0.6) * s, Vector2(1.2, 0.95) * s), c)
+			pins.draw_rect(Rect2(at + Vector2(0.35, -0.2) * s, Vector2(0.65, 0.55) * s), c)
+			for x: float in [-0.6, 0.6]:
+				pins.draw_circle(at + Vector2(x, 0.62) * s, s * 0.26, c)
+		"armored": # a shield
+			line.call([Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(0.7, 0.2), Vector2(0, 0.95), Vector2(-0.7, 0.2), Vector2(-0.8, -0.8)])
+		"chop": # a wheel
+			pins.draw_arc(at, s * 0.8, 0.0, TAU, 16, c, w, true)
+			line.call([Vector2(-0.8, 0), Vector2(0.8, 0)])
+			line.call([Vector2(0, -0.8), Vector2(0, 0.8)])
+		"insurance": # a paper with lines on it
+			line.call([Vector2(-0.65, -0.9), Vector2(0.65, -0.9), Vector2(0.65, 0.9), Vector2(-0.65, 0.9), Vector2(-0.65, -0.9)])
+			line.call([Vector2(-0.3, -0.2), Vector2(0.3, -0.2)])
+			line.call([Vector2(-0.3, 0.3), Vector2(0.3, 0.3)])
+		"protection": # a shopfront
+			line.call([Vector2(-0.9, -0.3), Vector2(-0.6, -0.9), Vector2(0.6, -0.9), Vector2(0.9, -0.3), Vector2(-0.9, -0.3)])
+			line.call([Vector2(-0.7, -0.3), Vector2(-0.7, 0.85), Vector2(0.7, 0.85), Vector2(0.7, -0.3)])
+		"getaway": # two arrowheads
+			line.call([Vector2(-0.8, -0.8), Vector2(0, 0), Vector2(-0.8, 0.8)])
+			line.call([Vector2(0.0, -0.8), Vector2(0.8, 0), Vector2(0.0, 0.8)])
+		_: # a crate
+			line.call([Vector2(-0.8, -0.7), Vector2(0.8, -0.7), Vector2(0.8, 0.7), Vector2(-0.8, 0.7), Vector2(-0.8, -0.7), Vector2(0.8, 0.7)])
 
 
 func _street(at: Vector2, text: String, f: Font) -> void:

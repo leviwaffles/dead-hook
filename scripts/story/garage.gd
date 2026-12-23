@@ -14,6 +14,10 @@ const UPGRADES := {
 	"winch": {"name": "Winch", "what": "hooks up faster, heavy trucks and buses most of all", "cost": [600, 1400, 2800]},
 	"armor": {"name": "Armor", "what": "takes less damage", "cost": [800, 1800, 3600]},
 	"ram": {"name": "Ram bar", "what": "throws other cars aside", "cost": [700, 1600, 3200]},
+	"bench": {"name": "Workbench", "what": "takes cars apart faster", "cost": [900, 2200, 4800]},
+	"tools": {"name": "Quiet tools", "what": "less noise, and quicker through steel doors", "cost": [1100, 2600]},
+	"scanner": {"name": "Police scanner", "what": "shows patrols and checkpoints on the map", "cost": [2400]},
+	"second": {"name": "Second tow truck", "what": "a spare in the yard, for when the first one is wrecked or known", "cost": [6500]},
 	"snatch": {"name": "Snatch hook", "what": "grabs any car close by, parked or moving", "cost": [3500]},
 }
 
@@ -34,9 +38,8 @@ func _ready() -> void:
 		used.append(e.at)
 		var v := _stand(e)
 		v.set_meta("slot", e)
+	_settle_yard()
 	for e: Dictionary in Save.yard:
-		if not e.has("row"): # those along the wall stand where they stood
-			e.at = _room_for(e.at)
 		var v := _stand(e)
 		if e.has("row"):
 			v.set_meta("paid", true)
@@ -87,15 +90,56 @@ func _stand(e: Dictionary) -> Vehicle:
 	return v
 
 
-## A free place near this one: the truck may have been moved onto it since.
-func _room_for(at: Vector3) -> Vector3:
-	var tr := Game.world.traffic
-	for r: float in [0.0, 3.2, 6.4, 9.6]:
-		for i in (1 if r == 0.0 else 8):
-			var q := at + Vector3(r, 0, 0).rotated(Vector3.UP, i * PI / 4.0)
-			if in_yard(q, -1.4) and not tr.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o.global_position.distance_to(q) < (2.6 if r == 0.0 and o != tr.tow else 4.6)):
+## Whether two cars standing at these places would touch: their outlines on the ground, turned as they stand.
+static func touch(at: Vector3, yaw: float, half: Vector2, at2: Vector3, yaw2: float, half2: Vector2) -> bool:
+	var gap := Vector2(at2.x - at.x, at2.z - at.z)
+	var ax := [Vector2(cos(yaw), -sin(yaw)), Vector2(sin(yaw), cos(yaw)), Vector2(cos(yaw2), -sin(yaw2)), Vector2(sin(yaw2), cos(yaw2))]
+	for n: Vector2 in ax:
+		var r := absf(n.dot(ax[0])) * half.x + absf(n.dot(ax[1])) * half.y + absf(n.dot(ax[2])) * half2.x + absf(n.dot(ax[3])) * half2.y
+		if absf(n.dot(gap)) >= r:
+			return false
+	return true
+
+
+static func half_of(kind: String) -> Vector2:
+	Mat.car("paint", kind) # reads the measurements the first time
+	var d: Dictionary = Mat.car_data[kind]
+	return Vector2(d.half_width, float(d.length) * 0.5)
+
+
+## Every car parked in the yard stands where it was left. The tow truck makes room when it starts out on top of one, and only a car
+## that was saved inside another one is moved, to the nearest place that is free of all of them.
+func _settle_yard() -> void:
+	var done: Array = []
+	var clear := func(at: Vector3, yaw: float, half: Vector2, list: Array) -> bool:
+		return not list.any(func(o: Dictionary) -> bool: return touch(at, yaw, half, o.at, o.get("yaw", 0.0), half_of(o.kind)))
+	var order := Save.yard.filter(func(e: Dictionary) -> bool: return not e.has("row")) + Save.yard.filter(func(e: Dictionary) -> bool: return e.has("row"))
+	for e: Dictionary in order:
+		var half := half_of(e.kind)
+		var yaw: float = e.get("yaw", 0.0)
+		if not clear.call(e.at, yaw, half - Vector2(0.06, 0.06), done): # the paint may touch, not more
+			var rest := order.filter(func(o: Dictionary) -> bool: return o != e)
+			var spot := _near(e.at, func(q: Vector3) -> bool: return clear.call(q, yaw, half + Vector2(0.15, 0.15), rest))
+			if spot != Vector3.INF:
+				e.at = spot
+		done.append(e)
+	var truck := Game.world.traffic.tow
+	var big := Vector2(float(truck.d.half_width) + 0.25, float(truck.d.length) * 0.5 + 0.25)
+	var turn := truck.global_rotation.y
+	if not clear.call(truck.global_position, turn, big, done):
+		var spot := _near(truck.global_position, func(q: Vector3) -> bool: return clear.call(q, turn, big, done))
+		if spot != Vector3.INF:
+			Game.world.mission._move_car(truck, Transform3D(truck.global_basis, Vector3(spot.x, truck.global_position.y, spot.z)))
+
+
+func _near(at: Vector3, free: Callable) -> Vector3:
+	for i in range(1, 40):
+		var r := i * 0.5
+		for a in 12:
+			var q := at + Vector3(r, 0, 0).rotated(Vector3.UP, a * TAU / 12.0)
+			if in_yard(q, -2.4) and free.call(q):
 				return q
-	return at
+	return Vector3.INF
 
 
 const EDGE := 0.35                        # how much room there is between two cars along the wall
@@ -168,7 +212,12 @@ func line_up(v: Vehicle, spot: Array) -> void:
 	Save.keep()
 
 
+static var lent := false                  # the snatch hook, for one night
+
+
 static func level(what: String) -> int:
+	if what == "snatch" and lent:
+		return 1
 	return clampi(int(Save.truck.get(what, 0)), 0, most(what))
 
 

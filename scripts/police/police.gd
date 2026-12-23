@@ -14,6 +14,9 @@ var known := -1              # what they are looking for: a car's id, 0 for some
 var known_plate := 0
 var block_cd := 14.0
 var barriers: Array[RigidBody3D] = []
+var checks: Array[Checkpoint] = []        # standing checkpoints, whether the player is near them or not
+var board := {}                           # cars they still have a description of: id -> the plate it wore
+var move_cd := 0.0
 
 
 func _physics_process(dt: float) -> void:
@@ -25,6 +28,7 @@ func _physics_process(dt: float) -> void:
 		look = 0.2
 		_look()
 	_roadblocks(dt)
+	_checks(dt)
 	dispatch -= dt
 	tip -= dt
 	if tip <= 0.0:
@@ -97,6 +101,8 @@ func _look() -> void:
 	var far := reach()
 	sees_player = false
 	if Game.wanted == 0:
+		if known > 0:
+			board[known] = known_plate
 		known = -1
 	for n in officers():
 		var at := n.car.global_position if n.state == Npc.S.DRIVE and n.car else n.global_position
@@ -141,7 +147,7 @@ func _dispatch() -> void:
 			if not v.keep and not v.hitched:
 				Game.world.traffic.remove(v)
 	for n in officers():
-		if n.state != Npc.S.DRIVE and n.dist_to_player() > 70.0 and not (is_instance_valid(n.car) and n.car.ai is PoliceDriver and n.car.ai.post):
+		if n.state != Npc.S.DRIVE and n.dist_to_player() > 70.0 and not n.keep and not (is_instance_valid(n.car) and n.car.ai is PoliceDriver and n.car.ai.post):
 			Game.world.crowd.npcs.erase(n)
 			n.queue_free()
 
@@ -214,6 +220,48 @@ func find_spot(min_gap: float, cut_off := false) -> Array:
 	if best == Vector3.INF:
 		return []
 	return [best, heading]
+
+
+# ---------------------------------------------------------------- checkpoints
+
+func place_check(at: Vector3, way: Vector3, opts := {}) -> Checkpoint:
+	var c := Checkpoint.new()
+	add_child(c)
+	c.setup(self, at, way, opts)
+	checks.append(c)
+	return c
+
+
+## In Free Roam two of them stand somewhere, and move on after a while.
+func _checks(dt: float) -> void:
+	checks.assign(checks.filter(func(c: Variant) -> bool: return is_instance_valid(c)))
+	move_cd -= dt
+	if move_cd > 0.0 or Game.world.mission == null or not Game.world.mission.roaming():
+		return
+	move_cd = 4.0
+	var pp := Game.player_pos()
+	for c in checks.duplicate():
+		var gap: float = c.global_position.distance_to(pp)
+		if not c.opts.get("fixed", false) and gap > 200.0 and (c.spent or c.age > 420.0 or gap > 620.0):
+			checks.erase(c)
+			c._down()
+			c.queue_free()
+	if checks.size() >= 2 or Settings.user_args.has("nochecks"):
+		return
+	for tries in 12:
+		var way: Vector3 = [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD].pick_random()
+		var at := street_spot(pp + Vector3(randf_range(-420, 420), 0, randf_range(-300, 300)), absf(way.x) > 0.5)
+		if at.distance_to(pp) < 190.0 or City.by_hand(City.cell_of(at)) or not City.inside(at, -30.0) or checks.any(func(c: Checkpoint) -> bool: return c.global_position.distance_to(at) < 250.0):
+			continue
+		place_check(at, way)
+		return
+
+
+## The middle of the nearest stretch of street, clear of the crossings.
+static func street_spot(p: Vector3, ew: bool) -> Vector3:
+	if ew:
+		return Vector3(City.PX * roundf(p.x / City.PX) + 6.0, 0, City.street_z(p.z))
+	return Vector3(City.avenue_x(p.x), 0, City.PZ * roundf(p.z / City.PZ))
 
 
 # ---------------------------------------------------------------- roadblocks

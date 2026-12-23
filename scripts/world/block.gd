@@ -42,6 +42,7 @@ func make(k: int) -> void:
 func copy() -> Node3D:
 	var n := Node3D.new(); var sr := static_root.duplicate(); n.add_child(sr); n.add_child(phys.duplicate()); var fx: Array[Dictionary] = []
 	for e in lights: if e.fx != "": fx.append({"l": sr.get_child(e.l.get_index()), "e": e.e, "fx": e.fx, "s": e.s, "m": e.m, "me": e.me})
+	for t in bins: var d := Dumpster.new(); d.transform = t; n.add_child(d) # each copy has lids of its own
 	n.set_meta("fx", fx); return n
 
 # ---- pieces ------------------------------------------------------------------------------------------------

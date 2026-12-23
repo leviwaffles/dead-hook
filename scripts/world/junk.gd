@@ -7,6 +7,7 @@ const KINDS := {
 	"cardboard_box_01": {"name": "box", "size": Vector3(0.38, 0.35, 0.52), "mass": 3.0, "hurt": 4.0, "snd": ["block_1", -9.0, 0.8]},
 	"plastic_crate_01": {"name": "crate", "size": Vector3(0.30, 0.26, 0.40), "mass": 3.0, "hurt": 14.0, "snd": ["block_0", -5.0, 1.3]},
 	"wooden_crate_01": {"name": "crate", "size": Vector3(0.82, 0.35, 0.41), "mass": 10.0, "hurt": 28.0, "snd": ["block_2", -2.0, 0.8]},
+	"part": {"name": "part", "size": Vector3(0.5, 0.4, 0.5), "mass": 9.0, "hurt": 26.0, "snd": ["clank", -5.0, 0.9]},
 	"old_tyre": {"name": "tire", "size": Vector3(0.60, 0.60, 0.16), "mass": 9.0, "hurt": 20.0, "snd": ["bodyfall_0", -7.0, 1.3]},
 }
 const LOOSE_MAX := 40
@@ -22,6 +23,10 @@ var top := 0.0                            # how high it reaches where it is stow
 var foot := Vector2.ONE                   # half its width and length there
 var flying := 0.0                         # seconds left in which it hurts whoever it meets
 var quiet := 0.0
+var goods := ""                           # cargo of a job or a night, by the name it has there
+var tag := ""                             # what to call it, when it is more than rubbish
+var hot := false                          # the police would like to know where it came from
+var worth := 0
 var full := 0.0                          # seconds until a bed without room is tried again
 
 
@@ -64,6 +69,116 @@ static func reset() -> void:
 static func there(root: Node, e: Dictionary) -> bool:
 	var m := root.get_child(e.parts[0][0])
 	return not (m.has_meta("gone") and m.get_meta("gone").has(e.parts[0][1]))
+
+
+## A new piece that never lay on any street. tint paints a band round it, so it can be told from rubbish.
+static func make(id_: String, at: Vector3, yaw := 0.0, name_ := "", tint := Color(0, 0, 0, 0)) -> Junk:
+	var e := {}
+	for m: Place in Game.world.city.makers + [Game.world.city]:
+		for x: Dictionary in m.loose:
+			if x.id == id_ and absf((x.t as Transform3D).basis.get_scale().x - 1.2) < 0.35:
+				e = x
+				break
+		if not e.is_empty():
+			break
+	var j := Junk.new()
+	j.id = id_
+	j.tag = name_
+	var scale_ := 1.15 if e.is_empty() else (e.t as Transform3D).basis.get_scale().x
+	j.size = (KINDS[id_].size as Vector3) * scale_
+	if not e.is_empty():
+		var t: Transform3D = e.t
+		var turn := t.basis.orthonormalized()
+		var base := Transform3D(turn, e.at)
+		if id_ == "old_tyre":
+			base.origin = t.origin - turn * Vector3(0, j.size.y * 0.5, 0)
+		for q: Array in e.parts:
+			var mi := MeshInstance3D.new()
+			mi.mesh = q[2]
+			mi.transform = Transform3D(Basis.IDENTITY, Vector3(0, 0.88 * scale_, 0)) if q[4] else base.affine_inverse() * (t * (q[3] as Transform3D))
+			mi.position.y -= j.size.y * 0.5
+			mi.visibility_range_end = 80.0
+			j.inner.add_child(mi)
+	if tint.a > 0.0:
+		var k := Kit.new()
+		var s := j.size
+		if id_ == "trashbag": # tape round the neck
+			k.tube(_tape(tint), PackedVector3Array([Vector3(0, s.y * 0.26, 0), Vector3(0, s.y * 0.36, 0)]), s.x * 0.20, 12)
+		else:
+			k.cbox(_tape(tint), Vector3.ZERO, Vector3(s.x * 1.012, s.y * 1.012, s.z * 0.16))
+		k.commit(j.inner, "tape", false, 70.0)
+	j.add_child(j.inner)
+	Game.world.add_child(j)
+	j.global_transform = Transform3D(Basis(Vector3.UP, yaw), at + Vector3(0, j.size.y * 0.5, 0))
+	all.append(j)
+	return j
+
+
+## Anything at all, made into something that can be carried. The meshes are expected round their own middle.
+static func pack(meshes: Node3D, size_: Vector3, name_: String, at: Vector3, yaw := 0.0) -> Junk:
+	var j := Junk.new()
+	j.id = "part"
+	j.tag = name_
+	j.size = size_
+	j.inner.add_child(meshes)
+	j.add_child(j.inner)
+	Game.world.add_child(j)
+	j.global_transform = Transform3D(Basis(Vector3.UP, yaw), at)
+	all.append(j)
+	return j
+
+
+## Small things people keep money in: box, bag, book.
+static func treasure(sort: String, name_: String, at: Vector3) -> Junk:
+	var k := Kit.new()
+	var size_ := Vector3(0.34, 0.20, 0.26)
+	match sort:
+		"box", "evidence":
+			k.rbox(Props.steel(Color(0.20, 0.24, 0.22)), Vector3(-0.17, -0.10, -0.13), size_, 0.02)
+			k.rbox(Props.steel(), Vector3(-0.05, 0.10, -0.012), Vector3(0.10, 0.025, 0.024), 0.008)
+			k.cbox(Props.yellow(), Vector3(0, 0.0, 0.132), Vector3(0.05, 0.06, 0.008))
+		"bag":
+			size_ = Vector3(0.44, 0.40, 0.34)
+			var cloth := Mat.surf("leather", 1.0, Color(0.30, 0.27, 0.20), {"grime": 0.4})
+			k.lathe(cloth, Vector3(0, -0.20, 0), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.18, 0.01), Vector2(0.215, 0.09), Vector2(0.20, 0.20), Vector2(0.12, 0.29), Vector2(0.05, 0.32), Vector2(0.085, 0.39), Vector2(0.0, 0.40)]), 14)
+			k.lathe(Props.red(), Vector3(0, 0.105, 0), PackedVector2Array([Vector2(0.055, 0.0), Vector2(0.065, 0.012), Vector2(0.055, 0.024)]), 12)
+		"case":
+			size_ = Vector3(0.62, 0.42, 0.20)
+			var hide_ := Mat.surf("leather", 1.0, Color(0.24, 0.11, 0.05), {"grime": 0.3})
+			k.rbox(hide_, Vector3(-0.31, -0.21, -0.10), size_, 0.03)
+			for x: float in [-0.2, 0.17]:
+				k.rbox(Props.steel(Color(0.45, 0.38, 0.20)), Vector3(x, 0.10, 0.095), Vector3(0.03, 0.06, 0.012), 0.004)
+			k.tube(hide_, PackedVector3Array([Vector3(-0.07, 0.21, 0), Vector3(-0.05, 0.25, 0), Vector3(0.05, 0.25, 0), Vector3(0.07, 0.21, 0)]), 0.012, 6)
+		"cake":
+			size_ = Vector3(0.36, 0.24, 0.36)
+			k.rbox(Props.white(), Vector3(-0.18, -0.12, -0.18), size_, 0.008)
+			for z: float in [-0.012, 0.0]:
+				k.box(Props.red(), Vector3(-0.182 if z < 0.0 else -0.012, -0.122, -0.012 if z < 0.0 else -0.182), Vector3(0.364 if z < 0.0 else 0.024, 0.244, 0.024 if z < 0.0 else 0.364))
+		"book":
+			size_ = Vector3(0.24, 0.06, 0.32)
+			k.rbox(Props.enamel(Color(0.20, 0.02, 0.02)), Vector3(-0.12, -0.03, -0.16), size_, 0.008)
+			k.cbox(Props.white(), Vector3(0.006, 0, 0), Vector3(0.236, 0.044, 0.31))
+		"fish":
+			size_ = Vector3(0.62, 0.24, 0.42)
+			k.rbox(Mat.surf("plaster", 1.0, Color(0.62, 0.66, 0.68), {"grime": 0.5}), Vector3(-0.31, -0.12, -0.21), Vector3(0.62, 0.18, 0.42), 0.02)
+			for i in 6:
+				k.lathe(Props.steel(Color(0.50, 0.56, 0.60)), Vector3(-0.24 + i * 0.095, 0.05, -0.15), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.035, 0.01), Vector2(0.042, 0.03), Vector2(0.0, 0.055)]), 8)
+	var n := Node3D.new()
+	k.commit(n, sort, true, 60.0)
+	return pack(n, size_, name_, at)
+
+
+static var tapes := {}
+static func _tape(c: Color) -> StandardMaterial3D:
+	if not tapes.has(c):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = c
+		m.roughness = 0.45
+		m.emission_enabled = true
+		m.emission = c
+		m.emission_energy_multiplier = 0.22
+		tapes[c] = m
+	return tapes[c]
 
 
 static func lift(root: Node, world: Transform3D, e: Dictionary) -> Junk:
@@ -152,7 +267,7 @@ static func _shut_in(at: Vector3) -> bool:
 
 
 func label() -> String:
-	return KINDS[id].name
+	return tag if tag != "" else KINDS[id].name
 
 
 ## In somebody's hands, or in a car: no body of its own.
@@ -214,7 +329,7 @@ func release(vel: Vector3, spin: Vector3, thrown: bool) -> void:
 ## Keeps the number of loose pieces down: the furthest one out of sight goes.
 static func _tidy() -> void:
 	all = all.filter(func(j: Variant) -> bool: return is_instance_valid(j))
-	var loose := all.filter(func(j: Junk) -> bool: return j.body != null)
+	var loose := all.filter(func(j: Junk) -> bool: return j.body != null and j.goods == "")
 	if loose.size() <= LOOSE_MAX:
 		return
 	var me := Game.world.player.where()

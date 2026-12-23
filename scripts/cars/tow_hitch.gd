@@ -61,7 +61,7 @@ func _moving() -> Array:
 	for v: Vehicle in Game.world.traffic.cars:
 		if not is_instance_valid(v) or v == truck or v.is_police or v.hitched:
 			continue
-		if v.driver is Player or (v.ai and not v.ai is TrafficDriver) or v.target_car:
+		if v.driver is Player or (((v.ai and not v.ai is TrafficDriver) or v.target_car) and not v.has_meta("grab")):
 			continue
 		var slow := v.linear_velocity.length() < SLOW
 		if (v.linear_velocity - truck.linear_velocity).length() > (13.0 if slow else 5.0):
@@ -157,7 +157,9 @@ func attach(v: Vehicle, s: float, at_once := false, on_the_move := false) -> voi
 		v.stolen = true
 		Game.stats.cars += 1
 		Game.crime(0.4, v.global_position)
-		if v.driver is Npc:
+		if v.has_meta("stay"): # he knows better than to get out
+			pass
+		elif v.driver is Npc:
 			v.driver.say("pulled")
 			_bail(v)
 		elif v.has_alarm:

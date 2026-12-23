@@ -99,6 +99,21 @@ static func shoulder(hip: Vector3, swing: float, bob: float) -> Dictionary:
 		"Lt": Vector3(-0.07, -0.52, -0.85), "Lc": Vector3(-0.02 + s * 0.5, -1, -0.06 - s * 0.4), "Rt": Vector3(0.10, -0.46, -0.88), "Rc": Vector3(0.04 + s * 0.5, -1, -0.02 + s * 0.4)}
 
 
+## Upright, or part of the way: low is 0 on the feet and 1 crouched with a hand on the ground. Forward is -z.
+static func upright(sk: Skeleton3D, low: float) -> Dictionary:
+	var tall: float = _rest(sk, "Pelvis").origin.y * sk.global_transform.basis.get_scale().x
+	return {"hip": Vector3(0, tall * lerpf(1.0, 0.48, low), 0.10 * low), "up": Vector3(0, 1, -0.5 * low), "front": Vector3(0, -0.5 * low, -1), "spine": Vector3(0, 1, -0.9 * low), "head": Vector3(0, 1, -0.5 * low),
+		"Lu": Vector3(-0.14, -1, -0.5 * low), "Lf": Vector3(-0.05, -1, -0.15 - 0.3 * low), "Ru": Vector3(0.14, -1, -0.6 * low), "Rf": Vector3(0.05, -1, -0.15),
+		"Lt": Vector3(-0.08, -1.0 + 0.9 * low, -0.02 - 0.9 * low), "Lc": Vector3(-0.03, -1, 0.04 + 0.5 * low), "Rt": Vector3(0.08, -1.0 + 0.6 * low, -0.02 - 0.6 * low), "Rc": Vector3(0.03, -1.0 + 0.4 * low, 0.04 + 0.9 * low)}
+
+
+## Sitting up in a truck bed, holding on. Where the hips lie stays as it was.
+static func sat_up(hip: Vector3) -> Dictionary:
+	return {"hip": hip + Vector3(0, 0.04, 0), "up": Vector3(0, 1, 0.35), "front": Vector3(0, 0.35, -1), "spine": Vector3(0, 1, 0.12), "head": Vector3(0.05, 1, -0.1),
+		"Lu": Vector3(-0.5, -0.8, 0.25), "Lf": Vector3(-0.3, -0.9, -0.1), "Ru": Vector3(0.5, -0.8, 0.2), "Rf": Vector3(0.3, -0.9, -0.1),
+		"Lt": Vector3(-0.2, 0.45, -0.9), "Lc": Vector3(-0.08, -0.75, -0.6), "Rt": Vector3(0.2, 0.30, -0.95), "Rc": Vector3(0.05, -0.6, -0.8)}
+
+
 ## On the back on a flat floor, head toward -z. Three ways to lie, and knees drawn up where it is short.
 static func flat(hip: Vector3, way: int, tight: bool) -> Dictionary:
 	var p := {"hip": hip, "up": Vector3(0, 0, -1), "front": Vector3.UP, "spine": Vector3(0, 0.03, -1), "head": Vector3(0.10, 0.02, -1),

@@ -163,6 +163,8 @@ func slam() -> void:
 
 
 func _put_back() -> void:
+	if shell == null or hinges.values().any(func(h: Node3D) -> bool: return not h.visible): # a piece of it lies on the bench
+		return
 	for e: Array in moved:
 		if is_instance_valid(e[0]):
 			(e[0] as Node3D).reparent(vis, false)

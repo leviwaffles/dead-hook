@@ -64,10 +64,23 @@ func _gap(box: Container, h: float) -> void:
 
 
 func _focus(box: Container) -> void:
-	for c in box.get_children():
-		if c is Button:
-			c.grab_focus.call_deferred()
-			return
+	for c in box.find_children("*", "Button", true, false):
+		c.grab_focus.call_deferred()
+		return
+
+
+## A list that may be longer than the screen. The mouse wheel, the keys and a gamepad all move it: it follows what is picked.
+func _scroll(box: Container, h: float) -> VBoxContainer:
+	var s := ScrollContainer.new()
+	s.custom_minimum_size.y = h
+	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	s.follow_focus = true
+	box.add_child(s)
+	var list := VBoxContainer.new()
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	list.add_theme_constant_override("separation", 4)
+	s.add_child(list)
+	return list
 
 
 func title() -> void:
@@ -98,18 +111,23 @@ func nights() -> void:
 	var box := _new_page(0.78)
 	back_to = title
 	box.add_child(Style.label("Choose a night", 84, "Oswald"))
-	var owed := Nights.owed(Save.reached)
-	box.add_child(Style.label("$%s of $%s still to pay" % [Style.money(owed), Style.money(Nights.DEBT)] if owed > 0 else "Paid in full", 30, "BarlowCond", Style.DIM))
+	box.add_child(Style.label(Nights.owed_text(Save.reached), 30, "BarlowCond", Style.DIM))
 	_gap(box, 18)
 	var first: Button
-	for i in Nights.count():
-		var n := i + 1
-		if n <= Save.reached:
-			var b := Style.button("%d   %s" % [n, Nights.LIST[i].title], func() -> void: choose.emit(n), 34)
-			box.add_child(b)
-			first = b
-		else:
-			box.add_child(Style.label("%d" % n, 34, "BarlowCondBold", Color(Style.DIM, 0.25)))
+	var list := _scroll(box, 640)
+	for c: Array in Nights.CHAPTERS:
+		var open: bool = Save.reached >= c[1]
+		if c[1] > 1:
+			_gap(list, 18)
+		list.add_child(Style.label("%s, nights %d to %d" % [c[0] if open else "Later", c[1], c[2]], 32, "BarlowCondBold", Style.SODIUM if open else Color(Style.DIM, 0.35)))
+		if not open:
+			continue
+		for n in range(c[1], c[2] + 1):
+			if n <= Save.reached:
+				first = Style.button("%d   %s" % [n, Nights.LIST[n - 1].title], func() -> void: choose.emit(n), 34)
+				list.add_child(first)
+			else:
+				list.add_child(Style.label("%d" % n, 34, "BarlowCondBold", Color(Style.DIM, 0.25)))
 	_gap(box, 22)
 	box.add_child(Style.button("Back", title))
 	if first:
@@ -155,7 +173,9 @@ func _garage_page() -> void:
 	box.add_child(Style.label("Garage", 84, "Oswald"))
 	box.add_child(Style.label("$%s in your pocket" % Style.money(Save.cash), 30, "BarlowCond", Style.DIM))
 	_gap(box, 14)
-	box.add_child(Style.label("Tow truck", 32, "BarlowCondBold", Style.SODIUM))
+	var outer := box
+	box = _scroll(outer, 720)
+	box.add_child(Style.label("Tow truck and workshop", 32, "BarlowCondBold", Style.SODIUM))
 	for k: String in Garage.UPGRADES:
 		var u: Dictionary = Garage.UPGRADES[k]
 		var n := Garage.level(k)
@@ -189,9 +209,9 @@ func _garage_page() -> void:
 		row.add_child(Style.button("Give it up", func() -> void:
 			g.let_go(v)
 			_garage_page(), 30))
-	_gap(box, 18)
-	box.add_child(Style.button("Close", _resume, 34))
-	_focus(box)
+	_gap(outer, 18)
+	outer.add_child(Style.button("Close", _resume, 34))
+	_focus(outer)
 
 
 ## The fight ring: get in, put money on somebody else, or stand about.
@@ -302,11 +322,14 @@ func ended() -> void:
 	var night := Game.night
 	var last := night >= Nights.count()
 	var owed := Nights.owed(night + 1)
-	box.add_child(Style.label("$%s to go" % Style.money(owed) if owed > 0 else ("Dead Hook" if last else "$0 to go"), 120, "Oswald", Style.SODIUM))
+	var head: String = "Dead Hook" if last else "$%s to go" % Style.money(owed) if owed > 0 else "Paid in full" if night in Nights.PAID_UP else Nights.LIST[night - 1].title
+	box.add_child(Style.label(head, 120, "Oswald", Style.SODIUM))
+	if night == 10:
+		box.add_child(Style.label("End of the first part. Sal is paid. Somebody else has been counting.", 34, "BarlowCondBold"))
 	box.add_child(Style.label(Nights.LIST[night - 1].over, 34, "BarlowCond", Style.DIM))
 	_gap(box, 34)
 	var s := Game.stats
-	for row: Array in [["Time on the street", "%d:%02d" % [int(s.time) / 60, int(s.time) % 60]], ["Cars taken", str(s.cars)], ["People put down", str(s.knockouts)], ["Worst heat", "%d of 3" % s.peak]]:
+	for row: Array in [["Time on the street", "%d:%02d" % [int(s.time) / 60, int(s.time) % 60]], ["Cars taken", str(s.cars)], ["People put down", str(s.knockouts)], ["Worst heat", "%d of 3" % s.peak]] + ([["Paid into your pocket", "$%s" % Style.money(Save.last_pay)]] if Save.last_pay > 0 else []):
 		var h := HBoxContainer.new()
 		var k := Style.label(row[0], 28, "BarlowCond", Style.DIM)
 		k.custom_minimum_size.x = 280
@@ -315,7 +338,7 @@ func ended() -> void:
 		box.add_child(h)
 	_gap(box, 40)
 	if last:
-		box.add_child(Style.label("Thanks for playing. The city is still out there in Free Roam.", 28, "BarlowCond", Style.DIM))
+		box.add_child(Style.label("Paid in full. Thanks for playing. The city is still out there in Free Roam.", 28, "BarlowCond", Style.DIM))
 		_gap(box, 12)
 	else:
 		box.add_child(Style.button("Next night: %s" % Nights.LIST[night].title, func() -> void: choose.emit(night + 1)))
