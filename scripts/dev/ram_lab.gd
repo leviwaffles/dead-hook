@@ -54,7 +54,7 @@ func _run(kind: String) -> void:
 	# into a parked sedan's side at 20 m/s (45 mph)
 	var o := _car("sedan", Vector3(3000, 0.05, -14), PI * 0.5, false)
 	var a := _car(kind, Vector3(3000, 0.05, 6))
-	await _wait(150)
+	await _wait(200)
 	var parked := o.freeze
 	o.wake()
 	a.linear_velocity = Vector3(0, 0, -20)

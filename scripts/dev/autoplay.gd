@@ -1469,7 +1469,7 @@ func ramparked() -> void:
 			tr.remove(v)
 	for kind: String in ["mini", "sedan", "muscle", "tow", "armored", "garbage"]:
 		var o := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-45, 0.05, 38.2)), Color.GRAY, {})
-		await secs(2.5)
+		await secs(3.5)
 		var slept := o.freeze
 		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 38.2)), Color.RED, {})
 		v.locked = false
