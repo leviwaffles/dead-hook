@@ -377,6 +377,8 @@ func _draw_pins() -> void:
 					pins.draw_string(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, Style.PALE)
 	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing and garage", Style.PALE, frame)
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
+	if m.roaming() or Hideout.owned():
+		_place_pin(Vector2(Warehouse.at(20.4, 0).x, Warehouse.at(20.4, 0).z), "The warehouse" if Hideout.owned() else "Warehouse for sale", Style.SODIUM if Hideout.owned() else Style.PALE, frame)
 	_place_pin(Vector2(w.city.payphone_pos.x, w.city.payphone_pos.z), "Payphone", Style.PALE, frame)
 	for c in w.police.checks:
 		if is_instance_valid(c) and (c.seen or Garage.level("scanner") > 0) and not c.spent:
@@ -411,7 +413,7 @@ func _draw_pins() -> void:
 	if m.roaming() and m.crimes and shows("crimes"): # the same for the crimes, one line higher
 		pins.draw_rect(Rect2(0, size.y - 124, size.x, 46), Color(INK, 0.82))
 		var cx := size.x - 64.0
-		var all: Array = Crime.KINDS.keys()
+		var all: Array = Crime.KINDS.keys().filter(func(q: String) -> bool: return q != "shakedown")
 		all.reverse()
 		for k: String in all:
 			cx -= f.get_string_size(Crime.KINDS[k].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
@@ -477,6 +479,9 @@ func _crime_icon(at: Vector2, kind: String, r: float) -> void:
 		"getaway": # two arrowheads
 			line.call([Vector2(-0.8, -0.8), Vector2(0, 0), Vector2(-0.8, 0.8)])
 			line.call([Vector2(0.0, -0.8), Vector2(0.8, 0), Vector2(0.0, 0.8)])
+		"shakedown": # a chair under a lamp
+			line.call([Vector2(-0.5, -0.9), Vector2(-0.5, 0.9)])
+			line.call([Vector2(-0.5, 0.1), Vector2(0.5, 0.1), Vector2(0.5, 0.9)])
 		_: # a crate
 			line.call([Vector2(-0.8, -0.7), Vector2(0.8, -0.7), Vector2(0.8, 0.7), Vector2(-0.8, 0.7), Vector2(-0.8, -0.7), Vector2(0.8, 0.7)])
 

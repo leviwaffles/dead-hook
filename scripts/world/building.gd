@@ -94,7 +94,7 @@ func _hollow() -> void:
 	var round_: Array[Rect2] = [Rect2(a.x, a.y, u.position.x - a.x, rect.size.y), Rect2(u.end.x, a.y, e.x - u.end.x, rect.size.y), Rect2(a.x, u.end.y, rect.size.x, e.y - u.end.y)]
 	if gate.is_empty(): round_.append(Rect2(a.x, a.y, rect.size.x, u.position.y - a.y))
 	else:
-		var x0 := e.x - float(gate[1]); var x1 := e.x - float(gate[0]); round_.append(Rect2(a.x, a.y, x0 - a.x, u.position.y - a.y)); round_.append(Rect2(x1, a.y, e.x - x1, u.position.y - a.y))
+		var x0 := e.x - float(gate[1]); var x1 := e.x - float(gate[0]); round_.append(Rect2(a.x, a.y, x0 - a.x, u.position.y - a.y)); var s0 := e.x - float(gate[4]); var s1 := e.x - float(gate[3]); round_.append(Rect2(x1, a.y, s0 - x1, u.position.y - a.y)); round_.append(Rect2(s1, a.y, e.x - s1, u.position.y - a.y)); city.add_box(Vector3((s0 + s1) * .5, (h + float(gate[5])) * .5, a.y + .15), Vector3(s1 - s0, h - float(gate[5]), .3))
 		city.add_box(Vector3((x0 + x1) * .5, (h + float(gate[2])) * .5, a.y + .15), Vector3(x1 - x0, h - float(gate[2]), .3))
 	for q in round_:
 		if q.size.x > .01 and q.size.y > .01: city.add_box(Vector3(q.get_center().x, h * .5, q.get_center().y), Vector3(q.size.x, h, q.size.y))
@@ -102,7 +102,7 @@ func _hollow() -> void:
 func _alley(w: float, _sd: int) -> void:
 	var xs := _bays(w, 4.4)
 	if gate.is_empty() or _sd != 1: _wall(0, w, 0, GH)
-	else: _wall(0, gate[0], 0, GH); _wall(gate[1], w, 0, GH); _wall(gate[0], gate[1], gate[2], GH); _opening(gate[0], 0, float(gate[1]) - float(gate[0]), gate[2], .32)
+	else: _wall(0, gate[3], 0, GH); _wall(gate[4], gate[0], 0, GH); _wall(gate[3], gate[4], gate[5], GH); _opening(gate[3], 0, float(gate[4]) - float(gate[3]), gate[5], .32); _wall(gate[1], w, 0, GH); _wall(gate[0], gate[1], gate[2], GH); _opening(gate[0], 0, float(gate[1]) - float(gate[0]), gate[2], .32)
 	for f in range(1, floors): _floor_band(w, GH + FH * (f - 1), xs, 1.1, 1.75, .78, .16, false)
 	_wall(0, w, top, top + .9); kit.box(stone, Vector3(0, top + .8, -.3), Vector3(w, .14, .36))
 	if w > 9: city.add_fire_escape(kit.xf, w * .5 if gate.is_empty() or _sd != 1 else 8., floors, r.randi() % 2)

@@ -19,7 +19,7 @@ func prepare(sk: Skeleton3D) -> void:
 func _rot(sk: Skeleton3D, b: int, q: Quaternion) -> void: var g := sk.get_bone_global_pose(b); g.basis = Basis(q) * g.basis; sk.set_bone_global_pose(b, g)
 func _process_modification() -> void:
 	var sk := get_skeleton(); if sk == null or arms.L.is_empty(): return
-	if not bodies.is_empty():
+	if not bodies.is_empty() or is_instance_valid(frame):
 		var inv := sk.global_transform.affine_inverse()
 		if is_instance_valid(frame) and not in_frame.is_empty():
 			var at := inv * where_frame(); for b in in_frame: sk.set_bone_global_pose(b, at * (in_frame[b] as Transform3D))

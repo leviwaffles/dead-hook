@@ -13,6 +13,7 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing():
 		return
 	call_cd = maxf(0.0, call_cd - dt)
+	_exposed(dt)
 	for n: Variant in Game.world.crowd.npcs.duplicate():
 		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0:
 			continue
@@ -35,11 +36,19 @@ func jolt(v: Vehicle, force: float) -> void:
 
 ## Whether anybody in there can be heard outside.
 static func noise_in(v: Node3D) -> bool:
-	return Game.world.crowd.npcs.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.lies_in == v and n.awake)
+	return Game.world.crowd.npcs.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.lies_in == v and n.awake and not n.tied)
 
 
 func wake(n: Npc) -> void:
 	var h := Game.world.player.haul
+	if n.tied: # awake, and that's all
+		n.awake = true
+		n.restless = 0.0
+		if n.dist_to_player() < 12.0:
+			n.spoke = 5.0
+			Game.shout(n, Folks.ALL.tied.pick_random(), 1.8)
+		woke.emit(n)
+		return
 	if h.who == n: # over a shoulder: he wriggles free
 		h.drop()
 		_stand(n)
@@ -68,6 +77,9 @@ func _sit_up(n: Npc) -> void:
 
 func _mind(n: Npc) -> void:
 	var v := n.lies_in
+	if n.tied:
+		_wriggle(n)
+		return
 	if not is_instance_valid(v):
 		return
 	var pace := Haul.pace(v) if v is Vehicle else 0.0
@@ -105,6 +117,49 @@ func _mind(n: Npc) -> void:
 	var covered: bool = mine and Game.world.player.radio != null
 	if v is Vehicle and pace < 9.0:
 		_heard(at, covered)
+
+
+## Tied up and awake: a thump now and then, that hardly anybody hears.
+func _wriggle(n: Npc) -> void:
+	next[n] = float(next.get(n, 1.0)) - get_physics_process_delta_time()
+	if next[n] > 0.0:
+		return
+	next[n] = randf_range(2.5, 5.0)
+	var at := n.lying_at()
+	if at.distance_to(Game.player_pos()) > 40.0:
+		return
+	if n.lies_in or n.dist_to_player() < 10.0:
+		Sfx.at("bodyfall_%d" % (randi() % 3), at, -15.0, randf_range(0.8, 1.0), 4.0)
+	n.spoke = maxf(0.0, n.spoke - 3.5)
+	if randf() < 0.25 and n.spoke <= 0.0 and n.dist_to_player() < 8.0:
+		n.spoke = 9.0
+		Game.shout(n, Folks.ALL.tied.pick_random(), 1.8)
+	if n.lies_in is Vehicle and n.lies_at == "back" and Haul.pace(n.lies_in) < 4.0:
+		for o in Game.world.crowd.npcs:
+			if is_instance_valid(o) and o.role == "ped" and o.state in [Npc.S.WALK, Npc.S.WAIT] and o.global_position.distance_to(at) < 4.0 and randf() < 0.15:
+				Game.crime(0.2, at)
+				return
+
+
+## Who lies tied up where anybody can see them, on a seat, in an open bed or on the pavement, will be seen.
+var glance := 1.5
+func _exposed(dt: float) -> void:
+	glance -= dt
+	if glance > 0.0:
+		return
+	glance = 1.5
+	for n: Variant in Game.world.crowd.npcs:
+		if not is_instance_valid(n) or not n.tied or n.guest or n.state != Npc.S.DOWN or Warehouse.inside(n.lying_at()) or Garage.inside(n.lying_at()):
+			continue
+		if n.lies_in and (n.lies_at == "back" or (n.lies_in is Vehicle and Tarp.on(n.lies_in)) or (n.lies_in is Vehicle and Haul.pace(n.lies_in) > 9.0)):
+			continue
+		var at: Vector3 = n.lying_at()
+		for o in Game.world.crowd.npcs:
+			if is_instance_valid(o) and o != n and o.role in ["ped", "cop"] and o.state in [Npc.S.WALK, Npc.S.WAIT] and o.global_position.distance_to(at) < 9.0 and Game.world.crowd.can_see(o, at, 9.0):
+				var to: Vector3 = at - o.global_position
+				if o.role == "cop" or to.normalized().dot(Vector3(-sin(o.rotation.y), 0, -cos(o.rotation.y))) > 0.2:
+					Game.crime(0.35, at)
+					return
 
 
 static func lid_up(v: Vehicle) -> bool:

@@ -6,6 +6,7 @@ static var cash := 0
 static var truck := {}       # upgrades paid for: engine, winch, armor, ram, each 0 to 3, and the snatch hook, 0 or 1
 static var garage: Array = [] # cars kept in the yard: kind, color, opts, hp
 static var yard: Array = []   # cars left standing in the tow yard: kind, color, opts, hp, at, yaw
+static var house := {}         # the warehouse, everything in it, and everything 3.0 brought: see Hideout.FRESH
 static var known2 := 0.0     # and the spare one
 static var known := 0.0      # how well the city knows the tow truck, 0 to 1
 static var beaten := 0       # how many of Costa's crews have come off worst
@@ -45,6 +46,8 @@ static func fetch() -> void:
 		parts = c.get_value("crime", "parts", [])
 		waiting = c.get_value("crime", "waiting", []).filter(func(e: Variant) -> bool: return e is Dictionary and CrimeScam.SORTS.has(e.get("sort", "")))
 		armored_rest = float(c.get_value("crime", "armored_rest", 0.0))
+		house = c.get_value("house", "all", {})
+		Hideout.data()
 
 
 static func keep() -> void:
@@ -64,6 +67,7 @@ static func keep() -> void:
 	c.set_value("crime", "parts", parts)
 	c.set_value("crime", "waiting", waiting)
 	c.set_value("crime", "armored_rest", armored_rest)
+	c.set_value("house", "all", house)
 	c.save(_path())
 
 

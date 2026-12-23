@@ -11,6 +11,7 @@ const KINDS := {
 	"hijack": {"name": "Truck hijacking", "tint": Color(0.85, 0.38, 0.30), "about": "Take a truck, find out what it carries"},
 	"armored": {"name": "Armored car", "tint": Color(0.88, 0.22, 0.42), "about": "The heaviest thing there is to tow"},
 	"smuggle": {"name": "Smuggling run", "tint": Color(0.52, 0.56, 0.95), "about": "Marked goods across town"},
+	"shakedown": {"name": "Shakedown", "tint": Color(0.90, 0.88, 0.80), "about": "A chair, a lamp and a question"},
 }
 var m: Mission
 var o := {}                               # settings from the story, or from the place in Free Roam
@@ -44,6 +45,7 @@ static func of(kind_: String, mission: Mission, opts: Dictionary) -> Crime:
 		"insurance": c = CrimeInsurance.new()
 		"protection": c = CrimeProtection.new()
 		"getaway": c = CrimeGetaway.new()
+		"shakedown": c = CrimeShakedown.new()
 		_: c = CrimeSmuggle.new()
 	c.kind = kind_
 	c.m = mission

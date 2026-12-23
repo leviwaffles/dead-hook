@@ -57,6 +57,9 @@ func _ready() -> void:
 	menus.choose.connect(play_night)
 	Game.garage_opened.connect(menus.garage)
 	Game.ring_opened.connect(menus.ring)
+	Game.page_opened.connect(menus.list_page)
+	Game.slept.connect(_sleep)
+	Game.paper_opened.connect(func(p: Dictionary) -> void: menus.paper(p, Newspaper.archive))
 	menus.to_title.connect(show_title)
 	menus.keep_driving.connect(_keep_driving)
 	Game.mode_changed.connect(_on_mode)
@@ -156,6 +159,18 @@ func _new_session(checkpoint: int) -> void:
 	session.begin(city, weather, lens.material, checkpoint)
 
 
+## The lights go out over the city and come back on another night.
+func _sleep() -> void:
+	fade_to = 1.0
+	Game.set_mode(Game.Mode.CUTSCENE)
+	await get_tree().create_timer(1.4).timeout
+	menus.paper(Newspaper.last(), func() -> void:
+		Game.night = 0
+		await play(0)
+		if Hideout.data().own:
+			session.player.place(Warehouse.at(24.6, 3.4, Warehouse.HIGH + 0.05), PI * 0.5))
+
+
 func _keep_driving() -> void:
 	menus.clear()
 	session.mission.free_roam()
@@ -167,7 +182,7 @@ func _on_mode(m: int) -> void:
 		if Game.mode == m:
 			menus.failed(m == Game.Mode.DEAD)
 	elif m == Game.Mode.ENDED:
-		menus.ended()
+		menus.paper(Newspaper.write_night(Game.night), menus.ended)
 
 
 func _set_fade(f: float) -> void:

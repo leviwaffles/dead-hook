@@ -213,6 +213,24 @@ func drive_pose(v: Vehicle, wiring := false) -> void:
 		arm(s, p, 1., {"fist": .82, "dir": tan, "palm": tilt * Vector3(-o * .35, 0, -1), "pole": Vector3(o * .55, -1., .35)})
 	pose.head_look = Vector2(0, v.steer_now * .5)
 
+## Rope at the wrists and ankles, and a cloth over the mouth.
+var ropes: Array[Node3D] = []
+func bind(on: bool) -> void:
+	if on == not ropes.is_empty(): return
+	if not on:
+		for r in ropes: if is_instance_valid(r): r.queue_free()
+		ropes.clear(); return
+	var mat := Mat.surf("denim", 3., Color(.52, .44, .30), {"expose": 0.})
+	for e: Array in [["L Forearm", "L Hand", .046, .90], ["R Forearm", "R Hand", .046, .90], ["L Calf", "L Foot", .078, .80], ["R Calf", "R Foot", .078, .80]]:
+		var a := sk.get_bone_global_rest(sk.find_bone("Bip01 " + e[0])).origin; var b := sk.get_bone_global_rest(sk.find_bone("Bip01 " + e[1])).origin; var d := (b - a).normalized(); var x := d.cross(Vector3.UP if absf(d.y) < .9 else Vector3.RIGHT).normalized(); var z := x.cross(d); var k := Kit.new()
+		var line := PackedVector3Array(); for i in 37: var t := TAU * i / 12.; line.append(a.lerp(b, e[3]) + (x * cos(t) + z * sin(t)) * float(e[2]) + d * (i / 36. - .5) * .055)
+		k.tube(mat, line, .0085, 6); ropes.append(_attach(e[0], k).get_parent())
+	var k := Kit.new(); var h := _head(); var m := _cloth(Color(.40, .36, .30)); var ring := PackedVector3Array()
+	for i in 25: var t := TAU * i / 24.; ring.append(Vector3(h.x + sin(t) * _skull().size.x * .44, h.y + .035 - .02 * (1. - cos(t)), _skull().get_center().z + cos(t) * _skull().size.z * .47))
+	k.tube(m, ring, .017, 8); ropes.append(_attach("Head", k).get_parent())
+## Laid down awake, on a bed: the pose is fixed to a node, without anything limp in it.
+func lie(on: Node3D, places: Dictionary) -> void:
+	ap.pause(); pose.ik.clear(); pose.sit = 0.; pose.lean = Vector3.ZERO; pose.frame = on; pose.in_frame = places
 func rag_pos() -> Vector3: return rag[0].global_position if not rag.is_empty() else global_position
 ## Fixes a limp body to something that moves: bodies rest, and what is seen follows the pose given each frame.
 func attach(to: Node3D) -> void:
