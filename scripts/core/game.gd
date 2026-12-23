@@ -27,6 +27,15 @@ var hit_stop := 0.0
 var quiet := false            # a fight everybody came to see: nobody calls it in
 
 
+## What is kept for the whole run goes before the engine does, or closing the game ends in a crash.
+func _exit_tree() -> void:
+	if is_instance_valid(Garage.rig):
+		Garage.rig.free()
+	Garage.rig = null
+	CarParts.halves.clear()
+	CarParts.cut.clear()
+
+
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	Controls.install()
