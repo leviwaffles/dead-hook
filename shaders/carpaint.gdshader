@@ -2,19 +2,18 @@
 shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "common.gdshaderinc"
+#include "cardent.gdshaderinc"
 uniform sampler2D t_scr : hint_default_black, filter_linear_mipmap, repeat_enable;
 instance uniform vec4 col : source_color, instance_index(0) = vec4(.05, .06, .08, 1.);
 instance uniform vec4 col2 : source_color, instance_index(1) = vec4(0., 0., 0., 0.); // lower/two-tone colour, a = use
 instance uniform float dirt : instance_index(2) = .5;
 instance uniform float age : instance_index(3) = .35;
 instance uniform float wet_local : instance_index(4) = 1.;
-instance uniform vec4 dent0 : instance_index(5) = vec4(0.); instance uniform vec4 dent1 : instance_index(6) = vec4(0.); instance uniform vec4 dent2 : instance_index(7) = vec4(0.); instance uniform vec4 dent3 : instance_index(8) = vec4(0.);
 uniform vec4 doors = vec4(0., 1., 99., 99.); uniform float hood_z = -1.; uniform float deck_z = 1.; uniform float belt = .95; uniform float rock = .24; uniform float half_w = .97; uniform vec2 axles = vec2(-1.5, 1.4); uniform float arch_r = .42;
 varying vec3 lp; varying vec3 ln;
-float dent(vec3 p, vec4 d) { return d.w * smoothstep(.75, 0., length(p - d.xyz)); }
 void vertex() {
 	lp = VERTEX; ln = NORMAL; float h = dent(lp, dent0) + dent(lp, dent1) + dent(lp, dent2) + dent(lp, dent3);
-	if (h > 0.) { float cr = vnoise(lp.zy * 9. + lp.x * 5.) * 1.2 - .1; VERTEX -= normalize(vec3(lp.x, (lp.y - .7) * .6, lp.z * .7)) * h * (.55 + cr * .75); NORMAL = normalize(NORMAL + (vec3(vnoise(lp.yz * 11.), vnoise(lp.xz * 11.), vnoise(lp.xy * 11.)) - .5) * h * 5.); }
+	if (h > 0.) { VERTEX = dented(lp, h); NORMAL = normalize(NORMAL + (vec3(vnoise(lp.yz * 11.), vnoise(lp.xz * 11.), vnoise(lp.xy * 11.)) - .5) * h * 5.); }
 }
 float line(float d) { return smoothstep(.0055, .0025, abs(d)); }
 void fragment() {

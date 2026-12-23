@@ -1,8 +1,7 @@
 class_name Vehicle extends RigidBody3D
 ## Raycast-suspension car. Weighty body roll, a friction circle per tyre that lets go on wet asphalt, impact damage, lamps and sound.
 signal crashed(force: float)
-const SPEC := {"sedan": [1680., 11200., 60.], "coupe": [1480., 12400., 74.], "hatch": [980., 6400., 56.], "suv": [1950., 11800., 55.], "van": [2150., 11000., 47.], "tow": [2900., 15500., 46.],
-	"wagon": [1820., 10800., 56.], "luxury": [1960., 12600., 62.], "compact": [1050., 6600., 54.], "euro": [1290., 10200., 69.], "sports": [1240., 12200., 80.], "muscle": [1610., 14200., 76.], "minivan": [1580., 8800., 51.], "pickup": [1760., 10600., 54.], "step": [3100., 12600., 38.]}  # kg, N, top m/s
+var spec: Dictionary = CarSpecs.ALL.sedan; var lamp_ok := [true, true] # see CarSpecs for weights and engines
 var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
 var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
@@ -10,11 +9,13 @@ var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node
 var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.; var last_cam_v := Vector3.ZERO; var hitch: TowHitch; var hitched := false; var keep := false; var coasting := false # keep: the story needs this car, so it is never cleaned away
 
 func setup(k: String, color: Color, seed_: int, opts := {}) -> void:
-	kind = k; visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = SPEC[k][0]; collision_layer = 2; collision_mask = 1 | 2 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = .015; angular_damp = .35
+	kind = k; spec = CarSpecs.of(k); visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = spec.kg; collision_layer = 2; collision_mask = 1 | 2 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = .015; angular_damp = .35
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, d.wheel_radius + .10, -.05); var pm := PhysicsMaterial.new(); pm.friction = .28; pm.bounce = .12; physics_material_override = pm; var L: float = d.length; var hw: float = d.half_width
 	inertia = Vector3(mass * (L * L + 1.8) / 12., mass * (L * L + 4. * hw * hw) / 12. * 1.05, mass * (4. * hw * hw + 1.8) / 9.)
 	_shape(Vector3(hw * 1.96, d.belt - d.rock - .02, L - .05), Vector3(0, (d.belt + d.rock) * .5 + .05, 0)); var r0: float = d.roof[0] - .35; var r1: float = d.roof[1] + .25; _shape(Vector3(d.glass_half[1] * 2.1, d.height - d.belt, r1 - r0), Vector3(0, (d.height + d.belt) * .5, (r0 + r1) * .5))
-	for i in 4: wheels.append({"p": Vector3((-1. if i % 2 == 0 else 1.) * d.track, d.wheel_radius + .16, d.axles[i / 2]), "c": 0., "spin": 0., "w": 0., "on": false})
+	if d.has("cargo"): var g: Array = d.cargo; _shape(Vector3(g[2] * 2., g[4] - g[3], g[1] - g[0]), Vector3(0, (g[3] + g[4]) * .5, (g[0] + g[1]) * .5))
+	elif d.dual > 0.: _shape(Vector3(hw * 2. + .30, .62, L * .5 - d.deck[0]), Vector3(0, d.rock + .52, (L * .5 + d.deck[0]) * .5))
+	for i in 4: wheels.append({"p": Vector3((-1. if i % 2 == 0 else 1.) * (d.track if i < 2 else d.track2), d.wheel_radius + .16, d.axles[i / 2]), "c": 0., "spin": 0., "w": 0., "on": false})
 	if k == "tow": hitch = TowHitch.new(); hitch.setup(self); add_child(hitch)
 	_lamps(); if opts.get("police", false): _police_kit(); if opts.get("taxi", false): _taxi_kit()
 
@@ -65,7 +66,7 @@ func _wipe(dt: float) -> float:
 	return .5 - .5 * cos(wipe_t)
 
 func _physics_process(dt: float) -> void:
-	hit_cd -= dt; clock += dt; var xf := global_transform; var fwd := -xf.basis.z; var v := linear_velocity; speed = v.dot(fwd); var sp = SPEC[kind]; var on := engine_on and hp > 0
+	hit_cd -= dt; clock += dt; var xf := global_transform; var fwd := -xf.basis.z; var v := linear_velocity; speed = v.dot(fwd); var on := engine_on and hp > 0
 	if driver == null and ai == null and v.length_squared() < .02 and angular_velocity.length_squared() < .01:
 		idle_frames += 1
 		if idle_frames > 90 and not freeze: freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; freeze = true
@@ -74,7 +75,7 @@ func _physics_process(dt: float) -> void:
 	if freeze and alarm <= 0. and clock > 1.: return # parked and settled: nothing to simulate
 	# lock is limited to what wet tyres can use at this speed, plus a little to let the nose push wide
 	var base: float = absf(d.axles[1] - d.axles[0])
-	var lim := minf(.62, atan(base * 11. / maxf(speed * speed, 1.)) + .055)
+	var lim := minf(.62, atan(base * 11. * spec.grip / maxf(speed * speed, 1.)) + .055)
 	if handbrake and not is_player: lim = minf(.62, lim + .14)
 	if is_player: _drift_state(dt, xf, v)
 	# in a drift the front wheels follow the direction of travel, so the car steers where it is going, not where it points
@@ -82,15 +83,15 @@ func _physics_process(dt: float) -> void:
 	steer_now = move_toward(steer_now, aim, dt * (3.0 + drift * 4.) if drift > .1 else dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
 	var ss := get_world_3d().direct_space_state; var ground := 0; slip = 0.; rev = false; var drv := 0.
 	if on:
-		if throttle > .01: drv = throttle * sp[1] * (1.3 if is_police else 1.) * clampf(1. - absf(speed) / sp[2], 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
-		if brake > .01 and speed < 1.2 and throttle < .01: drv = -brake * sp[1] * .62 * clampf(1. - absf(speed) / 11., 0., 1.); rev = true
+		if throttle > .01: drv = throttle * spec.push * (1.3 if is_police else 1.) * clampf(1. - absf(speed) / spec.top, 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
+		if brake > .01 and speed < 1.2 and throttle < .01: drv = -brake * spec.push * .62 * clampf(1. - absf(speed) / 11., 0., 1.); rev = true
 	if not freeze:
 		for i in 4:
 			var w: Dictionary = wheels[i]; var r: float = d.wheel_radius; var o := xf * (w.p as Vector3); var q := PhysicsRayQueryParameters3D.create(o, o - xf.basis.y * (r + .30), 1); q.exclude = [get_rid()]; var h := ss.intersect_ray(q); var rest := .30; w.on = not h.is_empty(); var comp := 0.
 			if w.on:
 				ground += 1; var dist := o.distance_to(h.position) - r; comp = clampf(rest - dist, 0., rest + .1); var pv := v + angular_velocity.cross(o - xf * center_of_mass); var k := mass * 9.8 * .25 / .14; var c := mass * 1.55 if xf.basis.y.dot(pv) < 0 else mass * 2.1; var N := maxf(0., k * comp - c * .5 * pv.dot(xf.basis.y) * .55)
 				if comp > .27: N += mass * 120. * (comp - .27)
-				var st := steer_now if i < 2 else 0.; var wf := fwd.rotated(xf.basis.y, st); var n: Vector3 = h.normal; wf = (wf - n * wf.dot(n)).normalized(); var side := wf.cross(n); var vl := pv.dot(side); var vf := pv.dot(wf); var mu := (1.10 if i < 2 else 1.04) + minf(absf(speed) * .007, .28)
+				var st := steer_now if i < 2 else 0.; var wf := fwd.rotated(xf.basis.y, st); var n: Vector3 = h.normal; wf = (wf - n * wf.dot(n)).normalized(); var side := wf.cross(n); var vl := pv.dot(side); var vf := pv.dot(wf); var mu := (1.10 if i < 2 else 1.04) + minf(absf(speed) * .007, .28); mu *= spec.grip
 				var fl := -vl * mass * .25 / dt * .32; var ff := 0.
 				ff += drv * (.33 if i >= 2 else .17) # some drive to the front, so wet launches bite
 				var bk := (brake if not rev else 0.) + (.0 if on and absf(throttle) > .01 else .05)
@@ -111,7 +112,7 @@ func _physics_process(dt: float) -> void:
 		if upside > 2. and v.length() < 2.: _set_upright(xf)
 	var dv := (v - last_v).length()
 	if get_contact_count() > 0 and dv > 1.4 and hit_cd < 0: _impact(dv, (last_v - v).normalized())
-	if is_player: _dim_beams(dt)
+	if is_player: _dim_beams(dt); _wake_ahead()
 	if coasting and v.length() < 1.5: coasting = false
 	last_v = v; visual.steering.rotation.z = -steer_now * 6.; _gearbox(dt, on); _fx(dt, on)
 
@@ -151,17 +152,32 @@ func _dim_beams(dt: float) -> void:
 	near_dim = lerpf(near_dim, clampf(from.distance_to(hit.position) / 12., .16, 1.) if hit else 1., 1. - exp(-dt * 7.))
 
 func _gearbox(dt: float, on: bool) -> void:
-	var a := absf(speed); var band: float = SPEC[kind][2] * .19; gear = clampi(int(a / band) + 1, 1, 5); var t := (a - (gear - 1) * band) / band; var goal := 0. if not on else clampf(.13 + (t * .62 if gear == 1 else .32 + t * .48) * (1. if a > .6 else 0.) + throttle * .13, .12, 1.); rpm = lerpf(rpm, goal, 1. - exp(-dt * 6.))
+	var a := absf(speed); var band: float = spec.top * .19; gear = clampi(int(a / band) + 1, 1, 5); var t := (a - (gear - 1) * band) / band; var goal := 0. if not on else clampf(.13 + (t * .62 if gear == 1 else .32 + t * .48) * (1. if a > .6 else 0.) + throttle * .13, .12, 1.); rpm = lerpf(rpm, goal, 1. - exp(-dt * 6.))
 
 func _impact(dv: float, dir: Vector3) -> void:
 	hit_cd = .18; var lp := to_local(global_position + dir * 10.); var hw: float = d.half_width; var L: float = d.length * .5; var s := maxf(absf(lp.x) / hw, absf(lp.z) / L); var p := Vector3(clampf(lp.x / s, -hw, hw), clampf(d.belt * .72, .4, 1.), clampf(lp.z / s, -L, L)); var f := clampf((dv - 1.2) / 11., 0., 1.); if f <= .02: return
 	for z: float in d.axles: # a hit beside a wheel caves in the arch itself
 		if absf(p.z - z) < .75 and absf(p.x) > hw * .6: p.y = d.wheel_radius * 1.9; break
-	visual.dent(p, f * .30); hp -= f * 21. * (.75 if is_police or kind == "tow" else 1.); crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
+	visual.dent(p, f * .34 * lerpf(1., spec.hurt, .6)); hp -= f * 21. * spec.hurt * (.75 if is_police else 1.);
+	for i in 2: if f > .3 and head_lights[i].position.distance_to(p) < .85 and visual.dents.any(func(q: Vector4) -> bool: return q.w > .20 and Vector3(q.x, q.y, q.z).distance_to(head_lights[i].position) < .85): lamp_ok[i] = false
+	crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
 	if f > .22: visual.body.set_instance_shader_parameter("cracked", minf(1., f + .3)); Sfx.at(Sfx.rand("glass", 2), global_position, -5.)
 	if alarm <= 0 and has_alarm and driver == null: start_alarm()
 	if hp < 35 and smoke == null: smoke = Weather.smoke(22, 2.6, 1.5, Color(.16, .17, .18, .42), 1.4); smoke.position = Vector3(0, d.belt, -L + .5); add_child(smoke)
-	for n in get_colliding_bodies(): if n is Vehicle and is_player: Game.car_rammed(n, dv)
+	for n in get_colliding_bodies(): if n is Vehicle: _shove(n, dv)
+
+## A heavy or armoured car throws lighter ones out of its way on top of what the crash itself does.
+func _shove(other: Vehicle, dv: float) -> void:
+	other.wake(); if is_player: Game.car_rammed(other, dv)
+	if other.hitched or driver == null: return
+	var to := other.global_position - global_position; to.y = 0.; to = to.normalized(); var closing := (last_v - other.linear_velocity).dot(to); if closing < 3.: return
+	var push := clampf(spec.ram - .6 * other.spec.ram, 0., 2.4) * clampf(closing * .16, 0., 3.2); if push < .1: return
+	other.apply_impulse((to + Vector3.UP * .16) * push * other.mass, Vector3(0, .1, 0)); apply_central_impulse(to * mass * minf(dv * .35, closing * .2) * clampf(spec.ram - 1., 0., 1.)) # and it keeps going
+## Parked cars sleep as solid blocks. Any in the way of a moving car wake before it arrives, so they get knocked aside.
+func _wake_ahead() -> void:
+	if absf(speed) < 2.5 or Game.world == null or not Game.world.traffic: return
+	var reach: float = d.length * .5 + 4. + absf(speed) * .22
+	for o in Game.world.traffic.cars: if is_instance_valid(o) and o.freeze and o != self and not o.hitched and o.global_position.distance_squared_to(global_position) < reach * reach: o.wake()
 
 func start_alarm() -> void: alarm = 28.; audio_on(); if not snd.has("alarm"): snd.alarm = Sfx.loop3d("car_alarm", self, -3., 9., 120.)
 ## Someone thumped the car.
@@ -171,11 +187,11 @@ func bump_alarm() -> void:
 func wake() -> void:
 	if hitched: return
 	freeze = false; idle_frames = 0
-func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1.2 if kind in ["hatch", "compact"] else (.86 if kind in ["step", "tow", "luxury"] else 1.), 8.)
+func honk(t := .5) -> void: Sfx.at("horn", global_position, -5., 1.2 if mass < 1100. else (.72 if mass > 4000. else (.86 if mass > 1900. else 1.)), 8.)
 
 func _fx(dt: float, on: bool) -> void:
 	var fl := 0.; if alarm > 0: alarm -= dt; fl = 1. if fmod(clock, .8) < .4 else 0.; if alarm <= 0 and snd.has("alarm"): snd.alarm.queue_free(); snd.erase("alarm")
-	var lit := lights_on or fl > 0; visual.set_lights(lit, 1. if brake > .1 and not rev else 0., maxf(fl, blink)); for h in head_lights: h.visible = lit; h.light_energy = (34. * near_dim if is_player else 14.) if lights_on else 7.
+	var lit := lights_on or fl > 0; visual.set_lights(lit, 1. if brake > .1 and not rev else 0., maxf(fl, blink)); for i in 2: var h := head_lights[i]; h.visible = lit and lamp_ok[i]; h.light_energy = (34. * near_dim if is_player else 14.) if lights_on else 7.
 	tail_light.light_energy = (.55 if lit else 0.) + (2.3 if brake > .1 and on else 0.)
 	if is_police:
 		var ph := fmod(clock * 2.3, 1.)
@@ -188,7 +204,7 @@ func _fx(dt: float, on: bool) -> void:
 func _sound(on: bool) -> void:
 	if snd.is_empty(): return
 	var m := 1. if is_player else .75; var a := .0 if not on else 1.; var load_ := .55 + throttle * .45; var r := rpm
-	snd.idle.pitch_scale = lerpf(.85, 1.9, clampf(r / .4, 0, 1)); snd.idle.volume_db = linear_to_db(maxf(.0001, a * m * clampf(1.15 - r * 2.3, 0., 1.) * .55)); snd.low.pitch_scale = lerpf(.62, 1.75, clampf(r / .8, 0, 1)); snd.low.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.16, .36, r) * (1. - smoothstep(.62, .95, r) * .6) * load_ * .8)); snd.high.pitch_scale = lerpf(.55, 1.15, r); snd.high.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.45, .9, r) * load_ * .7))
+	var tone := clampf(pow(1500. / mass, .28), .62, 1.22); snd.idle.pitch_scale = lerpf(.85, 1.9, clampf(r / .4, 0, 1)) * tone; snd.idle.volume_db = linear_to_db(maxf(.0001, a * m * clampf(1.15 - r * 2.3, 0., 1.) * .55)); snd.low.pitch_scale = lerpf(.62, 1.75, clampf(r / .8, 0, 1)) * tone; snd.low.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.16, .36, r) * (1. - smoothstep(.62, .95, r) * .6) * load_ * .8)); snd.high.pitch_scale = lerpf(.55, 1.15, r) * tone; snd.high.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.45, .9, r) * load_ * .7))
 	snd.skid.volume_db = linear_to_db(maxf(.0001, slip * .42)); snd.skid.pitch_scale = .8 + slip * .35; snd.road.volume_db = linear_to_db(maxf(.0001, clampf(absf(speed) / 24., 0, 1) * lerpf(.16, .55, Weather.wet))); snd.road.pitch_scale = .75 + clampf(absf(speed) / 40., 0, .6)
 	if snd.has("siren"): var near := Game.wanted >= 2; snd.siren.volume_db = (-1. if police_lights and not near else -80.); snd.yelp.volume_db = (-1. if police_lights and near else -80.)
 

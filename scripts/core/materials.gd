@@ -60,26 +60,32 @@ func car(part: String, kind: String) -> Material:
 		"paint":
 			if car_data.is_empty(): car_data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/cars.json"))
 			var d: Dictionary = car_data[kind]; var s := ShaderMaterial.new(); s.shader = load("res://shaders/carpaint.gdshader"); s.set_shader_parameter("t_scr", tex("scratches_c"))
-			var dr: Array = d.doors; s.set_shader_parameter("doors", Vector4(dr[0], dr[1], dr[2] if dr.size() > 2 else 99.0, 99.0)); s.set_shader_parameter("hood_z", d.hood[0]); s.set_shader_parameter("deck_z", d.deck[0] if kind not in ["van", "suv", "tow", "wagon", "minivan", "pickup", "step"] else 50.0)
+			var dr: Array = d.doors; s.set_shader_parameter("doors", Vector4(dr[0], dr[1], dr[2] if dr.size() > 2 else 99.0, dr[3] if dr.size() > 3 else 99.0)); s.set_shader_parameter("hood_z", d.hood[0]); s.set_shader_parameter("deck_z", d.deck[0] if d.lid else 50.0)
 			s.set_shader_parameter("belt", d.belt); s.set_shader_parameter("rock", d.rock); s.set_shader_parameter("half_w", d.half_width); s.set_shader_parameter("axles", Vector2(d.axles[0], d.axles[1])); s.set_shader_parameter("arch_r", d.wheel_radius + .075); m = s
 		"glass", "glass_f":
 			var s := ShaderMaterial.new(); s.shader = load("res://shaders/carglass.gdshader"); s.set_shader_parameter("screen", part == "glass_f"); m = s
-		"chrome": m = _pbr(Color(.62, .63, .64), 1., .16, "scratches_c")
-		"mirror": m = _pbr(Color(.8, .82, .85), 1., .02)
-		"trim": m = std("leather", 3.0, Color(.045, .05, .055), 0., .85)
+		"chrome": m = _part("", 2., Color(.62, .63, .64), 1., .14, .35)
+		"mirror": m = _part("", 1., Color(.8, .82, .85), 1., .02)
+		"trim": m = _part("leather", 3., Color(.045, .05, .055), 0., .85)
+		"vinyl": m = _part("leather", 5., Color(.075, .062, .052), 0., .8)
+		"canvas": m = _part("denim", 6., Color(.085, .078, .066), 0., 1.)
+		"whitewall": m = _pbr(Color(.62, .61, .57), 0., .8)
+		"cargo": m = _part("paintedMetal", .7, Color(.52, .52, .50), .1, .7, .5)
+		"stripe": m = _part("", 3., Color(.42, .06, .015), 0., .45, .4)
+		"tarp": m = _part("denim", 3., Color(.05, .085, .07), 0., .8)
 		"dash": m = std("leather", 5.0, Color(.075, .09, .105), 0., .9)
 		"wheelrim": m = std("leather", 9.0, Color(.05, .055, .06), 0., .75)
 		"seat": m = std("leather", 2.2, Color(.17, .17, .19), 0., .95)
-		"door": m = std("leather", 2.6, Color(.13, .14, .16), 0., .95)
+		"door": m = _part("leather", 2.6, Color(.13, .14, .16), 0., .95)
 		"carpet": m = std("denim", 3.0, Color(.10, .10, .11), 0., 1.)
-		"liner": m = std("denim", 4.0, Color(.24, .24, .23), 0., 1.)
-		"wood": m = std("wood", 2.0, Color(.55, .30, .16), 0., .4)
+		"liner": m = _part("denim", 4., Color(.24, .24, .23), 0., 1.)
+		"wood": m = _part("wood", 2., Color(.55, .30, .16), 0., .6)
 		"under": m = ShaderMaterial.new(); m.shader = load("res://shaders/carunder.gdshader"); m.set_shader_parameter("t_c", tex("rust_c"))
-		"steel": m = std("paintedMetal", 1.3, Color(.30, .30, .32), .7, .7)
-		"grate": m = std("grate", 1.2, Color(.35, .34, .33), .6, .8)
+		"steel": m = _part("paintedMetal", 1.3, Color(.30, .30, .32), .7, .7)
+		"grate": m = _part("grate", 1.2, Color(.35, .34, .33), .6, .8)
 		"tire": m = std("asphaltWorn", 4.0, Color(.055, .055, .058), 0., .8)
 		"rim": m = _pbr(Color(.42, .43, .44), .95, .30, "scratches_c")
-		"reflector": m = _pbr(Color(.75, .76, .78), 1., .22)
+		"reflector": m = _part("", 1., Color(.75, .76, .78), 1., .22)
 		"lamp_head": m = _lens(Color(.85, .9, .95), .22)
 		"lamp_tail": m = _lens(Color(.42, .012, .01), .86)
 		"lamp_turn": m = _lens(Color(.8, .28, .02), .8)
@@ -94,10 +100,17 @@ func car(part: String, kind: String) -> Material:
 		_: m = _pbr(Color(.2, .2, .2), 0., .6)
 	cache[key] = m; return m
 
+func _part(set_name: String, uv: float, c: Color, metal: float, rough: float, mottle := 0.) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/carpart.gdshader")
+	for p in [["tint", c], ["uv", uv], ["metal", metal], ["rough", rough], ["mottle", mottle], ["bump", 0. if set_name == "" else 1.]]: m.set_shader_parameter(p[0], p[1])
+	if set_name != "":
+		for t: String in ["c", "n", "r"]: m.set_shader_parameter("t_" + t, tex(set_name + "_" + t))
+	return m
+
 func _pbr(c: Color, metal: float, rough: float, detail := "") -> StandardMaterial3D:
 	var m := StandardMaterial3D.new(); m.albedo_color = c; m.metallic = metal; m.roughness = rough; m.metallic_specular = .6
 	if detail != "": m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * 2.; m.detail_enabled = true; m.detail_albedo = tex("smudge_c"); m.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL; m.detail_mask = tex(detail)
 	return m
 
-func _lens(c: Color, a: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new(); m.albedo_color = Color(c, a); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.roughness = .08; m.metallic_specular = .7; m.normal_enabled = true; m.normal_texture = tex("shutter_n"); m.uv1_triplanar = true; m.uv1_scale = Vector3.ONE * 6.; m.normal_scale = .6; m.emission_enabled = true; m.emission = Color(c.r, c.g, c.b); m.emission_energy_multiplier = 0.; return m
+func _lens(c: Color, a: float) -> ShaderMaterial:
+	var m := ShaderMaterial.new(); m.shader = load("res://shaders/carlens.gdshader"); m.set_shader_parameter("tint", Color(c, a)); m.set_shader_parameter("t_n", tex("shutter_n")); return m

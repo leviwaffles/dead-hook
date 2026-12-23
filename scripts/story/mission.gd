@@ -3,7 +3,6 @@ class_name Mission extends Node3D
 signal objective_changed(text: String)
 signal finished
 
-const WORTH := {"sports": 2400, "luxury": 1900, "euro": 1700, "muscle": 1500, "coupe": 1000, "suv": 900, "pickup": 750, "minivan": 700, "wagon": 600, "van": 650, "sedan": 550, "step": 800, "compact": 350, "hatch": 300, "tow": 0}
 const ALLEY := Vector3(0, 0, 2)
 const YARD := Vector3(17, 0, -19)
 const FAVOR := 400
@@ -680,7 +679,7 @@ func free_roam() -> void:
 
 
 func price(v: Vehicle) -> int:
-	return roundi(WORTH.get(v.kind, 400) * clampf(v.hp / 100.0, 0.1, 1.0) * (1.4 if v.is_police else 1.0) / 10.0) * 10
+	return roundi(v.spec.pay * clampf(v.hp / 100.0, 0.1, 1.0) * (1.4 if v.is_police else 1.0) / 10.0) * 10
 
 
 ## Ways to make money, and to spend it: the garage buys cars, the yard pays for tows, the payphone makes trouble go away.

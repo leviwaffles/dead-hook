@@ -2,12 +2,13 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx, diffuse_burley;
 #include "common.gdshaderinc"
+#include "cardent.gdshaderinc"
 uniform bool screen = false;       // windscreen: UV x -.75...75, y to the same scale
 instance uniform float wiper : instance_index(9) = 0.; // sweep angle 0..1
 instance uniform float cracked : instance_index(10) = 0.;
 instance uniform float tint_a : instance_index(11) = .42;
 varying vec3 lp; varying float from_out;
-void vertex() { lp = VERTEX; vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.)).xyz; from_out = step(.90, max(abs(eye.x) / .95, max(eye.y / 1.5, abs(eye.z) / 2.2))); }
+void vertex() { lp = VERTEX; float dh = dents(lp); if (dh > 0.) VERTEX = dented(lp, dh); vec3 eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.)).xyz; from_out = step(.90, max(abs(eye.x) / .95, max(eye.y / 1.5, abs(eye.z) / 2.2))); }
 void fragment() {
 	float cd = length(VERTEX); float near = smoothstep(11., 3., cd); vec2 p = screen ? UV : lp.zy; float clean = 0.;
 	if (screen) { for (int i = 0; i < 2; i++) { vec2 o = vec2(i == 0 ? -.30 : .10, -.03); vec2 d = p - o; float r = length(d); float a = atan(d.y, d.x) / 3.14159; float sw = mix(.04, .72, wiper); float reach = smoothstep(.60, .575, r) * smoothstep(.10, .13, r) * smoothstep(.02, .05, a) * smoothstep(.75, .72, a); clean = max(clean, reach * mix(.80, .97, smoothstep(.32, .0, abs(a - sw)))); } }

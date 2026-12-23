@@ -23,7 +23,7 @@ func _candidate() -> Array:
 	var best := []
 	var gap := 3.0
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.kind in ["tow", "step"] or v.linear_velocity.length() > 1.0:
+		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.mass > 3000.0 or v.linear_velocity.length() > 1.0:
 			continue
 		for s: float in [-1.0, 1.0]:
 			var away := _hook().distance_to(_end_of(v, s))

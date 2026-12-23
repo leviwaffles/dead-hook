@@ -12,7 +12,7 @@ func _ready() -> void:
 	floor_.add_child(cs)
 	add_child(floor_)
 	print("car    speed style       | peak  held wobble turned  end m/s | release: settled s, off-line deg | verdict")
-	for kind: String in ["coupe", "sedan", "tow"]:
+	for kind: String in (Settings.user_args.get("kinds", "coupe,sedan,tow") as String).split(","):
 		for speed: float in [12.0, 20.0, 30.0, 40.0]:
 			for style: String in ["tap", "hold", "keys", "flick"]:
 				if kind != "coupe" and style != "tap":
