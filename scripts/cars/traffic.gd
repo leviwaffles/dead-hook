@@ -2,9 +2,9 @@ class_name Traffic extends Node3D
 ## Spawns parked cars and moving traffic; owns the road graph used by AI drivers and police.
 ## Paint of the time: blacks, burgundies, navies, beiges, browns and silvers, with a little teal and sky blue for the nineties.
 const COLORS := [Color(.012, .013, .016), Color(.10, .012, .012), Color(.02, .035, .09), Color(.16, .165, .17), Color(.025, .06, .045), Color(.22, .20, .16), Color(.055, .035, .025), Color(.30, .30, .29), Color(.045, .05, .06), Color(.20, .15, .09), Color(.08, .13, .18), Color(.012, .10, .10), Color(.24, .02, .015), Color(.14, .09, .04), Color(.07, .075, .08)]
-const OWN := {"sports": [Color(.30, .01, .01), Color(.42, .42, .41), Color(.01, .01, .012), Color(.34, .24, .01), Color(.01, .03, .14)], "muscle": [Color(.26, .06, .01), Color(.012, .012, .014), Color(.02, .05, .02), Color(.18, .01, .01), Color(.30, .21, .02), Color(.02, .04, .12)], "step": [Color(.42, .41, .38), Color(.30, .25, .15), Color(.12, .07, .03), Color(.36, .36, .35)], "luxury": [Color(.012, .012, .015), Color(.10, .012, .014), Color(.02, .03, .07), Color(.30, .28, .23), Color(.20, .20, .21)], "van": [Color(.36, .36, .35), Color(.03, .05, .09), Color(.10, .06, .03), Color(.02, .02, .022)]}
-const PARKED := {"sedan": 16, "hatch": 11, "coupe": 9, "compact": 14, "wagon": 9, "luxury": 7, "euro": 8, "sports": 3, "muscle": 4, "minivan": 7, "suv": 6, "van": 5, "pickup": 6, "step": 2}
-const DRIVEN := {"sedan": 17, "hatch": 9, "coupe": 8, "compact": 13, "wagon": 8, "luxury": 8, "euro": 8, "sports": 3, "muscle": 3, "minivan": 8, "suv": 6, "van": 7, "pickup": 6, "step": 4}
+const FAST := [Color(.30, .01, .01), Color(.42, .42, .41), Color(.01, .01, .012), Color(.34, .24, .01), Color(.01, .03, .14), Color(.02, .10, .05)]
+const OWN := {"wedge": [Color(.36, .012, .01), Color(.40, .27, .01), Color(.01, .01, .012), Color(.44, .44, .43)], "gt": [Color(.16, .01, .015), Color(.02, .03, .07), Color(.01, .01, .012), Color(.22, .22, .23)], "turbo": FAST, "pony": FAST, "hothatch": FAST, "sportsedan": FAST, "roadster": [Color(.02, .06, .03), Color(.26, .01, .01), Color(.34, .32, .26)], "fastback": [Color(.02, .05, .02), Color(.012, .012, .014), Color(.02, .04, .12), Color(.26, .02, .01)], "limo": [Color(.01, .01, .012), Color(.01, .01, .012), Color(.42, .42, .41)], "hearse": [Color(.01, .01, .012)], "interceptor": [Color(.012, .013, .016), Color(.02, .025, .04), Color(.10, .10, .10), Color(.14, .12, .09)], "boxtruck": [Color(.40, .40, .39), Color(.30, .16, .02), Color(.02, .05, .12)], "flatbed": [Color(.18, .02, .01), Color(.02, .06, .04), Color(.10, .10, .10)], "ambulance": [Color(.44, .44, .43)], "garbage": [Color(.02, .10, .05), Color(.38, .38, .36), Color(.30, .14, .01)], "armored": [Color(.16, .17, .18), Color(.05, .07, .10)], "bus": [Color(.55, .30, .01)], "boxer": [Color(.05, .06, .03), Color(.16, .13, .08), Color(.10, .10, .10)], "sports": [Color(.30, .01, .01), Color(.42, .42, .41), Color(.01, .01, .012), Color(.34, .24, .01), Color(.01, .03, .14)], "muscle": [Color(.26, .06, .01), Color(.012, .012, .014), Color(.02, .05, .02), Color(.18, .01, .01), Color(.30, .21, .02), Color(.02, .04, .12)], "step": [Color(.42, .41, .38), Color(.30, .25, .15), Color(.12, .07, .03), Color(.36, .36, .35)], "luxury": [Color(.012, .012, .015), Color(.10, .012, .014), Color(.02, .03, .07), Color(.30, .28, .23), Color(.20, .20, .21)], "van": [Color(.36, .36, .35), Color(.03, .05, .09), Color(.10, .06, .03), Color(.02, .02, .022)]}
+static var PARKED := CarSpecs.weights("parked"); static var DRIVEN := CarSpecs.weights("driven")
 var city: City; var cars: Array[Vehicle] = []; var rng := RandomNumberGenerator.new(); var near_home := AStar3D.new(); var grid := AStar3D.new(); var parked := {}; var park_queue: Array[Array] = []; var timer := 0.; var target := 8; var target_car: Vehicle; var tow: Vehicle; var idc := 0; var reserved: Array[Vector3] = [] # reserved: places kept free for story cars
 
 func setup(c: City, night := 1) -> void:
@@ -28,12 +28,12 @@ static func _draw_kind(table: Dictionary, r: RandomNumberGenerator) -> String:
 ## Colour and wear for an ordinary car: a third are looked after, most are used, a fifth are wrecks that still run.
 func ordinary(kind: String, t: Transform3D, r: RandomNumberGenerator) -> Vehicle:
 	var own: Array = OWN.get(kind, COLORS); var c: Color = own[r.randi() % own.size()] * r.randf_range(.8, 1.15); c.a = 1.; var luck := r.randf(); var opts := {}
-	if kind in ["luxury", "sports", "euro"]: luck -= .22
+	if CarSpecs.of(kind).pay >= 1700: luck -= .22 # looked after
 	if luck < .34: opts.age = r.randf_range(.0, .12)
 	elif luck < .80: opts.age = r.randf_range(.18, .55)
 	else: opts.age = r.randf_range(.78, 1.05)
 	if kind == "wagon" and r.randf() < .5: opts.color2 = Color(.085, .042, .018) # wood sides
-	elif kind in ["pickup", "van", "suv", "luxury", "minivan"] and r.randf() < .35: opts.color2 = own[r.randi() % own.size()]
+	elif kind in ["pickup", "van", "suv", "bigsuv", "conversion", "minivan", "minitruck", "yacht"] and r.randf() < .35: opts.color2 = own[r.randi() % own.size()]
 	elif luck > .9: opts.color2 = Color(.10, .095, .09) # primer
 	var v := spawn(kind, t, c, opts)
 	if luck > .80: # knocks and dents it already had
@@ -92,9 +92,10 @@ func _park(k: Vector2i, i: int, t: Transform3D) -> void:
 	if not parked.has(k): return
 	var r := RandomNumberGenerator.new(); r.seed = hash(k) + i * 7919; if r.randf() < .10: return
 	if k == Vector2i.ZERO and t.origin.x > -43. and t.origin.x < -23. and t.origin.z > 30 and t.origin.z < City.CZ: return # room to pull the target car out
-	if cars.any(func(o): return is_instance_valid(o) and o.global_position.distance_to(t.origin) < 5.4): return
+	var kind := _draw_kind(PARKED, r); var len: float = Mat.car_data[kind].length if Mat.car_data.has(kind) else 5.
+	if cars.any(func(o): return is_instance_valid(o) and o.global_position.distance_to(t.origin) < maxf(5.4, (len + o.d.length) * .5 + .4)): return
 	if reserved.any(func(q: Vector3) -> bool: return q.distance_to(t.origin) < 9.): return
-	var v := ordinary(_draw_kind(PARKED, r), t.translated(Vector3(r.randf_range(-.3, .3), .05, r.randf_range(-.1, .1))), r); v.has_alarm = r.randf() < .55; parked[k][i] = v
+	var v := ordinary(kind, t.translated(Vector3(r.randf_range(-.3, .3), .05, r.randf_range(-.1, .1))), r); v.has_alarm = r.randf() < .55; parked[k][i] = v
 
 func _process(dt: float) -> void:
 	if not park_queue.is_empty(): var q: Array = park_queue.pop_front(); _park(q[0], q[1], q[2])
@@ -120,5 +121,5 @@ func _spawn_traffic(pp: Vector3) -> void:
 		var along := c.x - City.avenue_x(c.x) if ew else c.z - City.street_z(c.z); if absf(along) < 18.: continue
 		var dir := -signf(off) if rng.randf() < .75 else signf(off); var h := Vector3(dir, 0, 0) if ew else Vector3(0, 0, dir); var p := c + h.cross(Vector3.UP) * 1.8; var gap := p.distance_to(pp)
 		if gap < 62. or gap > 178. or not City.inside(p) or (gap < 118. and Game.world.police._open(pp, p)): continue
-		if cars.any(func(v): return is_instance_valid(v) and v.global_position.distance_to(p) < 12.): continue
+		if cars.any(func(v): return is_instance_valid(v) and v.global_position.distance_to(p) < 14.): continue
 		var taxi := rng.randf() < .28; var at := Transform3D(Basis.looking_at(h), p + Vector3(0, .05, 0)); var v := spawn("sedan", at, Color(.72, .40, .02), {"taxi": true, "age": rng.randf_range(.15, .6)}) if taxi else ordinary(_draw_kind(DRIVEN, rng), at, rng); v.ai = TrafficDriver.new(); v.ai.setup(v, self, h); v.add_child(v.ai); v.engine_on = true; v.lights_on = true; v.locked = false; v.linear_velocity = h * 8.; v.audio_on(); v.make_spray(); Game.world.crowd.add_driver(v); return

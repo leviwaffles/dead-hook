@@ -92,11 +92,11 @@ func _warm_up() -> void:
 		h.position = Vector3(i * 0.7 - 5.0, 0, 0)
 		i += 1
 	i = 0
-	for kind: String in Vehicle.SPEC:
+	for kind: String in CarSpecs.ALL:
 		var v := Vehicle.new()
 		v.setup(kind, Color(0.1, 0.1, 0.1), 3, {"police": kind == "sedan"})
 		stage.add_child(v)
-		v.position = Vector3((i % 5) * 3.0 - 6.0, 0.1, -5 - (i / 5) * 6.5)
+		v.position = Vector3((i % 9) * 3.0 - 12.0, 0.1, -5 - (i / 9) * 8.6)
 		v.lights_on = true
 		v.police_lights = kind == "sedan"
 		v.audio_on()

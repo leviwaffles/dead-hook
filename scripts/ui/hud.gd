@@ -16,6 +16,8 @@ var big: Label
 var small: Label
 var card_time := -1.0
 var clock: Label
+var last_car: Vehicle
+var car_time := 0.0
 
 
 func _ready() -> void:
@@ -106,6 +108,11 @@ func _process(dt: float) -> void:
 		speaker.text = ""
 	note.modulate.a = clampf(note_time, 0.0, 1.0)
 	card_time -= dt
+	car_time -= dt
+	var pl := Game.player()
+	if pl and pl.car != last_car:
+		last_car = pl.car
+		car_time = 5.0 if last_car else 0.0
 	var show_card := clampf(minf(card_time, (5.5 - card_time) * 1.5), 0.0, 1.0)
 	big.modulate.a = show_card
 	small.modulate.a = show_card
@@ -141,6 +148,8 @@ func _draw() -> void:
 		return
 	_draw_health(p)
 	_draw_wanted()
+	if car_time > 0.0 and p.car:
+		_draw_car(p.car)
 	_draw_prompt(p)
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
 		Game.world.mission.waypoint = Vector3.INF
@@ -152,6 +161,21 @@ func _draw() -> void:
 		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260, 6)), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260 * minf(1.0, p.arrest), 6)), flash)
 		draw_string(Style.font("BarlowCondBold"), c + Vector2(-130, -12), "THEY'VE GOT YOU. FIGHT LOOSE", HORIZONTAL_ALIGNMENT_CENTER, 260, 20, Style.PALE)
+
+
+## What you just got into, and what it's good at.
+func _draw_car(v: Vehicle) -> void:
+	var a := clampf(minf(car_time, (5.0 - car_time) * 3.0), 0.0, 1.0)
+	var at := Vector2(size.x - 364, size.y - 316)
+	draw_string_outline(Style.font("BarlowCondBold"), at, v.spec.name, HORIZONTAL_ALIGNMENT_RIGHT, 300, 32, 6, Color(0, 0, 0, a * 0.55))
+	draw_string(Style.font("BarlowCondBold"), at, v.spec.name, HORIZONTAL_ALIGNMENT_RIGHT, 300, 32, Color(Style.PALE, a))
+	draw_string(Style.font("BarlowCond"), at + Vector2(0, 28), v.spec.type, HORIZONTAL_ALIGNMENT_RIGHT, 300, 22, Color(Style.SODIUM, a))
+	var y := at.y + 58.0
+	for b: Array in CarSpecs.bars(v.kind):
+		draw_string(Style.font("BarlowCond"), Vector2(at.x + 40, y), b[0], HORIZONTAL_ALIGNMENT_LEFT, 100, 20, Color(Style.PALE, a * 0.85))
+		draw_rect(Rect2(at.x + 140, y - 9, 160, 6), Color(0, 0, 0, a * 0.5))
+		draw_rect(Rect2(at.x + 140, y - 9, 160.0 * b[1], 6), Color(Style.PALE, a))
+		y += 26.0
 
 
 func _draw_health(p: Player) -> void:

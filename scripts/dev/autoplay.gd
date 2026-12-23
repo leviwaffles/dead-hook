@@ -1273,12 +1273,22 @@ func parade() -> void:
 	main.add_child(cam)
 	var r := RandomNumberGenerator.new()
 	r.seed = int(Settings.user_args.get("seed", "3"))
+	for q: Vector3 in [Vector3(-27, 5, 41), Vector3(-13, 5, 41.5), Vector3(-20, 6, 34)]:
+		var l := OmniLight3D.new()
+		l.omni_range = 16.0
+		l.light_energy = float(Settings.user_args.get("fill", "5"))
+		main.add_child(l)
+		l.global_position = q
 	for kind: String in str(Settings.user_args.get("kinds", "wagon,luxury,compact,euro,sports,muscle,minivan,pickup,step,sedan,coupe,hatch,suv,van")).split(","):
 		var v := tr.ordinary(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 37.0)), r)
-		v.lights_on = true
+		v.lights_on = Settings.user_args.has("lit")
+		if Settings.user_args.has("wreck"):
+			for x: float in [-0.5, 0.55]:
+				v.visual.dent(Vector3(x * v.d.half_width, clampf(v.d.belt * 0.72, 0.4, 1.0), -v.d.length * 0.5), 0.32)
 		await secs(0.5)
-		for o: Vector3 in [Vector3(-5.8, 1.7, 4.2), Vector3(6.2, 2.0, 3.2)]:
-			cam.look_at_from_position(v.global_position + o * (1.25 if kind == "step" else 1.0), v.global_position + Vector3(0, 0.8, 0))
+		var far := (v.d.length as float) / 5.2
+		for o: Vector3 in ([Vector3(-5.4, 1.5, 3.4), Vector3(-6.0, 1.3, 0.4)] if Settings.user_args.has("wreck") else [Vector3(-5.8, 1.7, 4.2), Vector3(6.2, 2.0, 3.2)]):
+			cam.look_at_from_position(v.global_position + o * far, v.global_position + Vector3(0, 0.8, 0))
 			cam.make_current()
 			await secs(0.35)
 			await snap(kind)
@@ -1376,3 +1386,104 @@ func screens() -> void:
 	main.menus.controls(main.menus.title)
 	await secs(0.3)
 	await snap("controls")
+
+
+## The chase camera at rest and moving, behind several sizes of car.
+func chasecam() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	for v in tr.cars.duplicate():
+		if v != tr.tow:
+			tr.remove(v)
+	for kind: String in str(Settings.user_args.get("kinds", "sedan,wedge,tow,garbage")).split(","):
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 38.2)), Color(0.10, 0.012, 0.012), {"age": 0.1})
+		v.locked = false
+		await _get_in(v)
+		await secs(1.2)
+		await snap(kind + "_still")
+		await drive_to(Vector3(-200, 0, 38.2), 3.0, 18.0)
+		await snap(kind + "_go")
+		await _halt()
+		print("exit at %.1f m/s, health %.0f" % [v.speed, p.hp])
+		await tap("interact")
+		await secs(0.3)
+		print("health %.0f" % p.hp)
+		p.place(Vector3(-10, 0.2, 31.5), 0.0)
+		tr.remove(v)
+		await secs(0.3)
+
+
+## The tow truck with a car on the hook, from the side and behind; and does every kind stand on its wheels?
+func hookup() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	for v in tr.cars.duplicate():
+		if v != tr.tow:
+			tr.remove(v)
+	var t := tr.tow
+	t.wake()
+	t.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-24, 0.05, 38.2))
+	var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-17.0, 0.05, 38.2)), Color(0.2, 0.2, 0.2), {"age": 0.1})
+	await secs(0.5)
+	t.hitch.attach(v, -1.0)
+	await secs(1.0)
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.fov = 50
+	cam.make_current()
+	Game.set_mode(Game.Mode.CUTSCENE)
+	var l := OmniLight3D.new()
+	l.omni_range = 20.0
+	l.light_energy = 6.0
+	main.add_child(l)
+	l.global_position = Vector3(-19, 5, 44)
+	for o: Array in [["side", Vector3(-20, 1.2, 46.5), Vector3(-20, 1.2, 38)], ["low", Vector3(-20.3, 0.5, 41), Vector3(-22.5, 0.6, 38)]]:
+		cam.look_at_from_position(o[1], o[2])
+		await secs(0.4)
+		await snap(o[0])
+	for kind: String in CarSpecs.ALL:
+		var c := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(10, 0.05, 38.2)), Color.GRAY, {})
+		await secs(0.6)
+		var low := []
+		for w: Node3D in c.visual.wheels:
+			low.append(snappedf(w.global_position.y - c.d.wheel_radius, 0.01))
+		if low.max() > 0.03 or low.min() < -0.04:
+			print("FLOAT %s %s body %.2f" % [kind, low, c.global_position.y])
+		tr.remove(c)
+		await get_tree().process_frame
+	print("stand checked")
+
+
+## Drives several cars into a sleeping parked one in the real city: it has to wake and be thrown, not act like a wall.
+func ramparked() -> void:
+	await begin(1)
+	main.session.mission.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	for v in tr.cars.duplicate():
+		if v != tr.tow:
+			tr.remove(v)
+	for kind: String in ["mini", "sedan", "muscle", "tow", "armored", "garbage"]:
+		var o := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-45, 0.05, 38.2)), Color.GRAY, {})
+		await secs(2.5)
+		var slept := o.freeze
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 38.2)), Color.RED, {})
+		v.locked = false
+		await _get_in(v)
+		v.linear_velocity = -v.global_transform.basis.z * 18.0
+		v.last_v = v.linear_velocity
+		await secs(2.0)
+		var moved := o.global_position.distance_to(Vector3(-45, 0.05, 38.2))
+		print("RAM %-8s slept %s  thrown %.1f m  still going %.1f m/s  health %.0f  lamps %s" % [kind, slept, moved, v.linear_velocity.length(), v.hp, v.lamp_ok])
+		v.linear_velocity = Vector3.ZERO
+		await secs(0.2)
+		await tap("interact")
+		await secs(0.5)
+		p.place(Vector3(-10, 0.2, 31.5), 0.0)
+		tr.remove(v)
+		tr.remove(o)
+		await secs(0.3)
