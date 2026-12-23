@@ -293,7 +293,42 @@ const WHY := {
 	"TOO LATE": "He didn't wait.",
 	"YOU LOST HIM": "One wrong light and he was gone.",
 	"DANNY SAW YOU": "He knows your headlights better than anyone.",
-	"HE GOT AWAY": "And the book went with him.",
+	"HE GOT AWAY": "One more block and you had him.",
+	"IT GOT AWAY": "Four tons of money, and you lost sight of it.",
+	"TOO MUCH FELL OFF": "It's all over the avenue. People are helping themselves.",
+	"YOU LOST THE BOOK": "Somebody will find it. Not you.",
+	"THE CAKE IS ON THE STREET": "Three tiers. The pigeons got there before you did.",
+	"YOU LOOKED IN THE TRUNK": "Now you know. That was the one thing.",
+	"ONE OF THEM GOT AWAY": "He'll have told everybody by breakfast.",
+	"THE GARBAGE TRUCK GOT THERE FIRST": "It's under two tons of coffee grounds now.",
+	"THEY TOOK THE PLACE APART": "The safe, the phone, the coffee machine. All of it.",
+	"THEY'D RATHER WALK": "In this weather, too.",
+	"RUTH GOT OUT AND WALKED": "She said she'd had better rides from ambulances.",
+	"DANNY NEEDED A GENTLER DRIVER": "He made it as far as the hospital. Somebody else drove him.",
+	"DANNY'S RIBS DISAGREED": "He asked you to pull over. He asked twice.",
+	"YOU HURT HIM": "That was the one rule tonight.",
+	"HE BEAT YOU": "He's telling somebody about it right now.",
+	"HE KNOWS THAT TRUCK": "It has your name on the door.",
+	"HIS TRAIN LEFT": "He waited on the platform as long as he could.",
+	"THE PATROL CAR FOUND THEM": "Three men on a ball court, and one of them could talk.",
+	"THE MANAGER CAME BACK": "He counted the crates. Then he counted you.",
+	"THE RAID GOT THERE FIRST": "Everybody on the floor. Some of them already were.",
+	"THE POLICE GOT THERE FIRST": "The bags are evidence now.",
+	"THE CAR IS GONE": "Hard to do the job without it.",
+	"THEY TOOK THE BUS": "Exact change, three ski masks.",
+	"ONE OF THEM WENT DOWN": "The other two didn't wait to ask who was driving.",
+	"THEY GAVE UP ON YOU": "A getaway driver has one job.",
+	"NOBODY GETS AWAY IN THAT": "It stopped. The sirens didn't.",
+	"THEY KEPT YOUR SHARE": "They said it was for the chiropractor.",
+	"YOU LEFT THEM IN THE CAR": "Three men, three bags, no driver.",
+	"THE TRUCK IS GONE": "And everything in it.",
+	"THE LOAD IS ALL OVER THE STREET": "Nobody's buying it off the pavement.",
+	"YOU CAN SMELL IT FROM HERE": "Four hundred pounds of fish. It was fresh once.",
+	"IT DIED IN THE WRONG PLACE": "An accident needs a place to happen.",
+	"THEY FOUND YOU SITTING IN IT": "Hard to call it stolen with you behind the wheel.",
+	"SOMEBODY SAW YOU WALK AWAY": "She described the jacket, the hat and the limp.",
+	"THE LAST CABLE SNAPPED": "The machine is still in the wall. The alarm works fine.",
+	"NOBODY PAYS FOR A WRECK": "He said keep it.",
 }
 
 
@@ -309,12 +344,24 @@ func failed(dead: bool) -> void:
 		Save.earn(-lost)
 		box.add_child(Style.label("It cost you $%s." % Style.money(lost) if lost > 0 else "You had nothing on you worth taking.", 32, "BarlowCond", Style.DIM))
 	else:
-		var why: String = WHY.get(Game.world.mission.fail_text, "Nobody comes looking for a tow driver.")
+		var why: String = _why(Game.world.mission.fail_text) if dead else ""
+		if why == "":
+			why = "Nobody comes looking for a tow driver."
 		box.add_child(Style.label(why if dead else "Danny isn't going to make your bail.", 32, "BarlowCond", Style.DIM))
 	_gap(box, 48)
 	box.add_child(Style.button("Back on the street" if free else "Try again", _restart))
 	box.add_child(Style.button("Quit to title", func() -> void: to_title.emit()))
 	_focus(box)
+
+
+## The dry line under a failure. The ones with a name in them share theirs.
+static func _why(text: String) -> String:
+	if WHY.has(text):
+		return WHY[text]
+	for end: Array in [["GOT OUT", "You left the door open and went for a walk."], ["'S DOWN", "You were supposed to bring them back standing up."], ["SAW YOU", "He turned around once. That was enough."]]:
+		if text.ends_with(end[0]):
+			return end[1]
+	return ""
 
 
 func ended() -> void:

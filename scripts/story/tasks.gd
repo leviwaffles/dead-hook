@@ -1019,9 +1019,11 @@ func save_state(step: int) -> Dictionary:
 		d.cars[id] = {"t": v.global_transform, "hp": v.hp, "plate": v.plate, "locked": v.locked, "stolen": v.stolen, "driven": v.driver is Npc, "keep": v.keep, "running": v.ai is Runner}
 		if p.car == v:
 			d.in = id
-	if p.car and d.in == "": # something off the street
-		d.in = "@own"
-		d.cars["@own"] = {"t": p.car.global_transform, "hp": p.car.hp, "plate": p.car.plate, "locked": false, "stolen": true, "driven": false, "keep": true, "running": false, "kind": p.car.kind, "color": p.car.color, "police": p.car.is_police}
+	var own: Variant = p.car if p.car and d.in == "" else m.cars.get("@own") # something off the street
+	if is_instance_valid(own) and own:
+		if p.car == own:
+			d.in = "@own"
+		d.cars["@own"] = {"t": own.global_transform, "hp": own.hp, "plate": own.plate, "locked": false, "stolen": true, "driven": false, "keep": true, "running": false, "kind": own.kind, "color": own.color, "police": own.is_police}
 	var load := w.traffic.tow.hitch.load
 	if load:
 		for id: String in d.cars:
@@ -1131,7 +1133,12 @@ func load_state(d: Dictionary) -> void:
 		var v := _car_or_bin(d.in, d.at) as Vehicle
 		if v:
 			m._drive_off(v)
-	else:
+	for id: String in m.cars.keys() + ["tow"]: # left standing where they were, also where the street isn't there yet
+		var v: Variant = w.traffic.tow if id == "tow" else m.cars[id]
+		if is_instance_valid(v) and v != p.car and not v.hitched and not d.cars.get(id, {}).get("running", false):
+			v.freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+			v.freeze = true
+	if d.in == "":
 		p.place((d.at as Vector3) + Vector3.UP * 0.15, d.yaw)
 		p.draw_bar(d.armed)
 		for id: String in d.folk:

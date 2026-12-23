@@ -6,6 +6,7 @@ static var cash := 0
 static var truck := {}       # upgrades paid for: engine, winch, armor, ram, each 0 to 3, and the snatch hook, 0 or 1
 static var garage: Array = [] # cars kept in the yard: kind, color, opts, hp
 static var yard: Array = []   # cars left standing in the tow yard: kind, color, opts, hp, at, yaw
+static var known2 := 0.0     # and the spare one
 static var known := 0.0      # how well the city knows the tow truck, 0 to 1
 static var beaten := 0       # how many of Costa's crews have come off worst
 static var heat := {}         # how hot each kind of work is, 0 to 1
@@ -37,6 +38,7 @@ static func fetch() -> void:
 		garage = c.get_value("roam", "garage", []).filter(func(e: Variant) -> bool: return e is Dictionary and CarSpecs.ALL.has(e.get("kind", "")))
 		yard = c.get_value("roam", "yard", []).filter(func(e: Variant) -> bool: return e is Dictionary and CarSpecs.ALL.has(e.get("kind", "")) and e.get("at") is Vector3)
 		known = clampf(float(c.get_value("city", "known", 0.0)), 0.0, 1.0)
+		known2 = clampf(float(c.get_value("city", "known2", 0.0)), 0.0, 1.0)
 		beaten = int(c.get_value("city", "beaten", 0))
 		heat = c.get_value("crime", "heat", {})
 		blocks = c.get_value("crime", "blocks", {})
@@ -55,6 +57,7 @@ static func keep() -> void:
 	c.set_value("roam", "garage", garage)
 	c.set_value("roam", "yard", yard)
 	c.set_value("city", "known", known)
+	c.set_value("city", "known2", known2)
 	c.set_value("city", "beaten", beaten)
 	c.set_value("crime", "heat", heat)
 	c.set_value("crime", "blocks", blocks)

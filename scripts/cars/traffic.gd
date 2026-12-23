@@ -5,7 +5,7 @@ const COLORS := [Color(.012, .013, .016), Color(.10, .012, .012), Color(.02, .03
 const FAST := [Color(.30, .01, .01), Color(.42, .42, .41), Color(.01, .01, .012), Color(.34, .24, .01), Color(.01, .03, .14), Color(.02, .10, .05)]
 const OWN := {"wedge": [Color(.36, .012, .01), Color(.40, .27, .01), Color(.01, .01, .012), Color(.44, .44, .43)], "gt": [Color(.16, .01, .015), Color(.02, .03, .07), Color(.01, .01, .012), Color(.22, .22, .23)], "turbo": FAST, "pony": FAST, "hothatch": FAST, "sportsedan": FAST, "roadster": [Color(.02, .06, .03), Color(.26, .01, .01), Color(.34, .32, .26)], "fastback": [Color(.02, .05, .02), Color(.012, .012, .014), Color(.02, .04, .12), Color(.26, .02, .01)], "limo": [Color(.01, .01, .012), Color(.01, .01, .012), Color(.42, .42, .41)], "hearse": [Color(.01, .01, .012)], "interceptor": [Color(.012, .013, .016), Color(.02, .025, .04), Color(.10, .10, .10), Color(.14, .12, .09)], "citybus": [Color(.40, .41, .41)], "freight": [Color(.30, .02, .02), Color(.02, .04, .13), Color(.36, .36, .35), Color(.02, .09, .05), Color(.34, .20, .02)], "boxtruck": [Color(.40, .40, .39), Color(.30, .16, .02), Color(.02, .05, .12)], "flatbed": [Color(.18, .02, .01), Color(.02, .06, .04), Color(.10, .10, .10)], "ambulance": [Color(.44, .44, .43)], "garbage": [Color(.02, .10, .05), Color(.38, .38, .36), Color(.30, .14, .01)], "armored": [Color(.16, .17, .18), Color(.05, .07, .10)], "bus": [Color(.55, .30, .01)], "boxer": [Color(.05, .06, .03), Color(.16, .13, .08), Color(.10, .10, .10)], "sports": [Color(.30, .01, .01), Color(.42, .42, .41), Color(.01, .01, .012), Color(.34, .24, .01), Color(.01, .03, .14)], "muscle": [Color(.26, .06, .01), Color(.012, .012, .014), Color(.02, .05, .02), Color(.18, .01, .01), Color(.30, .21, .02), Color(.02, .04, .12)], "step": [Color(.42, .41, .38), Color(.30, .25, .15), Color(.12, .07, .03), Color(.36, .36, .35)], "luxury": [Color(.012, .012, .015), Color(.10, .012, .014), Color(.02, .03, .07), Color(.30, .28, .23), Color(.20, .20, .21)], "van": [Color(.36, .36, .35), Color(.03, .05, .09), Color(.10, .06, .03), Color(.02, .02, .022)]}
 static var PARKED := CarSpecs.weights("parked"); static var DRIVEN := CarSpecs.weights("driven")
-var city: City; var cars: Array[Vehicle] = []; var rng := RandomNumberGenerator.new(); var near_home := AStar3D.new(); var grid := AStar3D.new(); var parked := {}; var park_queue: Array[Array] = []; var timer := 0.; var target := 8; var target_car: Vehicle; var tow: Vehicle; var idc := 0; var reserved: Array[Vector3] = [] # reserved: places kept free for story cars
+var city: City; var cars: Array[Vehicle] = []; var rng := RandomNumberGenerator.new(); var near_home := AStar3D.new(); var grid := AStar3D.new(); var parked := {}; var park_queue: Array[Array] = []; var timer := 0.; var target := 8; var target_car: Vehicle; var tow: Vehicle; var spare: Vehicle; var idc := 0; var reserved: Array[Vector3] = [] # reserved: places kept free for story cars
 
 var salt := 0 # new every time you play, so no two sessions put the same cars on the same streets (fixed in tests)
 var recent: Array[String] = []; var chosen := {} # kinds put out lately, and what stands at each parking place this session
@@ -125,6 +125,13 @@ func _process(dt: float) -> void:
 		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and not v.hitched and v.global_position.distance_to(pp) > 120.: remove(v)
 	target = [7, 11, 14][Settings.quality]
 	if n < target: _spawn_traffic(pp)
+## The one the player sits in is the one that counts: what the city knows about each goes with it.
+func swap_trucks() -> void:
+	if tow.hitch and tow.hitch.load: tow.hitch.release()
+	var o := tow; tow = spare; spare = o
+	var k := Save.known; Save.known = Save.known2; Save.known2 = k
+	Garage.fit(tow)
+
 ## Cars let down off the tow truck stay where they were left. Past a dozen, the oldest may go once it is far away.
 var left: Array[Vehicle] = []
 func leave(v: Vehicle) -> void:

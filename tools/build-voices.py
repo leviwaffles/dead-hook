@@ -8,19 +8,46 @@ OUT = 'assets/voice'; os.makedirs(OUT, exist_ok=True); REF = '.cache/dl/ref/%s.w
 CAST = {  # speaker: reference recording, pitch (below 1 is deeper), how much feeling, how closely it keeps to the pace of the reference
     'SAL': ('p360', .92, .55, .5), 'NICK': ('p334', .98, .5, .5), 'DANNY': ('Jimmy', 1.03, .7, .4), 'BUYER': ('p311', 1., .5, .5), 'MAN': ('Nick', 1., .6, .4),
     'FOREMAN': ('p345', .95, .7, .4), 'BAGMAN': ('Jeremy_Q', .98, .6, .45), "COSTA'S MAN": ('Greggy', .93, .6, .4), "SAL'S MAN": ('Jeremy_Q', .94, .6, .4), 'OWNER': ('Jeffrey', 1., .85, .3), 'RADIO': ('p345', 1.02, .6, .4),
-    'DJ0': ('p311', .95, .45, .5), 'DJ1': ('Greggy', .97, .4, .5), 'DJ2': ('Jeffrey', 1.04, .9, .3)}
+    'COSTA': ('p311', .90, .35, .55), 'RUTH': ('p361', .97, .45, .5), 'DRIVER': ('Nick', .97, .65, .4), 'MESSENGER': ('Jeffrey', 1.03, .7, .35), 'GUARD': ('p345', 1.0, .6, .4), 'OLD GUARD': ('p360', .97, .4, .5),
+    'DUTCH': ('Greggy', .88, .5, .45), 'WALTER': ('Jeffrey', .92, .6, .4), 'PHIL': ('Jimmy', .96, .8, .35), 'BIG STEVE': ('p360', .86, .5, .5), 'BAKER': ('Jeremy_Q', 1.0, .5, .4), 'ACCOUNTANT': ('Jeffrey', 1.06, .5, .4),
+    'WAITRESS': ('p306', 1., .5, .5), 'WOMAN': ('p297', 1., .7, .4), 'LAUNDRY LADY': ('Hannah', .96, .5, .45), 'NURSE': ('p297', 1.03, .6, .4), 'DOCTOR': ('p345', .97, .35, .5), 'DENTIST': ('p311', 1.04, .7, .4), 'JUDGE': ('p360', .90, .3, .55),
+    "WIFE'S MAN": ('Greggy', .97, .7, .4), 'BARMAN': ('Nick', .93, .4, .5), 'ORLO': ('Jeremy_Q', .92, .5, .45), 'LUCKY': ('Jimmy', 1.0, .9, .3), 'SHOPKEEPER': ('Jeremy_Q', 1.02, .55, .4), 'ROBBER': ('p345', 1.03, .9, .3), 'RIVAL': ('Greggy', .95, .6, .4),
+    'OFFICER': ('p345', .97, .4, .5), 'MAN WITH A PLAN': ('Nick', .95, .4, .5), 'MAN IN A HURRY': ('Jeffrey', 1.02, .7, .3), 'LOADER': ('Greggy', 1.0, .45, .45), 'DISPATCHER': ('p334', .94, .4, .5), 'WIDOWER': ('p360', .96, .35, .55),
+    'LAWYER': ('p311', .98, .4, .5), 'LANDLORD': ('Jeremy_Q', .96, .6, .4), 'BROKER': ('Jeffrey', .98, .5, .4), 'IMPORTER': ('Greggy', .94, .4, .5), 'DJ0': ('p311', .95, .45, .5), 'DJ1': ('Greggy', .97, .4, .5), 'DJ2': ('Jeffrey', 1.04, .9, .3)}
 MEN = [('p334', 1.02, .9, .3), ('Nick', .96, .9, .3), ('Jimmy', .98, .9, .3), ('p345', 1., .9, .3), ('p360', 1.03, .9, .3)]; WOMEN = [('p297', 1., .9, .3), ('p306', 1., .9, .3), ('p361', .98, .9, .3), ('Hannah', 1., .8, .35)]
 STR = r'"((?:[^"\\]|\\.)*)"'
 def text(f): return open(f, encoding='utf8').read()
 lines = set()
-for f in ['scripts/story/nights.gd', 'scripts/story/mission.gd']:
+nobody = set()
+for f in sorted(glob.glob('scripts/story/*.gd') + glob.glob('scripts/crimes/*.gd')):
     for who, t in re.findall(r'\[' + r'"([A-Z][A-Z\' ]+)", ' + STR, text(f)):
         if who in CAST: lines.add((who, t))
+        elif '%' not in t and len(t) > 5: nobody.add(who)
+    for who, t in re.findall(r'"who": "([A-Z][A-Z\' ]+)", "say": ' + STR, text(f)): lines.add((who, t))          # a crew that turns up
+    for who, body in re.findall(r'"who": "([A-Z][A-Z\' ]+)", "look": \[[^{]*\{[^}]*\}\], (?:"ask": "[^"]*", )?"lines": \[(.*?)\]', text(f)): lines |= {(who, t) for t in re.findall(STR, body)}  # shopkeepers
+    for t, who in re.findall(r'"line": ' + STR + r', "who": "([A-Z ]+)"', text(f)): lines.add((who, t))
+    for t, who in re.findall(r'shout\([^,]+, ' + STR + r', [\d.]+, "([A-Z][A-Z\' ]+)"\)', text(f)): lines.add((who, t))
+    for body, who in re.findall(r'shout\([^,]+, \[(.*?)\]\.pick_random\(\), [\d.]+, "([A-Z][A-Z\' ]+)"\)', text(f)): lines |= {(who, t) for t in re.findall(STR, body)}
     for a, b in re.findall(r'"([A-Z][A-Z\' ]+)", ' + STR + r'(?= if )', text(f)): lines.add((a, b)) if a in CAST else 0
 lines.add(('NICK', "I'm losing him."))
+for t in re.findall(STR, re.search(r'const SAY := \{(.*?)\n\}', text('scripts/crimes/protection.gd'), re.S)[1]): lines |= {('SHOPKEEPER', t)} if len(t) > 8 else set()
+scam = text('scripts/crimes/scam.gd')
+for body in re.findall(r'"say": \[(.*?)\]', scam): lines |= {('OWNER', t) for t in re.findall(STR, body)}
+lines.add(('OWNER', re.search(r'"cop_line", ' + STR, scam)[1]))
+get = text('scripts/crimes/getaway.gd')
+for t in re.findall(STR, re.search(r'const DIRECTIONS := \[(.*?)\]\n', get)[1]) + re.findall(r'"come": ' + STR, get) + re.findall(r'_yell\(\[?' + STR, get) + [t for b in re.findall(r'_yell\(\[(.*?)\]', get) for t in re.findall(STR, b)]: lines.add(('ROBBER', t))
+for t in re.findall(r'"say": ' + STR, text('scripts/crimes/hijack.gd')): lines.add(('NICK', t))
+for f in ['chapter_two', 'chapter_three']:                                                                          # the jobs with a cast of their own
+    c = text(f'scripts/story/{f}.gd')
+    for q, l in re.findall(r'"names": \{(.*?)\}.*?"lines": \{(.*?)\}', c):
+        names, said = dict(re.findall(r'"(\w+)": "([A-Z ]+)"', q)), dict(re.findall(r'"(\w+)": ' + STR, l)); lines |= {(names[k], t) for k, t in said.items()}
+        cop = re.search(r'"cop_line": ' + STR, c); lines |= {(names['cop'], cop[1])} if cop else set()
+    for q, l in re.findall(r'"names": \[(.*?)\].*?"lines": \[(.*?)\]', c): lines |= {(w, t) for w in re.findall(STR, q) for t in re.findall(STR, l)}
+    for a, b in re.findall(r'"come": ' + STR + r', "again": ' + STR, c): lines |= {('WALTER', a), ('WALTER', b)}
+    for t in re.findall(r'"bag_line": ' + STR, c): lines |= {(w, t) for w in ('WALTER', 'PHIL', 'BIG STEVE')}
 npc = text('scripts/people/npc.gd'); block = npc[npc.index('const LINES'):npc.index('\n}', npc.index('const LINES'))]
 for key, body in re.findall(r'"(\w+)": \[(.*?)\],\n', block + '\n', re.S):
-    for t in re.findall(STR, body): lines |= {("COSTA'S MAN", t)} if key == 'costa' else {('m', t), ('f', t)}
+    for t in re.findall(STR, body): lines |= {("COSTA'S MAN", t)} if key == 'costa' else {('OFFICER', t)} if key in ('check', 'search', 'clear') else {('m', t), ('f', t)}
 ev = text('scripts/story/events.gd'); talk = ev[ev.index('const TALK'):ev.index('\n}', ev.index('const TALK'))]
 for t in re.findall(STR, talk) + re.findall(r'speak\([^,]+, ' + STR, ev):
     if len(t) > 7: lines |= {('m', t), ('f', t)}
@@ -35,6 +62,9 @@ for f in glob.glob(f'{OUT}/*.ogg'):
     if os.path.basename(f)[:-4] not in want: os.remove(f); os.path.exists(f + '.import') and os.remove(f + '.import')
 todo = [(n, w, t) for n, (w, t) in sorted(want.items()) if not os.path.exists(f'{OUT}/{n}.ogg')]
 print(len(want), 'lines,', len(todo), 'to speak', flush=True)
+if nobody: print('no voice for', sorted(nobody))
+if '--list' in sys.argv:
+    import collections; print(collections.Counter(w for _, w, _ in todo).most_common()); sys.exit()
 if '--try' in sys.argv: todo = [q for q in todo if q[1] in CAST][:0] + [next(q for q in todo if q[1] == w) for w in list(CAST) + ['m', 'f']]; OUT = '.cache/try'; os.makedirs(OUT, exist_ok=True)
 import torch; torch.set_num_threads(3)
 from chatterbox.tts import ChatterboxTTS

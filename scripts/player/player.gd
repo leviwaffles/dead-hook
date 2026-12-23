@@ -574,6 +574,8 @@ func _enter(v: Vehicle) -> void:
 	v.tail_light.shadow_enabled = false
 	collision_layer = 0
 	collision_mask = 0
+	if v == Game.world.traffic.spare and is_instance_valid(v):
+		Game.world.traffic.swap_trucks()
 	hotwire = 0.0 if v.engine_on or v.stolen or v == Game.world.traffic.tow else 1.7
 	if v == Game.world.traffic.tow or v.stolen:
 		_start_engine()

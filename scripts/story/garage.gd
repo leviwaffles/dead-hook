@@ -130,6 +130,48 @@ func _settle_yard() -> void:
 		var spot := _near(truck.global_position, func(q: Vector3) -> bool: return clear.call(q, turn, big, done))
 		if spot != Vector3.INF:
 			Game.world.mission._move_car(truck, Transform3D(truck.global_basis, Vector3(spot.x, truck.global_position.y, spot.z)))
+	_second.call_deferred()
+
+
+## The spare truck, in green, where there is room for it in the yard.
+func _second() -> void:
+	var tr := Game.world.traffic
+	if level("second") == 0 or is_instance_valid(tr.spare):
+		return
+	var v := tr.spawn("tow", Transform3D(Basis.IDENTITY, Vector3(12.5, 0.1, -17)), Color(0.03, 0.085, 0.05), {"age": 0.9, "color2": Color(0.36, 0.33, 0.27)})
+	v.locked = false
+	v.keep = true
+	v.set_meta("mine", true)
+	tr.tow.set_meta("mine", true)
+	fit(v)
+	tr.spare = v
+	_park_spare()
+
+
+func _park_spare() -> void:
+	var tr := Game.world.traffic
+	var v := tr.spare
+	var half := Vector2(float(v.d.half_width) + 0.3, float(v.d.length) * 0.5 + 0.3)
+	var others := tr.cars.filter(func(o: Variant) -> bool: return is_instance_valid(o) and o != v and in_yard(o.global_position, 4.0))
+	var free := func(q: Vector3) -> bool:
+		return not others.any(func(o: Vehicle) -> bool: return touch(q, 0.0, half, o.global_position, o.global_rotation.y, half_of(o.kind)))
+	var spot := Vector3(12.5, 0, -17)
+	if not free.call(spot):
+		var other := _near(spot, free)
+		if other != Vector3.INF:
+			spot = other
+	Game.world.mission._move_car(v, Transform3D(Basis.IDENTITY, Vector3(spot.x, 0.1, spot.z)))
+
+
+## A truck left behind somewhere, whole or not, is back in the yard once nobody is near it.
+func _fetch_spare() -> void:
+	var v := Game.world.traffic.spare
+	if not is_instance_valid(v) or in_yard(v.global_position, 6.0) or v.global_position.distance_to(Game.player_pos()) < 180.0 or Game.player_pos().distance_to(Mission.YARD) < 70.0:
+		return
+	var wreck := v.hp < 40.0
+	v.hp = 100.0
+	_park_spare()
+	Game.notice.emit("Danny towed the other truck home" if wreck else "Danny brought the other truck home")
 
 
 func _near(at: Vector3, free: Callable) -> Vector3:
@@ -288,6 +330,7 @@ func _physics_process(dt: float) -> void:
 		return
 	look = 0.2
 	_mind_door()
+	_fetch_spare()
 	var changed := false
 	for v: Variant in Game.world.traffic.cars.duplicate():
 		if not is_instance_valid(v) or v == Game.world.traffic.tow or v.has_meta("mine"):
@@ -458,6 +501,10 @@ func upgrade(what: String) -> bool:
 		return false
 	Save.truck[what] = level(what) + 1
 	Save.earn(-c)
-	fit(Game.world.traffic.tow)
+	if what == "second":
+		_second()
+	for v: Variant in [Game.world.traffic.tow, Game.world.traffic.spare]:
+		if is_instance_valid(v):
+			fit(v)
 	Sfx.at("winch", DOOR, -4.0, 1.4)
 	return true
