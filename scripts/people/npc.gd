@@ -10,6 +10,9 @@ const LINES := {
 	"truck": ["That's the truck that took my car!", "Hey! That's Kessler's guy!", "Keep that hook away from me!", "There he is. The repo man."],
 	"callin": ["Yeah, police? That tow truck is back.", "Officer! That's him! In the truck!"],
 	"costa": ["Costa says hello.", "You took something of ours.", "End of the road, tow man."],
+	"talk": ["Rent went up again. Again!", "Eleven years on this block. Eleven.", "I told him, don't call me at work.", "Who jogs in this weather?", "My feet are killing me.", "You believe that game last night?", "Coffee's a dollar now. A dollar!", "The F train's stuck again. Naturally.", "She said nine o'clock. It's ten.", "Forty bucks for a haircut. Look at it!", "I gotta get out of this city.", "Somebody took my umbrella. Unbelievable.", "I had the same dream about the pigeons.", "Ma, I'm outside. I'm walking. I'm fine.", "Best dumplings in the city, right there.", "No heat, no hot water, and he wants the rent.", "Four locks on the door and they took the door.", "I'm not lost. I'm just walking."],
+	"rain": ["It's coming down sideways out here.", "These were new shoes.", "Is it ever gonna stop raining?", "I'm soaked. I'm completely soaked.", "Weatherman said clear skies. Clear skies!"],
+	"pair": ["You hungry?", "I could eat.", "You hear about Eddie?", "Don't tell me. He's back inside.", "How's your mother?", "Mean as ever. She says hello.", "Is the subway running?", "Define running.", "You still owe me twenty.", "I thought you owed me twenty.", "What's that smell?", "That's the river. You get used to it.", "They're closing the diner.", "They say that every year.", "You going to work like that?", "It's the night shift. Who's looking?"],
 	"cop": ["Police! Don't move!", "Hands! Let me see hands!", "Stay right there!"],
 }
 
@@ -51,6 +54,7 @@ var lies_at := ""            # which part of it: bed, back, seat or front
 var lies_no := 0             # which place there
 var moves: Brawler           # how the body fights
 var blow := "jab"            # the punch being thrown
+var back_off := 0.0         # seconds of stepping out after a flurry
 var string := 0              # punches left in this flurry
 var foe: Npc                 # someone other than the player to fight
 var might := 1.0             # how hard they hit
@@ -171,7 +175,7 @@ func _body(dt: float) -> void:
 		human.free_arm("L")
 		human.free_arm("R")
 	moves.act = blow if swing >= 0.0 else ""
-	moves.k = clampf(swing / (0.92 if armed else 0.78), 0.0, 1.0)
+	moves.k = clampf(swing / _long(), 0.0, 1.0)
 	moves.guard = cover > 0.0
 	moves.update(dt, on)
 
@@ -279,25 +283,45 @@ func _close_in(p: Node3D, dt: float, speed: float) -> void:
 	to.y = 0.0
 	var gap := to.length()
 	var dir := to.normalized()
-	if gap > 1.35:
+	back_off = maxf(0.0, back_off - dt)
+	if gap > (2.3 if back_off > 0.0 else 1.35):
 		_move(dir, speed if gap > 2.4 else 1.7, dt)
 		_gait(speed if gap > 2.4 else 1.7)
 	else:
 		var side := dir.cross(Vector3.UP) * signf(sin(float(get_instance_id() % 97) + Time.get_ticks_msec() * 0.0006))
-		_move((side * 0.6 - dir * (0.8 if gap < 0.95 else 0.0)) if swing < 0.0 else dir * (0.5 if gap > 1.0 else 0.0), 0.8, dt)
+		if swing >= 0.0: # in behind the blow
+			_move(dir * (1.0 if gap > 1.0 and not swing_hit else 0.0), 2.2, dt)
+		elif back_off > 0.0:
+			_move(side * 0.5 - dir, 1.9, dt)
+		else:
+			_move(side * 0.75 - dir * (1.0 if gap < 1.0 else 0.0), 1.15, dt)
 		human.play("idle", 1.4)
 	_turn_to(p.global_position, dt)
 	_swing(p, gap, dt)
 
 
+## How long the blow in hand takes.
+func _long() -> float:
+	return 0.92 if armed or blow in Brawler.LEGS else 0.78
+
+
+## The other one starts a blow: sometimes he sees it coming and ducks it.
+func evade(kind: String) -> void:
+	if not is_physics_processing() or not state in [S.FIGHT, S.PURSUE] or stun > 0.0 or swing >= 0.0 or cover > 0.0 or moves == null or moves.w < 0.8 or moves.slip > 0.0:
+		return
+	if randf() < {"jab": 0.28, "heavy": 0.30, "over": 0.16, "round": 0.16}.get(kind, 0.09) * (1.4 if might > 1.0 else 1.0):
+		moves.duck([-1.0, 1.0].pick_random())
+		next_swing = minf(next_swing, 0.38) # and answers it
+
+
 func _swing(p: Node3D, gap: float, dt: float) -> void:
 	if swing >= 0.0:
 		swing += dt
-		var k := swing / (0.92 if armed else 0.78) # slow enough to read: a block at the last moment turns it aside
+		var k := swing / _long() # slow enough to read: a block at the last moment turns it aside
 		if not swing_hit and k > 0.5:
 			swing_hit = true
 			if gap < 1.65:
-				var hurt := randf_range(8.0, 12.0) * (1.25 if role == "cop" else 1.0) * (1.6 if armed else 1.0) * might
+				var hurt := randf_range(8.0, 12.0) * (1.25 if role == "cop" else 1.0) * (1.6 if armed else 0.85) * might
 				if p is Player:
 					p.take_hit(hurt, global_position, self)
 				else:
@@ -305,7 +329,9 @@ func _swing(p: Node3D, gap: float, dt: float) -> void:
 		if k >= 1.0:
 			swing = -1.0
 			string -= 1
-			next_swing = 0.1 if string > 0 else randf_range(0.45, 1.3) * (0.8 if Game.hostility > 0.5 else 1.0)
+			next_swing = 0.02 if string > 0 else randf_range(0.55, 1.3) * (0.8 if Game.hostility > 0.5 else 1.0)
+			if string <= 0 and randf() < 0.6:
+				back_off = randf_range(0.35, 0.7)
 		return
 	next_swing -= dt
 	if next_swing <= 0.0 and gap < 1.6:
@@ -313,12 +339,12 @@ func _swing(p: Node3D, gap: float, dt: float) -> void:
 		swing = 0.0
 		swing_hit = false
 		if string <= 0:
-			string = 2 if randf() < 0.3 else 1
-			blow = ["jab", "jab", "cross", "hook", "body"].pick_random()
+			string = [1, 1, 2, 2, 3].pick_random()
+			blow = ["jab", "jab", "jab", "cross", "hook", "body", "over", "kick", "round"].pick_random()
 		else: # one punch leads to another from the other side
-			blow = {"jab": "cross", "cross": "hook", "hook": "upper", "body": "hook"}.get(blow, "jab")
+			blow = {"jab": ["cross", "cross", "kick"], "cross": ["hook"], "hook": ["upper", "body", "elbow", "knee"], "body": ["hook"], "kick": ["cross", "over"], "over": ["hook"]}.get(blow, ["jab"]).pick_random()
 		if armed:
-			blow = "bar"
+			blow = "bar2" if blow == "bar" and string == 1 else "bar"
 
 
 func _chase_car(v: Vehicle, dt: float) -> void:
@@ -473,6 +499,9 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 		return
 	if moves == null:
 		moves = Brawler.new(human)
+	if moves.slip > 0.06 and not shove: # it goes past his ear
+		Sfx.at(Sfx.rand("punch", 10), eye(), -17.0, 1.9)
+		return
 	if cover > 0.0 and not shove and not heavy: # caught on the forearms
 		amount *= 0.25
 		Sfx.at(Sfx.rand("block", 3), eye(), -2.0, 1.0, 4.0)
@@ -488,7 +517,7 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	string = 0
 	moves.hit(dir, 0.6 if shove else (1.0 if heavy else 0.6), "shove" if shove else kind)
 	stun = 0.85 if shove else (1.05 if heavy else 0.34)
-	knock = dir * (5.2 if shove else (4.6 if heavy else 2.2))
+	knock = dir * (5.2 if shove else (4.6 if heavy else 4.0 if kind == "kick" else 2.6))
 	if taken >= 2 and not shove and state in [S.FIGHT, S.PURSUE] and randf() < 0.55: # he has had enough of that and covers up
 		cover = 1.7
 		taken = 0
@@ -507,7 +536,18 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	else:
 		Game.crime(0.75 if metal else 0.4, global_position)
 	if hp <= 0.0 or (shove and randf() < 0.22):
-		_knock_out(dir * 2.4, dir * (90.0 if not shove else 60.0) + Vector3.UP * 25.0, "Head" if not shove else "Spine2")
+		var across := dir.cross(Vector3.UP)
+		var way := dir * 90.0 + Vector3.UP * 25.0
+		match kind: # he goes down the way he was hit
+			"upper": way = dir * 60.0 + Vector3.UP * 90.0
+			"hook", "bar2": way = dir * 55.0 + across * 80.0 + Vector3.UP * 25.0
+			"round", "elbow", "heavy", "bar": way = dir * 70.0 - across * 85.0 + Vector3.UP * 25.0
+			"kick": way = dir * 170.0 + Vector3.UP * 40.0
+		if shove:
+			way = dir * 60.0 + Vector3.UP * 25.0
+		elif by == null:
+			Game.slow_down(0.55)
+		_knock_out(dir * (3.6 if kind == "kick" else 2.4), way, "Spine2" if shove or kind in ["kick", "body", "knee"] else "Head")
 		return
 	if state in [S.FIGHT, S.PURSUE]:
 		return
@@ -523,7 +563,11 @@ func hit_by_car(v: Vehicle) -> void:
 	var vel := v.linear_velocity
 	Sfx.at(Sfx.rand("punch", 10), global_position, 3.0, 0.55, 8.0)
 	Sfx.at(Sfx.rand("crash", 4), global_position, -12.0, 0.7)
-	v.visual.dent(v.to_local(global_position + Vector3.UP * 0.7), 0.08)
+	var at := v.to_local(global_position + Vector3.UP * 0.7)
+	v.visual.dent(at, 0.08)
+	if vel.length() > 8.0 and at.z < 0.0 and float(v.d.belt) < 1.25: # over the hood and into the windshield
+		v.visual.smash(v.visual.pane(at, clampf(vel.length() * 0.028, 0.2, 0.75)), clampf(vel.length() / 32.0, 0.25, 0.85))
+		Sfx.at(Sfx.rand("glass", 2), v.global_position, -5.0)
 	v.apply_central_impulse(-vel.normalized() * 75.0 * minf(vel.length(), 12.0))
 	var out := _clear_of(v)
 	if out == Vector3.ZERO: # square on: thrown ahead of the car, faster than it goes

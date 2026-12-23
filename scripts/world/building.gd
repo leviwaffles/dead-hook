@@ -26,10 +26,22 @@ func build(kinds: Array, shop := {}) -> void:
 		match kinds[sd]:
 			"street": _street(f[1], shop.get(sd, {}))
 			"alley": _alley(f[1], sd)
-			_: _wall(0, f[1], 0, top + .9)
+			_: _blank(sd, f[1])
 	kit.xf = Transform3D.IDENTITY; _roof(); if not city.merge: kit.commit(city.static_root, "building")
-	if not gate.is_empty(): _hollow(); return
+	if rect.intersects(Garage.HALL) and city.has_method("_garage_hall"): _hollow(); return
 	city.solid.append(AABB(Vector3(rect.position.x + .3, 0, rect.position.y + .3), Vector3(rect.size.x - .6, top, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))
+
+## A plain wall, left out on the ground floor where the garage runs through under the building.
+func _blank(sd: int, w: float) -> void:
+	var y := top + .9
+	if not (rect.intersects(Garage.HALL) and city.has_method("_garage_hall")): _wall(0, w, 0, y); return
+	var u := Garage.HALL.intersection(rect); var a := 0.; var b := w
+	match sd:
+		0: if u.end.y < rect.end.y: _wall(0, w, 0, y); return
+		1: if u.position.y > rect.position.y: _wall(0, w, 0, y); return
+		2: a = rect.end.y - u.end.y; b = rect.end.y - u.position.y
+		_: a = u.position.y - rect.position.y; b = u.end.y - rect.position.y
+	_wall(0, a, 0, GH); _wall(b, w, 0, GH); _wall(0, w, GH, y)
 
 func _wall(x0: float, x1: float, y0: float, y1: float, mat: Material = null, col := Color.WHITE) -> void:
 	if x1 - x0 < .001 or y1 - y0 < .001: return
@@ -75,12 +87,17 @@ func _street(w: float, shop: Dictionary) -> void:
 	kit.tube(trim, PackedVector3Array([Vector3(w - .16, .1, .09), Vector3(w - .16, top, .09)]), .05, 8)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1.5, w - 1.5), r.randf_range(4, top - 1.5), 0), kit.xf.basis.z, Vector2(3, r.randf_range(3, 5)), .75)
 
-## The ground floor stands empty behind the gate: walls to run into, and the storeys above as one block.
+## The garage takes up part of the ground floor: walls round it to run into, and the storeys above as one block.
 func _hollow() -> void:
-	var a := rect.position; var e := rect.end; var c := rect.get_center(); var h := GH - .2; var x0 := e.x - float(gate[1]); var x1 := e.x - float(gate[0])
+	var a := rect.position; var e := rect.end; var c := rect.get_center(); var h := GH - .2; var u := Garage.HALL.intersection(rect)
 	city.solid.append(AABB(Vector3(a.x + .3, GH, a.y + .3), Vector3(rect.size.x - .6, top - GH, rect.size.y - .6))); city.add_box(Vector3(c.x, (h + top) * .5, c.y), Vector3(rect.size.x, top - h, rect.size.y))
-	for r: Rect2 in [Rect2(a.x, a.y, Garage.HALL.position.x - a.x, rect.size.y), Rect2(Garage.HALL.end.x, a.y, e.x - Garage.HALL.end.x, rect.size.y), Rect2(a.x, Garage.HALL.end.y, rect.size.x, e.y - Garage.HALL.end.y), Rect2(a.x, a.y, x0 - a.x, Garage.HALL.position.y - a.y), Rect2(x1, a.y, e.x - x1, Garage.HALL.position.y - a.y)]: city.add_box(Vector3(r.get_center().x, h * .5, r.get_center().y), Vector3(r.size.x, h, r.size.y))
-	city.add_box(Vector3((x0 + x1) * .5, (h + float(gate[2])) * .5, a.y + .15), Vector3(x1 - x0, h - float(gate[2]), .3))
+	var round_: Array[Rect2] = [Rect2(a.x, a.y, u.position.x - a.x, rect.size.y), Rect2(u.end.x, a.y, e.x - u.end.x, rect.size.y), Rect2(a.x, u.end.y, rect.size.x, e.y - u.end.y)]
+	if gate.is_empty(): round_.append(Rect2(a.x, a.y, rect.size.x, u.position.y - a.y))
+	else:
+		var x0 := e.x - float(gate[1]); var x1 := e.x - float(gate[0]); round_.append(Rect2(a.x, a.y, x0 - a.x, u.position.y - a.y)); round_.append(Rect2(x1, a.y, e.x - x1, u.position.y - a.y))
+		city.add_box(Vector3((x0 + x1) * .5, (h + float(gate[2])) * .5, a.y + .15), Vector3(x1 - x0, h - float(gate[2]), .3))
+	for q in round_:
+		if q.size.x > .01 and q.size.y > .01: city.add_box(Vector3(q.get_center().x, h * .5, q.get_center().y), Vector3(q.size.x, h, q.size.y))
 
 func _alley(w: float, _sd: int) -> void:
 	var xs := _bays(w, 4.4)

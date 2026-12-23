@@ -147,3 +147,80 @@ static func on_seat(hip: Vector3, way: int) -> Dictionary:
 	if way % 2 == 1:
 		p.head = Vector3(-0.92, 0.05, -0.38)
 	return p
+
+
+## Points of a built pose that stick out furthest, each with the room it takes: [place, half its thickness, what turns it, where that hangs from].
+static func _tips(sk: Skeleton3D, p: Dictionary, at: Dictionary) -> Array:
+	var size := sk.global_transform.basis.get_scale().x
+	var o := func(n: String) -> Vector3: return (at[sk.find_bone("Bip01 " + n)] as Transform3D).origin
+	var hip: Vector3 = p.hip
+	var out := [[hip, 0.13, "", hip], [o.call("Spine2"), 0.14, "spine", hip], [(o.call("Head") as Vector3) + (p.head as Vector3).normalized() * 0.17 * size, 0.08, "head", o.call("Head")], [o.call("Head"), 0.10, "spine", hip]]
+	for k: String in LIMBS:
+		var from: Vector3 = o.call(LIMBS[k][0])
+		var long := (_rest(sk, LIMBS[k][1]).origin - _rest(sk, LIMBS[k][0]).origin).length() * size
+		var last := k.ends_with("f") or k.ends_with("c")
+		out.append([from + (p[k] as Vector3).normalized() * (long + (0.13 * size if k.ends_with("f") else 0.05 * size if last else 0.0)), 0.09 if k.ends_with("c") else 0.06, k, from])
+	return out
+
+
+## The nearest place inside a room. Its walls may lean in above the belt line, as they do in a car.
+static func within(q: Vector3, m: float, r: Dictionary) -> Vector3:
+	var y := clampf(q.y, float(r.y0) + m * 0.8, maxf(float(r.y0) + m * 0.8, float(r.y1) - m))
+	var up := clampf((y + m - float(r.belt)) / maxf(0.05, float(r.y1) - float(r.belt)), 0.0, 1.0) if r.has("belt") else 0.0
+	var wall := func(k: String) -> float: return lerpf(r[k], r.get("t" + k, r[k]), up)
+	var x0: float = wall.call("x0")
+	var x1: float = wall.call("x1")
+	var z0: float = wall.call("z0")
+	var z1: float = wall.call("z1")
+	return Vector3(clampf(q.x, x0 + m, x1 - m) if x1 - x0 > m * 2.0 else (x0 + x1) * 0.5, y, clampf(q.z, z0 + m, z1 - m) if z1 - z0 > m * 2.0 else (z0 + z1) * 0.5)
+
+
+## How far the furthest part of a pose reaches out of a room.
+static func outside(sk: Skeleton3D, p: Dictionary, r: Dictionary) -> float:
+	var most := 0.0
+	for t: Array in _tips(sk, p, build(sk, p)):
+		most = maxf(most, (t[0] as Vector3).distance_to(within(t[0], t[1], r)))
+	return most
+
+
+## The same pose moved and folded up until all of it is inside.
+static func fit(sk: Skeleton3D, pose: Dictionary, r: Dictionary) -> Dictionary:
+	var p := pose.duplicate()
+	var best := p
+	var least := 1e9
+	for go in 14:
+		var low := Vector3.ZERO
+		var high := Vector3.ZERO
+		var tips := _tips(sk, p, build(sk, p))
+		var over := 0.0
+		for t: Array in tips:
+			var d := within(t[0], t[1], r) - (t[0] as Vector3)
+			low = low.min(d)
+			high = high.max(d)
+			over = maxf(over, d.length())
+		if over < least:
+			least = over
+			best = p
+		if over < 0.015:
+			break
+		p = p.duplicate()
+		if go % 2 == 0: # all of it, away from the walls it is in
+			p.hip += low + high
+			continue
+		for t: Array in tips: # and what still is in a wall turns away from it
+			if t[2] == "":
+				continue
+			var d := within(t[0], t[1], r) - (t[0] as Vector3)
+			if d.length() < 0.01:
+				continue
+			var arm := (t[0] as Vector3) - (t[3] as Vector3)
+			var to := arm + d * 1.25
+			if to.length() < arm.length() * 0.6: # it has to go somewhere: along the wall, where there is most room
+				var side := (within(t[3] + Vector3(0, 0, 9), 0.0, r) + within(t[3] - Vector3(0, 0, 9), 0.0, r)) * 0.5 - (t[3] as Vector3)
+				if absf(side.z) < 0.05:
+					side = (within(t[3] + Vector3(9, 0, 0), 0.0, r) + within(t[3] - Vector3(9, 0, 0), 0.0, r)) * 0.5 - (t[3] as Vector3)
+				to += (side + Vector3(0.01, 0.02, 0.01)).normalized() * arm.length() * 0.7
+			p[t[2]] = to.normalized()
+			if t[2] == "spine":
+				p.up = (p.up as Vector3).normalized().lerp(to.normalized(), 0.5)
+	return best

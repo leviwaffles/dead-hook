@@ -2,6 +2,7 @@ class_name Haul extends Node
 ## Picking up someone who is out cold: over the shoulder, and into a truck bed, a trunk, the back of a van, the back seat or a dumpster.
 ## Lids and doors stand open while bodies go in, and shut on request or as soon as the car drives.
 const REACH := 2.2
+const HEAVE := 0.34                       # seconds from the shoulder to letting go of somebody
 const LAYER := 0.23                       # how much higher the next body on a pile lies
 var p: Player
 var who: Npc                              # over the shoulder now
@@ -17,6 +18,7 @@ var anchor := Node3D.new()                # where the carrier stands and faces, 
 var laying: Array[Dictionary] = []        # being lowered into something
 var ajar: Array = []             # with something standing open
 var shuts := false                        # the F key closes a lid just now
+var flung: Array[Dictionary] = []         # people in the air: who, for how much longer, and whom they have met
 
 
 func _init(player: Player) -> void:
@@ -38,8 +40,16 @@ func run(dt: float) -> bool:
 		if not p.can_act():
 			return true
 		var to := _spot()
-		p.prompt = _load_words(to) if not to.is_empty() else "Put down"
-		if lift >= 1.0 and Input.is_action_just_pressed("interact"):
+		if heave >= 0.0:
+			heave += dt
+			if heave > HEAVE:
+				_fling()
+			return true
+		p.prompt = (_load_words(to) if not to.is_empty() else "Put down") + ". %s to throw" % Controls.label("punch")
+		if lift >= 1.0 and Input.is_action_just_pressed("punch"):
+			heave = 0.0
+			Sfx.voice("effort", Player.VOICE, p.global_position + Vector3.UP * 1.5, -8.0)
+		elif lift >= 1.0 and Input.is_action_just_pressed("interact"):
 			if to.is_empty():
 				drop()
 			else:
@@ -123,6 +133,95 @@ func _throw() -> void:
 	Sfx.at("whoosh", p.global_position + Vector3.UP * 1.3, -8.0, 0.8, 4.0)
 
 
+## Somebody off the shoulder and through the air.
+func _fling() -> void:
+	var n := who
+	who = null
+	heave = -1.0
+	if not is_instance_valid(n) or n.human.rag.is_empty():
+		return
+	var dir := -p.cam.eye.basis.z
+	if p.cam.outside():
+		dir = p.forward() + Vector3.UP * clampf(-p.cam.eye.basis.z.y, -0.3, 0.5)
+	n.hold(false)
+	n.down_age = 0.0
+	n.human.release(dir.normalized() * 7.6 + Vector3.UP * 2.3 + p.velocity * 0.7)
+	for r in n.human.rag: # end over end
+		r.angular_velocity = p.global_basis.x * -3.0 + Vector3(randf_range(-1, 1), randf_range(-2, 2), randf_range(-1, 1))
+	flung.append({"who": n, "t": 2.6, "met": []})
+	p.toss()
+	p.stamina = maxf(0.0, p.stamina - 0.12)
+	Sfx.at("whoosh", p.global_position + Vector3.UP * 1.3, -5.0, 0.62, 5.0)
+	Game.crime(0.3, p.global_position)
+
+
+## People who were thrown knock others over, dent cars, and end up in whatever stands open below them.
+func _physics_process(dt: float) -> void:
+	for e: Dictionary in flung.duplicate():
+		var n: Variant = e.who
+		e.t -= dt
+		if not is_instance_valid(n) or n.held or n.human.rag.is_empty() or e.t <= 0.0:
+			flung.erase(e)
+			continue
+		var at: Vector3 = n.human.rag_pos()
+		var v: Vector3 = n.human.rag[0].linear_velocity
+		if _caught(n, at, v):
+			flung.erase(e)
+			continue
+		if v.length() < 2.5:
+			continue
+		for o in Game.world.crowd.npcs:
+			if not is_instance_valid(o) or o == n or o in e.met or o.state in [Npc.S.DOWN, Npc.S.DRIVE] or not o.visible:
+				continue
+			var d: Vector3 = at - o.global_position
+			if Vector2(d.x, d.z).length() < 0.75 and d.y > -0.2 and d.y < 2.1:
+				e.met.append(o)
+				o.take_hit(34.0 * clampf(v.length() / 7.0, 0.5, 1.3), o.global_position - Vector3(v.x, 0, v.z), false, true, false, "heavy")
+				Sfx.at(Sfx.rand("bodyfall", 3), at, -2.0, 0.9, 5.0)
+				for r: RigidBody3D in n.human.rag:
+					r.linear_velocity *= 0.45
+		for c in Game.world.traffic.cars:
+			if not is_instance_valid(c) or c in e.met or c.global_position.distance_squared_to(at) > 60.0:
+				continue
+			var l: Vector3 = c.to_local(at)
+			if absf(l.x) < c.d.half_width + 0.28 and absf(l.z) < c.d.length * 0.5 + 0.28 and l.y < c.d.height + 0.3 and (v - c.linear_velocity).length() > 3.0:
+				e.met.append(c)
+				c.bump_alarm()
+				if l.y > float(c.d.belt) + 0.05 and l.y < float(c.d.height):
+					c.visual.smash(c.visual.pane(l), 0.75)
+					Sfx.at(Sfx.rand("glass", 2), at, -5.0)
+				else:
+					c.visual.dent(l, 0.09)
+				Sfx.at(Sfx.rand("crash", 4), at, -11.0, 1.2)
+
+
+## Somebody thrown came down in a truck bed, an open trunk or an open dumpster: from then on they are cargo.
+func _caught(n: Npc, at: Vector3, v: Vector3) -> bool:
+	var spots: Array[Dictionary] = []
+	for c in Game.world.traffic.cars:
+		if not is_instance_valid(c) or c.global_position.distance_squared_to(at) > 60.0:
+			continue
+		if c.d.has("bed"):
+			spots.append({"node": c, "where": "bed"})
+		elif c.d.has("hold") and (c.d.parts.is_empty() or (c.visual.parts != null and c.d.parts.any(func(q: Dictionary) -> bool: return q.kind != "door" and c.visual.parts.is_open(q.name)))):
+			spots.append({"node": c, "where": "back"})
+	for b: Dumpster in get_tree().get_nodes_in_group("dumpsters"):
+		if b.open and b.global_position.distance_squared_to(at) < 6.0:
+			spots.append({"node": b, "where": "back"})
+	for q in spots:
+		var l: Vector3 = q.node.to_local(at)
+		var box := box_of(q.node, q.where)
+		if absf(l.x) > box[0] + 0.1 or l.z < box[2] - 0.05 or l.z > box[3] + 0.1 or l.y < box[1] - 0.1 or l.y > box[1] + minf(box[4], 0.9) + 0.15:
+			continue
+		if v.y > 0.5:
+			continue
+		var no := _free_place(q)
+		if no >= 0:
+			_lay(n, q, no)
+			return true
+	return false
+
+
 ## The same answer until something changes: a big truck with hundreds of things in it takes a while to search.
 func _room_now(at: Dictionary) -> Dictionary:
 	var key := [at.node, at.where, thing, _aboard(at.node, at.where).size(), _things(at.node, at.where).size()]
@@ -187,6 +286,20 @@ func _stow(at: Dictionary, room: Dictionary) -> void:
 		_open(at, true)
 	var j := thing
 	thing = null
+	_put_in(at, room, j)
+
+
+## Something thrown that came down in an open bed. False when there is no room for it.
+func take_in(v: Vehicle, j: Junk) -> bool:
+	var at := {"node": v, "where": "bed"}
+	var room := _room(at, j)
+	if room.is_empty():
+		return false
+	_put_in(at, room, j)
+	return true
+
+
+func _put_in(at: Dictionary, room: Dictionary, j: Junk) -> void:
 	j.hold(at.node)
 	j.lies_in = at.node
 	j.lies_at = at.where
@@ -233,6 +346,17 @@ func _lid(at: Dictionary) -> bool:
 	elif shuts and Input.is_action_just_pressed("shove"):
 		_open(at, false)
 	return true
+
+
+const NAMES := {"door_f": "passenger door", "door_l": "rear door", "door_r": "rear door", "trunk": "trunk", "hatch": "hatch", "back": "back", "back_l": "back", "back_r": "back"}
+
+
+## Opens or shuts what a handle belongs to. Twin doors at the back go together.
+func open_part(v: Vehicle, part: String, on: bool) -> void:
+	if part.begins_with("door"):
+		_open({"node": v, "where": "front" if part == "door_f" else "seat", "parts": [part]}, on)
+	else:
+		_open({"node": v, "where": "back", "parts": v.visual.doors().names(["trunk", "hatch", "gate", "roll"])}, on)
 
 
 func _is_open(at: Dictionary) -> bool:
@@ -296,13 +420,22 @@ func _nearest() -> Npc:
 	return best
 
 
+static func gear() -> TowHitch:
+	return Game.world.traffic.tow.hitch
+
+
+## How fast it goes. A car on the hook is moved along by the truck.
+static func pace(v: Vehicle) -> float:
+	return (Game.world.traffic.tow if v.hitched else v).linear_velocity.length()
+
+
 ## Where a body could go within reach: the vehicle or dumpster, which part of it, the lids over that part, and what to call them.
 func _spot() -> Dictionary:
 	var best := {}
 	var near := 1.25
 	var me := p.global_position
 	for v in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v.global_position.distance_squared_to(me) > 60.0 or v.linear_velocity.length() > 0.8 or v.hitched:
+		if not is_instance_valid(v) or v.global_position.distance_squared_to(me) > 60.0 or pace(v) > 0.8 or (v.hitched and gear().busy()):
 			continue
 		var l := v.to_local(me)
 		var hw: float = v.d.half_width + (0.15 if v.d.dual else 0.0)
@@ -310,12 +443,12 @@ func _spot() -> Dictionary:
 		var list: Array[Dictionary] = []
 		if v.d.has("bed"): # an open bed can be reached from behind and from both sides
 			list.append({"where": "bed", "parts": [], "name": "bed", "gap": Vector2(maxf(0.0, absf(l.x) - hw), maxf(maxf(0.0, l.z - end), float(v.d.bed[0]) + 0.2 - l.z)).length(), "to": Vector3(0, 0, end - 1.0)})
-		elif v.d.has("hold") and l.z > end - 0.3:
+		elif v.d.has("hold") and l.z > end - (1.2 if v.hitched and gear().end > 0.0 else 0.3): # with its tail on the hook, the trunk is reached from the side
 			var flaps: Array = []
 			for q: Dictionary in v.d.parts:
 				if q.kind != "door":
 					flaps.append(q.name)
-			list.append({"where": "back", "parts": flaps, "name": "trunk" if v.d.lid else "hatch" if flaps == ["hatch"] else "back", "gap": Vector2(maxf(0.0, absf(l.x) - hw * 0.8), l.z - end).length(), "to": Vector3(0, 0, end - 1.0)})
+			list.append({"where": "back", "parts": flaps, "name": "trunk" if v.d.lid else "hatch" if flaps == ["hatch"] else "back", "gap": Vector2(maxf(0.0, absf(l.x) - hw * 0.8), l.z - end if l.z > end - 0.3 else 0.0).length(), "to": Vector3(0, 0, end - 1.0)})
 		if v.d.has("bench") and absf(l.x) > hw - 0.1:
 			var seat: float = v.d.bench[1]
 			var s := signf(l.x)
@@ -393,7 +526,10 @@ static func places(v: Node3D, where: String) -> Array[Dictionary]:
 		var s: Array = v.d.passenger
 		var x := absf(float(s[0]))
 		var low := clampf((0.98 - float(v.d.height) + float(s[1])) / 0.18, 0.0, 1.6)
-		return [{"how": "slump", "hip": Vector3(x, float(s[1]) + 0.10, float(s[2]) + 0.06), "yaw": 0.0, "flip": false, "low": low}, {"how": "slump", "hip": Vector3(x + 0.02, float(s[1]) + 0.27 - 0.03 * low, float(s[2]) - 0.12 + 0.12 * low), "yaw": 0.0, "flip": false, "low": low}]
+		var first := {"how": "slump", "hip": Vector3(x, float(s[1]) + 0.10, float(s[2]) + 0.06), "yaw": 0.0, "flip": false, "low": low}
+		if float(v.d.height) < 1.27: # no room for a second one under a roof like that
+			return [first]
+		return [first, {"how": "slump", "hip": Vector3(x + 0.02, float(s[1]) + 0.27 - 0.03 * low, float(s[2]) - 0.12 + 0.12 * low), "yaw": 0.0, "flip": false, "low": low}]
 	var box := box_of(v, where)
 	var hw := box[0]
 	var floor_ := box[1]
@@ -478,6 +614,10 @@ func _process(dt: float) -> void:
 		_place_anchor()
 		var own := not p.cam.outside() # from the carrier's own eyes the body sits lower and further out, clear of the view
 		var to := Limp.shoulder(Vector3(0.38, 1.30, 0.06) if own else Vector3(0.24, 1.50, 0.0), sin(p.stride * PI), absf(sin(p.stride * PI)) * 0.02)
+		if heave >= 0.0: # a dip, back, and then over the head and out
+			var k := clampf(heave / HEAVE, 0.0, 1.0)
+			to.hip += Vector3(-0.10, -0.14, 0.18) * sin(minf(1.0, k * 1.8) * PI) + Vector3(-0.14, 0.24, -0.62) * smoothstep(0.45, 1.0, k)
+			to = Limp.turned(to, -0.9 * smoothstep(0.35, 1.0, k))
 		who.human.pose.in_frame = Limp.build(who.human.sk, Limp.blend(from, Limp.sided(who.human.sk, to), smoothstep(0.0, 1.0, lift)))
 	if thing and is_instance_valid(thing):
 		_place_anchor()
@@ -524,7 +664,7 @@ func _mind_lids() -> void:
 		if not is_instance_valid(v):
 			ajar.erase(v)
 			continue
-		if v == p.car or v.linear_velocity.length() > 1.5:
+		if v == p.car or pace(v) > 1.5:
 			v.visual.doors().shut_all()
 			_lamp(v, false)
 		if v.visual.parts.shell == null:
@@ -552,6 +692,7 @@ func drop() -> void:
 		return
 	var n := who
 	who = null
+	heave = -1.0
 	if not is_instance_valid(n) or n.human.rag.is_empty():
 		return
 	n.hold(false)
@@ -566,18 +707,53 @@ func _load(at: Dictionary) -> void:
 		return
 	if not _is_open(at):
 		_open(at, true)
-	var v: Node3D = at.node
 	var n := who
 	who = null
+	_lay(n, at, no)
+	if at.where != "bed":
+		Game.crime(0.25, p.global_position)
+
+
+## Puts a body in a place in something, from wherever it is now.
+func _lay(n: Npc, at: Dictionary, no: int) -> void:
+	var v: Node3D = at.node
+	n.hold(true)
 	n.lies_in = v
 	n.lies_at = at.where
 	n.lies_no = no
 	var now := Limp.read(n.human.sk, n.human.parts_in(v.get_global_transform_interpolated()))
 	n.human.attach(v)
 	n.human.pose.in_frame = Limp.build(n.human.sk, now)
-	laying.append({"who": n, "from": now, "to": pose_at(n, places(v, at.where)[no], no), "t": 0.0, "high": 0.18 if at.where == "bed" else 0.10 if at.where in ["seat", "front"] else 0.42})
-	if at.where != "bed":
-		Game.crime(0.25, p.global_position)
+	laying.append({"who": n, "from": now, "to": Limp.fit(n.human.sk, pose_at(n, places(v, at.where)[no], no), room_of(v, at.where)), "t": 0.0, "high": 0.18 if at.where == "bed" else 0.10 if at.where in ["seat", "front"] else 0.42})
+
+
+## The walls a body has to stay inside of: where they are at the belt line and, with a t in front, under the roof.
+static func room_of(v: Node3D, where: String) -> Dictionary:
+	var b := box_of(v, where)
+	if v is Dumpster:
+		return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1] - 0.02, "y1": 1.42}
+	var d: Dictionary = v.d
+	if where == "bed":
+		return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1], "y1": 9.0}
+	var belt: float = d.belt
+	var roof: float = float(d.height) - 0.08
+	var low: float = float(d.glass_half[0]) - 0.07
+	var top: float = float(d.glass_half[1]) - 0.06
+	if where == "back":
+		if d.has("cargo"):
+			return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1], "y1": float(d.cargo[4]) - 0.12}
+		b[0] = maxf(b[0], float(d.half_width) - 0.15) # behind the lining and the back seat nobody sees an elbow
+		b[2] -= 0.30 if b[3] - b[2] < 0.8 else 0.0
+		if d.lid:
+			return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1], "y1": belt + 0.01}
+		return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1], "y1": roof, "belt": belt, "tx0": -minf(b[0], top), "tx1": minf(b[0], top), "tz1": minf(b[3], float(d.roof[1]) - 0.05)}
+	var floor_: float = float(d.rock) + 0.10
+	if where == "seat":
+		var back: float = float(d.bench[1]) + 0.36
+		return {"x0": -low, "x1": low, "z0": float(d.passenger[2]) + 0.22, "z1": back, "y0": floor_, "y1": roof, "belt": belt, "tx0": -top, "tx1": top, "tz1": minf(back, float(d.roof[1]) + 0.05)}
+	var seat: float = d.passenger[2]
+	var dash := maxf(seat - 1.05, float(d.windshield[0]) + 0.10)
+	return {"x0": -0.24, "x1": low, "z0": dash, "z1": seat + 0.42, "y0": floor_, "y1": roof, "belt": belt, "tx0": -0.24, "tx1": top, "tz0": maxf(dash, float(d.windshield[2]) + 0.05)}
 
 
 ## How somebody lies in one of the places.

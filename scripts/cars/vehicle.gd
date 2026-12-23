@@ -90,17 +90,26 @@ func _wipe(dt: float) -> float:
 	else: wipe_t = 0.
 	return .5 - .5 * cos(wipe_t)
 
+## How far the front wheels turn at this speed.
+func lock() -> float:
+	return minf(.62, atan(absf(d.axles[1] - d.axles[0]) * 11. * spec.grip * lerpf(1., town(), .8) / maxf(speed * speed, 1.)) + .055)
+## Extra hold for the player at street speeds, so a corner can be taken without leaving the lane. It fades out above 40 mph.
+func town() -> float:
+	return lerpf(maxf(1.04, 1.36 / maxf(spec.grip, .95)), 1.04, smoothstep(12., 27., absf(speed))) if is_player else 1.
+func corner_grip() -> float:
+	return lerpf(1., town(), clampf(absf(steer_now) * 7., 0., 1.)) # only while turning: it launches and stops as before
+
 func _physics_process(dt: float) -> void:
 	hit_cd -= dt; clock += dt; var xf := global_transform; var fwd := -xf.basis.z; var v := linear_velocity; speed = v.dot(fwd); var on := engine_on and hp > 0
 	if driver == null and ai == null and v.length_squared() < .02 and angular_velocity.length_squared() < .01:
 		idle_frames += 1
 		if idle_frames > 90 and not freeze: freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; freeze = true
 	else: idle_frames = 0
-	if freeze and (driver != null or ai != null): freeze = false
+	if freeze and not hitched and (driver != null or ai != null): freeze = false # on the hook, the gear moves it
 	if freeze and alarm <= 0. and clock > 1.: return # parked and settled: nothing to simulate
 	# lock is limited to what wet tyres can use at this speed, plus a little to let the nose push wide
-	var base: float = absf(d.axles[1] - d.axles[0])
-	var lim := minf(.62, atan(base * 11. * spec.grip / maxf(speed * speed, 1.)) + .055)
+	var lim := lock()
+	var hug := corner_grip()
 	if handbrake and not is_player: lim = minf(.62, lim + .14)
 	if is_player: _drift_state(dt, xf, v)
 	# the player's handbrake is a plain hard brake until the wheel is turned with it; only then do the back wheels lock
@@ -128,7 +137,7 @@ func _physics_process(dt: float) -> void:
 				if not locked and (brake > .1 or handbrake) and not rev: mu *= lerpf(1., bite, .8 * maxf(brake, float(handbrake))) # wide tyres and big discs hold on under braking
 				if locked and i >= 2: bf = mass * 9.8 * .34; mu *= lerpf(.46, .62, drift)
 				elif handbrake: bf = maxf(bf, minf(mass * 9.8 * .32 * bite, mu * N * .85)) # held just short of locking, so it still steers
-				elif is_player and i >= 2: mu *= lerpf(1.18, 1., drift) # planted unless a slide was asked for
+				elif is_player: mu *= lerpf((1.18 if i >= 2 else 1.) * hug, 1., drift) # planted unless a slide was asked for
 				if driver == null and ai == null: bf = maxf(bf, mass * (.42 if coasting else 1.6)) # left in gear with nobody at the wheel, it rolls to a stop
 				ff -= clampf(vf * mass * .25 / dt * .5, -bf, bf); var tot := Vector2(fl, ff); var mx := mu * N; var s_ := tot.length() / maxf(mx, 1.)
 				if locked and i >= 2 and absf(vf) + absf(vl) > 1.2: # locked tyre: friction simply opposes the slide
@@ -210,10 +219,39 @@ func _impact(dv: float, dir: Vector3) -> void:
 	visual.dent(p, f * .34 * lerpf(1., spec.hurt, .6)); hp -= f * 21. * spec.hurt * (.75 if is_police else 1.) * (.35 if is_player and get_colliding_bodies().any(func(b: Node) -> bool: return b is Vehicle and b.is_police) else 1.); # police ramming you is not your bad driving
 	for i in 2: if f > .3 and head_lights[i].position.distance_to(p) < .85 and visual.dents.any(func(q: Vector4) -> bool: return q.w > .20 and Vector3(q.x, q.y, q.z).distance_to(head_lights[i].position) < .85): lamp_ok[i] = false
 	crashed.emit(dv); Sfx.at(Sfx.rand("crash", 4), global_position, lerpf(-14, 3, f), lerpf(1.15, .82, f), 9.)
-	if f > .22: visual.look("cracked", minf(1., f + .3)); Sfx.at(Sfx.rand("glass", 2), global_position, -5.)
+	if f > .22: visual.smash(visual.pane(p, .9 if dir.y > .75 else .20), f * .9 + .1); Sfx.at(Sfx.rand("glass", 2), global_position, -5.) # it cracks from the edge nearest to the blow
 	if alarm <= 0 and has_alarm and driver == null: start_alarm()
 	if hp < 35 and smoke == null: smoke = Weather.smoke(22, 2.6, 1.5, Color(.16, .17, .18, .42), 1.4); smoke.position = Vector3(0, d.belt, -L + .5); add_child(smoke)
 	for n in get_colliding_bodies(): if n is Vehicle: _shove(n, dv)
+
+## What fists and the crowbar do: [cracks, dent, damage, how much of a crime], for a quick blow and a wound-up one.
+const FISTS := [[.16, .035, .6, .08], [.34, .075, 1.6, .12]]
+const BAR := [[.45, .10, 3., .20], [.80, .17, 6., .28]]
+func vandalize(at: Vector3, dir: Vector3, bar: bool, heavy: bool) -> void:
+	var b: Array = (BAR if bar else FISTS)[int(heavy)]; var p := to_local(at); var glass := visual.pane(p); var lamp := ""
+	hp = maxf(minf(hp, 8.), hp - float(b[2]))
+	if p.y > float(d.belt) + .03 and p.y < float(d.height) - .06 and glass.distance_to(p) < .40:
+		var out := visual.smash(glass, b[0]) and not (absf(glass.x) < float(d.glass_half[1]) * .97 and glass.z < 0.)
+		Sfx.at(Sfx.rand("glass", 2) if bar or out else Sfx.rand("block", 3), at, 0. if out else -8., 1. if bar or out else 1.3)
+		if out: _shards(at, dir)
+	else:
+		for i in 2:
+			if lamp_ok[i] and (bar or heavy) and head_lights[i].position.distance_to(p) < .42: lamp_ok[i] = false; lamp = "head"
+		visual.dent(p, b[1]); Sfx.at(Sfx.rand("crash", 4), at, (-12. if bar else -20.) + (3. if heavy else 0.), 1.3 if bar else 1.6)
+		if not bar: Sfx.at(Sfx.rand("block", 3), at, -8., .8)
+		if lamp != "": Sfx.at(Sfx.rand("glass", 2), at, -5., 1.4); _shards(at, dir)
+	if not hitched: wake(); apply_impulse((dir * Vector3(1, 0, 1)).normalized() * mass * float(b[1]) * .9, Vector3(0, d.belt * .9, 0)) # it rocks on its springs
+	bump_alarm()
+	if stolen or is_player or has_meta("mine") or self == Game.world.traffic.tow: return
+	Game.crime(float(b[3]) * (2.5 if is_police else 1.), at)
+	if ai is TrafficDriver: ai.hit_by_player(4.)
+	elif driver == null and not is_police and not has_meta("told"): set_meta("told", true); Game.world.crowd.owner_alerted(self)
+
+## Bits of glass flying off and falling to the street.
+func _shards(at: Vector3, dir: Vector3) -> void:
+	var k := CPUParticles3D.new(); var m := BoxMesh.new(); m.size = Vector3(.016, .012, .004); var mt := StandardMaterial3D.new(); mt.albedo_color = Color(.55, .60, .62); mt.roughness = .1; mt.metallic_specular = .8; m.material = mt
+	k.mesh = m; k.amount = 46; k.one_shot = true; k.explosiveness = .95; k.lifetime = .8; k.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE; k.emission_sphere_radius = .16; k.direction = dir * .3 + Vector3.UP * .4; k.spread = 80.; k.initial_velocity_min = .5; k.initial_velocity_max = 2.4; k.gravity = Vector3(0, -9.8, 0); k.angle_max = 360.; k.particle_flag_rotate_y = true; k.scale_amount_min = .4; k.scale_amount_max = 1.3
+	Game.world.add_child(k); k.global_position = at; k.emitting = true; get_tree().create_timer(1.2).timeout.connect(func() -> void: if is_instance_valid(k): k.queue_free())
 
 ## Straightened out, glass and lamps replaced, and sprayed.
 func repair(c: Color) -> void:

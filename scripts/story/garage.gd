@@ -1,18 +1,20 @@
 class_name Garage extends Node
 ## Kessler's garage in the tow yard: stolen cars worth keeping stand here, and cash turns into a better tow truck. All of it is saved.
 const DOOR := Vector3(21.0, 0.0, -4.1)
-const HALL := Rect2(8.2, -3.7, 27.6, 17.3)      # x and z of the hall behind the door
+const HALL := Rect2(4.4, -3.7, 35.2, 27.7)      # x and z of the hall behind the door
 const BAY := Vector2(3.32, 7.0)                 # width and depth of a marked space
 const BENCH := Vector3(12.6, 0.0, -2.2)
 const YARD := [Rect2(4.4, -29.6, 25.2, 25.2), Rect2(29.0, -13.8, 10.6, 9.4)]
 const YARD_ROOM := 14
-const SPACES := 8
+const SPACES := 16
+const BACK := 10                          # spaces along the back wall; three more stand against each side wall
+const SIDE_Z := 1.0                       # where the side rows begin
 const UPGRADES := {
 	"engine": {"name": "Engine", "what": "more pull and a higher top speed", "cost": [900, 2000, 4000]},
-	"winch": {"name": "Winch", "what": "hooks up faster and takes heavier cars", "cost": [600, 1400, 2800]},
+	"winch": {"name": "Winch", "what": "hooks up faster, heavy trucks and buses most of all", "cost": [600, 1400, 2800]},
 	"armor": {"name": "Armor", "what": "takes less damage", "cost": [800, 1800, 3600]},
 	"ram": {"name": "Ram bar", "what": "throws other cars aside", "cost": [700, 1600, 3200]},
-	"snatch": {"name": "Snatch hook", "what": "grabs a moving car while you keep pace with it", "cost": [3500]},
+	"snatch": {"name": "Snatch hook", "what": "grabs any car close by, parked or moving", "cost": [3500]},
 }
 
 
@@ -20,33 +22,49 @@ func _ready() -> void:
 	var used := []
 	for e: Dictionary in Save.garage: # everything kept here stands in its space, whatever was out last time included
 		e.out = false
+		if e.has("at") and not e.has("hall") and e.at.z > 5.0: # kept before the back wall was moved
+			e.at.z += 10.4
+		e.hall = 2
 		if not e.has("at") or e.at in used:
 			for i in SPACES:
 				if not Save.garage.any(func(o: Dictionary) -> bool: return o != e and o.has("at") and bay_of(o.at) == i):
 					e.at = bay(i)
-					e.yaw = 0.0
+					e.yaw = bay_yaw(i)
 					break
 		used.append(e.at)
 		var v := _stand(e)
 		v.set_meta("slot", e)
 	for e: Dictionary in Save.yard:
-		e.at = _room_for(e.at)
+		if not e.has("row"): # those along the wall stand where they stood
+			e.at = _room_for(e.at)
 		var v := _stand(e)
-		v.set_meta("yard", e)
-		if e.get("paid", false):
+		if e.has("row"):
 			v.set_meta("paid", true)
+			v.locked = true
+		v.set_meta("yard", e)
 
 
 static func bay(i: int) -> Vector3:
-	return Vector3(HALL.position.x + 0.5 + (i + 0.5) * BAY.x, 0.0, HALL.end.y - BAY.y * 0.5)
+	if i < BACK:
+		return Vector3(HALL.get_center().x + (i + 0.5 - BACK * 0.5) * BAY.x, 0.0, HALL.end.y - BAY.y * 0.5)
+	var z := SIDE_Z + ((i - BACK) % 3 + 0.5) * BAY.x
+	return Vector3(HALL.position.x + BAY.y * 0.5 if i < BACK + 3 else HALL.end.x - BAY.y * 0.5, 0.0, z)
+
+
+## The way a car faces to drive straight out of a space.
+static func bay_yaw(i: int) -> float:
+	return 0.0 if i < BACK else (-PI * 0.5 if i < BACK + 3 else PI * 0.5)
 
 
 ## Which space a place lies in, or -1.
 static func bay_of(at: Vector3) -> int:
-	if at.z < HALL.end.y - BAY.y - 0.4 or not inside(at):
+	if not inside(at):
 		return -1
-	var i := floori((at.x - HALL.position.x - 0.5) / BAY.x)
-	return i if i >= 0 and i < SPACES else -1
+	for i in SPACES:
+		var off := (at - bay(i)).rotated(Vector3.UP, -bay_yaw(i))
+		if absf(off.x) <= BAY.x * 0.5 and absf(off.z) <= BAY.y * 0.5 + 0.4:
+			return i
+	return -1
 
 
 static func in_yard(at: Vector3, slack := 0.0) -> bool:
@@ -80,6 +98,76 @@ func _room_for(at: Vector3) -> Vector3:
 	return at
 
 
+const EDGE := 0.35                        # how much room there is between two cars along the wall
+## Where a towed-in car can stand along the walls of the yard: [place, which way it faces]. Cars stand with their tails to the wall,
+## what is longer than a van stands beside it.
+func wall_spot(v: Vehicle) -> Array:
+	var long: float = v.d.length
+	var wide: float = v.d.half_width + (0.16 if v.d.dual else 0.0)
+	var tries: Array = []
+	var rows := func(x: float, turn: float, from: float, to: float) -> void:
+		var z := from
+		while z <= to:
+			tries.append([Vector3(x, 0, z), turn])
+			z += 0.3
+	if long < 6.3:
+		rows.call(29.3 - long * 0.5, PI * 0.5, -25.6, -15.3)
+		rows.call(4.7 + long * 0.5, -PI * 0.5, -28.4, -9.6)
+	rows.call(4.8 + wide, 0.0, -29.2 + long * 0.5, -8.4 - long * 0.5)
+	rows.call(29.2 - wide, 0.0, -26.4 + long * 0.5, -14.6 - long * 0.5)
+	var space := v.get_world_3d().direct_space_state
+	for go in 2:
+		for t: Array in tries:
+			var q := PhysicsShapeQueryParameters3D.new()
+			var b := BoxShape3D.new()
+			b.size = Vector3(wide * 2.0 + EDGE, 1.2, long + 0.2)
+			q.shape = b
+			q.transform = Transform3D(Basis(Vector3.UP, t[1]), t[0] + Vector3.UP * 0.95)
+			q.collision_mask = 1 | 2
+			q.exclude = [v.get_rid()]
+			if space.intersect_shape(q, 1).is_empty():
+				return t
+		if not _clear_out(): # full: the one that has stood there longest goes
+			break
+	return []
+
+
+func _clear_out() -> bool:
+	for e: Dictionary in Save.yard:
+		if not e.has("row"):
+			continue
+		for o: Variant in Game.world.traffic.cars.duplicate():
+			if is_instance_valid(o) and o.has_meta("yard") and o.get_meta("yard") == e:
+				Game.world.traffic.remove(o)
+		Save.yard.erase(e)
+		return false # there is room at the next try, when it is really gone
+	return false
+
+
+## Parks a car there for good. It is in the yard the next time too.
+func line_up(v: Vehicle, spot: Array) -> void:
+	v.visual.doors().slam()
+	v.linear_velocity = Vector3.ZERO
+	v.angular_velocity = Vector3.ZERO
+	v.global_transform = Transform3D(Basis(Vector3.UP, spot[1]), (spot[0] as Vector3) + Vector3.UP * 0.06)
+	v.last_v = Vector3.ZERO
+	v.hit_cd = 1.0
+	v.idle_frames = 0
+	v.hold()
+	v.reset_physics_interpolation()
+	var e: Dictionary = v.get_meta("yard") if v.has_meta("yard") else {}
+	_write(e, v)
+	e.row = true
+	if e not in Save.yard:
+		Save.yard.append(e)
+	v.set_meta("yard", e)
+	v.set_meta("paid", true)
+	v.keep = true
+	v.locked = true
+	Game.world.traffic.left.erase(v)
+	Save.keep()
+
+
 static func level(what: String) -> int:
 	return clampi(int(Save.truck.get(what, 0)), 0, most(what))
 
@@ -93,6 +181,9 @@ static func cost(what: String) -> int:
 	return UPGRADES[what].cost[level(what)] if level(what) < most(what) else 0
 
 
+
+static var rig: Node               # tow_rig.glb, made by tools/build-rig.py
+
 ## Gives the tow truck what has been paid for.
 static func fit(v: Vehicle) -> void:
 	var s := CarSpecs.of(v.kind).duplicate()
@@ -103,64 +194,23 @@ static func fit(v: Vehicle) -> void:
 	s.hurt *= [1.0, 0.70, 0.48, 0.30][level("armor")]
 	s.ram += [0.0, 0.5, 1.0, 1.7][level("ram")]
 	v.spec = s
-	var old := v.get_node_or_null("fitted")
-	if old:
-		old.free()
-	var n := Node3D.new()
-	n.name = "fitted"
-	v.add_child(n)
-	var k := Kit.new()
-	_armor(k, v.d, level("armor"))
-	_ram_bar(k, v.d, level("ram"))
-	if level("armor") + level("ram") > 0:
-		k.commit(n, "plates")
-
-
-static func _armor(k: Kit, d: Dictionary, n: int) -> void:
-	if n == 0:
+	var armor := level("armor")
+	if v.kind != "tow":
 		return
-	var st := Mat.surf("paintedMetal", 1.1, Color(0.24, 0.25, 0.26), {"desat": 0.9, "grime": 0.8, "metal": 0.5})
-	var hw: float = d.half_width
-	for s: float in [-1.0, 1.0]: # skirts between the wheels, then plates on the doors, then bars across the side windows
-		k.rbox(st, Vector3(s * (hw + 0.03) - 0.02, d.rock - 0.20, -1.62), Vector3(0.04, 0.30, 1.9), 0.012)
-		if n > 1:
-			k.rbox(st, Vector3(s * (hw + 0.025) - 0.018, d.rock + 0.12, -1.50), Vector3(0.036, 0.30, 1.05), 0.012)
-			for z: float in [-1.44, -1.0, -0.56]:
-				for y: float in [d.rock + 0.17, d.rock + 0.37]:
-					k.rbox(st, Vector3(s * (hw + 0.05) - 0.012, y, z), Vector3(0.024, 0.026, 0.026), 0.006)
-		if n > 2:
-			for i in 3:
-				k.tube(st, PackedVector3Array([Vector3(s * (hw + 0.02), 1.56 + i * 0.16, -1.42 + i * 0.09), Vector3(s * (hw + 0.02), 1.56 + i * 0.16, -0.46)]), 0.013, 6)
-			k.tube(st, PackedVector3Array([Vector3(s * (hw + 0.02), 1.50, -0.46), Vector3(s * (hw + 0.02), 1.94, -0.46)]), 0.015, 6)
-
-
-static func _ram_bar(k: Kit, d: Dictionary, n: int) -> void:
-	if n == 0:
-		return
-	var st := Mat.surf("rust", 1.3, Color(0.30, 0.27, 0.25), {"metal": 0.5})
-	var yl := Mat.surf("paintedMetal", 1.1, Color(0.62, 0.42, 0.05), {"desat": 0.9, "grime": 0.9})
-	var hw: float = d.half_width
-	var z: float = -d.length * 0.5 - 0.20
-	k.rbox(st, Vector3(-hw - 0.04, 0.50, z - 0.10), Vector3(hw * 2.0 + 0.08, 0.26, 0.14), 0.02) # a length of steel channel on two arms
-	for s: float in [-0.55, 0.55]:
-		k.rbox(st, Vector3(s - 0.07, 0.52, z), Vector3(0.14, 0.20, 0.42), 0.015)
-	if n > 1:
-		k.rbox(st, Vector3(-hw + 0.05, 0.80, z - 0.07), Vector3(hw * 2.0 - 0.10, 0.12, 0.10), 0.02)
-		for s: float in [-0.80, -0.27, 0.27, 0.80]:
-			k.rbox(st, Vector3(s - 0.05, 0.36, z - 0.16), Vector3(0.10, 0.62, 0.07), 0.015)
-	if n > 2: # a wedge out of plate, striped at the edge
-		for s: float in [-1.0, 1.0]:
-			var a := Vector3(0, 0.26, z - 0.62)
-			var b := Vector3(s * (hw + 0.10), 0.26, z - 0.12)
-			var up := Vector3(0, 0.44, 0.10)
-			for face: float in [0.0, 0.03]:
-				var o := Vector3(0, 0, face)
-				if (s > 0.0) == (face == 0.0):
-					k.quad(st, b + o, a + o, a + up + o, b + up + o)
-				else:
-					k.quad(st, a + o, b + o, b + up + o, a + up + o)
-			k.tube(yl, PackedVector3Array([a + up, b + up]), 0.022, 6)
-			k.tube(st, PackedVector3Array([b + up * 0.6, Vector3(s * 0.55, 0.6, z + 0.1)]), 0.03, 6)
+	if rig == null:
+		rig = load("res://assets/cars/tow_rig.glb").instantiate()
+	var on: Array = []
+	for i in armor:
+		on.append(rig.get_node("armor%d" % (i + 1)))
+	if level("ram") > 0:
+		on.append(rig.get_node("ram%d" % level("ram")))
+	v.visual.bolt_on(on)
+	for l in v.visual.get_children(): # the lettering goes on top of the door plates
+		if l is Label3D and absf(l.position.z) < 1.4 and l.position.y < 1.4:
+			if not l.has_meta("x"):
+				l.set_meta("x", l.position.x)
+			var x: float = l.get_meta("x")
+			l.position.x = x + signf(x) * (0.022 if armor > 1 else 0.0)
 
 
 ## True when it has set the prompt.
@@ -220,7 +270,7 @@ func _mind_door() -> void:
 	var at := p.where()
 	var off := Vector2(at.x - DOOR.x, at.z - DOOR.z)
 	var within := inside(at)
-	var want := off.length() < (7.5 if within else (13.0 if p.car else 6.5)) and absf(off.x) < (9.0 if within else 8.0) and (within or Game.wanted == 0)
+	var want := off.length() < ((10.0 if p.car else 7.5) if within else (13.0 if p.car else 6.5)) and absf(off.x) < (9.0 if within else 8.0) and (within or Game.wanted == 0)
 	if d.open and not want:
 		for v: Variant in Game.world.traffic.cars:
 			if is_instance_valid(v) and absf(v.global_position.x - DOOR.x) < 4.0 and absf(v.global_position.z - DOOR.z) < v.d.length * 0.5 + 1.0:
@@ -265,7 +315,7 @@ func _in_hall(v: Vehicle, still: bool) -> bool:
 	return true
 
 
-## Whatever is let down or parked in the yard stays there, also next time.
+## Whatever the player drives in and parks in the yard stays there, also next time.
 func _in_yard(v: Vehicle, still: bool) -> bool:
 	var here := in_yard(v.global_position)
 	if v.has_meta("yard"):
@@ -274,20 +324,21 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 			v.remove_meta("yard")
 			return true
 		var e: Dictionary = v.get_meta("yard")
-		if not still or ((e.at as Vector3).distance_to(v.global_position) < 0.1 and absf(e.hp - v.hp) < 0.5 and e.paid == v.has_meta("paid")):
+		if not still or ((e.at as Vector3).distance_to(v.global_position) < 0.1 and absf(e.hp - v.hp) < 0.5):
 			return false
 		_write(e, v)
-		e.paid = v.has_meta("paid")
 		return true
-	if not here or not still or v.has_meta("slot") or not (v.stolen or v.has_meta("paid")) or v.is_police or v.target_car:
+	if not here or not still or v.has_meta("slot") or not v.stolen or v.has_meta("paid") or v.is_police or v.target_car:
 		return false
-	var e := {"paid": v.has_meta("paid")}
+	var e := {}
 	_write(e, v)
 	Save.yard.append(e)
 	v.set_meta("yard", e)
 	v.keep = true
-	if Save.yard.size() > YARD_ROOM: # full: the one that has stood there longest goes to the crusher
-		var old: Dictionary = Save.yard.pop_front()
+	var mine := Save.yard.filter(func(q: Dictionary) -> bool: return not q.has("row"))
+	if mine.size() > YARD_ROOM: # full: the one that has stood there longest goes to the crusher
+		var old: Dictionary = mine[0]
+		Save.yard.erase(old)
 		for o: Variant in Game.world.traffic.cars.duplicate():
 			if is_instance_valid(o) and o.has_meta("yard") and o.get_meta("yard") == old:
 				o.remove_meta("yard")
@@ -303,6 +354,7 @@ static func _write(e: Dictionary, v: Vehicle) -> void:
 	e.opts = v.opts.duplicate()
 	e.opts.age = v.visual.body.get_instance_shader_parameter("age")
 	e.hp = v.hp
+	e.hall = 2
 	e.at = Vector3(v.global_position.x, 0.0, v.global_position.z)
 	e.yaw = v.global_rotation.y
 

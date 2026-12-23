@@ -142,6 +142,14 @@ func car_rammed(v: Vehicle, force: float) -> void:
 		crime(0.35, v.global_position)
 
 
+var slow_mo := 0.0
+
+
+func slow_down(seconds: float) -> void:
+	if DisplayServer.get_name() != "headless":
+		slow_mo = maxf(slow_mo, seconds)
+
+
 func freeze_frame(seconds: float) -> void:
 	if DisplayServer.get_name() == "headless": # logic tests have no real frame rate to time it by
 		return
@@ -151,7 +159,9 @@ func freeze_frame(seconds: float) -> void:
 func _process(_dt: float) -> void:
 	var real := 1.0 / maxf(1.0, Engine.get_frames_per_second())
 	hit_stop = maxf(0.0, hit_stop - real)
-	Engine.time_scale = 0.12 if hit_stop > 0.0 and playing() else 1.0
+	slow_mo = maxf(0.0, slow_mo - real)
+	var ease_out := lerpf(1.0, 0.32, smoothstep(0.0, 0.2, slow_mo)) # a knock-out, slowed for a moment
+	Engine.time_scale = (0.12 if hit_stop > 0.0 else ease_out) if playing() else 1.0
 
 
 func _physics_process(dt: float) -> void:

@@ -8,6 +8,8 @@ var amount := {}                           # name -> 0 shut, 1 open
 var goal := {}
 var whole: Mesh
 var shell: Node3D                          # the body without its pieces
+var moved: Array = []                      # lettering that rides on an open door: [label, where it was]
+static var halves := {}                    # bolted-on mesh and the car it is on -> [what stays, {tag: what rides on that piece}]
 
 
 func _init(v: CarVisual) -> void:
@@ -88,9 +90,86 @@ func _take_apart() -> void:
 		hinges[p.name] = h
 		_show(h, c[1].get(int(p.tag), []), -h.position)
 	vis.body.visible = false
+	_share_out(c[1])
+
+
+## Lettering and armor plates on a door go with it.
+func _share_out(pieces: Dictionary) -> void:
+	var area := {} # tag -> the space that piece takes up
+	for p: Dictionary in vis.data.parts:
+		for e: Array in pieces.get(int(p.tag), []):
+			area[int(p.tag)] = (e[1] as ArrayMesh).get_aabb().grow(0.06)
+	for l in vis.get_children():
+		if not l is Label3D:
+			continue
+		for p: Dictionary in vis.data.parts:
+			if area.has(int(p.tag)) and (area[int(p.tag)] as AABB).has_point(l.position):
+				var h: Node3D = hinges[p.name]
+				moved.append([l, l.position])
+				l.reparent(h, false)
+				l.position -= h.position
+				break
+	for x in vis.extras:
+		var key := [x.mesh, vis.kind]
+		if not halves.has(key):
+			halves[key] = _divide(x.mesh, area)
+		var two: Array = halves[key]
+		if two[1].is_empty():
+			continue
+		x.visible = false
+		_show(shell, two[0], Vector3.ZERO, x)
+		for p: Dictionary in vis.data.parts:
+			var h: Node3D = hinges[p.name]
+			_show(h, two[1].get(int(p.tag), []), -h.position, x)
+
+
+## Which triangles of something bolted on lie within the space of a piece.
+static func _divide(m: Mesh, area: Dictionary) -> Array:
+	var made := {}
+	for s in m.get_surface_count():
+		var a := m.surface_get_arrays(s)
+		var at: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var by := {}
+		for i in range(0, idx.size(), 3):
+			var t := 0
+			for q: int in area:
+				if (area[q] as AABB).has_point((at[idx[i]] + at[idx[i + 1]] + at[idx[i + 2]]) / 3.0):
+					t = q
+			if not by.has(t):
+				by[t] = PackedInt32Array()
+			by[t].append_array([idx[i], idx[i + 1], idx[i + 2]])
+		a[Mesh.ARRAY_COLOR] = null
+		for t: int in by:
+			if not made.has(t):
+				made[t] = [[], ArrayMesh.new()]
+			made[t][0].append(s)
+			(made[t][1] as ArrayMesh).add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _only(a, by[t]))
+	var parts := {}
+	for t: int in made:
+		if t > 0:
+			parts[t] = [made[t]]
+	return [[made[0]] if made.has(0) else [], parts]
+
+
+## Everything shut at once, for work on the car itself.
+func slam() -> void:
+	for k: String in goal:
+		goal[k] = 0.0
+		amount[k] = 0.0
+	set_process(false)
+	if shell:
+		_put_back()
 
 
 func _put_back() -> void:
+	for e: Array in moved:
+		if is_instance_valid(e[0]):
+			(e[0] as Node3D).reparent(vis, false)
+			(e[0] as Node3D).position = e[1]
+	moved.clear()
+	for x in vis.extras:
+		x.visible = true
 	vis.body.visible = true
 	shell.queue_free()
 	shell = null
@@ -103,18 +182,18 @@ const LOOKS := ["col", "col2", "dirt", "age", "wet_local", "dent0", "dent1", "de
 
 
 ## Hangs the pieces under a node, looking just like the body they came from.
-func _show(under: Node3D, list: Array, at: Vector3) -> void:
+func _show(under: Node3D, list: Array, at: Vector3, src: MeshInstance3D = vis.body) -> void:
 	for e: Array in list:
 		var mi := MeshInstance3D.new()
 		mi.mesh = e[1]
 		mi.position = at
 		for i in (e[0] as Array).size():
-			mi.set_surface_override_material(i, vis.body.get_surface_override_material(e[0][i]))
+			mi.set_surface_override_material(i, src.get_surface_override_material(e[0][i]))
 		for q: String in LOOKS:
-			var v: Variant = vis.body.get_instance_shader_parameter(q)
+			var v: Variant = src.get_instance_shader_parameter(q)
 			if v != null:
 				mi.set_instance_shader_parameter(q, v)
-		mi.layers = vis.body.layers
+		mi.layers = src.layers
 		under.add_child(mi)
 
 
@@ -124,7 +203,8 @@ func look(what: String, v: Variant) -> void:
 		return
 	for h: Node in [shell] + hinges.values():
 		for mi in h.get_children():
-			(mi as MeshInstance3D).set_instance_shader_parameter(what, v)
+			if mi is MeshInstance3D:
+				mi.set_instance_shader_parameter(what, v)
 
 
 ## Sorts the triangles of a body by the part marked in their colour.

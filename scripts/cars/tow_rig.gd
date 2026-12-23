@@ -47,7 +47,7 @@ func setup(h: TowHitch) -> void:
 		q.lathe(steel, Vector3(0, 0.05, -0.02), PackedVector2Array([Vector2(0.09, 0), Vector2(0.09, 0.025), Vector2(0.04, 0.03), Vector2(0.04, 0.06), Vector2(0, 0.065)]), 14))
 	for s: float in [-1.0, 1.0]:
 		var side := _part(func(q: Kit) -> void:
-			q.rbox(steel, Vector3(-0.42 if s > 0 else 0.0, -0.035, -0.04), Vector3(0.42, 0.07, 0.08), 0.01) # slides out of the crossbar
+			q.rbox(steel, Vector3(-0.68 if s > 0 else 0.0, -0.035, -0.04), Vector3(0.68, 0.07, 0.08), 0.01) # slides out of the crossbar
 			q.rbox(red, Vector3(-0.045, -0.05, -0.07), Vector3(0.09, 0.1, CLAW * 2.0 + 0.12), 0.018)
 			q.lathe(steel, Vector3(0, 0.045, CLAW * 2.0), PackedVector2Array([Vector2(0.055, 0), Vector2(0.055, 0.02), Vector2(0.025, 0.025), Vector2(0.025, 0.05), Vector2(0, 0.055)]), 12), head)
 		sides.append(side)
@@ -116,7 +116,7 @@ func _process(dt: float) -> void:
 		var e := smoothstep(0.0, 1.0, hitch.under)
 		goal = goal.lerp(pivot + dir * (flat.length() - CLAW), e)
 		way = atan2(dir.x, dir.z) * e
-		wide = lerpf(wide, v.d.track + v.d.wheel_half_width + 0.09, smoothstep(0.0, 0.5, hitch.under))
+		wide = lerpf(wide, (v.d.track if hitch.end < 0.0 else maxf(v.d.track2, v.d.track2 + v.d.dual * 0.5)) + v.d.wheel_half_width + 0.09, smoothstep(0.0, 0.5, hitch.under))
 	carriage.position = pivot
 	var reach := goal - pivot
 	arm.transform = Transform3D(Basis(Vector3.UP, atan2(reach.x, reach.z)).scaled_local(Vector3(1, 1, maxf(reach.length(), 0.05))), pivot)

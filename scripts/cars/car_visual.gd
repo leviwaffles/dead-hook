@@ -13,9 +13,22 @@ func doors() -> CarParts:
 	return parts
 
 ## Sets how the body looks, and any part of it that stands open.
+## Parts bolted on later: they take the paint, dirt, rain and dents of the body.
+var extras: Array[MeshInstance3D] = []
+func bolt_on(meshes: Array) -> void:
+	if parts: parts.slam()
+	for e in extras: if is_instance_valid(e): e.free()
+	extras.clear()
+	for src: MeshInstance3D in meshes:
+		var mi := MeshInstance3D.new(); mi.mesh = src.mesh; add_child(mi); extras.append(mi); _materials(mi); mi.layers = body.layers
+		for q: String in CarParts.LOOKS:
+			var now: Variant = body.get_instance_shader_parameter(q)
+			if now != null: mi.set_instance_shader_parameter(q, now)
+
 func look(what: String, value: Variant) -> void:
 	body.set_instance_shader_parameter(what, value)
 	if parts: parts.look(what, value)
+	for e in extras: e.set_instance_shader_parameter(what, value)
 
 func setup(k: String, color: Color, seed_ := 1, color2 := Color(0, 0, 0, 0), age := -1.0) -> void:
 	kind = k; Mat.car("paint", k); data = Mat.car_data[k]
@@ -81,7 +94,34 @@ func set_lights(on: bool, brake: float, turn := 0.0, reverse := false) -> void:
 
 func mend(c: Color) -> void:
 	for i in dents.size(): dents[i] = Vector4.ZERO; look("dent%d" % i, Vector4.ZERO)
-	dent_i = 0; for q in [["cracked", 0.], ["col", c], ["age", .06], ["dirt", .15]]: look(q[0], q[1])
+	dent_i = 0; blows.clear(); for q in [["cracked", Vector4.ZERO], ["col", c], ["age", .06], ["dirt", .15]]: look(q[0], q[1])
+## Blows to the glass, newest last: [where on the car, how hard 0..1].
+var blows: Array = []
+const OUT := .93 # from here on a side or rear window falls out; a windshield only cracks
+## True when this one broke the glass out.
+func smash(at: Vector3, hard: float) -> bool:
+	for q: Array in blows: # the same spot again: the cracks run further
+		if (q[0] as Vector3).distance_to(at) < (.40 if absf(at.x) > .55 else .22): var was: float = q[1]; q[1] = minf(1., was + hard * .6); _show_blows(); return was < OUT and q[1] >= OUT
+	if blows.size() == 4: # the smallest one makes room
+		var least := 0
+		for i in 4: if blows[i][1] < blows[least][1]: least = i
+		blows.remove_at(least)
+	blows.append([at, clampf(hard, .1, 1.)]); _show_blows(); return hard >= OUT
+
+func _show_blows() -> void:
+	var v := Vector4.ZERO
+	for i in blows.size():
+		var p: Vector3 = blows[i][0]
+		v[i] = roundi(clampf((p.x + 1.3) / 2.6, 0., 1.) * 63.) | roundi(clampf((p.y - .5) / 2.6, 0., 1.) * 63.) << 6 | roundi(clampf((p.z + 5.2) / 10.4, 0., 1.) * 511.) << 12 | clampi(roundi(blows[i][1] * 7.), 1, 7) << 21
+	look("cracked", v)
+
+## The point on the glass nearest to a blow against the body: windshield, rear window or a side window. up is how far up the pane, 0..1, or below 0 to take it from the point itself.
+func pane(p: Vector3, up := -1.) -> Vector3:
+	var hw: float = data.half_width; var yb: float = data.belt; var yr: float = float(data.height) - .07; var t := clampf((p.y - yb) / (yr - yb), .04, .92) if up < 0. else up; var wide := lerpf(data.glass_half[0], data.glass_half[1], t)
+	var w: Array = data.windshield; var zf := lerpf(w[0], w[2], t); var zr := lerpf(data.deck[0], data.roof[1], t); var y := lerpf(yb, yr, t)
+	if absf(p.x) / hw > absf(p.z) / (float(data.length) * .5) and p.z > float(w[0]) + .15 and p.z < float(data.deck[0]) - .1: return Vector3(signf(p.x) * wide, y, clampf(p.z, zf + .15, zr - .1))
+	return Vector3(clampf(p.x, .18 - wide, wide - .18), y, zf if p.z < (zf + zr) * .5 else zr)
+
 func dent(local_pos: Vector3, amount: float) -> void:
 	for w in wheels: # knock the nearest wheel out of true
 		if absf(local_pos.z - w.position.z) < .8 and local_pos.x * w.position.x > .3: w.rotation.z = clampf(w.rotation.z + signf(w.position.x) * amount * .45, -.16, .16)
