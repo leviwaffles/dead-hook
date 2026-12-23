@@ -120,6 +120,24 @@ CARS = dict(
 # What stands on the back of a truck: start, end (from the nose), half width, bottom, top.
 LOAD = dict(box=lambda c: (c['s'][3] + .10, c['L'] - .02, c['hw'] + .10, c['rock'] + .62, c['boxh']), garbage=lambda c: (c['s'][3] + .12, c['L'] - .02, c['hw'] + .08, c['rock'] + .50, c['boxh']),
     ambulance=lambda c: (c['s'][3] + .04, c['L'] - .02, c['hw'] + .06, c['rock'] + .18, c['boxh']), flat=lambda c: (c['s'][3] + .08, c['L'] - .02, c['hw'] + .10, c['rock'] + .52, c['rock'] + .78))
+def seat_plates(m, truck):
+    """Stands each plate upright, just proud of whatever is behind it, so no bumper cuts through it."""
+    T = []
+    for mat, d in m.p.items():
+        if mat != 'plate' and 'glass' not in mat: P = np.concatenate(d[0]); T.append(P[np.concatenate(d[3]).reshape(-1, 3)])
+    T = np.concatenate(T); T = T[(T[:, :, 0].min(1) < .2) & (T[:, :, 0].max(1) > -.2)]; A, B, C = T[:, 0], T[:, 1] - T[:, 0], T[:, 2] - T[:, 0]
+    det = B[:, 0] * C[:, 1] - B[:, 1] * C[:, 0]; ok = np.abs(det) > 1e-10; A, B, C, det = A[ok], B[ok], C[ok], det[ok]; P = np.concatenate(m.p['plate'][0]).copy()
+    for i, sg in ((0, -1), (4, 1)):
+        if sg > 0 and truck: continue
+        y = P[i:i + 4, 1].mean(); best = -9.
+        for px in np.linspace(-.155, .155, 7):
+            for qy in np.linspace(y - .078, y + .078, 9):
+                dx, dy = px - A[:, 0], qy - A[:, 1]; u = (dx * C[:, 1] - dy * C[:, 0]) / det; v = (B[:, 0] * dy - B[:, 1] * dx) / det; hit = (u >= 0) & (v >= 0) & (u + v <= 1)
+                if hit.any(): best = max(best, (sg * (A[hit, 2] + u[hit] * B[hit, 2] + v[hit] * C[hit, 2])).max())
+        if best > -9.: P[i:i + 4, 2] = sg * (best + .008); up = P[i:i + 4, 1] > y; P[i:i + 4, 1] = np.where(up, y + .078, y - .078)
+    m.p['plate'][0] = [P]
+
+
 def warp(m, c, k, lamps):
     """Bends the finished body into a car's real curves. Everything on the body moves together, so lamps and trim stay in place."""
     L, hw, z0, (s1, s2, s3, s4), yb, yr, by, rock = k['L'], k['hw'], k['z0'], k['s'], k['yb'], k['yr'], k['by'], k['rock']
@@ -395,7 +413,7 @@ def build(name, c):
             m.rbox('trim', (sx * tx, ty, zt - .004), (tw + .02, th * .9, .03), .012); m.rbox('lamp_tail', (sx * (tx + tw * .14), ty, zt + .008), (tw * .68, th * .80, .028), .012); m.rbox('lamp_rev', (sx * (tx - tw * .35), ty, zt + .008), (tw * .26, th * .80, .028), .010); lamps['tail'].append([sx * tx, ty, zt + .03])
             for q in np.linspace(-.3, .3, 4): m.rbox('trim', (sx * (tx + tw * .14), ty + q * th, zt + .022), (tw * .68, .005, .006), .002, k=2)
         m.rbox('trim', (0, ty, zt - .002), (hw * 2 * .93 - tw * 2 - .05, th * .72, .02), .008); m.rbox('chrome', (0, ty + th * .43, zt + .004), (hw * 1.8, .013, .022), .005); py, pz = ty - th * .02, zt + .016
-    else: py, pz = .62, L - z0 + .02
+    else: py, pz = .62, L - z0 + .02; m.rbox('trim', (0, .80, pz - .022), (.35, .54, .025), .008) # bracket: the plate hangs from the frame
     for e in ((0, by + .015, -z0 - .128), (1, py, pz)):
         s_ = 1 if e[0] else -1; P = np.array([[[-.155, -.078, 0], [-.155, .078, 0]], [[.155, -.078, 0], [.155, .078, 0]]]) * [s_, 1, 1] + [0, e[1], e[2]]; m.grid('plate', P, np.array([[[0, 1.], [0, 0]], [[1, 1], [1, 0]]]), None, False, np.tile([0, 0, float(s_)], (2, 2, 1)))
     # side mouldings, handles, mirrors, exhaust
@@ -486,6 +504,7 @@ def build(name, c):
     if hub not in ('wire', 'cover', 'truck'):
         for q in range(5): g = q / 5 * 2 * np.pi; t.rbox('chrome', (hwid - .010, np.cos(g) * rr * .23, np.sin(g) * rr * .23), (.014, .017, .017), .005)
     warp(m, c, dict(L=L, hw=hw, z0=z0, s=(s1, s2, s3, s4), yb=yb, yr=yr, by=by, rock=c['rock'], hoody=c['hood']), lamps)
+    seat_plates(m, bool(c.get('truck')))
     nodes = [('body', m, (0, 0, 0)), ('steering', w, st), ('wheel', t, (0, 0, 0))]
     if dual: nodes.append(('wheel2', rear_wheel(R, hwid, rr), (0, 0, 0)))
     tris = write_glb(f'{OUT}/{name}.glb', nodes)

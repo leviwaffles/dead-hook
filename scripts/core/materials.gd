@@ -70,7 +70,7 @@ func car(part: String, kind: String) -> Material:
 		"vinyl": m = _part("leather", 5., Color(.075, .062, .052), 0., .8)
 		"canvas": m = _part("denim", 6., Color(.085, .078, .066), 0., 1.)
 		"whitewall": m = _pbr(Color(.62, .61, .57), 0., .8)
-		"cargo": m = _part("paintedMetal", .7, Color(.52, .52, .50), .1, .7, .5)
+		"cargo": m = _part("", 1.1, Color(.50, .50, .48), .05, .5, .3) # white panels, a little grimy
 		"stripe": m = _part("", 3., Color(.42, .06, .015), 0., .45, .4)
 		"tarp": m = _part("denim", 3., Color(.05, .085, .07), 0., .8)
 		"dash": m = std("leather", 5.0, Color(.075, .09, .105), 0., .9)
