@@ -34,6 +34,7 @@ var chat_t := 0.0
 var last_checkpoint := 0
 var jobs: Jobs               # Free Roam only
 var garage: Garage
+var house: Hideout           # the warehouse across the street
 var events: Events           # Free Roam only
 var word: Word               # who has it in for you
 var tasks: Tasks             # the steps with trunks, seats, plates and passengers
@@ -62,6 +63,8 @@ func begin(checkpoint: int) -> void:
 	add_child(tasks)
 	tasks.begin(0 if roaming() else night)
 	add_child(WayArrows.new())
+	house = Hideout.new(self)
+	add_child(house)
 	if roaming():
 		_objective("", Vector3.INF)
 		_open_jobs()
@@ -811,7 +814,7 @@ func _roam() -> void:
 		return
 	var v := p.car
 	var dt := get_physics_process_delta_time()
-	if events.run(dt) or crimes.run(dt) or jobs.run(dt) or garage.run():
+	if house.leads.run(dt) or events.run(dt) or crimes.run(dt) or jobs.run(dt) or garage.run():
 		return
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load

@@ -191,7 +191,7 @@ func _garage_page() -> void:
 				g.upgrade(k)
 				_garage_page(), 30))
 	_gap(box, 14)
-	box.add_child(Style.label("Your cars, %d of %d spaces" % [Save.garage.size(), Garage.SPACES], 32, "BarlowCondBold", Style.SODIUM))
+	box.add_child(Style.label("Your cars, %d of %d spaces" % [Save.garage.size(), Garage.spaces()], 32, "BarlowCondBold", Style.SODIUM))
 	if Save.garage.is_empty():
 		box.add_child(Style.label("Park a car in a numbered space and it stays here", 30, "BarlowCond", Style.DIM))
 	for v: Vehicle in g.out_now():
@@ -212,6 +212,48 @@ func _garage_page() -> void:
 	_gap(outer, 18)
 	outer.add_child(Style.button("Close", _resume, 34))
 	_focus(outer)
+
+
+## A plain list of things to do or read, for everything in the warehouse, the shops and the people. A row without an action is only text.
+func list_page(d: Dictionary) -> void:
+	if Game.mode != Game.Mode.PAUSE:
+		Game.set_mode(Game.Mode.PAUSE)
+	var box := _new_page(d.get("dark", 0.78))
+	back_to = _resume
+	box.add_child(Style.label(d.title, 84, "Oswald"))
+	if d.get("sub", "") != "":
+		var s := Style.label(d.sub, 30, "BarlowCond", Style.DIM)
+		s.autowrap_mode = TextServer.AUTOWRAP_WORD
+		box.add_child(s)
+	_gap(box, 14)
+	var many: bool = d.rows.size() > 11
+	var list: Container = _scroll(box, 700) if many else box
+	for r: Array in d.rows:
+		if r[1] is Callable:
+			list.add_child(Style.button(r[0], r[1], 30))
+		else:
+			var l := Style.label(r[0], 32 if r.size() > 2 else 30, "BarlowCondBold" if r.size() > 2 else "BarlowCond", Style.SODIUM if r.size() > 2 else Style.DIM)
+			l.autowrap_mode = TextServer.AUTOWRAP_WORD
+			l.custom_minimum_size.x = 860
+			list.add_child(l)
+	_gap(box, 18)
+	box.add_child(Style.button("Close", _resume, 34))
+	_focus(box)
+
+
+## Last night's paper. Whatever comes after it is called when it is put away.
+func paper(p: Dictionary, after: Callable) -> void:
+	if p.is_empty():
+		after.call()
+		return
+	clear()
+	back_to = Callable()
+	var f := FrontPage.new(p)
+	page = f
+	add_child(f)
+	f.closed.connect(func() -> void:
+		page = null
+		after.call())
 
 
 ## The fight ring: get in, put money on somebody else, or stand about.

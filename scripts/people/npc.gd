@@ -15,6 +15,8 @@ const LINES := {
 	"pair": ["You hungry?", "I could eat.", "You hear about Eddie?", "Don't tell me. He's back inside.", "How's your mother?", "Mean as ever. She says hello.", "Is the subway running?", "Define running.", "You still owe me twenty.", "I thought you owed me twenty.", "What's that smell?", "That's the river. You get used to it.", "They're closing the diner.", "They say that every year.", "You going to work like that?", "It's the night shift. Who's looking?"],
 	"trunk": ["Hey! HEY! Let me out!", "I can't breathe in here!", "I know you hear me!", "Somebody! In the trunk!", "You're dead, tow man!", "Open it! Open it up!"],
 	"woke": ["Where... where am I?", "My head. My head.", "You. You're crazy.", "Stay away from me!"],
+	"grab": ["Hey! Hey, let go!", "What is this? What do you want?", "Somebody! Help!"],
+	"heard": ["Who's there?", "Back off! I see you!", "Hey! What do you want?"],
 	"check": ["Evening. Engine off.", "License and patience, please.", "Where are we headed tonight?"],
 	"search": ["What's in the back?", "Something you want to tell me?", "Pop it open. Slowly."],
 	"clear": ["Go ahead.", "Drive safe.", "All right. Move it along."],
@@ -71,12 +73,17 @@ var rising := -1.0           # getting up off the ground, 0 to 1
 var from := {}               # the pose they get up from
 var then := "flee"           # what they do once they stand
 var seat := -1.0             # which seat they ride in: -1 driver, 1 beside him, 2, 3 and 4 in the back
+var guest := false            # kept in the warehouse: Guests moves them
+var tied := false             # hands and feet
+var look: Array = []         # model and clothes, to bring the same person back
 var nick := ""               # what the story calls them
 
 
 func setup(c: Crowd, look: Array, r: String) -> void:
 	crowd = c
 	role = r
+	self.look = look.duplicate(true)
+	(self.look[1] as Dictionary).erase("umbrella")
 	collision_layer = 4
 	collision_mask = 1 | 2 | 4 | 8
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
@@ -643,6 +650,20 @@ func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 	Sfx.at(Sfx.rand("bodyfall", 3), global_position, -1.0, 1.0, 5.0, 0.55)
 	Game.stats.knockouts += 1
 	crowd.startle(global_position, 14.0)
+
+
+## Goes limp without a blow, in somebody's arms or under a rope.
+func go_limp(seconds: float) -> void:
+	state = S.DOWN
+	awake = false
+	restless = 0.0
+	out_for = seconds
+	down_age = 0.0
+	reported_heat = 0.0
+	collision_layer = 0
+	collision_mask = 0
+	human.tool(false)
+	human.ragdoll(Vector3.ZERO)
 
 
 ## Comes to, on the ground at a place, and gets up: flee, fight or wait.

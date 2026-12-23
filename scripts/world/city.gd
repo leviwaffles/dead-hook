@@ -25,6 +25,7 @@ static func street_name(j: int) -> String: return "MERCER ST" if j == 0 else "W 
 
 func build() -> void:
 	open_site(1993); _signal_mats(); _floor(); _ground(); _inner(); _outer(); _street_lamps(); _furniture(); _scaffold(Vector3(-36, KERB, -51.6 + .1), 21.); _subway(); _wires(); _skyline(); _flush(); _probes()
+	warehouse = Warehouse.new(); add_child(warehouse); warehouse.build()
 	for d in drips: static_root.add_child(Weather.make_drip(d))
 	for s in steam_spots: static_root.add_child(Weather.make_steam(s, 1.))
 	for i in Block.KINDS: var b := Block.new(); add_child(b); b.make(i); makers.append(b); remove_child(b)
@@ -155,7 +156,7 @@ func _inner() -> void:
 	_b(4, 14, 16, 30, 5, [S, N, N, A], {0: {"type": "deli", "sign": "ORLO'S DELI GROCERY", "style": "box", "color": Color(.92, .90, .78), "awning": true, "light": Color(.86, .96, 1.), "energy": 6.}}); _b(16, 14, 26, 30, 6, [S, N, N, N], {0: {"type": "shutter"}}); _b(26, 14, 36, 30, 5, [S, N, N, N], {0: {"type": "bar", "sign": "THE ROOKERY", "color": Color(1, .10, .32), "font": "Monoton", "light": Color(1, .45, .22), "energy": 3., "wall": Color(.4, .25, .18)}}); _b(36, 14, 46, 30, 6, [S, N, N, N], {0: {"type": "shutter"}}); _b(46, 14, 56, 30, 5, [S, N, S, N], {0: {"type": "laundry", "sign": "SUDS-O-MAT 24 HR", "color": Color(.25, 1, .75), "light": Color(.8, .95, 1.), "energy": 6.}, 2: {"type": "shutter"}})
 	_b(-56, -30, -44, -14, 5, [N, S, N, S]); _b(-44, -30, -32, -14, 6, [N, S, N, N], {1: {"type": "laundry", "sign": "CHECKS CASHED", "style": "box", "color": Color(.95, .85, .2), "flicker": true, "energy": 3.}}); _b(-32, -30, -20, -14, 4, [N, S, N, N]); _b(-20, -30, -4, -14, 5, [N, S, A, N]); _b(30, -30, 42, -14, 5, [N, S, N, A]); _b(42, -30, 56, -14, 6, [N, S, S, N], {1: {"type": "deli", "sign": "NIGHT OWL NEWS", "color": Color(1, .6, .1), "light": Color(1, .88, .7)}})
 	_b(-56, -14, -40, 0, 5, [N, N, N, S]); _b(-56, 0, -40, 14, 4, [N, N, N, S], {3: {"type": "shutter"}}); _b(40, -14, 56, 0, 4, [N, N, S, N]); _b(40, 0, 56, 14, 5, [N, N, S, N], {2: {"type": "stoop"}})
-	_b(-40, -14, -4, 14, 3, [N, N, A, N]); _b(4, -4, 40, 14, 3, [N, A, N, A], {"gate": [40. - Garage.DOOR.x - 2.1, 40. - Garage.DOOR.x + 2.1, 2.95]})
+	_b(-40, -14, -4, 14, 3, [N, N, A, N]); _b(4, -4, 40, 14, 3, [N, A, N, A], {"gate": [40. - Garage.DOOR.x - 2.1, 40. - Garage.DOOR.x + 2.1, 2.95, 40. - Garage.SIDE - .6, 40. - Garage.SIDE + .6, 2.2]})
 	# vertical hotel sign and the chop-shop door in the alley
 	_blade(Vector3(-24.4, 9.5, 30.1), "HOTEL", Color(1, .18, .10)); spots.chop = Vector3(-2.4, 0, 2.); var gm := Mat.surf("shutterRust", 1.8, Color(.40, .36, .33), {"metal": .4, "grime": 1.}); late.box(gm, Vector3(-4, 0, -.2), Vector3(.10, 3.2, 4.4), Color.WHITE, 1); var fr := Mat.surf("paintedMetal", 1.5, Color(.35, .33, .3), {"desat": .6}); late.box(fr, Vector3(-4, 0, -.4), Vector3(.22, 3.4, .2)); late.box(fr, Vector3(-4, 0, 4.2), Vector3(.22, 3.4, .2)); late.box(fr, Vector3(-4, 3.2, -.4), Vector3(.22, .25, 4.8)); add_text(Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-3.78, 3.85, 2.)), "DELANCEY AUTO GLASS", Color(.62, .60, .52), .34, 4.4, "Oswald"); add_light(Vector3(-2.9, 3.6, 2.), Color(1, .55, .22), 3.5, 9., "")
 	# tow yard
@@ -170,11 +171,12 @@ func _inner() -> void:
 	_garage_door()
 	_scrap_corner()
 	add_light(Vector3(17, 6.2, -9), Color(1, .72, .42), 7., 17., "")
-var garage_door: RollDoor
+var garage_door: RollDoor; var warehouse: Warehouse; var side_door: WalkDoor
 ## The garage in the yard's south wall: a wide roller door in a steel frame, a lamp and a sign over it.
 func _garage_door() -> void:
 	var k := late; var fr := Mat.surf("paintedMetal", 1.5, Color(.33, .33, .31), {"desat": .7}); var x := Garage.DOOR.x
 	garage_door = RollDoor.new(); garage_door.position = Vector3(x, 0, -3.80); add_child(garage_door); garage_door.setup(4.24, 2.97); _garage_hall()
+	side_door = WalkDoor.new(); side_door.position = Vector3(Garage.SIDE, .03, -3.86); add_child(side_door); side_door.setup("garage", 1.20, 2.16, Color(.30, .31, .28), true, false); side_door.rotation.y = PI
 	for sx: float in [-2.28, 2.08]: k.rbox(fr, Vector3(x + sx, .02, -4.24), Vector3(.20, 3.1, .22), .015)
 	k.rbox(fr, Vector3(x - 2.28, 2.95, -4.32), Vector3(4.56, .34, .30), .02); k.rbox(Mat.surf("concrete", 1.5, Color(.5, .5, .48)), Vector3(x - 2.4, .02, -4.5), Vector3(4.8, .03, .5), .01)
 	add_text(Transform3D(Basis(Vector3.UP, PI), Vector3(x, 3.55, -4.10)), "GARAGE", Color(.72, .62, .40), .36, 3.4, "Oswald")
@@ -186,7 +188,8 @@ func _garage_hall() -> void:
 	k.quad(fl, Vector3(x0, .03, z1), Vector3(x1, .03, z1), Vector3(x1, .03, z0), Vector3(x0, .03, z0)); k.quad(fl, Vector3(gx[0], .031, z0), Vector3(gx[1], .031, z0), Vector3(gx[1], .031, -4.02), Vector3(gx[0], .031, -4.02)); k.quad(con, Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3(x0, h, z1))
 	for b: Array in [[lowr, 0., 1.25], [br, 1.25, h]]: # dark paint to the hip, light above
 		k.quad(b[0], Vector3(x1, b[1], z1), Vector3(x0, b[1], z1), Vector3(x0, b[2], z1), Vector3(x1, b[2], z1)); k.quad(b[0], Vector3(x0, b[1], z1), Vector3(x0, b[1], z0), Vector3(x0, b[2], z0), Vector3(x0, b[2], z1)); k.quad(b[0], Vector3(x1, b[1], z0), Vector3(x1, b[1], z1), Vector3(x1, b[2], z1), Vector3(x1, b[2], z0))
-		for s: Array in [[x0, gx[0]], [gx[1], x1]]: k.quad(b[0], Vector3(s[0], b[1], z0), Vector3(s[1], b[1], z0), Vector3(s[1], b[2], z0), Vector3(s[0], b[2], z0))
+		for s: Array in [[x0, gx[0]], [gx[1], Garage.SIDE - .6], [Garage.SIDE + .6, x1]]: k.quad(b[0], Vector3(s[0], b[1], z0), Vector3(s[1], b[1], z0), Vector3(s[1], b[2], z0), Vector3(s[0], b[2], z0))
+	k.quad(br, Vector3(Garage.SIDE - .6, 2.2, z0), Vector3(Garage.SIDE + .6, 2.2, z0), Vector3(Garage.SIDE + .6, h, z0), Vector3(Garage.SIDE - .6, h, z0)); k.quad(fl, Vector3(Garage.SIDE - .6, .031, z0), Vector3(Garage.SIDE + .6, .031, z0), Vector3(Garage.SIDE + .6, .031, -4.02), Vector3(Garage.SIDE - .6, .031, -4.02))
 	k.quad(br, Vector3(gx[0], 2.95, z0), Vector3(gx[1], 2.95, z0), Vector3(gx[1], h, z0), Vector3(gx[0], h, z0))
 	for i in 7: k.box(con, Vector3(x0 + 2.4 + i * 5.0, h - .34, z0), Vector3(.34, .34, z1 - z0), W, 63)
 	k.box(con, Vector3(x0, h - .52, 10.70), Vector3(x1 - x0, .52, .44), W, 63)
@@ -215,10 +218,10 @@ func _garage_hall() -> void:
 	k.rbox(Mat.surf("rust", 1.2, Color(.40, .32, .28)), Vector3(b0 + 2.7, .94, z0 + .16), Vector3(.62, .40, .5), .05); k.rbox(tl, Vector3(b0 + 3.75, .94, z0 + .5), Vector3(.16, .20, .24), .02); k.rbox(tl, Vector3(b0 + 3.70, 1.06, z0 + .48), Vector3(.26, .08, .07), .01)
 	k.cbox(Mat.emissive(Color(1, .84, .60), 7.), Vector3(Garage.BENCH.x, 2.72, z0 + .5), Vector3(1.4, .04, .14)); add_light(Vector3(Garage.BENCH.x, 2.4, z0 + .9), Color(1, .84, .60), 4., 6.)
 	# tool chests, oil, tyres and shelves on the other side of the door
-	for i in 2: k.rbox(Props.red() if i == 0 else Props.enamel(Color(.05, .10, .24)), Vector3(gx[1] + 1.2 + i * 1.15, .10, z0 + .1), Vector3(1.05, 1.18, .55), .025); for j in 5: k.rbox(tl, Vector3(gx[1] + 1.32 + i * 1.15, .24 + j * .21, z0 + .65), Vector3(.80, .025, .02), .006)
-	add_box(Vector3(gx[1] + 2.3, .65, z0 + .38), Vector3(2.3, 1.3, .6)); for i in 3: k.lathe(Props.enamel([Color(.04, .12, .30), Color(.40, .05, .03), Color(.05, .24, .12)][i]), Vector3(gx[1] + 4.4 + i * .68, .03, z0 + .45), PackedVector2Array([Vector2(.29, 0), Vector2(.29, .28), Vector2(.305, .30), Vector2(.29, .32), Vector2(.29, .58), Vector2(.305, .60), Vector2(.29, .62), Vector2(.29, .88), Vector2(.27, .88), Vector2(.0, .86)]), 20)
-	add_box(Vector3(gx[1] + 5.1, .45, z0 + .45), Vector3(2.0, .9, .62)); for i in 3: for j in 5 - i: add_model("old_tyre", Transform3D(Basis(Vector3.UP, i + j * 1.3) * Basis(Vector3.RIGHT, PI / 2), Vector3(gx[1] + 7.2 + i * .80, .13 + j * .19, z0 + .5)))
-	add_box(Vector3(gx[1] + 8.0, .5, z0 + .5), Vector3(2.4, 1., .8)); add_model("hand_truck", Transform3D(Basis(Vector3.UP, -PI * .5), Vector3(x0 + .5, .03, -1.4)))
+	for i in 2: k.rbox(Props.red() if i == 0 else Props.enamel(Color(.05, .10, .24)), Vector3(gx[1] + 2.4 + 1.2 + i * 1.15, .10, z0 + .1), Vector3(1.05, 1.18, .55), .025); for j in 5: k.rbox(tl, Vector3(gx[1] + 2.4 + 1.32 + i * 1.15, .24 + j * .21, z0 + .65), Vector3(.80, .025, .02), .006)
+	add_box(Vector3(gx[1] + 2.4 + 2.3, .65, z0 + .38), Vector3(2.3, 1.3, .6)); for i in 3: k.lathe(Props.enamel([Color(.04, .12, .30), Color(.40, .05, .03), Color(.05, .24, .12)][i]), Vector3(gx[1] + 2.4 + 4.4 + i * .68, .03, z0 + .45), PackedVector2Array([Vector2(.29, 0), Vector2(.29, .28), Vector2(.305, .30), Vector2(.29, .32), Vector2(.29, .58), Vector2(.305, .60), Vector2(.29, .62), Vector2(.29, .88), Vector2(.27, .88), Vector2(.0, .86)]), 20)
+	add_box(Vector3(gx[1] + 2.4 + 5.1, .45, z0 + .45), Vector3(2.0, .9, .62)); for i in 3: for j in 5 - i: add_model("old_tyre", Transform3D(Basis(Vector3.UP, i + j * 1.3) * Basis(Vector3.RIGHT, PI / 2), Vector3(gx[1] + 2.4 + 7.2 + i * .80, .13 + j * .19, z0 + .5)))
+	add_box(Vector3(gx[1] + 2.4 + 8.0, .5, z0 + .5), Vector3(2.4, 1., .8)); add_model("hand_truck", Transform3D(Basis(Vector3.UP, -PI * .5), Vector3(x0 + .5, .03, -1.4)))
 	var pr := ReflectionProbe.new(); pr.position = Vector3(r.get_center().x, 2., r.get_center().y); pr.size = Vector3(r.size.x + .4, 4.2, r.size.y + .3); pr.interior = true; pr.box_projection = true; pr.max_distance = 40.; pr.ambient_mode = ReflectionProbe.AMBIENT_COLOR; pr.ambient_color = Color(.55, .62, .70); pr.ambient_color_energy = .10; pr.update_mode = ReflectionProbe.UPDATE_ONCE; pr.blend_distance = .3; pr.cull_mask = 1; add_child(pr)
 ## East end of the tow yard: a container for parts, racks of salvaged panels, engines on pallets and tyres by the stack.
 func _scrap_corner() -> void:
@@ -277,7 +280,12 @@ func _outer() -> void:
 	var S := "street"; var N := ""; var sh := [{"type": "stoop"}, {"type": "shutter"}, {"type": "deli", "sign": "SAIGON PALACE", "color": Color(1, .75, .1), "light": Color(1, .8, .55), "font": "Limelight"}, {"type": "shutter"}, {"type": "stoop"}, {"type": "bar", "sign": "COCKTAILS", "color": Color(.2, .85, 1.), "light": Color(1, .5, .3), "font": "Tilt", "energy": 3.}, {"type": "shutter"}, {"type": "deli", "sign": "MIDNIGHT NOODLES", "color": Color(1, .35, .12), "light": Color(1, .8, .5), "flicker": true, "energy": 4.}, {"type": "shutter"}]
 	var i := [0]; var pick := func() -> Dictionary: i[0] += 1; return sh[i[0] % sh.size()] if i[0] < 30 else sh[[0, 1, 3, 4, 6][i[0] % 5]]
 	_row(-56, 56, func(a, b, f): _b(a, 50, b, 64, f, [N, S, S if b > 55 else N, S if a < -55 else N], {1: pick.call()}))
-	_row(-56, 56, func(a, b, f): _b(a, -64, b, -50, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: pick.call()}))
+	_row(-56, 56, func(a, b, f):
+		var what: Dictionary = pick.call(); var r := Warehouse.RECT
+		if a < r.end.x and b > r.position.x: # the warehouse stands here; the next house along keeps what is left of its lot
+			if b <= r.end.x: bseed += 1; return
+			a = r.end.x + .02
+		_b(a, -64, b, -50, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: what}))
 	for s: float in [-1., 1.]:
 		if s > 0: _row(-56, 56, func(a, b, f): _b(a, 96, b, 110, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: pick.call()}))
 		else: _row(-56, 56, func(a, b, f): _b(a, -110, b, -96, f, [N, S, S if b > 55 else N, S if a < -55 else N], {1: pick.call()}))
@@ -312,7 +320,7 @@ func _furniture() -> void:
 	for s in [[-1, 33.55], [1, 46.45], [-1, -33.55], [1, -46.45]]:
 		for i in 12: var x := -52. + i * 6.6; if absf(x) > 6: _meter(Vector3(x, y, s[1]))
 	# rubbish
-	for c in [Vector3(-39, y, 30.9), Vector3(20.5, y, 30.8), Vector3(41, y, 30.8), Vector3(-26, y, -30.9), Vector3(-15, y, 49.2), Vector3(38, y, 49.2), Vector3(-60 + 3.2, y, 3), Vector3(-3.1, .02, 22), Vector3(3.2, .02, 18), Vector3(-3.1, .02, -12), Vector3(3.1, .02, 10), Vector3(-3, .02, -24), Vector3(47, y, -30.8), Vector3(25, .02, -5.5)]:
+	for c in [Vector3(-39, y, 30.9), Vector3(20.5, y, 30.8), Vector3(41, y, 30.8), Vector3(-26, y, -30.9), Vector3(-15, y, 49.2), Vector3(38, y, 49.2), Vector3(-60 + 3.2, y, 3), Vector3(-3.1, .02, 22), Vector3(3.2, .02, 18), Vector3(-3.1, .02, -12), Vector3(3.1, .02, 10), Vector3(-3, .02, -24), Vector3(47, y, -30.8), Vector3(28.4, .02, -8.2)]:
 		for i in rng.randi_range(4, 8): add_model("trashbag", Transform3D(R.call(rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(1.0, 1.55)), c + Vector3(rng.randf_range(-.9, .9), (0. if i < 5 else .42), rng.randf_range(-.35, .35))))
 		if rng.randf() < .7: add_model("cardboard_box_01", Transform3D(R.call(rng.randf() * TAU).scaled(Vector3.ONE * 1.3), c + Vector3(rng.randf_range(-1.3, 1.3), 0, .5)))
 	for c in [Vector3(-3.3, .02, 9), Vector3(3.3, .02, 24.5)]: _dumpster(c, 1. if c.x < 0 else -1.)
@@ -412,6 +420,7 @@ func _process(dt: float) -> void:
 	var on := fmod(t, 1.1) < .5; closure_mat.emission_energy_multiplier = 9. if on else .2
 	if absf(p.x) > EX - 140. or absf(p.z) > EZ - 140.: for l in closure_lights: l.light_energy = 5. if on else .3
 	if p.length() < 260.: for e in lights: if e.fx != "": flicker(e, t)
+	if p.distance_to(Vector3(14, 0, -63)) < 120.: for w: Place in [warehouse.outer, warehouse.low, warehouse.high]: for e in w.lights: if e.fx != "": flicker(e, t)
 	for k: Vector2i in cells: if absi(k.x - here.x) <= 1 and absi(k.y - here.y) <= 1: for e in cells[k].fx: flicker(e, t)
 
 func _notification(what: int) -> void: # the originals sit outside the scene, so they have to be freed by hand

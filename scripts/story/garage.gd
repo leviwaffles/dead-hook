@@ -1,12 +1,14 @@
 class_name Garage extends Node
 ## Kessler's garage in the tow yard: stolen cars worth keeping stand here, and cash turns into a better tow truck. All of it is saved.
 const DOOR := Vector3(21.0, 0.0, -4.1)
+const SIDE := 24.7                         # x of the walk-in door beside it
 const HALL := Rect2(4.4, -3.7, 35.2, 27.7)      # x and z of the hall behind the door
 const BAY := Vector2(3.32, 7.0)                 # width and depth of a marked space
 const BENCH := Vector3(12.6, 0.0, -2.2)
 const YARD := [Rect2(4.4, -29.6, 25.2, 25.2), Rect2(29.0, -13.8, 10.6, 9.4)]
 const YARD_ROOM := 14
 const SPACES := 16
+const ROOM := SPACES + Warehouse.BAYS     # the ones across the street included
 const BACK := 10                          # spaces along the back wall; three more stand against each side wall
 const SIDE_Z := 1.0                       # where the side rows begin
 const UPGRADES := {
@@ -30,7 +32,7 @@ func _ready() -> void:
 			e.at.z += 10.4
 		e.hall = 2
 		if not e.has("at") or e.at in used:
-			for i in SPACES:
+			for i in spaces():
 				if not Save.garage.any(func(o: Dictionary) -> bool: return o != e and o.has("at") and bay_of(o.at) == i):
 					e.at = bay(i)
 					e.yaw = bay_yaw(i)
@@ -48,6 +50,8 @@ func _ready() -> void:
 
 
 static func bay(i: int) -> Vector3:
+	if i >= SPACES:
+		return Warehouse.bay(i - SPACES)
 	if i < BACK:
 		return Vector3(HALL.get_center().x + (i + 0.5 - BACK * 0.5) * BAY.x, 0.0, HALL.end.y - BAY.y * 0.5)
 	var z := SIDE_Z + ((i - BACK) % 3 + 0.5) * BAY.x
@@ -56,14 +60,14 @@ static func bay(i: int) -> Vector3:
 
 ## The way a car faces to drive straight out of a space.
 static func bay_yaw(i: int) -> float:
-	return 0.0 if i < BACK else (-PI * 0.5 if i < BACK + 3 else PI * 0.5)
+	return PI if i >= SPACES else 0.0 if i < BACK else (-PI * 0.5 if i < BACK + 3 else PI * 0.5)
 
 
 ## Which space a place lies in, or -1.
 static func bay_of(at: Vector3) -> int:
-	if not inside(at):
+	if not inside(at) and not over_there(at):
 		return -1
-	for i in SPACES:
+	for i in ROOM:
 		var off := (at - bay(i)).rotated(Vector3.UP, -bay_yaw(i))
 		if absf(off.x) <= BAY.x * 0.5 and absf(off.z) <= BAY.y * 0.5 + 0.4:
 			return i
@@ -76,6 +80,16 @@ static func in_yard(at: Vector3, slack := 0.0) -> bool:
 
 static func inside(at: Vector3) -> bool:
 	return HALL.has_point(Vector2(at.x, at.z)) and at.y < 3.5
+
+
+## On the floor of the warehouse, once that is the player's.
+static func over_there(at: Vector3) -> bool:
+	return Hideout.owned() and Warehouse.inside(at) and not Warehouse.upstairs(at)
+
+
+## The spaces there are to park in now.
+static func spaces() -> int:
+	return ROOM if Hideout.data().own else SPACES
 
 
 func _stand(e: Dictionary) -> Vehicle:
@@ -343,7 +357,7 @@ func _physics_process(dt: float) -> void:
 			continue
 		var at: Vector3 = v.global_position
 		var still: bool = v.driver == null and v.ai == null and not v.hitched and v.linear_velocity.length() < 0.15
-		if inside(at):
+		if inside(at) or (over_there(at) and not v.is_police):
 			changed = _in_hall(v, still) or changed
 		else:
 			if v.has_meta("slot") and not v.get_meta("slot").out:
@@ -447,7 +461,7 @@ static func _write(e: Dictionary, v: Vehicle) -> void:
 	e.opts.age = v.visual.body.get_instance_shader_parameter("age")
 	e.hp = v.hp
 	e.hall = 2
-	e.at = Vector3(v.global_position.x, 0.0, v.global_position.z)
+	e.at = Vector3(v.global_position.x, Warehouse.LOW if over_there(v.global_position) else 0.0, v.global_position.z)
 	e.yaw = v.global_rotation.y
 
 
@@ -461,8 +475,8 @@ func refuses(v: Vehicle) -> String:
 		return "That's too long to keep in here"
 	if v.hp <= 0.0:
 		return "Nobody can save that one"
-	if Save.garage.size() >= SPACES:
-		return "All %d spaces belong to a car already" % SPACES
+	if Save.garage.size() >= spaces():
+		return "All %d spaces belong to a car already" % spaces()
 	return ""
 
 

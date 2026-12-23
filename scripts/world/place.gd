@@ -185,8 +185,9 @@ func back_yards(r: Rect2) -> void:
 	var n := maxi(2, roundi(r.size.x / 12.)); var mid := (a.y + b.y) * .5; var y := .10; var g := RandomNumberGenerator.new(); g.seed = int(a.x * 7. + a.y * 13.) + bseed
 	for i in n: for j in 2:
 		var x0 := lerpf(a.x, b.x, float(i) / n); var x1 := lerpf(a.x, b.x, float(i + 1) / n); var z0 := a.y if j == 0 else mid; var z1 := mid if j == 0 else b.y
-		late.quad(pave[g.randi() % 3], Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), Vector3(x0, y, z0)); if i > 0: late.box(ply, Vector3(x0 - .04, y, z0), Vector3(.08, 1.8, z1 - z0), Color.WHITE, 1)
+		late.quad(pave[g.randi() % 3], Vector3(x0, y, z1), Vector3(x1, y, z1), Vector3(x1, y, z0), Vector3(x0, y, z0)); if i > 0: late.box(ply, Vector3(x0 - .04, y, z0), Vector3(.08, 1.8, z1 - z0), Color.WHITE, 1 if not Warehouse.RECT.has_point(Vector2(x0, z1 - 1.)) else 63)
 		var what := g.randf(); var c := Vector3((x0 + x1) * .5 + g.randf_range(-1.5, 1.5), y, (z0 + z1) * .5 + g.randf_range(-1.5, 1.5))
+		if Warehouse.RECT.intersects(Rect2(x0, z0, x1 - x0, z1 - z0)): continue # the warehouse reaches back into these
 		if what < .35: late.rbox(tar, c + Vector3(-2., 0, -1.6), Vector3(4., 2.5, 3.2), .05) # shed or garage
 		elif what < .8: late.lathe(Mat.surf("wood", .8, Color(.20, .17, .14)), c, PackedVector2Array([Vector2(.2, 0), Vector2(.12, 4.), Vector2(.03, 7.)]), 7); for q in 5: var an := q * 1.26 + what * 9.; late.tube(Mat.surf("wood", .8, Color(.20, .17, .14)), PackedVector3Array([c + Vector3(0, 2.6 + q * .7, 0), c + Vector3(cos(an) * 1.6, 4.4 + q * .7, sin(an) * 1.6)]), .05, 4)
 	late.box(ply, Vector3(a.x, y, mid - .04), Vector3(r.size.x, 1.8, .08), Color.WHITE, 2)

@@ -1,0 +1,655 @@
+class_name Guests extends Node
+## Who is kept in the warehouse: which room, how they are, what they do all night, and what it brings down on the place.
+## Kept in Save.house.guests. The people themselves only stand there while the player is near.
+const CHAIR := 50                         # room numbers past the thirteen: the chair upstairs, and from FLOOR on the chairs downstairs
+const FLOOR := 100
+const PATROL := 0.45
+const WARNING := 0.70
+var h: Hideout
+var live := {}                            # id -> Npc
+var ways := {}                            # id -> {do, t, to}: what each of them is doing
+var noise_cd := 8.0
+var visit_cd := 160.0
+var visitor: Npc
+var asking := {}                          # who the visitor looks for
+var patrol_cd := 20.0
+var warned := false
+var raid := 0.0                           # seconds since the police turned up, 0 when they haven't
+var squad: Array = []
+var ups: Array = [true, true]             # which floors are drawn
+
+
+func _init(house: Hideout) -> void:
+	h = house
+
+
+static func list() -> Array:
+	return Hideout.data().guests
+
+
+static func by_id(id: int) -> Dictionary:
+	for g: Dictionary in list():
+		if int(g.id) == id:
+			return g
+	return {}
+
+
+static func free_room() -> int:
+	for i in Hideout.rooms():
+		if Hideout.guest_in(i).is_empty():
+			return i
+	return -1
+
+
+static func free_chair() -> int:
+	for i in Furnish.SPARE.size():
+		if Hideout.guest_in(FLOOR + i).is_empty():
+			return FLOOR + i
+	return -1
+
+
+## How much of what they do can be heard outside.
+static func quiet() -> float:
+	return pow(0.62, Hideout.fixed("walls"))
+
+
+func _physics_process(dt: float) -> void:
+	if not Game.playing() or not Hideout.owned():
+		return
+	if h.near:
+		for g: Dictionary in list():
+			if not live.has(int(g.id)) or not is_instance_valid(live[int(g.id)]):
+				_spawn(g)
+	elif not live.is_empty() and Game.player_pos().distance_to(Warehouse.at(14, 13)) > 95.0:
+		for id: int in live.keys():
+			if is_instance_valid(live[id]):
+				Game.world.crowd.npcs.erase(live[id])
+				live[id].queue_free()
+		live.clear()
+		ways.clear()
+	for id: int in live:
+		var n: Variant = live[id]
+		if is_instance_valid(n) and n.guest:
+			_live(by_id(id), n, dt)
+	if not h.m.roaming():
+		return
+	_noise(dt)
+	_visitors(dt)
+	_police(dt)
+	for g: Dictionary in list(): # half an hour until the plate is long forgotten
+		g.fed = maxf(0.0, float(g.fed) - dt / 1500.0)
+
+
+# ---------------------------------------------------------------- putting them somewhere
+
+func _spawn(g: Dictionary) -> Npc:
+	var look: Array = g.look.duplicate(true)
+	(look[1] as Dictionary).erase("umbrella")
+	var n := Game.world.crowd.spawn_at(look, "guest", seat_of(g))
+	n.voice = g.voice
+	n.set_meta("file", g)
+	_settle(n, g)
+	return n
+
+
+static func seat_of(g: Dictionary) -> Vector3:
+	var r := int(g.room)
+	if r >= FLOOR:
+		var c: Vector2 = Furnish.SPARE[clampi(r - FLOOR, 0, Furnish.SPARE.size() - 1)]
+		return Warehouse.at(c.x, c.y, Warehouse.LOW)
+	if r == CHAIR:
+		return Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y, Warehouse.HIGH)
+	return Warehouse.cell_mid(clampi(r, 0, 12))
+
+
+## From here on the room decides what they do.
+func _settle(n: Npc, g: Dictionary) -> void:
+	n.guest = true
+	n.keep = true
+	n.awake = false
+	n.lies_in = null
+	n.lies_at = ""
+	n.hold(false)
+	n.human.on_feet()
+	n.human.position = Vector3.ZERO
+	n.human.visible = true
+	n.state = Npc.S.DRIVE
+	n.car = null
+	n.collision_layer = 0
+	n.collision_mask = 0
+	n.tied = int(g.room) >= CHAIR
+	n.human.bind(n.tied)
+	n.global_position = seat_of(g)
+	n.reset_physics_interpolation()
+	live[int(g.id)] = n
+	ways[int(g.id)] = {"do": "", "t": 0.0, "to": n.global_position}
+	if int(g.room) >= CHAIR:
+		_sit(n, PI if int(g.room) == CHAIR else PI)
+
+
+## In a chair, hands behind the back of it.
+func _sit(n: Npc, yaw: float) -> void:
+	var u := n.human
+	n.facing = yaw
+	n.rotation.y = yaw
+	u.position = Vector3.ZERO
+	u.play("sit", 0.6, 0.0)
+	u.ap.advance(0.0)
+	u.pose.sit = 1.0
+	u.pose.lean = Vector3(-0.04, 0, 0)
+	var hip := u.root.transform * (u.sk.transform * u.sk.get_bone_global_pose(u.sk.find_bone("Bip01 Pelvis")).origin) if u.sk.get_parent() == u.root else u.to_local(u.bone_pos("Pelvis"))
+	u.position = Vector3(0, 0.55, 0.05) - hip
+	for s: String in ["L", "R"]:
+		var o := 1.0 if s == "R" else -1.0
+		u.arm(s, Vector3(o * 0.09, 0.62, 0.30) - u.position, 1.0, {"fist": 0.5, "dir": Vector3(-o * 0.3, -1, 0.1), "palm": Vector3(0, 0, -1), "pole": Vector3(o * 0.8, 0.2, 0.9)})
+
+
+func put(n: Npc, room: int) -> void:
+	var g := Folks.file(n)
+	var p := Game.world.player
+	if p.haul.who == n:
+		p.haul.who = null
+		p.haul.heave = -1.0
+	g.room = room
+	Hideout.data().out.erase(g)
+	if by_id(int(g.id)).is_empty():
+		list().append(g)
+	if not g.get("inside", false):
+		g.inside = true
+		Game.shout(n, Folks.say(g, "arrive"), 3.0)
+		Regulars.gone(g)
+	Hideout.data().missing = maxi(int(Hideout.data().missing), list().size())
+	_settle(n, g)
+	Sfx.at(Sfx.rand("bodyfall", 3), n.global_position, -9.0, 1.1, 4.0)
+	h.stuff.put("board")
+	h._floors()
+	Save.keep()
+
+
+## Out of the room or off the chair, over the shoulder.
+func fetch(g: Dictionary) -> void:
+	var n: Variant = live.get(int(g.id))
+	if not is_instance_valid(n):
+		return
+	n.guest = false
+	n.human.position = Vector3.ZERO
+	n.human.on_feet()
+	n.human.free_arm("L")
+	n.human.free_arm("R")
+	n.keep = false
+	n.tied = true
+	n.human.bind(true)
+	n.go_limp(randf_range(4.0, 9.0))
+	g.room = -1 # on the way; still one of ours until let go
+	live.erase(int(g.id))
+	ways.erase(int(g.id))
+	list().erase(g)
+	Hideout.data().out.append(g)
+	Game.world.player.haul.pick(n)
+	h.stuff.put("board")
+	h._floors()
+	Save.keep()
+
+
+## What somebody does once they are out. Far from here and treated well, they keep quiet.
+static func let_go(g: Dictionary, at: Vector3) -> void:
+	var d := Hideout.data()
+	list().erase(g)
+	d.out.erase(g)
+	var far := Vector2(at.x - Warehouse.X0 - 14.0, at.z - Warehouse.FRONT + 13.0).length() > 380.0
+	var quiet_ := 0.20 + (0.35 if far else 0.0) + float(g.mood) * 0.35 + (0.15 if float(g.fed) > 0.5 else -0.15) - (0.35 if g.kind in ["undercover", "costa"] else 0.0)
+	Regulars.back(g, quiet_ > 0.5)
+	if randf() < quiet_:
+		Game.notice.emit("%s won't tell anybody" % Folks.first(g))
+	else:
+		d.seen_in[g.wear] = minf(1.0, float(d.seen_in.get(g.wear, 0.0)) + 0.5)
+		Save.known = minf(1.0, Save.known + 0.10)
+		if int(g.nights) > 0 or bool(g.get("inside", false)):
+			d.trouble = minf(1.0, float(d.trouble) + (0.06 if far else 0.16))
+		Game.notice.emit("%s will describe you: %s%s" % [Folks.first(g), Closet.OUTFITS[g.wear].seen, ", and the warehouse" if not far else ""])
+	Game.stats.freed = int(Game.stats.get("freed", 0)) + 1
+	Save.keep()
+
+
+## Whoever was still tied up in a truck when the game was closed: the empty rooms first, and the rest got away.
+func bring_in() -> void:
+	for g: Dictionary in Hideout.data().out.duplicate():
+		var room := free_room() if Hideout.owned() else -1
+		if room < 0:
+			room = free_chair() if Hideout.owned() else -1
+		if room < 0:
+			let_go(g, Vector3(9999, 0, 0))
+			continue
+		g.room = room
+		g.inside = true
+		list().append(g)
+	Hideout.data().out.clear()
+
+
+func on_lift() -> Array:
+	return live.values().filter(func(n: Variant) -> bool: return is_instance_valid(n) and int(n.get_meta("file").room) == -2)
+
+
+# ---------------------------------------------------------------- what the player can do with them
+
+## True when it has the player's attention.
+func run(p: Player, dt: float) -> bool:
+	if h.m.crimes and h.m.crimes.active is CrimeShakedown:
+		return true
+	var up := Warehouse.upstairs(p.global_position)
+	var q := Warehouse.uv(p.global_position)
+	if is_instance_valid(p.haul.who):
+		return _place(p, up, q)
+	if p.haul.thing:
+		return false
+	var best := {}
+	var gap := 1.9
+	for g: Dictionary in list():
+		var n: Variant = live.get(int(g.id))
+		if not is_instance_valid(n) or absf(n.global_position.y - p.global_position.y) > 1.0:
+			continue
+		var to: Vector3 = n.global_position - p.global_position
+		to.y = 0.0
+		if to.length() < gap and to.normalized().dot(p.forward()) > 0.55 and (int(g.room) >= CHAIR or Warehouse.cell(int(g.room)).grow(0.05).has_point(q)):
+			gap = to.length()
+			best = g
+	if best.is_empty():
+		return false
+	var hungry := float(best.fed) < 0.6 and int(Hideout.data().food) > 0
+	var chair := int(best.room) == CHAIR
+	p.haul.shuts = true # the other key belongs to this now
+	p.prompt = "Pick %s up. %s to %s" % [Folks.first(best), Controls.label("shove"), "talk" if chair else "feed them" if hungry else "see how they are"]
+	p.prompt_action = "interact"
+	if Input.is_action_just_pressed("interact"):
+		fetch(best)
+	elif Input.is_action_just_pressed("shove"):
+		if chair:
+			shake(best)
+		elif hungry:
+			feed(best)
+		else:
+			person_page(best)
+	return true
+
+
+func _place(p: Player, up: bool, q: Vector2) -> bool:
+	var n := p.haul.who
+	if n == null or p.haul.lift < 1.0 or p.haul.heave >= 0.0:
+		return false
+	var room := -1
+	var words := ""
+	if up:
+		for i in Hideout.rooms():
+			if Warehouse.cell(i).grow(-0.1).has_point(q) and Hideout.guest_in(i).is_empty():
+				room = i
+				words = "Leave them in room %d" % (i + 1)
+		if q.distance_to(Furnish.CHAIR) < 1.7 and Hideout.guest_in(CHAIR).is_empty():
+			room = CHAIR
+			words = "Sit them on the chair"
+	else:
+		for i in Furnish.SPARE.size():
+			if q.distance_to(Furnish.SPARE[i]) < 1.3 and Hideout.guest_in(FLOOR + i).is_empty():
+				room = FLOOR + i
+				words = "Sit them on the chair. There is a free room upstairs" if free_room() >= 0 else "Sit them on the chair"
+	if room < 0:
+		return false
+	p.prompt = words
+	p.prompt_action = "interact"
+	if Input.is_action_just_pressed("interact"):
+		put(n, room)
+		if room == CHAIR:
+			shake(n.get_meta("file"))
+	return true
+
+
+func feed(g: Dictionary) -> void:
+	var d := Hideout.data()
+	d.food = maxi(0, int(d.food) - 1)
+	g.fed = 1.0
+	g.mood = minf(1.0, float(g.mood) + 0.12)
+	Save.keep()
+	var n: Variant = live.get(int(g.id))
+	if is_instance_valid(n):
+		Game.shout(n, Folks.ALL.food_in.pick_random(), 2.4)
+
+
+func shake(g: Dictionary) -> void:
+	if h.m.crimes:
+		h.m.crimes.begin("shakedown", {"guest": g})
+
+
+func person_page(g: Dictionary) -> void:
+	Hideout.page(g.name, _about(g), [["Room %d" % (int(g.room) + 1) if int(g.room) < CHAIR else "On a chair", null]] + told_rows(g))
+
+
+static func _about(g: Dictionary) -> String:
+	return "%s. %s" % [str(Folks.KINDS[g.kind].about).capitalize(), Folks.mood_word(g).capitalize()]
+
+
+static func told_rows(g: Dictionary) -> Array:
+	var rows := []
+	rows.append(["Told so far: %s" % (", ".join(g.told) if not g.told.is_empty() else "nothing"), null])
+	rows.append(["Still worth: %s" % Folks.worth_word(g), null])
+	return rows
+
+
+func board_page() -> void:
+	var rows := []
+	for i in 13:
+		var g := Hideout.guest_in(i)
+		if g.is_empty():
+			rows.append(["%d   %s" % [i + 1, "empty" if i < Hideout.rooms() else "boarded up"], null])
+		else:
+			rows.append(["%d   %s, %s. %s. Told: %s. Still worth: %s" % [i + 1, g.name, Folks.KINDS[g.kind].about, Folks.mood_word(g), ", ".join(g.told) if not g.told.is_empty() else "nothing", Folks.worth_word(g)], null])
+	for g: Dictionary in list():
+		if int(g.room) >= CHAIR:
+			rows.append(["Chair   %s, %s" % [g.name, Folks.KINDS[g.kind].about], null])
+	var t := float(Hideout.data().trouble)
+	Hideout.page("The rooms", "%d people. %s" % [list().size(), "Nobody is looking at this place" if t < PATROL else "Patrol cars pass more often than they used to" if t < WARNING else "They are about to come in. Empty the rooms, or be gone"], rows)
+
+
+# ---------------------------------------------------------------- what they do all night
+
+func show_floors(ground: bool, upper: bool) -> void:
+	ups = [ground, upper]
+
+
+func _live(g: Dictionary, n: Npc, dt: float) -> void:
+	if g.is_empty():
+		return
+	var room := int(g.room)
+	n.visible = _in_sight(room)
+	n.process_mode = Node.PROCESS_MODE_INHERIT if n.visible else Node.PROCESS_MODE_DISABLED
+	if room >= CHAIR:
+		if n.visible and room >= FLOOR:
+			n.human.pose.head_look = n.human.pose.head_look.lerp(Vector2(0.05, sin(Time.get_ticks_msec() * 0.0004 + room) * 0.6), dt)
+		return
+	var w: Dictionary = ways[int(g.id)]
+	w.t -= dt
+	var r := Warehouse.cell(room).grow(-0.75)
+	if w.t <= 0.0:
+		_next(g, n, w, r)
+	if w.do != "pace":
+		return
+	var to: Vector3 = w.to - n.global_position
+	to.y = 0.0
+	if to.length() < 0.12:
+		w.to = _spot(r, room)
+		return
+	n.facing = lerp_angle(n.facing, atan2(-to.x, -to.z), 1.0 - exp(-dt * 6.0))
+	n.rotation.y = n.facing
+	n.global_position += to.limit_length(0.85 * dt)
+	if n.visible:
+		n._gait(0.85)
+
+
+func _spot(r: Rect2, room: int) -> Vector3:
+	var v := lerpf(r.position.y, r.end.y - 1.6, randf()) if room < 5 else lerpf(r.position.y + 1.6, r.end.y, randf()) # clear of the bed
+	return Warehouse.at(lerpf(r.position.x + 0.45, r.end.x, randf()), v, Warehouse.HIGH)
+
+
+func _next(g: Dictionary, n: Npc, w: Dictionary, r: Rect2) -> void:
+	var room := int(g.room)
+	var was: String = w.do
+	var pick: Array = ["pace", "pace", "sleep", "stand", "stand", "knock"]
+	if float(g.fed) < 0.3:
+		pick = ["pace", "knock", "knock", "stand"]
+	elif float(g.mood) < 0.25:
+		pick = ["pace", "stand", "sleep"]
+	w.do = pick.pick_random()
+	w.t = randf_range(9.0, 20.0)
+	if was == "sleep":
+		n.human.on_feet()
+		n.global_position = _spot(r, room)
+	n.human.free_arm("L")
+	n.human.free_arm("R")
+	var door: Array = Warehouse.cell_door(room)
+	var c: Vector2 = door[0]
+	match w.do:
+		"pace":
+			w.to = _spot(r, room)
+		"sleep":
+			w.t = randf_range(30.0, 60.0)
+			var q := Warehouse.cell(room)
+			var v := q.end.y - 1.10 if room < 5 else q.position.y + 1.05
+			n.global_position = Warehouse.at(q.position.x + 0.52, v, Warehouse.HIGH)
+			n.rotation.y = 0.0
+			n.human.lie(n, Limp.build(n.human.sk, Limp.sided(n.human.sk, Limp.flat(Vector3(0, 0.24 if Hideout.fixed("cots") == 0 else 0.57, 0.02), room % 3, false))))
+		"knock":
+			w.t = randf_range(3.0, 6.0)
+			n.global_position = Warehouse.at(c.x + 0.1, c.y - float(door[1]) * 0.55, Warehouse.HIGH)
+			n.facing = 0.0 if room >= 5 else PI
+			n.facing += PI if room >= 5 else 0.0
+			n.rotation.y = n.facing
+			n.human.play("angry")
+			_speak(g, n, true)
+		_:
+			n.human.play("look" if randf() < 0.5 else "idle")
+			if randf() < 0.5:
+				_speak(g, n, false)
+
+
+func _speak(g: Dictionary, n: Npc, loud: bool) -> void:
+	if loud:
+		for i in 3:
+			Sfx.at("block_%d" % (i % 3), n.global_position + Vector3.UP * 1.3, -8.0, 0.7, 4.0, i * 0.24)
+	if n.dist_to_player() > 13.0 or absf(n.global_position.y - Game.player_pos().y) > 2.0 or noise_cd > 0.0:
+		return
+	noise_cd = randf_range(9.0, 16.0)
+	Game.shout(n, Folks.say(g, "hungry") if float(g.fed) < 0.3 else Folks.say(g, "knock") if loud or randf() < 0.5 else Folks.say(g, "wall"), 2.6)
+
+
+## Whoever sits behind a shut door need not be drawn.
+func _in_sight(room: int) -> bool:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return false
+	if room >= FLOOR:
+		return ups[0]
+	if not ups[1]:
+		return false
+	var q := Warehouse.uv(cam.global_position)
+	if room == CHAIR:
+		return Warehouse.SHAKE.grow(0.2).has_point(q) or (h.w.doors.shake as WalkDoor).amount > 0.0
+	if Warehouse.cell(room).grow(0.15).has_point(q) or (h.w.doors["cell%d" % room] as WalkDoor).amount > 0.0:
+		return true
+	return q.distance_to((Warehouse.cell_door(room)[0] as Vector2)) < 3.0 # through the bars
+
+
+# ---------------------------------------------------------------- what it brings
+
+func _noise(dt: float) -> void:
+	noise_cd -= dt
+	var d := Hideout.data()
+	var loud := 0.0
+	for g: Dictionary in list():
+		loud += (2.4 if float(g.fed) < 0.3 else 0.8) * (0.3 if int(g.room) < 0 else 1.0)
+	loud *= quiet()
+	var crowd := maxf(0.0, list().size() - 2) * 0.5
+	d.trouble = clampf(float(d.trouble) + dt * ((loud + crowd) / 13000.0 - (1.0 / 1800.0 if list().size() < 3 else 0.0)), 0.0, 1.0)
+
+
+func _visitors(dt: float) -> void:
+	if is_instance_valid(visitor):
+		if visitor.state not in [Npc.S.WAIT, Npc.S.WALK] or visitor.dist_to_player() > 80.0:
+			visitor.keep = false
+			visitor.role = "ped"
+			visitor = null
+			return
+		var p := Game.world.player
+		if visitor.get_meta("t") > 0.0:
+			visitor.set_meta("t", visitor.get_meta("t") - dt)
+			if visitor.get_meta("t") <= 0.0: # nobody spoke to them
+				Hideout.data().trouble = minf(1.0, float(Hideout.data().trouble) + 0.08)
+				Game.notice.emit("Whoever was at the door has gone to find a policeman")
+				_send_off()
+				return
+		if p.car == null and visitor.dist_to_player() < 2.4 and p.haul.who == null and p.can_act():
+			p.prompt = "Say you haven't seen them"
+			p.prompt_action = "interact"
+			if Input.is_action_just_pressed("interact"):
+				if randf() < 0.7 - float(Hideout.data().seen_in.get(Hideout.data().wear, 0.0)) * 0.4:
+					Game.notice.emit("They believed you. Or they were tired")
+				else:
+					Hideout.data().trouble = minf(1.0, float(Hideout.data().trouble) + 0.05)
+					Game.notice.emit("They didn't believe you")
+				_send_off()
+		return
+	visit_cd -= dt
+	if visit_cd > 0.0 or list().is_empty() or not h.m.roaming() or Game.wanted > 0:
+		return
+	visit_cd = randf_range(170.0, 300.0)
+	if Game.player_pos().distance_to(Warehouse.at(18, 0)) > 70.0:
+		return
+	asking = list().pick_random()
+	visitor = Game.world.crowd.spawn_at(Crowd.LOOKS.pick_random(), "mate", Warehouse.at(Warehouse.SIDE + 1.6, -1.6, 0.15))
+	visitor.keep = true
+	visitor.state = Npc.S.WAIT
+	visitor.timer = 1e9
+	visitor.set_meta("t", 45.0)
+	visitor.facing = PI
+	visitor.rotation.y = PI
+	Sfx.at("block_1", Warehouse.at(Warehouse.SIDE, 0, 1.4), 0.0, 0.7, 9.0)
+	Game.shout(visitor, (Folks.ALL.asking.pick_random() as String) % Folks.first(asking), 3.4)
+	Game.notice.emit("Somebody is knocking at the front door")
+
+
+func _send_off() -> void:
+	visitor.keep = false
+	visitor.role = "ped"
+	visitor.state = Npc.S.WALK
+	Game.world.crowd.nearest_goal(visitor)
+	visitor = null
+
+
+func _police(dt: float) -> void:
+	var d := Hideout.data()
+	if raid > 0.0:
+		_raid(dt)
+		return
+	var t := float(d.trouble)
+	if t < WARNING - 0.1:
+		warned = false
+	elif t >= WARNING and not warned:
+		warned = true
+		Game.notice.emit("They are watching the warehouse. Let some people go, or the police will come in")
+	if list().is_empty() or not h.m.roaming():
+		return
+	patrol_cd -= dt
+	if t > PATROL and patrol_cd <= 0.0 and Game.wanted == 0 and h.near:
+		patrol_cd = 90.0
+		var u := Game.world.police.spawn_unit(55.0, "marked")
+		if u:
+			(u.ai as PoliceDriver).curious = 24.0
+			u.police_lights = false
+			Game.notice.emit("A patrol car is passing the warehouse, slowly")
+	if t >= 1.0:
+		start_raid()
+
+
+## They come in at the bottom. There is as much time as the locks give.
+func start_raid() -> void:
+	raid = 0.001
+	squad.clear()
+	if not Warehouse.inside(Game.player_pos()):
+		Game.notice.emit("The police went through the warehouse. The rooms are empty" if Game.player_pos().distance_to(Warehouse.at(14, 13)) > 90.0 else "The police are going into the warehouse")
+	else:
+		Game.say("RADIO", "Units at the old cold storage on Mercer. Going in.", 3.4)
+		Game.notice.emit("A raid. They are at the front door. Get out over the roof")
+	for i in 3:
+		Sfx.at("siren_wail", Warehouse.at(16, -9, 1), -2.0, 0.95, 18.0, i * 1.7)
+
+
+func _raid(dt: float) -> void:
+	var before := raid
+	raid += dt
+	var in_ := 16.0 + 11.0 * Hideout.fixed("locks")
+	if int(before / 1.6) != int(raid / 1.6) and raid < in_:
+		Sfx.at("crash_%d" % (randi() % 4), Warehouse.at(Warehouse.SIDE, 0, 1.2), -7.0, 0.6, 8.0)
+	if before < in_ and raid >= in_:
+		(h.w.doors.front as WalkDoor).swing(-1.0)
+		(h.w.doors.front as WalkDoor).held = true
+		if h.near:
+			for i in 4:
+				var n := Game.world.crowd.spawn_at(Crowd.COP, "cop", Warehouse.at(Warehouse.SIDE + (i % 2) * 0.6 - 0.3, 0.9 + i * 0.7, Warehouse.LOW + 0.05))
+				n.keep = true
+				n.set_meta("way", [Vector3(20.3, 3.0, 0), Vector3(3.0, 2.4, 0), Vector3(1.1, 3.4, 0), Vector3(1.1, 12.3, 1), Vector3(9.0, 11.8, 1), Vector3(13.7, 10.0, 1), Vector3(13.7, 3.0, 1)])
+				n.state = Npc.S.WALK
+				n.pace = 3.6
+				squad.append(n)
+			if Warehouse.inside(Game.player_pos()):
+				Game.set_wanted(maxi(2, Game.wanted))
+	for n: Variant in squad:
+		if is_instance_valid(n) and n.state in [Npc.S.WALK, Npc.S.WAIT]:
+			_storm(n)
+	if raid > in_ + 14.0 and before <= in_ + 14.0:
+		_free_all()
+	if raid > in_ + 40.0 or (raid > in_ + 15.0 and squad.is_empty()):
+		raid = 0.0
+		for n: Variant in squad:
+			if is_instance_valid(n):
+				n.keep = false
+		squad.clear()
+		(h.w.doors.front as WalkDoor).shut()
+
+
+## Up the stairs, one after the other; whoever sees the player goes for them.
+func _storm(n: Npc) -> void:
+	var way: Array = n.get_meta("way")
+	if n.dist_to_player() < 9.0 and absf(n.global_position.y - Game.player_pos().y) < 1.0 and Game.wanted > 0:
+		n.state = Npc.S.PURSUE
+		return
+	if way.is_empty():
+		n.state = Npc.S.WAIT
+		n.timer = 1.0
+		return
+	var q: Vector3 = way[0]
+	var at := Warehouse.at(q.x, q.y, n.global_position.y)
+	for name_: String in ["stair"]:
+		var d: WalkDoor = h.w.doors[name_]
+		if not d.open and d.global_position.distance_to(n.global_position) < 1.6:
+			d.swing(1.0)
+	n.state = Npc.S.WALK
+	n.goal = at
+	if Vector2(at.x - n.global_position.x, at.z - n.global_position.z).length() < 0.95:
+		way.pop_front()
+
+
+func _free_all() -> void:
+	var n := list().size()
+	for g: Dictionary in list().duplicate():
+		Regulars.back(g, false)
+		var who: Variant = live.get(int(g.id))
+		if is_instance_valid(who):
+			Game.world.crowd.npcs.erase(who)
+			who.queue_free()
+	list().clear()
+	live.clear()
+	ways.clear()
+	Hideout.data().trouble = 0.15
+	Save.known = minf(1.0, Save.known + 0.25)
+	Game.stats.raids = int(Game.stats.get("raids", 0)) + 1
+	h.stuff.put("board")
+	h._floors()
+	Save.keep()
+	if n > 0:
+		Game.notice.emit("The police freed %d people. Everything else is still here" % n)
+
+
+## Another night in here: they get hungrier, and a bit more used to it.
+func next_night() -> void:
+	for g: Dictionary in list():
+		g.nights = int(g.nights) + 1
+		g.tired = 0
+		g.fed = maxf(0.0, float(g.fed) - 0.45)
+		g.mood = clampf(float(g.mood) + (0.05 if float(g.fed) > 0.4 else -0.15), 0.0, 1.0)
+	Hideout.data().trouble = clampf(float(Hideout.data().trouble) + list().size() * 0.018 * (0.5 + quiet() * 0.5) - (0.12 if list().size() < 3 else 0.0), 0.0, 1.0)
+	Save.keep()
+
+
+## Who has to be moved before the player can sleep.
+static func waiting() -> Dictionary:
+	for g: Dictionary in list():
+		if int(g.room) >= CHAIR:
+			return g
+	return {}

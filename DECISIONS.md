@@ -174,3 +174,10 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **Gamepad**: bound, but never tried with a real one.
 - **Clocks, chases, mouse sensitivity and difficulty** may need adjusting.
 - **Full screen on your monitor**: tests ran in a hidden window, so the normal start in full screen has not been seen.
+
+## Version 3.0.0: the warehouse
+
+- The brief is in `.cache/BRIEF_3.0.md` (not in the repository). It is built on 2.0.0 (`bdffbe0`), part by part, one commit each.
+- The warehouse stands across W 94 St from the yard gate, 28 x 26 m, two floors and a roof. Its big door lies between two parking meters and opposite the gate, so the tow truck drives straight across.
+- Upstairs the back 16 of 26 m (61.5%) hold the 13 rooms, the shakedown room and their corridors; the front 10 m (38.5%) are the hideout.
+- Its vehicle spaces are extra garage spaces, numbered after the sixteen in the yard, so parking, saving, repairs and wrecks work through the code that was already there.

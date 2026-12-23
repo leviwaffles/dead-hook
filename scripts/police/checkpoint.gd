@@ -349,7 +349,7 @@ func _search(p: Player, v: Vehicle, dt: float) -> void:
 		if timer - dt < 3.0:
 			p.haul.open_part(c, "trunk", true)
 		if not p.haul._aboard(c, "back").is_empty():
-			found = "people"
+			found = "tied" if p.haul._aboard(c, "back").any(func(n: Npc) -> bool: return n.tied) else "people"
 		elif p.haul._things(c, "back").any(func(j: Junk) -> bool: return j.hot):
 			found = "goods"
 	if timer < 4.4:
@@ -368,8 +368,10 @@ static func trouble(v: Vehicle) -> String:
 		if c == null:
 			continue
 		for where: String in ["bed", "seat", "front"]:
+			if where == "bed" and Tarp.on(c):
+				continue
 			if not h._aboard(c, where).is_empty():
-				return "people"
+				return "tied" if h._aboard(c, where).any(func(n: Npc) -> bool: return n.tied) else "people"
 			if h._things(c, where).any(func(j: Junk) -> bool: return j.hot):
 				return "goods"
 		if u.board.get(c.get_instance_id(), -1) == c.plate or (c.has_meta("hot") and c.get_meta("hot") == c.plate):
@@ -449,13 +451,13 @@ func _break_up(what: String) -> void:
 	spent = true
 	state = "over"
 	caught.emit(what)
-	var level := 2
+	var level := 3 if what == "tied" else 2
 	Game.set_wanted(maxi(level, Game.wanted))
 	police.last_seen = Game.player_pos()
 	police.known = Game.player().car.get_instance_id() if Game.player().car else 0
 	police.known_plate = Game.player().car.plate if Game.player().car else 0
 	if what != "":
-		Game.notice.emit({"ran": "You ran a checkpoint", "people": "He saw who you have back there", "goods": "He found the goods", "car": "They were looking for that car", "ours": "These two work for Costa"}[what])
+		Game.notice.emit({"ran": "You ran a checkpoint", "people": "He saw who you have back there", "tied": "He saw the rope", "goods": "He found the goods", "car": "They were looking for that car", "ours": "These two work for Costa"}[what])
 	if torch:
 		torch.rotation = Vector3(-0.2, 0, 0)
 	var first := true

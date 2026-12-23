@@ -46,6 +46,14 @@ func run(dt: float) -> bool:
 				_fling()
 			return true
 		p.prompt = (_load_words(to) if not to.is_empty() else "Put down") + ". %s to throw" % Controls.label("punch")
+		if who.tied and to.is_empty():
+			p.prompt += ", %s to let them go" % Controls.label("shove")
+			shuts = true
+			if lift >= 1.0 and Input.is_action_just_pressed("shove"):
+				var free := who
+				drop()
+				Grab.let_go(free)
+				return true
 		if lift >= 1.0 and Input.is_action_just_pressed("punch"):
 			heave = 0.0
 			Sfx.voice("effort", Player.VOICE, p.global_position + Vector3.UP * 1.5, -8.0)
@@ -61,10 +69,36 @@ func run(dt: float) -> bool:
 		return false
 	var n := _nearest()
 	var at := _spot()
-	if n:
-		p.prompt = "Pick up"
+	var bed: bool = not at.is_empty() and at.where == "bed" and at.node is Vehicle
+	if bed and Tarp.on(at.node):
+		p.prompt = "Take the tarp off"
 		if Input.is_action_just_pressed("interact"):
-			pick(n)
+			Tarp.off(at.node)
+		return true
+	var cover: bool = bed and Tarp.wanted(at.node)
+	if n:
+		var knot: bool = not n.tied and Grab.allowed() and Grab.rope() > 0
+		p.prompt = "Pick up" + (". Hold to tie" if knot else "")
+		shuts = n.tied or cover
+		if cover:
+			p.prompt += ". %s to cover them" % Controls.label("shove")
+		elif n.tied:
+			p.prompt += ". %s to let them go" % Controls.label("shove")
+		if Input.is_action_just_pressed("interact"):
+			if knot:
+				p.grab.start_knot(n)
+			else:
+				pick(n)
+		elif shuts and Input.is_action_just_pressed("shove"):
+			if cover:
+				Tarp.put(at.node)
+			else:
+				Grab.let_go(n)
+		return true
+	if cover:
+		p.prompt = "Cover it with a tarp"
+		if Input.is_action_just_pressed("interact"):
+			Tarp.put(at.node)
 		return true
 	looked -= dt
 	if looked <= 0.0:
@@ -300,6 +334,8 @@ func take_in(v: Vehicle, j: Junk) -> bool:
 
 
 func _put_in(at: Dictionary, room: Dictionary, j: Junk) -> void:
+	if at.node is Vehicle:
+		Tarp.off(at.node)
 	j.hold(at.node)
 	j.lies_in = at.node
 	j.lies_at = at.where
@@ -407,7 +443,7 @@ func _nearest() -> Npc:
 	var score := 0.80
 	var eye := p.cam.eye
 	for n in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.awake or not n.human.visible or n.human.rag.is_empty() or n.lies_at in ["back", "seat", "front"]:
+		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.guest or (n.awake and not n.tied) or (n.lies_at == "bed" and Tarp.on(n.lies_in)) or not n.human.visible or n.human.rag.is_empty() or n.lies_at in ["back", "seat", "front"]:
 			continue
 		var at := n.lying_at()
 		if Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() > REACH or absf(at.y - p.global_position.y) > 1.6:
@@ -613,6 +649,8 @@ func _load_words(at: Dictionary) -> String:
 
 func pick(n: Npc) -> void:
 	who = n
+	if n.lies_in is Vehicle:
+		Tarp.off(n.lies_in)
 	laying = laying.filter(func(e: Dictionary) -> bool: return e.get("who") != n)
 	_place_anchor()
 	var now := n.human.parts_in(anchor.global_transform)
@@ -643,7 +681,15 @@ func _process(dt: float) -> void:
 			var k := clampf(heave / HEAVE, 0.0, 1.0)
 			to.hip += Vector3(-0.10, -0.14, 0.18) * sin(minf(1.0, k * 1.8) * PI) + Vector3(-0.14, 0.24, -0.62) * smoothstep(0.45, 1.0, k)
 			to = Limp.turned(to, -0.9 * smoothstep(0.35, 1.0, k))
-		who.human.pose.in_frame = Limp.build(who.human.sk, Limp.blend(from, Limp.sided(who.human.sk, to), smoothstep(0.0, 1.0, lift)))
+		to = Limp.sided(who.human.sk, to)
+		if who.tied:
+			to = Limp.bound(who.human.sk, to, 0.02)
+			if who.awake: # wriggles
+				var tk := Time.get_ticks_msec() * 0.001
+				to.hip += Vector3(sin(tk * 7.0) * 0.012, absf(sin(tk * 5.3)) * 0.015, 0)
+				for q: String in ["Lc", "Rc"]:
+					to[q] = ((to[q] as Vector3).normalized() + Vector3(0, 0, sin(tk * 8.0) * 0.35)).normalized()
+		who.human.pose.in_frame = Limp.build(who.human.sk, Limp.blend(from, to, smoothstep(0.0, 1.0, lift)))
 	if thing and is_instance_valid(thing):
 		_place_anchor()
 		var own := not p.cam.outside()
@@ -750,6 +796,8 @@ func _load(at: Dictionary) -> void:
 func _lay(n: Npc, at: Dictionary, no: int) -> void:
 	var v: Node3D = at.node
 	n.hold(true)
+	if v is Vehicle:
+		Tarp.off(v)
 	n.lies_in = v
 	n.lies_at = at.where
 	n.lies_no = no
@@ -804,4 +852,6 @@ static func pose_at(n: Npc, e: Dictionary, no: int) -> Dictionary:
 		for k: String in ["u", "f", "t", "c"]:
 			pose["L" + k] = was["R" + k]
 			pose["R" + k] = was["L" + k]
+	if n.tied:
+		return Limp.turned(Limp.bound(n.human.sk, Limp.sided(n.human.sk, pose)), float(e.yaw))
 	return Limp.turned(Limp.sided(n.human.sk, pose), float(e.yaw) + (randf_range(-0.07, 0.07) if e.how == "flat" else 0.0))

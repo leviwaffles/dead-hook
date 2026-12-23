@@ -5,7 +5,7 @@ const ALLEY := 0.35                       # what the garage pays for a stolen ca
 const COOL := 1.0 / 2100.0                # heat lost each second: gone after 35 minutes
 const STIR := 0.40                        # heat from one job
 const NIGHT := 600.0                      # seconds between payments from the blocks
-const PAYS := {"scam": 150, "protection": 150, "insurance": 250, "chop": 400, "rip": 490, "getaway": 640, "hijack": 880, "armored": 1500, "smuggle": 330}
+const PAYS := {"scam": 150, "protection": 150, "insurance": 250, "chop": 400, "rip": 490, "getaway": 640, "hijack": 880, "armored": 1500, "smuggle": 330, "shakedown": 180}
 const TALK := {
 	"insurance": ["MAN IN A HURRY", "I have a car. I'd like not to have a car."],
 	"getaway": ["MAN WITH A PLAN", "You drive? You look like you drive."],
@@ -308,12 +308,21 @@ func begin(kind: String, o: Dictionary, s := {}) -> Crime:
 func _paid() -> void:
 	var c := active
 	var s: Dictionary = c.get_meta("spot", {})
-	var amount := roundi(c.pay * (worth(c.kind) if c.kind not in ["scam", "protection", "chop"] else 1.0) / 5.0) * 5
+	var amount := roundi(c.pay * (worth(c.kind) if c.kind not in ["scam", "protection", "chop", "shakedown"] else 1.0) / 5.0) * 5
+	var tip := Tips.boost(c.kind) if not c.story else {}
+	if not tip.is_empty():
+		amount = roundi(amount * (0.7 if tip.lie else 1.6) / 5.0) * 5
+		c.note += " %s was %s." % [str(tip.from).get_slice(" ", 0), "lying about it" if tip.lie else "right"]
+		if tip.lie and Game.wanted < 3:
+			m._alert(Game.wanted + 1)
+		Tips.done(tip)
+	Newspaper.note("crime", {"kind": c.kind})
 	if c.kind == "armored":
 		rest = 900.0
 	active = null
 	c.quit()
-	warm(c.kind)
+	if c.kind != "shakedown":
+		warm(c.kind)
 	Game.stats.crimes += 1
 	if amount > 0:
 		Save.earn(amount)

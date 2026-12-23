@@ -301,6 +301,13 @@ func _process(dt: float) -> void:
 		if n.state == Npc.S.DRIVE or n.keep or (n.held and (n.lies_in == null or n.lies_in == Game.player().car)):
 			continue
 		var gap := player_gap(n.global_position)
+		if n.tied: # somebody finds them, sooner or later
+			if gap > 170.0 and n.lies_in != Game.world.traffic.tow and n.lies_in != Game.world.traffic.spare:
+				if n.has_meta("file"):
+					Guests.let_go(n.get_meta("file"), n.lying_at())
+				npcs.erase(n)
+				n.queue_free()
+			continue
 		var limit := 45.0 if n.state == Npc.S.DOWN else 90.0
 		if gap > limit and not _visible(n.global_position) and n.role != "cop":
 			npcs.erase(n)

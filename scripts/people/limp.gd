@@ -164,6 +164,23 @@ static func on_seat(hip: Vector3, way: int) -> Dictionary:
 	return p
 
 
+## The same pose with the hands tied together, and the feet. ahead: how far the hands are held in front of the body.
+static func bound(sk: Skeleton3D, p: Dictionary, ahead := 0.32) -> Dictionary:
+	var out := p.duplicate()
+	var left := _axes(p.spine, p.front) * (_rest(sk, "L UpperArm").origin - _rest(sk, "R UpperArm").origin).normalized()
+	var f := (p.front as Vector3).normalized() * ahead
+	var u := (((p.Lu as Vector3).normalized() + (p.Ru as Vector3).normalized()) * 0.5 + (p.spine as Vector3) * -0.02).normalized()
+	var d := (((p.Lf as Vector3).normalized() + (p.Rf as Vector3).normalized()) * 0.5 + (p.spine as Vector3) * -0.02).normalized()
+	var t := ((p.Lt as Vector3).normalized() + (p.Rt as Vector3).normalized()).normalized()
+	var c := ((p.Lc as Vector3).normalized() + (p.Rc as Vector3).normalized()).normalized()
+	for s: Array in [["L", 1.0], ["R", -1.0]]:
+		out[s[0] + "u"] = (u + f * 0.8).normalized()
+		out[s[0] + "f"] = (d * 0.78 + f - left * 0.60 * float(s[1])).normalized()
+		out[s[0] + "t"] = (t - left * 0.06 * float(s[1])).normalized()
+		out[s[0] + "c"] = (c - left * 0.02 * float(s[1])).normalized()
+	return out
+
+
 ## Points of a built pose that stick out furthest, each with the room it takes: [place, half its thickness, what turns it, where that hangs from].
 static func _tips(sk: Skeleton3D, p: Dictionary, at: Dictionary) -> Array:
 	var size := sk.global_transform.basis.get_scale().x

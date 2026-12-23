@@ -51,6 +51,7 @@ var body_yaw := 0.0
 var numb := 0.0             # a drink takes the edge off for a while
 var haul: Haul              # someone over the shoulder
 var plates: Plates
+var grab: Grab
 var handles: Handles
 var armed := false          # the crowbar is out
 var click_used := false     # this press of the mouse went to a handle, not to a punch
@@ -90,6 +91,8 @@ func setup() -> void:
 	body.pose.hide_head = true
 	haul = Haul.new(self)
 	add_child(haul)
+	grab = Grab.new(self)
+	add_child(grab)
 	plates = Plates.new(self)
 	add_child(plates)
 	handles = Handles.new()
@@ -99,6 +102,25 @@ func setup() -> void:
 	cam.player = self
 	add_child(cam)
 	cam.make_current()
+
+
+## Other clothes: the same man in another model.
+var worn: Array = []
+func dress(model: String, opts: Dictionary) -> void:
+	if worn == [model, opts] or state != State.FOOT:
+		return
+	worn = [model, opts]
+	var was := body
+	body = Human.new()
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	add_child(body)
+	body.top_level = true
+	body.setup(model, opts)
+	body.global_transform = was.global_transform
+	body.pose.hide_head = was.pose.hide_head
+	moves = Brawler.new(body)
+	hand_at.clear()
+	was.queue_free()
 
 
 func where() -> Vector3:
@@ -148,18 +170,25 @@ func _physics_process(dt: float) -> void:
 			if click_used and not Input.is_action_pressed("punch"):
 				click_used = false
 			var clicked := handles.run()
-			if haul.who == null and haul.thing == null and not clicked and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")):
+			if haul.who == null and haul.thing == null and not clicked and grab.stage == "" and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")):
 				_fight(dt)
 			if clicked:
 				pass
-			elif not haul.run(dt):
-				_look_for_car(dt)
-				plates.run(dt)
-			else:
+			elif grab.stage != "":
+				grab.run(dt)
+				focus = null
+				progress = grab.part
+			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt):
+				focus = null
+				progress = maxf(0.0, Game.world.mission.house.hold)
+			elif haul.run(dt) or grab.run(dt):
 				focus = null
 				progress = 0.0
 				if prompt.begins_with("Open the "):
 					plates.run(dt)
+			else:
+				_look_for_car(dt)
+				plates.run(dt)
 			handles.say()
 		State.BREAK_IN:
 			_break_in(dt)
@@ -185,6 +214,8 @@ func _walk(dt: float) -> void:
 	var top := SPRINT if sprinting else (JOG if input.length() > 0.7 else WALK)
 	if blocking or action != "" or charge > 0.0:
 		top = minf(top, 1.5)
+	if grab.stage != "":
+		top = 0.0 if grab.stage == "knot" else 1.1
 	if haul.who:
 		top = minf(top, 4.6 if sprinting else 3.0) # someone over the shoulder costs some speed, not all of it
 	elif haul.thing:
