@@ -82,6 +82,9 @@ func work(dt: float) -> void:
 					g.hp = 95.0
 					g.might = 1.35
 					g.keep = true
+					if Game.night == 0 and g == guards[0] and randf() < 0.6:
+						g.gun = "revolver"
+						g.human.tool(g.gun)
 					g.courage = 1.0
 				truck.locked = true
 				m._say([o.line if o.has("line") else LINES.pick_random()])

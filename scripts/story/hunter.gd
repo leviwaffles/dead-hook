@@ -110,8 +110,10 @@ func _all_out() -> void:
 	for n in standing():
 		if n.state == Npc.S.DRIVE and n.car == v:
 			n.step_out(v, side)
-			n.armed = true
-			n.human.tool(true)
+			n.armed = side > 0.0 or Game.night != 0 or randf() < 0.55
+			if not n.armed:
+				n.gun = "revolver"
+			n.human.tool(true if n.armed else n.gun)
 			n._start_fight()
 			n.timer = 1e9
 		side = 1.0

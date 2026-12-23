@@ -154,8 +154,9 @@ func _draw() -> void:
 	if car_time > 0.0 and p.car:
 		_draw_car(p.car)
 	_draw_prompt(p)
-	if p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT and p.cam.shoulder > 0.5:
+	if p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT and p.cam.shoulder > 0.5 and not Arms.gun(p.weapon):
 		_draw_crosshair(p)
+	_draw_arms(p)
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
 		Game.world.mission.waypoint = Vector3.INF
 	_draw_marker(p, Game.world.mission.waypoint, Style.COP_BLUE)
@@ -167,6 +168,31 @@ func _draw() -> void:
 		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260, 6)), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260 * minf(1.0, p.arrest), 6)), flash)
 		draw_string(Style.font("BarlowCondBold"), c + Vector2(-130, -12), "THEY'VE GOT YOU. FIGHT LOOSE", HORIZONTAL_ALIGNMENT_CENTER, 260, 20, Style.PALE)
+
+
+## What is in his hand, right over his health, and where a gun points.
+func _draw_arms(p: Player) -> void:
+	var a := p.arms
+	if p.car or a == null:
+		return
+	var id := p.weapon
+	if Arms.gun(id):
+		if p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT:
+			var per := size.y * 0.5 / tan(deg_to_rad(p.cam.fov) * 0.5)
+			var c := size * 0.5 + a.aim * per
+			var gap := (3.0 + float(Arms.LIST[id].get("wide", 0.004)) * per) * (1.25 - 0.25 * a.steady)
+			for w: Array in [[Color(0, 0, 0, 0.45), 4.0, 1.0], [Style.PALE, 2.0, 0.0]]:
+				for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
+					draw_line(c + d * (gap - w[2]), c + d * (gap + 8.0 + w[2]), w[0], w[1])
+		var at := Vector2(64, size.y - 100)
+		var t := "Loading" if a.loading > 0.0 else "%d in it, %d on you" % [Arms.loaded(id), int(Arms.own().shots.get(id, 0)) - Arms.loaded(id)]
+		draw_string_outline(Style.font("BarlowCondBold"), at, "%s   %s" % [Arms.LIST[id].name, t], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 5, Color(0, 0, 0, 0.55))
+		draw_string(Style.font("BarlowCondBold"), at, "%s   %s" % [Arms.LIST[id].name, t], HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Style.PALE)
+	elif a.show_for > 0.0:
+		var at := Vector2(64, size.y - 100)
+		var k := clampf(a.show_for * 2.0, 0.0, 1.0)
+		draw_string_outline(Style.font("BarlowCondBold"), at, a.shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 5, Color(0, 0, 0, 0.55 * k))
+		draw_string(Style.font("BarlowCondBold"), at, a.shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(Style.PALE, k))
 
 
 ## Four ticks and a dot. They close up and turn orange when a punch would land.

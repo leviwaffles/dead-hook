@@ -278,7 +278,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _on_foot(p: Player, gap: float) -> void:
-	if gap < 20.0 and Game.wanted == 0 and (p.haul.who != null or p.armed) and police._sees(men[0].global_position, 20.0):
+	if gap < 20.0 and Game.wanted == 0 and (p.haul.who != null or p.arms.showing()) and police._sees(men[0].global_position, 20.0):
 		men[0].say("cop")
 		Game.add_heat(1.5 if p.haul.who else 0.6)
 	if Game.wanted > 0 and gap < 40.0 and police.sees_player:

@@ -197,6 +197,11 @@ static func flat(a: Vector3, b: Vector3) -> float:
 	return Vector2(a.x - b.x, a.z - b.z).length()
 
 
+## Something heavy comes down here. True when it was part of the job.
+func smash(_at: Vector3, _hard: float) -> bool:
+	return false
+
+
 func man(look: Array, role: String, at: Vector3, yaw := 0.0) -> Npc:
 	var n := Game.world.crowd.spawn_at(look, role, at + Vector3.UP * 0.1)
 	n.keep = true
