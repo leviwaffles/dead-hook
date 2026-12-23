@@ -5,12 +5,13 @@ var spec: Dictionary = CarSpecs.ALL.sedan; var lamp_ok := [true, true] # see Car
 var color := Color.GRAY; var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
 var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
+var opts := {}; var plate := 0; var body_kit := "" # plate: which set of plates is on it; body_kit: marked, unmarked or ram
 static var stoppers := true # off only to compare in tests
 var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node = null; var stolen := false; var target_car := false; var wet_spray: Array[GPUParticles3D] = []; var smoke: GPUParticles3D
 var head_lights: Array[SpotLight3D] = []; var tail_light: OmniLight3D; var snd := {}; var last_v := Vector3.ZERO; var hit_cd := 0.; var bar_mats: Array[StandardMaterial3D] = []; var bar_lights: Array[OmniLight3D] = []; var wiper := 0.; var wiper_arms: Array[Node3D] = []; var clock := randf() * 10.; var upside := 0.; var active := true; var susp_vis := [0., 0., 0., 0.]; var gear := 1; var idle_frames := 0; var rev := false; var blink := 0.; var last_cam_v := Vector3.ZERO; var hitch: TowHitch; var hitched := false; var keep := false; var coasting := false # keep: the story needs this car, so it is never cleaned away
 
 func setup(k: String, color: Color, seed_: int, opts := {}) -> void:
-	kind = k; self.color = color; spec = CarSpecs.of(k); visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = spec.kg; collision_layer = 2; collision_mask = 1 | 2 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = .015; angular_damp = .35
+	self.opts = opts; kind = k; self.color = color; spec = CarSpecs.of(k); visual = CarVisual.new(); visual.setup(k, color, seed_, opts.get("color2", Color(0, 0, 0, 0)), opts.get("age", -1.)); add_child(visual); d = visual.data; mass = spec.kg; collision_layer = 2; collision_mask = 1 | 2 | 16; contact_monitor = true; max_contacts_reported = 6; continuous_cd = true; can_sleep = false; linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE; linear_damp = .015; angular_damp = .35
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM; center_of_mass = Vector3(0, d.wheel_radius + .10, -.05); var pm := PhysicsMaterial.new(); pm.friction = .28; pm.bounce = .12; physics_material_override = pm; var L: float = d.length; var hw: float = d.half_width
 	inertia = Vector3(mass * (L * L + 1.8) / 12., mass * (L * L + 4. * hw * hw) / 12. * 1.05, mass * (4. * hw * hw + 1.8) / 9.)
 	_shape(Vector3(hw * 1.96, d.belt - d.rock - .02, L - .05), Vector3(0, (d.belt + d.rock) * .5 + .05, 0)); var r0: float = d.roof[0] - .35; var r1: float = d.roof[1] + .25; _shape(Vector3(d.glass_half[1] * 2.1, d.height - d.belt, r1 - r0), Vector3(0, (d.height + d.belt) * .5, (r0 + r1) * .5))
@@ -18,7 +19,7 @@ func setup(k: String, color: Color, seed_: int, opts := {}) -> void:
 	elif d.dual > 0.: _shape(Vector3(hw * 2. + .30, .62, L * .5 - d.deck[0]), Vector3(0, d.rock + .52, (L * .5 + d.deck[0]) * .5))
 	for i in 4: wheels.append({"p": Vector3((-1. if i % 2 == 0 else 1.) * (d.track if i < 2 else d.track2), d.wheel_radius + .16, d.axles[i / 2]), "c": 0., "spin": 0., "w": 0., "on": false})
 	if k == "tow": hitch = TowHitch.new(); hitch.setup(self); add_child(hitch)
-	_lamps(); if opts.get("police", false): _police_kit(); if opts.get("taxi", false): _taxi_kit()
+	_lamps(); if opts.get("police", false): _police_kit(str(opts.police)); if opts.get("taxi", false): _taxi_kit()
 
 func _shape(s: Vector3, p: Vector3) -> void: var c := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = s; b.margin = .03; c.shape = b; c.position = p; add_child(c)
 
@@ -26,17 +27,40 @@ func _lamps() -> void:
 	var h: Array = d.lamps.head
 	for sx: float in [-1., 1.]: var l := SpotLight3D.new(); l.position = Vector3(sx * absf(h[-1][0]) * .92, h[0][1], h[0][2] - .12); l.rotation.x = -.055; l.rotation.y = sx * -.03; l.spot_range = 34; l.spot_angle = 27; l.spot_angle_attenuation = 1.1; l.light_color = Color(1, .87, .66); l.light_energy = 14; l.shadow_enabled = false; l.light_volumetric_fog_energy = .55; l.visible = false; l.distance_fade_enabled = true; l.distance_fade_begin = 75; l.distance_fade_length = 15; add_child(l); head_lights.append(l)
 	tail_light = OmniLight3D.new(); tail_light.position = Vector3(0, d.lamps.tail[0][1], d.length * .5 + .45); tail_light.light_color = Color(1, .05, .02); tail_light.omni_range = 5.; tail_light.light_energy = 0.; tail_light.light_volumetric_fog_energy = .5; tail_light.distance_fade_enabled = true; tail_light.distance_fade_begin = 50; add_child(tail_light)
-func _police_kit() -> void:
-	is_police = true; var k := Kit.new(); var y: float = d.height; var z: float = (d.roof[0] + d.roof[1]) * .5 - .1; k.cbox(Mat.car("trim", ""), Vector3(0, y + .045, z), Vector3(1.24, .05, .30))
+func _police_kit(sort: String) -> void:
+	is_police = true; body_kit = sort if sort in ["unmarked", "ram"] else "marked"
+	if sort == "unmarked": _hidden_lights(); return
+	if sort == "ram": _push_bumper()
+	var k := Kit.new(); var y: float = d.height; var z: float = (d.roof[0] + d.roof[1]) * .5 - .1; k.cbox(Mat.car("trim", ""), Vector3(0, y + .045, z), Vector3(1.24, .05, .30))
 	for i in 2: var m := StandardMaterial3D.new(); m.albedo_color = Color(.55, .02, .02, .85) if i == 0 else Color(.02, .06, .6, .85); m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; m.emission_enabled = true; m.emission = Color(1, .03, .02) if i == 0 else Color(.05, .18, 1.); m.emission_energy_multiplier = 0; m.roughness = .1; bar_mats.append(m); k.cbox(m, Vector3(-.36 if i == 0 else .36, y + .125, z), Vector3(.50, .11, .25)); var l := OmniLight3D.new(); l.position = Vector3(-.75 if i == 0 else .75, y + .55, z); l.light_color = m.emission; l.omni_range = 19; l.omni_attenuation = .9; l.light_energy = 0; l.light_volumetric_fog_energy = .42; l.light_specular = .5; add_child(l); bar_lights.append(l)
 	k.cbox(Mat.car("chrome", ""), Vector3(0, y + .12, z), Vector3(.18, .10, .22)); k.commit(self, "lightbar")
 	for sx: float in [-1., 1.]: _decal_text("POLICE", Vector3(sx * (d.half_width + .012), (d.belt + d.rock) * .5 + .13, .42), sx, .20, Color(.05, .09, .28)); _decal_text("CITY OF NEW YORK", Vector3(sx * (d.half_width + .005), (d.belt + d.rock) * .5 - .10, .42), sx, .07, Color(.05, .09, .28))
+## An unmarked car: a lamp on the dash and two behind the grille, dark until it matters.
+func _hidden_lights() -> void:
+	var w: Array = d.windshield
+	for i in 2:
+		var m := StandardMaterial3D.new(); m.albedo_color = Color(.12, .01, .01) if i == 0 else Color(.01, .02, .12); m.emission_enabled = true; m.emission = Color(1, .03, .02) if i == 0 else Color(.05, .18, 1.); m.emission_energy_multiplier = 0.; bar_mats.append(m); var k := Kit.new()
+		k.rbox(m, Vector3(-.17 if i == 0 else .03, w[1] + .03, w[0] + .30), Vector3(.14, .07, .06), .012); k.rbox(m, Vector3(-.42 if i == 0 else .28, d.belt - .30, -d.length * .5 - .02), Vector3(.14, .05, .04), .01); k.commit(self, "dashlight%d" % i)
+		var l := OmniLight3D.new(); l.position = Vector3(-.4 if i == 0 else .4, d.belt + .1, -d.length * .5 - .5); l.light_color = m.emission; l.omni_range = 13; l.light_energy = 0; l.light_volumetric_fog_energy = .4; l.light_specular = .5; add_child(l); bar_lights.append(l)
+## The heavy truck: a steel pusher the width of the nose.
+func _push_bumper() -> void:
+	var k := Kit.new(); var st := Mat.surf("paintedMetal", 1.2, Color(.10, .105, .11), {"desat": .9, "grime": .6}); var hw: float = d.half_width; var z: float = -d.length * .5
+	k.rbox(st, Vector3(-hw, .42, z - .26), Vector3(hw * 2., .34, .16), .025); k.rbox(st, Vector3(-hw + .1, .86, z - .22), Vector3(hw * 2. - .2, .14, .12), .02)
+	for x: float in [-.75, -.25, .25, .75]: k.rbox(st, Vector3(x - .05, .40, z - .30), Vector3(.10, .86, .10), .02)
+	for x: float in [-.5, .5]: k.rbox(st, Vector3(x - .08, .5, z - .2), Vector3(.16, .18, .5), .015)
+	k.commit(self, "pusher")
 func _decal_text(t: String, p: Vector3, sx: float, h: float, c: Color) -> void: var l := Label3D.new(); l.text = t; l.font = load("res://assets/fonts/Overpass.ttf"); l.font_size = 96; l.pixel_size = h / 72.; l.modulate = c; l.outline_size = 0; l.shaded = true; l.double_sided = false; l.position = p; l.rotation.y = PI * .5 * sx; l.alpha_cut = Label3D.ALPHA_CUT_OPAQUE_PREPASS; l.visibility_range_end = 40; add_child(l)
 func _taxi_kit() -> void:
 	var k := Kit.new(); var y: float = d.height + .03; var z: float = d.roof[0] + .45; k.cbox(Mat.emissive(Color(1, .72, .28), 2.4), Vector3(0, y + .10, z), Vector3(.62, .19, .22)); k.cbox(Mat.car("trim", ""), Vector3(0, y, z), Vector3(.68, .04, .28)); k.commit(self, "roofsign"); var l := Label3D.new(); l.text = "TAXI"; l.font = load("res://assets/fonts/Overpass.ttf"); l.font_size = 80; l.pixel_size = .0021; l.modulate = Color(.05, .04, .03); l.outline_size = 0; l.position = Vector3(0, y + .10, z - .114); l.rotation.y = PI; add_child(l); for sx: float in [-1., 1.]: _decal_text("METRO TAXI", Vector3(sx * (d.half_width + .012), (d.belt + d.rock) * .5 + .13, .2), sx, .13, Color(.04, .04, .04))
 
+## Recorded engines: the speed each recording was made at, and what the engine idles and tops out at, in turns a minute.
+const ENGINES := {"v8": {"at": [800., 1740., 3540.], "idle": 760., "top": 5400.}, "four": {"at": [1170., 1560., 3840.], "idle": 950., "top": 6300.}, "sport": {"at": [840., 2580., 2580. * 1.02], "idle": 850., "top": 6000.}, "diesel": {"at": [820., 1400., 2050.], "idle": 700., "top": 2900.}}
+const SORTS := {"four": ["compact", "econo", "mini", "hatch", "hothatch", "minitruck", "euro", "eurowagon", "turbo", "roadster", "midsize"], "sport": ["sports", "gt", "wedge", "sportsedan", "exec"], "diesel": ["boxtruck", "flatbed", "garbage", "bus", "step", "ambulance", "dually"]}
+func engine_sort() -> String:
+	for s: String in SORTS: if kind in SORTS[s]: return s
+	return "v8"
 func audio_on() -> void:
-	if snd.is_empty(): snd = {"idle": Sfx.loop3d("engine_idle", self), "low": Sfx.loop3d("engine_low", self), "high": Sfx.loop3d("engine_high", self), "skid": Sfx.loop3d("skid", self), "road": Sfx.loop3d("wet_road", self)}
+	if snd.is_empty(): snd = {"idle": Sfx.loop3d("engine_%s_idle" % engine_sort(), self), "low": Sfx.loop3d("engine_%s_low" % engine_sort(), self), "high": Sfx.loop3d("engine_%s_high" % engine_sort(), self), "skid": Sfx.loop3d("skid", self), "road": Sfx.loop3d("wet_road", self)}
 	if is_police and not snd.has("siren"): snd.siren = Sfx.loop3d("siren_wail", self, -80., 11., 160.); snd.yelp = Sfx.loop3d("siren_yelp", self, -80., 11., 160.)
 func make_spray() -> void:
 	if not wet_spray.is_empty(): return
@@ -87,7 +111,7 @@ func _physics_process(dt: float) -> void:
 	steer_now = move_toward(steer_now, aim, dt * (3.0 + drift * 4.) if drift > .1 else dt * (3.0 if signf(steer) != signf(steer_now) or absf(steer * lim) < absf(steer_now) else 2.1))
 	var ss := get_world_3d().direct_space_state; var ground := 0; slip = 0.; rev = false; var drv := 0.
 	if on:
-		if throttle > .01: drv = throttle * spec.push * (1.3 if is_police else 1.) * clampf(1. - absf(speed) / spec.top, 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
+		if throttle > .01: drv = throttle * spec.push * (1.3 if is_police else 1.) * (1.35 if body_kit == "ram" else 1.) * clampf(1. - absf(speed) / spec.top, 0., 1.) * (1.25 if absf(speed) < 8 else 1.)
 		if brake > .01 and speed < 1.2 and throttle < .01: drv = -brake * spec.push * .62 * clampf(1. - absf(speed) / 11., 0., 1.); rev = true
 	if not freeze:
 		for i in 4:
@@ -223,7 +247,10 @@ func _fx(dt: float, on: bool) -> void:
 func _sound(on: bool) -> void:
 	if snd.is_empty(): return
 	var m := 1. if is_player else .75; var a := .0 if not on else 1.; var load_ := .55 + throttle * .45; var r := rpm
-	var tone := clampf(pow(1500. / mass, .28), .62, 1.22); snd.idle.pitch_scale = lerpf(.85, 1.9, clampf(r / .4, 0, 1)) * tone; snd.idle.volume_db = linear_to_db(maxf(.0001, a * m * clampf(1.15 - r * 2.3, 0., 1.) * .55)); snd.low.pitch_scale = lerpf(.62, 1.75, clampf(r / .8, 0, 1)) * tone; snd.low.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.16, .36, r) * (1. - smoothstep(.62, .95, r) * .6) * load_ * .8)); snd.high.pitch_scale = lerpf(.55, 1.15, r) * tone; snd.high.volume_db = linear_to_db(maxf(.0001, a * m * smoothstep(.45, .9, r) * load_ * .7))
+	var e: Dictionary = ENGINES[engine_sort()]; var tone := clampf(pow(1500. / mass, .10), .86, 1.10); var rev := lerpf(e.idle, e.top, clampf((r - .13) / .87, 0., 1.)) * tone; var x := log(rev) # the three recordings overlap, each played at the speed that gives this engine speed
+	var a1 := log(e.at[0]); var a2 := log(e.at[1]); var a3 := log(e.at[2]); var w2 := smoothstep(a1, a2, x); var w3 := smoothstep(a2, a3, x)
+	for q: Array in [["idle", 0, 1. - w2, .85], ["low", 1, w2 * (1. - w3), 1.], ["high", 2, w3, 1.05]]:
+		var p: AudioStreamPlayer3D = snd[q[0]]; p.pitch_scale = clampf(rev / e.at[q[1]], .5, 2.4); p.volume_db = linear_to_db(maxf(.0001, a * m * sqrt(q[2]) * q[3] * lerpf(.62, 1., r) * lerpf(1., load_, w2) * 1.9))
 	snd.skid.volume_db = linear_to_db(maxf(.0001, slip * .42)); snd.skid.pitch_scale = .8 + slip * .35; snd.road.volume_db = linear_to_db(maxf(.0001, clampf(absf(speed) / 24., 0, 1) * lerpf(.16, .55, Weather.wet))); snd.road.pitch_scale = .75 + clampf(absf(speed) / 40., 0, .6)
 	if snd.has("siren"): var near := Game.wanted >= 2; snd.siren.volume_db = (-1. if police_lights and not near else -80.); snd.yelp.volume_db = (-1. if police_lights and near else -80.)
 

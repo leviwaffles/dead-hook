@@ -91,6 +91,9 @@ func _roof() -> void:
 	else: kit.box(brick, Vector3(c.x - 1.6, top, c.y - 1.4), Vector3(3.2, 2.4, 2.8))
 	for i in 3: var q := Vector3(r.randf_range(p.x + 1, e.x - 1), top, r.randf_range(p.y + 1, e.y - 1)); kit.tube(Mat.surf("rust", 1., Color(.4, .38, .36)), PackedVector3Array([q, q + Vector3(0, r.randf_range(.8, 1.8), 0)]), .09, 8, Color.WHITE, -1, true)
 
+## A collision box given in the frame of the facade being built.
+func _solid(c: Vector3, s: Vector3) -> void: city.add_box(kit.xf * c, s, kit.xf.basis.get_euler().y)
+
 # ---- ground floor -------------------------------------------------------------------------------
 func _ground(w: float, shop: Dictionary) -> void:
 	var type: String = shop.get("type", ["shutter", "shutter", "stoop", "shutter"][r.randi() % 4]); var ey := GH - .16
@@ -98,9 +101,10 @@ func _ground(w: float, shop: Dictionary) -> void:
 	if type == "stoop":
 		var dx := w * .5; _opening(dx - .7, .75, 1.4, 2.6, .5, stone); _wall(pier, dx - .7, 0, ey); _wall(dx + .7, w - pier, 0, ey); _wall(dx - .7, dx + .7, 3.35, ey, stone)
 		var dm := Mat.surf("paintedMetal", 1.6, Color(.28, .20, .17), {"desat": .35}); kit.box(dm, Vector3(dx - .7, .75, -.55), Vector3(1.4, 2.2, .06)); kit.box(stone, Vector3(dx - .02, .75, -.52), Vector3(.04, 2.2, .04)); city.add_pane(kit.xf * Transform3D(Basis.IDENTITY.scaled(Vector3(1.2, .22, 1)), Vector3(dx, 3.15, -.46)), .13, 1.)
-		for i in 4: kit.box(stone, Vector3(dx - 1.0, 0, 0), Vector3(2.0, .75 - i * .185, .4 + i * .3), Color.WHITE, 4)
+		for i in 4: kit.box(stone, Vector3(dx - 1.0, 0, 0), Vector3(2.0, .75 - i * .185, .4 + i * .3), Color.WHITE, 4); _solid(Vector3(dx, (.75 - i * .185) * .5, .2 + i * .15), Vector3(2.0, .75 - i * .185, .4 + i * .3)) # solid, and low enough each to climb
 		var iron := Mat.surf("rust", 1., Color(.12, .12, .13))
 		for sx in [-1., 1.]:
+			_solid(Vector3(dx + sx * .97, .75, .65), Vector3(.06, 1.5, 1.24))
 			kit.tube(iron, PackedVector3Array([Vector3(dx + sx * .95, .75, .1), Vector3(dx + sx * .95, 1.65, .1), Vector3(dx + sx * .95, 1.05, 1.25), Vector3(dx + sx * .95, .15, 1.25)]), .025, 6)
 			for wx in [.28, .68]: var cx := lerpf(dx + sx * .7, (w - pier) if sx > 0 else pier, wx); city.add_window(kit.xf * Transform3D(Basis.IDENTITY, Vector3(cx, 2.1, .03)), r.randf(), .7 if r.randf() < .4 else 0.); _bars(cx, 2.1)
 		city.add_wall_lamp(kit.xf * Transform3D(Basis.IDENTITY, Vector3(dx, 3.5, .04)), false); return

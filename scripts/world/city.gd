@@ -165,10 +165,19 @@ func _inner() -> void:
 	add_light(Vector3(-3.2, 5.6, 25.5), Color(.62, .80, 1.), 6.5, 15., "")
 	add_light(Vector3(3.2, 5.6, -24.), Color(.62, .80, 1.), 5.5, 15., "hum")
 	add_light(Vector3(2.6, 5.2, 9.), Color(1, .62, .28), 6., 14., "")
-	late.xf = Transform3D(Basis(Vector3.UP, PI), Vector3(13, 0, -4.02)); late.box(Mat.surf("corrugated", 2., Color(.42, .44, .42)), Vector3(-5, 0, 0), Vector3(9, 3.4, 3.4), Color.WHITE, 16); _office(); late.xf = Transform3D.IDENTITY; add_box(Vector3(13.5, 1.7, -5.7), Vector3(9, 3.4, 3.4)); add_neon(Transform3D(Basis(Vector3.UP, PI), Vector3(13.5, 2.95, -7.52)), "KESSLER TOWING", Color(1, .45, .08), .5, 6.4, "Tilt", true); add_window(Transform3D(Basis(Vector3.UP, PI), Vector3(15.5, 1.7, -7.45)), .31, 1.2); spots.yard = Vector3(17, 0, -16)
+	late.xf = Transform3D(Basis(Vector3.UP, PI), Vector3(13, 0, -4.02)); late.box(Mat.surf("corrugated", 2., Color(.42, .44, .42)), Vector3(-5, 0, 0), Vector3(9, 3.4, 3.4), Color.WHITE, 16); _office(); late.xf = Transform3D.IDENTITY; add_box(Vector3(13.5, 1.7, -5.7), Vector3(9, 3.4, 3.4)); add_box(Vector3(10.5, .07, -7.82), Vector3(1.4, .14, .8)); add_neon(Transform3D(Basis(Vector3.UP, PI), Vector3(13.5, 2.95, -7.52)), "KESSLER TOWING", Color(1, .45, .08), .5, 6.4, "Tilt", true); add_window(Transform3D(Basis(Vector3.UP, PI), Vector3(15.5, 1.7, -7.45)), .31, 1.2); spots.yard = Vector3(17, 0, -16)
 	add_fence(Vector3(4.1, 0, -30), Vector3(14, 0, -30)); add_fence(Vector3(22, 0, -30), Vector3(29.9, 0, -30)); _blade(Vector3(29.9, 5.2, -30.1), "TOWING", Color(1, .5, .1), -1.)
+	_garage_door()
 	_scrap_corner()
 	add_light(Vector3(17, 6.2, -9), Color(1, .72, .42), 7., 17., ""); spots.covered = Transform3D(Basis(Vector3.UP, .1), Vector3(26.5, .02, -9.5)); add_model("covered_car", spots.covered); add_box(Vector3(26.5, .7, -9.5), Vector3(1.8, 1.4, 4.4), .1)
+## The garage in the yard's south wall: a wide roller door in a steel frame, a lamp and a sign over it.
+func _garage_door() -> void:
+	var k := late; var fr := Mat.surf("paintedMetal", 1.5, Color(.33, .33, .31), {"desat": .7}); var x := Garage.DOOR.x
+	k.quad(Mat.surf("shutter", 1.7, Color(.40, .43, .46), {"grime": .9, "metal": .4}), Vector3(x + 2.1, .04, -4.07), Vector3(x - 2.1, .04, -4.07), Vector3(x - 2.1, 2.95, -4.07), Vector3(x + 2.1, 2.95, -4.07))
+	for sx: float in [-2.28, 2.08]: k.rbox(fr, Vector3(x + sx, .02, -4.24), Vector3(.20, 3.1, .22), .015)
+	k.rbox(fr, Vector3(x - 2.28, 2.95, -4.32), Vector3(4.56, .34, .30), .02); k.rbox(Mat.surf("concrete", 1.5, Color(.5, .5, .48)), Vector3(x - 2.4, .02, -4.5), Vector3(4.8, .03, .5), .01)
+	k.rbox(Props.steel(), Vector3(x - .22, .35, -4.12), Vector3(.44, .05, .05), .01); add_text(Transform3D(Basis(Vector3.UP, PI), Vector3(x, 3.55, -4.10)), "GARAGE", Color(.72, .62, .40), .36, 3.4, "Oswald")
+	k.rbox(fr, Vector3(x - .14, 3.98, -4.55), Vector3(.28, .10, .42), .02); k.quad(Mat.emissive(Color(1, .80, .52), 7.), Vector3(x - .1, 3.97, -4.52), Vector3(x + .1, 3.97, -4.52), Vector3(x + .1, 3.97, -4.2), Vector3(x - .1, 3.97, -4.2)); add_light(Vector3(x, 3.7, -5.0), Color(1, .80, .52), 5., 9.)
 ## East end of the tow yard: a container for parts, racks of salvaged panels, engines on pallets and tyres by the stack.
 func _scrap_corner() -> void:
 	var k := late; k.quad(Mat.ground(), Vector3(30, .02, -4), Vector3(40, .02, -4), Vector3(40, .02, -14), Vector3(30, .02, -14), Color(.1, 1, 0)); var box := Mat.surf("corrugated", 1.6, Color(.36, .13, .08), {"desat": .8, "grime": 1.}); var st := Props.steel(Color(.32, .32, .34)); var rust := Mat.surf("rust", 1.2, Color(.42, .30, .24)); var wood := Mat.surf("wood", 1.4, Color(.50, .40, .30))

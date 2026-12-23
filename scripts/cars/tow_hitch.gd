@@ -40,7 +40,7 @@ func _candidate() -> Array:
 	var best := []
 	var gap := 3.0
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.mass > 3400.0 or v.linear_velocity.length() > 1.0:
+		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.mass > [3400.0, 4300.0, 5200.0, 10000.0][Garage.level("winch")] or v.linear_velocity.length() > 1.0:
 			continue
 		for s: float in [-1.0, 1.0]:
 			var away := _hook().distance_to(_end_of(v, s))
@@ -194,6 +194,7 @@ func _physics_process(dt: float) -> void:
 	if state not in [S.REST, S.AWAY] and not is_instance_valid(load):
 		load = null
 		state = S.AWAY
+	dt *= [1.0, 1.45, 2.1, 3.0][Garage.level("winch")]
 	_hum(state in [S.PULL, S.GRAB, S.LIFT, S.LOWER] or (state == S.AWAY and reach > 0.0))
 	match state:
 		S.REST:

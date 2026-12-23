@@ -1,0 +1,13 @@
+# What the announcers say between records: station number, then the line. 0 Nite Line, 1 The Blue Room, 2 Fuse.
+0 You're on Nite Line, ninety one point seven. If you're still up, so are we.
+0 Nite Line. Rain again. Turn it down low and watch the road.
+0 It's a quarter past three somewhere. Ninety one seven, Nite Line.
+0 This one goes out to everybody working a double tonight.
+1 You are listening to The Blue Room, eighty eight point three. Good evening, or good morning.
+1 The Blue Room. No requests, no hurry.
+1 Eighty eight three. Flood warnings along the river tonight, so stay off the low streets.
+1 That was a good one. Here is another.
+2 Fuse, one oh four nine! Wake up, city!
+2 One oh four nine, Fuse! Police say another car went missing off Mercer. Lock your doors, folks!
+2 You're cruising with Fuse. Keep it moving!
+2 Somebody out there is driving a tow truck like they stole it. This is for you.

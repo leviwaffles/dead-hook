@@ -157,6 +157,9 @@ func _offer(p: Player, s: Dictionary) -> bool:
 				while c.is_equal_approx(p.car.color):
 					c = Traffic.COLORS.pick_random()
 				p.car.repair(c if p.car.kind != "tow" else p.car.color)
+				if p.car.kind == "tow": # new numbers on the doors too: people stop pointing at it
+					Save.known = 0.0
+					Save.keep()
 				Sfx.at("winch", p.car.global_position, -6.0, 1.5)
 				if Game.wanted > 0 and not Game.world.police.sees_player:
 					Game.set_wanted(0)
@@ -422,7 +425,7 @@ func _bounty() -> void:
 	if n.state != Npc.S.DOWN:
 		_goal("Knock out %s" % job.name, n.global_position)
 		if n.state == Npc.S.WAIT and p.car == null and n.global_position.distance_to(at) < 7.0:
-			Game.say(job.name, "I'm not going back!", 2.2)
+			Game.shout(n, "I'm not going back!", 2.2)
 			n._start_fight()
 		elif n.state == Npc.S.FIGHT:
 			n.timer = maxf(n.timer, 5.0)

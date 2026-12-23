@@ -361,11 +361,11 @@ func _draw_pins() -> void:
 						if zoom > 1.5:
 							pins.draw_string_outline(fb, at + Vector2(14, 6), Jobs.NAMES[s.kind], HORIZONTAL_ALIGNMENT_LEFT, 180, 18, 5, Color(INK, 0.85))
 							pins.draw_string(fb, at + Vector2(14, 6), Jobs.NAMES[s.kind], HORIZONTAL_ALIGNMENT_LEFT, 180, 18, Style.PALE)
-	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing", Style.PALE, frame)
+	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing and garage", Style.PALE, frame)
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
 	_place_pin(Vector2(w.city.payphone_pos.x, w.city.payphone_pos.z), "Payphone", Style.PALE, frame)
 	var me := Vector2(w.player.where().x, w.player.where().z)
-	for q: Array in [[m.waypoint, Style.COP_BLUE], [m.marker, Style.SODIUM]]:
+	for q: Array in [[m.waypoint, Style.COP_BLUE], [m.aside, Style.PALE], [m.marker, Style.SODIUM]]:
 		if q[0] == Vector3.INF:
 			continue
 		var to := Vector2(q[0].x, q[0].z)

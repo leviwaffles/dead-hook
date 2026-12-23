@@ -159,6 +159,7 @@ func _draw() -> void:
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
 		Game.world.mission.waypoint = Vector3.INF
 	_draw_marker(p, Game.world.mission.waypoint, Style.COP_BLUE)
+	_draw_marker(p, Game.world.mission.aside, Style.PALE)
 	_draw_marker(p, Game.world.mission.marker, Style.SODIUM)
 	if p.arrest > 0.02:
 		var c := Vector2(size.x * 0.5, size.y * 0.62)
@@ -240,7 +241,16 @@ func _draw_wanted() -> void:
 			col = Color(Style.PALE, 0.5) if hidden else (Style.COP_BLUE if beat else Color(0.95, 0.18, 0.14))
 		draw_colored_polygon(pts, col)
 	if Game.wanted > 0 and hidden:
-		draw_string(Style.font("BarlowCond"), Vector2(size.x - 364, 118), "Out of sight", HORIZONTAL_ALIGNMENT_RIGHT, 300, 22, Style.DIM)
+		draw_string(Style.font("BarlowCond"), Vector2(size.x - 364, 118), _cover_text(), HORIZONTAL_ALIGNMENT_RIGHT, 300, 22, Style.DIM)
+
+
+func _cover_text() -> String:
+	var u := Game.world.police
+	if u.hidden():
+		return "Hidden"
+	if u.fooled():
+		return "They want another car"
+	return "Out of sight"
 
 
 func _draw_prompt(p: Player) -> void:

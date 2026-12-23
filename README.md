@@ -13,6 +13,16 @@ Run `DeadHook-Setup-1.5.0.exe` and follow the steps. It adds Dead Hook to the St
 - **Story**: ten nights of repossessions, thefts, tailing, collecting and one very bad idea, until the debt is paid. Progress saves at the end of each night, and you can replay any night you've reached.
 - **Free Roam**: the whole city with nobody calling. Drive any car into the alley by Delancey Auto Glass to sell it, or tow one back to the yard for cash. For $400, the payphone calls off the police.
 
+What the money is for: the garage in the tow yard sells upgrades for the tow truck (engine, winch, armor, ram bar) and keeps up to eight cars you steal. Upgrades count in the story too, and everything is saved.
+
+## Police, Costa and the street
+
+- One badge brings marked cars, two add unmarked cars and roadblocks, and three add a heavy truck that comes head-on.
+- To hide, stop in an alley or yard and turn the headlights off, switch to another car while nobody is looking, or take the plates off a parked car (hold F behind it) and fit them to yours.
+- The city remembers the tow truck. The more you do in it, the more people shout, get out of the way or call the police. Other plates or new paint help, and it fades with time.
+- After night 6, Costa sends two men with crowbars after you.
+- In Free Roam, look for the white marker: a mugging, a car that won't start, street racers going by, or a stranger who needs a ride.
+
 The weather changes with the night: rain, thunderstorms, drizzle, fog, wet streets after the rain, or a dry overcast sky. In Free Roam it also changes while you play.
 
 ## Run from this folder
@@ -31,7 +41,9 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Look | Mouse | Right stick |
 | Sprint | Shift | Left stick click |
 | Punch | Left mouse | RT |
-| Block | Right mouse | LT |
+| Heavy hit, breaks a guard | Hold left mouse, then let go | Hold RT, then let go |
+| Block, or counter just before a blow lands | Right mouse | LT |
+| Crowbar out or away (also opens cars faster) | X | D-pad down |
 | Shove | F | X |
 | Use, get in or out (at any speed), break in (hold) | E | Y |
 | Pick up someone who is out cold, lay them in a truck bed, trunk or van, put them down | E | Y |
@@ -40,6 +52,7 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Hard brake (add A or D to drift) | Space | A |
 | Tow truck: hook a car, or drop it (even on the move) | F | X |
 | City map | M | D-pad up |
+| Headlights on or off | L | D-pad left |
 | Horn | H | B |
 | Camera on foot: first person, behind, over the shoulder with a crosshair | 1 to 3, or C for the next | View |
 | Camera in a car: chase, far chase, driver, hood, bumper, wheel | 1 to 6, or C for the next | View |

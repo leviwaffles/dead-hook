@@ -5,6 +5,11 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	for b in ["Sfx", "Ambience", "Music"]: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b); AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	var rv := AudioEffectReverb.new(); rv.room_size = .62; rv.damping = .65; rv.wet = .13; rv.dry = 1.; rv.hipass = .15; AudioServer.add_bus_effect(1, rv); var lp := AudioEffectLowPassFilter.new(); lp.cutoff_hz = 20000; AudioServer.add_bus_effect(2, lp); AudioServer.add_bus_effect(0, AudioEffectHardLimiter.new())
+	for b in ["Voice", "Phone", "Radio"]: AudioServer.add_bus(); AudioServer.set_bus_name(AudioServer.bus_count - 1, b); AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master" if b == "Voice" else ("Music" if b == "Radio" else "Voice"))
+	for b: Array in [["Phone", 380., 3100.], ["Radio", 110., 6200.]]: # a telephone earpiece, and small speakers in a dashboard
+		var h := AudioEffectHighPassFilter.new(); h.cutoff_hz = b[1]; h.db = AudioEffectFilter.FILTER_12DB; var l := AudioEffectLowPassFilter.new(); l.cutoff_hz = b[2]; l.db = AudioEffectFilter.FILTER_12DB
+		for e in [h, l]: AudioServer.add_bus_effect(AudioServer.get_bus_index(b[0]), e)
+	mouth = AudioStreamPlayer.new(); add_child(mouth)
 	for i in 28: var p := AudioStreamPlayer3D.new(); p.bus = "Sfx"; p.attenuation_model = AudioStreamPlayer3D.ATTENUATION_INVERSE_DISTANCE; add_child(p); pool.append(p)
 	for i in 6: var p := AudioStreamPlayer.new(); p.bus = "Sfx"; add_child(p); ui_pool.append(p)
 	for n in [["rain", -9.], ["gutter", -22.], ["traffic", -25.], ["rain_window", -60.]]: amb[n[0]] = _bed(n[0], "Ambience", n[1])
@@ -20,6 +25,19 @@ func stream(n: String, loop := false) -> AudioStream:
 		if s is AudioStreamWAV: s.loop_mode = AudioStreamWAV.LOOP_FORWARD; s.loop_begin = 0; s.loop_end = int(s.get_length() * s.mix_rate)
 		else: s.loop = true
 	streams[k] = s; return s
+## The recording of a spoken line, or null when nobody has read it.
+var mouth: AudioStreamPlayer
+func line_stream(who: String, text: String) -> AudioStream:
+	var p := "res://assets/voice/%s.ogg" % ("%s|%s" % [who, text]).md5_text().left(12); return load(p) if ResourceLoader.exists(p) else null
+## Speaks a line of the story and returns its length, 0 when there is no recording.
+func speak(who: String, text: String, phone: bool) -> float:
+	mouth.stop(); var s := line_stream(who, text); if s == null: return 0.
+	mouth.stream = s; mouth.bus = "Phone" if phone else "Voice"; mouth.volume_db = 9. if phone else 0.; mouth.play(); return s.get_length()
+func talking() -> bool: return mouth.playing
+## Somebody on the street says it, from where they stand.
+func speak_at(who: String, text: String, n: Node3D) -> float:
+	var s := line_stream(who, text); if s == null: return 0.
+	var p := AudioStreamPlayer3D.new(); p.stream = s; p.bus = "Voice"; p.unit_size = 7.; p.max_distance = 60.; p.volume_db = 2.; n.add_child(p); p.position.y = 1.6; p.play(); p.finished.connect(p.queue_free); return s.get_length()
 func _bed(n: String, bus: String, db: float) -> AudioStreamPlayer: var p := AudioStreamPlayer.new(); p.stream = stream(n, true); p.bus = bus; p.volume_db = db; add_child(p); p.play(); return p
 func at(n: String, pos: Vector3, db := 0., pitch := 1., unit := 6., delay := 0.) -> void:
 	if delay > 0: await get_tree().create_timer(delay).timeout

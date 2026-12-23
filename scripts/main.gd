@@ -55,6 +55,7 @@ func _ready() -> void:
 	ui.add_child(menus)
 	menus.start.connect(play)
 	menus.choose.connect(play_night)
+	Game.garage_opened.connect(menus.garage)
 	menus.to_title.connect(show_title)
 	menus.keep_driving.connect(_keep_driving)
 	Game.mode_changed.connect(_on_mode)
@@ -94,7 +95,7 @@ func _warm_up() -> void:
 	i = 0
 	for kind: String in CarSpecs.ALL:
 		var v := Vehicle.new()
-		v.setup(kind, Color(0.1, 0.1, 0.1), 3, {"police": kind == "sedan"})
+		v.setup(kind, Color(0.1, 0.1, 0.1), 3, {"police": {"sedan": true, "armored": "ram", "interceptor": "unmarked"}.get(kind, false)})
 		stage.add_child(v)
 		v.position = Vector3((i % 9) * 3.0 - 12.0, 0.1, -5 - (i / 9) * 8.6)
 		v.lights_on = true
