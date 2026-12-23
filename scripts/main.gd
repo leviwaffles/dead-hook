@@ -56,6 +56,7 @@ func _ready() -> void:
 	menus.start.connect(play)
 	menus.choose.connect(play_night)
 	Game.garage_opened.connect(menus.garage)
+	Game.ring_opened.connect(menus.ring)
 	menus.to_title.connect(show_title)
 	menus.keep_driving.connect(_keep_driving)
 	Game.mode_changed.connect(_on_mode)

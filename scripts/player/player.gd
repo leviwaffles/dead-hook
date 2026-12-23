@@ -48,6 +48,7 @@ var radio_i := -1
 var wheel_grip := 0.0
 var locked_input := false
 var body_yaw := 0.0
+var numb := 0.0             # a drink takes the edge off for a while
 var haul: Haul              # someone over the shoulder
 var plates: Plates
 var armed := false          # the crowbar is out
@@ -57,6 +58,9 @@ var block_age := 9.0
 var opening := 0.0          # seconds left to answer a blow that was turned aside
 var strong := false         # this hit answers one
 var had_f := false          # the F key belonged to a prompt a moment ago
+var moves: Brawler           # how the body fights
+var blow := "jab"            # the punch being thrown
+var chain := 0.0            # seconds left to follow one punch with the next
 var body_back := 0.13       # keeps the hood and collar behind the eye
 
 
@@ -76,6 +80,7 @@ func setup() -> void:
 	add_child(body)
 	body.top_level = true
 	body.setup("hood", {"tint": Color(0.30, 0.31, 0.36)})
+	moves = Brawler.new(body)
 	body.pose.hide_head = true
 	haul = Haul.new(self)
 	add_child(haul)
@@ -119,7 +124,7 @@ func _physics_process(dt: float) -> void:
 	arrest = maxf(0.0, arrest - dt * 0.35)
 	combat = maxf(0.0, combat - dt)
 	opening = maxf(0.0, opening - dt)
-	had_f = prompt != "" and prompt_action == "shove"
+	had_f = (prompt != "" and prompt_action == "shove") or haul.shuts
 	prompt = ""
 	prompt_action = "interact"
 	match state:
@@ -131,7 +136,7 @@ func _physics_process(dt: float) -> void:
 				if Input.is_action_just_pressed("camera"):
 					cam.set_foot_shot(cam.foot_shot % 3 + 1)
 			_walk(dt)
-			if haul.who == null:
+			if haul.who == null and haul.thing == null:
 				_fight(dt)
 			if not haul.run(dt):
 				_look_for_car(dt)
@@ -139,6 +144,8 @@ func _physics_process(dt: float) -> void:
 			else:
 				focus = null
 				progress = 0.0
+				if prompt.begins_with("Open the "):
+					plates.run(dt)
 		State.BREAK_IN:
 			_break_in(dt)
 		State.CAR:
@@ -158,13 +165,15 @@ func _walk(dt: float) -> void:
 	var fwd := forward()
 	var right := Vector3(-fwd.z, 0, fwd.x)
 	var wish := right * input.x - fwd * input.y
-	var sprinting := can_act() and Input.is_action_pressed("sprint") and input.y < -0.4 and stamina > 0.02 and not blocking and haul.who == null
-	stamina = clampf(stamina + dt * (-0.11 if sprinting else 0.16), 0.0, 1.0)
+	var sprinting := can_act() and Input.is_action_pressed("sprint") and input.y < -0.4 and stamina > 0.02 and not blocking and (haul.who == null or haul.lift >= 1.0)
+	stamina = clampf(stamina + dt * (-(0.11 if haul.who == null else 0.15) if sprinting else 0.16), 0.0, 1.0)
 	var top := SPRINT if sprinting else (JOG if input.length() > 0.7 else WALK)
 	if blocking or action != "" or charge > 0.0:
 		top = minf(top, 1.5)
 	if haul.who:
-		top = minf(top, 1.7)
+		top = minf(top, 4.6 if sprinting else 3.0) # someone over the shoulder costs some speed, not all of it
+	elif haul.thing:
+		top = minf(top, 5.2 if sprinting else 3.4)
 	if input.y > 0.3:
 		top = minf(top, 1.9)
 	var flat := Vector3(velocity.x, 0, velocity.z).move_toward(wish * top, dt * (9.0 if wish != Vector3.ZERO else 12.0))
@@ -206,6 +215,8 @@ func _ground(dt: float) -> void:
 func _fight(dt: float) -> void:
 	blocking = can_act() and Input.is_action_pressed("block") and action == ""
 	block_age = block_age + dt if blocking else 0.0
+	chain = maxf(0.0, chain - dt)
+	numb = maxf(0.0, numb - dt)
 	if blocking:
 		combat = 1.2
 	if can_act() and Input.is_action_just_pressed("weapon"):
@@ -239,9 +250,28 @@ func _start_action(kind: String) -> void:
 	strong = opening > 0.0 and kind != "shove"
 	opening = 0.0
 	if kind != "shove":
-		action_side = "R" if armed or kind == "heavy" else ("L" if action_side == "R" else "R")
+		if armed:
+			blow = "bar"
+		elif kind == "heavy":
+			blow = "heavy"
+		else: # a jab first, then whatever follows best from the other hand
+			blow = {"jab": "cross", "cross": "hook", "hook": ["upper", "body"].pick_random()}.get(blow, "jab") if chain > 0.0 else "jab"
+			chain = 1.1
+		action_side = Brawler.HAND[blow]
 		stamina = maxf(0.0, stamina - (0.24 if kind == "heavy" else 0.09 if armed else 0.05))
-	cam.kick(Vector3(0.012, 0.02 * (1.0 if action_side == "L" else -1.0), 0.0))
+	else:
+		blow = "shove"
+	var way := 1.0 if action_side == "L" else -1.0
+	cam.kick({"cross": Vector3(-0.010, 0.030, 0.020), "hook": Vector3(0.0, -0.045, -0.045), "upper": Vector3(0.035, 0.018, 0.020), "body": Vector3(-0.045, 0.022, 0.018), "heavy": Vector3(-0.03, 0.05, 0.05), "bar": Vector3(-0.04, 0.03, 0.03)}.get(blow, Vector3(0.012, 0.02 * way, 0.012 * way)))
+
+
+## The follow-through of a throw: arms and body go out after it, and nobody gets shoved.
+func toss() -> void:
+	_start_action("shove")
+	action_t = SHOVE_TIME * 0.14
+	action_done = true
+	combat = 0.8
+	stamina = maxf(0.0, stamina - 0.06)
 
 
 func _strike() -> void:
@@ -262,7 +292,7 @@ func _strike() -> void:
 	var power := 1.0 if stamina > 0.25 else 0.65
 	if action != "shove":
 		var hard := randf_range(15.0, 22.0) * power * (1.75 if armed else 1.0) * (2.3 if action == "heavy" else 1.0) * (2.0 if strong else 1.0)
-		target.take_hit(hard, global_position, false, action == "heavy" or strong, armed)
+		target.take_hit(hard, global_position, false, action == "heavy" or strong, armed, blow)
 		cam.shake(0.52 if action == "heavy" or strong else 0.26)
 		Game.freeze_frame(0.10 if action == "heavy" or strong else 0.045)
 		charge = 0.0
@@ -305,12 +335,14 @@ func take_hit(amount: float, from: Vector3, by: Npc = null) -> bool:
 		stamina = maxf(0.0, stamina - 0.12)
 		cam.shake(0.2)
 		knock += dir * 1.0
+		moves.hit(dir, 0.12, "shove")
 		hurt(amount * 0.15)
 		return false
 	Sfx.at(Sfx.rand("punch", 10), cam.global_position, 0.0)
 	if randf() < 0.75 and hp > amount:
 		Sfx.voice("hurt", VOICE, cam.global_position, -7.0, 0.05)
 	knock += dir * 2.6
+	moves.hit(dir, 0.6, by.blow if by else "cross")
 	var side := signf(dir.dot(Vector3(-forward().z, 0, forward().x)))
 	cam.kick(Vector3(0.10, side * 0.09, side * 0.13))
 	cam.shake(0.5)
@@ -321,7 +353,7 @@ func take_hit(amount: float, from: Vector3, by: Npc = null) -> bool:
 func hurt(amount: float) -> void:
 	if state == State.DOWN or amount <= 0.0 or Game.mode != Game.Mode.PLAY:
 		return
-	hp -= amount
+	hp -= amount * (0.8 if numb > 0.0 else 1.0)
 	since_hurt = 0.0
 	hurt_taken.emit(amount)
 	if hp <= 0.0:
@@ -534,6 +566,7 @@ func release_car() -> void:
 		radio = null
 	body.pose.sit = 0.0
 	body.pose.lean = Vector3.ZERO
+	moves.rest()
 	body.pose.ik.clear()
 	body.reparent(self, false)
 	body.top_level = true
@@ -625,7 +658,27 @@ func _process(dt: float) -> void:
 		body.play("run", spd / 3.1)
 	else:
 		body.play("sprint", spd / 5.0)
-	body.pose.lean = Vector3(clampf(-cam.pitch * 0.35, 0.0, 0.35) * (0.0 if seen else 1.0), 0, 0)
+	var fighting := (combat > 0.0 or action != "" or blocking) and haul.who == null and haul.thing == null and state == State.FOOT
+	moves.act = blow if action != "" else ("" if charge <= 0.0 else ("bar" if armed else "heavy"))
+	if action != "":
+		var long := HEAVY_TIME if action == "heavy" else BAR_TIME if armed and action == "punch" else PUNCH_TIME if action == "punch" else SHOVE_TIME
+		var hit := HEAVY_HIT if action == "heavy" else BAR_HIT if armed and action == "punch" else PUNCH_HIT
+		moves.k = 0.5 * action_t / hit if action_t < hit else 0.5 + 0.5 * (action_t - hit) / (long - hit)
+		if action == "heavy" and armed: # it starts wound up
+			moves.k = maxf(moves.k, 0.3 + 0.2 * minf(1.0, action_t / hit) if action_t < hit else 0.5)
+	else:
+		moves.k = 0.3 * charge if armed else 0.0
+	moves.guard = blocking
+	var gone := moves.w > 0.0
+	moves.update(dt, fighting, not seen)
+	if not seen:
+		body.pose.lean.x += clampf(-cam.pitch * 0.35, 0.0, 0.35)
+		body.pose.head_look = Vector2.ZERO
+	if seen and moves.w > 0.0:
+		return
+	if seen and gone and not armed:
+		body.free_arm("L")
+		body.free_arm("R")
 	_hands_on_foot(dt)
 
 
@@ -635,6 +688,15 @@ func _hands_on_foot(dt: float) -> void:
 		var jig := Vector3(sin(t * 17.0), sin(t * 23.0), sin(t * 13.0)) * 0.012
 		_hand("L", Vector3(-0.17, -0.30, -0.52) + jig, 1.0, 0.7)
 		_hand("R", Vector3(0.12, -0.24, -0.56) - jig, 1.0, 0.8)
+		return
+	if haul.thing: # a hand on either side of it
+		var j := haul.thing
+		var inv := body.global_transform.basis.inverse()
+		var turn := haul.anchor.global_basis
+		for s: String in ["L", "R"]:
+			var o := 1.0 if s == "R" else -1.0
+			var at := j.global_position + turn * Vector3(o * minf(j.size.x * 0.46, 0.34), -j.size.y * 0.08, 0.04)
+			body.arm(s, body.to_local(at), haul.lift, {"fist": 0.35, "dir": inv * (turn * Vector3(-o * 0.15, 0.1, -1.0)), "palm": inv * (turn * Vector3(-o, 0.25, 0.0)), "pole": Vector3(o * 0.75, -1.0, 0.25)})
 		return
 	if haul.who: # one arm round the legs
 		_hand("R", Vector3(0.20, -0.34, -0.30), haul.lift, 0.55)
@@ -669,8 +731,19 @@ func _hands_on_foot(dt: float) -> void:
 		var reach := smoothstep(0.12, 0.36, k) * (1.0 - smoothstep(0.42, 1.0, k))
 		var wind := smoothstep(0.0, 0.12, k) * (1.0 - smoothstep(0.12, 0.3, k))
 		var from: Vector3 = guard[action_side]
-		var tip := Vector3(o * 0.03, -0.10, -0.80)
-		guard[action_side] = from.lerp(tip, reach) + Vector3(o * 0.05, -0.03, 0.10) * wind
+		match blow:
+			"hook": # round from the side, elbow high, and on across
+				from = from.lerp(Vector3(o * 0.44, -0.20, -0.30), smoothstep(0.0, 0.22, k) * (1.0 - smoothstep(0.55, 1.0, k)))
+				guard[action_side] = from.lerp(Vector3(o * 0.04, -0.09, -0.62), reach) + Vector3(-o * 0.20, 0, 0.12) * smoothstep(0.36, 0.6, k) * (1.0 - smoothstep(0.6, 1.0, k))
+			"upper": # dips, and comes up under the chin
+				from += Vector3(0.05, -0.30, 0.10) * smoothstep(0.0, 0.18, k) * (1.0 - smoothstep(0.24, 0.4, k))
+				guard[action_side] = from.lerp(Vector3(o * 0.02, 0.0, -0.58), reach) + Vector3(0, 0.12, 0) * smoothstep(0.36, 0.55, k) * (1.0 - smoothstep(0.55, 1.0, k))
+			"body":
+				guard[action_side] = from.lerp(Vector3(o * 0.02, -0.38, -0.74), reach) + Vector3(o * 0.05, -0.10, 0.12) * wind
+			_:
+				guard[action_side] = from.lerp(Vector3(o * 0.03, -0.10, -0.80), reach) + Vector3(o * 0.05, -0.03, 0.10) * wind
+		var rest := "L" if action_side == "R" else "R" # the other hand comes back to the chin as the shoulders turn
+		guard[rest] = (guard[rest] as Vector3) + Vector3(o * 0.03, 0.05, 0.08) * reach
 	elif action == "shove":
 		var k := action_t / SHOVE_TIME
 		var reach := smoothstep(0.1, 0.32, k) * (1.0 - smoothstep(0.45, 1.0, k))
@@ -688,6 +761,8 @@ func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
 	var dir := view.basis * (Vector3(-o * 0.12, 1.0, -0.3) if action == "shove" else (Vector3(-o * 0.2, 0.9, -0.55) if blocking else Vector3(-o * 0.10, 0.35, -1.0)))
 	if armed and o > 0.0 and action != "shove" and not haul.who: # held so the bar stands up out of the fist, and comes down with the swing
 		dir = view.basis * Vector3(-0.35, 0.10, -1.0)
+	if action == "punch" and not armed and s == action_side and blow in ["hook", "upper"]:
+		dir = view.basis * (Vector3(-o * 0.9, 0.15, -0.5) if blow == "hook" else Vector3(-o * 0.1, 1.0, -0.4))
 	var palm := view.basis * (Vector3(-o, 0.0, 0.35) if blocking else (Vector3(0, 0, -1.0) if action == "shove" else Vector3(-o * 0.8, -0.6, 0)))
 	var inv := body.global_transform.basis.inverse()
 	body.arm(s, body.to_local(view * at), w, {"fist": fist, "dir": inv * dir, "palm": inv * palm, "pole": Vector3(o * 0.75, -1.0, 0.25)})

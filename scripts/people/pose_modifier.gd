@@ -3,6 +3,7 @@ class_name PoseModifier extends SkeletonModifier3D
 var arms := {"L": {}, "R": {}}; var ik := {}  # side -> {pos: Vector3 (skeleton space), w, dir, palm, fist, pole}
 var lean := Vector3.ZERO; var twist := 0.; var hide_head := false; var bodies := {}; var head_look := Vector2.ZERO; var bones := {}; var sit := 0.; var crouch := 0.; var head_at := Vector3.ZERO
 var frame: Node3D; var in_frame := {}  # held by someone or lying in a vehicle: what they are fixed to, and bone -> place there
+var stand := 0.; var hips := Vector3.ZERO; var hip_turn := 0.; var legs := {}  # a fighting stance: weight, pelvis shift and turn, side -> {at (on the floor), w, turn, heel}
 func where_frame() -> Transform3D: return frame.get_global_transform_interpolated() if frame.is_physics_interpolated_and_enabled() else frame.global_transform
 func prepare(sk: Skeleton3D) -> void:
 	for s in ["L", "R"]:
@@ -14,6 +15,7 @@ func prepare(sk: Skeleton3D) -> void:
 		for f in range(0, 5): for k in 3: var b := sk.find_bone("Bip01 %s Finger%d%s" % [s, f, "" if k == 0 else str(k)]); if b >= 0: var td := (f1 - f4).normalized(); var ax := fd.cross(pn).normalized() if f > 0 else (td.cross(pn).normalized() if k == 0 else td.cross(fd).normalized()); a.fingers.append([b, sk.get_bone_global_rest(b).basis.orthonormalized().inverse() * ax, f, k])
 		arms[s] = a
 	for n in ["Pelvis", "Spine", "Spine1", "Spine2", "Neck", "Head", "L Thigh", "L Calf", "L Foot", "R Thigh", "R Calf", "R Foot"]: bones[n] = sk.find_bone("Bip01 " + n)
+	for s: String in ["L", "R"]: var r := sk.get_bone_global_rest(bones[s + " Foot"]); ankle = r.origin.y; foot_rest[s] = r.basis.orthonormalized()
 func _rot(sk: Skeleton3D, b: int, q: Quaternion) -> void: var g := sk.get_bone_global_pose(b); g.basis = Basis(q) * g.basis; sk.set_bone_global_pose(b, g)
 func _process_modification() -> void:
 	var sk := get_skeleton(); if sk == null or arms.L.is_empty(): return
@@ -25,11 +27,32 @@ func _process_modification() -> void:
 		for b in bodies: if is_instance_valid(bodies[b]): sk.set_bone_global_pose(b, inv * (bodies[b] as Node3D).get_global_transform_interpolated())
 		return
 	if sit > 0.: _sit(sk)
+	elif stand > 0.: _stand(sk)
 	if lean != Vector3.ZERO or twist != 0.: for n in ["Spine", "Spine1", "Spine2"]: _rot(sk, bones[n], Quaternion.from_euler(Vector3(lean.x, lean.y + twist, lean.z) / 3.))
 	if head_look != Vector2.ZERO: _rot(sk, bones.Neck, Quaternion.from_euler(Vector3(head_look.x, head_look.y, 0) * .4)); _rot(sk, bones.Head, Quaternion.from_euler(Vector3(head_look.x, head_look.y, 0) * .6))
 	for s in ik: if ik[s].get("w", 0.) > .001: _arm(sk, arms[s], ik[s], s)
 	head_at = sk.global_transform * sk.get_bone_global_pose(bones.Head).origin
 	if hide_head: sk.set_bone_pose_scale(bones.Head, Vector3.ONE * .001)
+## Shifts and turns the pelvis with everything above it, then reaches for the ground again with both legs.
+func _stand(sk: Skeleton3D) -> void:
+	var feet := {}
+	for s: String in ["L", "R"]: feet[s] = sk.get_bone_global_pose(bones[s + " Foot"])
+	var g := sk.get_bone_global_pose(bones.Pelvis); g.origin += hips; g.basis = Basis(Vector3.UP, hip_turn) * g.basis; sk.set_bone_global_pose(bones.Pelvis, g)
+	for s: String in ["L", "R"]:
+		var f: Transform3D = feet[s]; var goal := f.origin; var turn := 0.; var heel := 0.; var flat := f.basis
+		if legs.has(s):
+			var l: Dictionary = legs[s]; var w: float = l.w; heel = l.heel * w; turn = l.turn * w; var at: Vector3 = l.at
+			goal = goal.lerp(Vector3(at.x, ankle + at.y, at.z), w); goal.y += sin(minf(heel, 1.)) * .13; goal.z += (1. - cos(minf(heel, 1.))) * .10
+			flat = Basis(f.basis.orthonormalized().get_rotation_quaternion().slerp((foot_rest[s] as Basis).get_rotation_quaternion(), w))
+		_leg(sk, s, goal, turn)
+		var b := sk.get_bone_global_pose(bones[s + " Foot"]); b.basis = Basis(Vector3.UP, turn) * Basis(Vector3.RIGHT, heel) * flat; sk.set_bone_global_pose(bones[s + " Foot"], b)
+var ankle := .09; var foot_rest := {}
+func _leg(sk: Skeleton3D, s: String, goal: Vector3, turn: float) -> void:
+	var th: int = bones[s + " Thigh"]; var ca: int = bones[s + " Calf"]; var fo: int = bones[s + " Foot"]
+	var a := sk.get_bone_global_pose(th).origin; var b := sk.get_bone_global_pose(ca).origin; var c := sk.get_bone_global_pose(fo).origin; var l1 := a.distance_to(b); var l2 := b.distance_to(c)
+	var v := goal - a; var len := clampf(v.length(), .2, l1 + l2 - .006); var dir := v.normalized(); goal = a + dir * len
+	var pole := Vector3(signf(a.x) * .10, 0, 1.).rotated(Vector3.UP, turn * .7 + hip_turn * .2); pole = (pole - dir * pole.dot(dir)).normalized(); var cosa := clampf((l1 * l1 + len * len - l2 * l2) / (2. * l1 * len), -1., 1.); var knee := a + dir * cosa * l1 + pole * sqrt(1. - cosa * cosa) * l1
+	_rot(sk, th, Quaternion((b - a).normalized(), (knee - a).normalized())); b = sk.get_bone_global_pose(ca).origin; c = sk.get_bone_global_pose(fo).origin; _rot(sk, ca, Quaternion((c - b).normalized(), (goal - b).normalized()))
 func _sit(sk: Skeleton3D) -> void:
 	for s in ["L", "R"]:
 		var sx := 1. if sk.get_bone_global_pose(bones[s + " Thigh"]).origin.x > 0 else -1.; _aim(sk, bones[s + " Thigh"], bones[s + " Calf"], Vector3(sx * .16, -.12, 1.), sit); _aim(sk, bones[s + " Calf"], bones[s + " Foot"], Vector3(0, -.86, .5), sit)

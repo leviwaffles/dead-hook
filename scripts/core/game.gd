@@ -5,6 +5,7 @@ signal wanted_changed(level: int)
 signal subtitle(who: String, text: String, seconds: float)
 signal notice(text: String)
 signal garage_opened
+signal ring_opened
 
 enum Mode { BOOT, TITLE, PLAY, CUTSCENE, PAUSE, DEAD, BUSTED, ENDED }
 const HEAT_STEPS := [0.45, 1.4, 2.4]
@@ -80,7 +81,7 @@ func say(who: String, text: String, seconds := 3.6, there := false) -> void:
 
 ## Somebody on the street says something.
 func shout(n: Npc, text: String, seconds: float, who := "") -> void:
-	var long := Sfx.speak_at(who if who != "" else ("f" if n.voice == 4 else "m"), text, n)
+	var long := Sfx.speak_at(who if who != "" else ("f" if n.voice >= 4 else "m"), text, n)
 	subtitle.emit(who, text, maxf(seconds, long + 0.2))
 
 

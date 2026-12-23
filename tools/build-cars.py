@@ -1,6 +1,8 @@
 """Generates the fictional 1980s/90s vehicles as GLB files plus cars.json (axles, seats, lamps, door seams). Run from the project root.
 Car space: +X right, +Y up, front faces -Z, origin on the ground at the body centre."""
-import numpy as np, json, struct, os
+import numpy as np, json, struct, os, sys
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import car_openings as openings
 OUT = 'assets/cars'; os.makedirs(OUT, exist_ok=True)
 sm = lambda a, b, x: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a + 1e-9), 0, 1))
 class Mesh:
@@ -78,7 +80,9 @@ def write_glb(path, nodes):
             P = np.concatenate(P).astype('<f4'); N = np.concatenate(N); N = (N / np.maximum(np.linalg.norm(N, axis=1, keepdims=True), 1e-9)).astype('<f4'); U = np.concatenate(U).astype('<f4'); I = np.concatenate(I)
             t = I.reshape(-1, 3); ar = np.linalg.norm(np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]), axis=1); t = t[ar > 1e-9]
             fn = np.cross(P[t[:, 1]] - P[t[:, 0]], P[t[:, 2]] - P[t[:, 0]]); bad = (fn * N[t].sum(1)).sum(1) < 0; t[bad] = t[bad][:, [0, 2, 1]]
-            pr.append(dict(attributes=dict(POSITION=put(P, 34962, 'VEC3', 5126, True), NORMAL=put(N, 34962, 'VEC3', 5126), TEXCOORD_0=put(U, 34962, 'VEC2', 5126)), indices=put(t.reshape(-1).astype('<u4'), 34963, 'SCALAR', 5125), material=mats.index(mat)))
+            at_ = dict(POSITION=put(P, 34962, 'VEC3', 5126, True), NORMAL=put(N, 34962, 'VEC3', 5126), TEXCOORD_0=put(U, 34962, 'VEC2', 5126)); g_ = getattr(m, 'tags', {}).get(mat)
+            if g_ is not None: C_ = np.zeros((len(P), 4), np.uint8); C_[:, 0] = g_ * 20; C_[:, 3] = 255; at_['COLOR_0'] = put(C_, 34962, 'VEC4', 5121); acc[-1]['normalized'] = True  # which part that opens it belongs to
+            pr.append(dict(attributes=at_, indices=put(t.reshape(-1).astype('<u4'), 34963, 'SCALAR', 5125), material=mats.index(mat)))
         meshes.append(dict(name=name, primitives=pr)); ns.append(dict(name=name, mesh=len(meshes) - 1, translation=[float(v) for v in pos]))
     while len(buf) % 4: buf.append(0)
     g = dict(asset=dict(version='2.0', generator='dead-hook build-cars'), scene=0, scenes=[dict(nodes=list(range(len(ns))))], nodes=ns, meshes=meshes, materials=[dict(name=m, pbrMetallicRoughness=dict(roughnessFactor=.5)) for m in mats], accessors=acc, bufferViews=bv, buffers=[dict(byteLength=len(buf))])
@@ -131,11 +135,13 @@ CARS = dict(
     crewcab=dict(L=6.52, hw=1.00, yr=2.05, belt=1.31, hood=1.27, nose=1.18, deck=1.30, tail=1.30, rock=.53, ax=(0.98, 5.10), s=(1.62, 2.03, 4.02, 4.10), wr=.85, R=.430, doors=(1.74, 2.82, 3.88), pill=(.50,), trim='chrome', lamps='quad', grille='bars', tails='tall', hubs='truck', bumper='big', bed=True, dual=True, ex=('steps', 'clearance', 'fenders'), bow=.05, rake=.01, ttap=0., arc=.02, waist=0., hip=0., bulge=.035, bulgew=.50, tyre=.12),
     tow=dict(L=6.70, hw=1.03, yr=2.24, belt=1.48, hood=1.45, nose=1.36, deck=1.48, tail=1.48, rock=.58, ax=(1.02, 4.86), s=(1.66, 2.06, 3.02, 3.12), wr=.88, R=.470, doors=(1.78, 2.86), pill=(), trim='chrome', lamps='quad', grille='bars', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='wreck', ex=('bull', 'fenders', 'visor', 'clearance'), bow=.06, rake=0., peak=.03, bulge=.055, bulgew=.52, arc=.025, waist=0., hip=.0, rc=.07, tyre=.125),
     boxtruck=dict(L=7.20, hw=1.02, yr=2.16, belt=1.40, hood=1.34, nose=1.24, deck=1.40, tail=1.40, rock=.54, ax=(1.00, 5.30), s=(1.36, 1.86, 2.72, 2.82), wr=.88, R=.430, doors=(1.52, 2.56), pill=(), trim='black', lamps='wide', grille='bars', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='box', boxh=3.25, ex=('steps', 'clearance', 'fenders'), bow=.05, rake=.02, arc=.02, waist=0., hip=0.),
+    freight=dict(L=9.80, hw=1.10, yr=2.42, belt=1.56, hood=1.50, nose=1.38, deck=1.56, tail=1.56, rock=.62, ax=(1.08, 7.10), s=(1.46, 1.94, 2.90, 3.00), wr=.95, R=.490, doors=(1.62, 2.74), pill=(), trim='chrome', lamps='round4', grille='egg', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='box', boxh=3.62, ex=('steps', 'clearance', 'fenders'), bow=.06, rake=.02, arc=.02, waist=0., hip=0.),
     flatbed=dict(L=7.20, hw=1.03, yr=2.20, belt=1.44, hood=1.40, nose=1.30, deck=1.44, tail=1.44, rock=.58, ax=(1.02, 5.20), s=(1.60, 2.04, 2.96, 3.06), wr=.88, R=.450, doors=(1.74, 2.80), pill=(), trim='chrome', lamps='round2', grille='egg', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='flat', ex=('steps', 'clearance', 'fenders'), bow=.07, rake=0., bulge=.05, peak=.03, arc=.02, waist=0., hip=0.),
     ambulance=dict(L=6.50, hw=1.01, yr=2.06, belt=1.26, hood=1.18, nose=1.08, deck=1.26, tail=1.26, rock=.44, ax=(1.00, 4.90), s=(1.40, 1.94, 2.78, 2.88), wr=.86, R=.400, doors=(1.54, 2.62), pill=(), trim='chrome', lamps='quad', grille='egg', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='ambulance', boxh=2.78, ex=('steps',), bow=.06, rake=.03, arc=.02, waist=0., hip=0.),
     garbage=dict(L=8.00, hw=1.10, yr=2.62, belt=1.66, hood=1.56, nose=1.52, deck=1.66, tail=1.66, rock=.66, ax=(1.20, 5.50), s=(0.40, .60, 2.04, 2.12), wr=1.00, R=.520, doors=(0.60, 1.78), pill=(), trim='black', lamps='round4', grille='bars', tails='tall', hubs='truck', bumper='big', truck=True, dual=True, cargo='garbage', boxh=3.20, ex=('bull', 'clearance', 'beacons'), bow=.03, rake=0., arc=.02, waist=0., hip=0., rc=.10, tyre=.14),
     step=dict(L=6.10, hw=1.06, yr=2.62, belt=1.34, hood=1.12, nose=1.02, deck=1.34, tail=1.32, rock=.44, ax=(.90, 4.62), s=(0.58, .80, 5.98, 6.06), wr=.99, R=.400, doors=(0.78, 1.80), pill=(.17,), trim='black', lamps='round2', grille='bars', tails='tall', hubs='steel', bumper='big', panel=True, bow=.03, rake=.02, trake=.01, tbow=.01, tap=0., ttap=0., arc=.03, waist=0., hip=0., tyre=.12),
     armored=dict(L=6.20, hw=1.10, yr=2.56, belt=1.52, hood=1.34, nose=1.26, deck=1.52, tail=1.50, rock=.56, ax=(1.02, 4.70), s=(1.18, 1.42, 6.08, 6.14), wr=1.04, R=.470, doors=(1.26, 2.20), pill=(.17,), trim='black', lamps='round2', grille='bars', tails='tall', hubs='truck', bumper='big', panel=True, ex=('bull', 'rivets', 'steps', 'clearance'), bow=.02, rake=0., trake=0., tbow=0., tap=0., ttap=0., arc=.015, waist=0., hip=0., rc=.05, tyre=.15),
+    citybus=dict(posts=(1.72, 2.98, 4.24, 5.50, 6.76, 8.02, 9.28), L=10.20, hw=1.24, yr=2.92, belt=1.36, hood=1.30, nose=1.26, deck=1.36, tail=1.36, rock=.36, ax=(2.35, 7.70), s=(.16, .34, 9.98, 10.08), wr=1.17, R=.480, doors=(.50, 1.62), pill=(.13, .26, .39, .52, .65, .78, .91), trim='black', lamps='round4', grille='bars', tails='tall', hubs='truck', bumper='big', ex=('transit', 'clearance'), bow=.05, rake=.01, trake=0., tbow=.03, tap=0., ttap=0., arc=.015, waist=0., hip=0., tyre=.15, bulge=0., peak=0., tpeak=0., wedge=0.),
     bus=dict(posts=(2.52, 3.30, 4.08, 4.86, 5.64, 6.42, 7.20, 7.98), L=8.6, hw=1.14, yr=2.78, belt=1.52, hood=1.42, nose=1.36, deck=1.52, tail=1.50, rock=.50, ax=(1.10, 6.30), s=(1.56, 1.80, 8.38, 8.48), wr=1.04, R=.470, doors=(1.72, 2.52), pill=(.16, .28, .40, .52, .64, .76, .88), trim='black', lamps='round2', grille='bars', tails='tall', hubs='truck', bumper='big', ex=('bands', 'clearance'), bow=.03, rake=0., trake=0., tbow=.02, tap=0., ttap=0., arc=.02, waist=0., hip=0., tyre=.15))
 # What stands on the back of a truck: start, end (from the nose), half width, bottom, top.
 LOAD = dict(box=lambda c: (c['s'][3] + .10, c['L'] - .02, c['hw'] + .10, c['rock'] + .62, c['boxh']), garbage=lambda c: (c['s'][3] + .12, c['L'] - .02, c['hw'] + .08, c['rock'] + .50, c['boxh']),
@@ -194,15 +200,15 @@ def extras(m, name, c, k):
     if 'vents' in ex:
         for sx in two:
             for q in range(5): m.rbox('trim', (sx * hw * .45, hy + .012, s1 * .60 - z0 + q * .055), (.26, .012, .022), .004)
-    if 'lip' in ex: a = np.linspace(-1, 1, 25); m.tube('paint', np.stack([a * hw * .84, np.full(25, c['tail'] + .035), fz - .06 - .05 * a**4 * 2], -1), .030, 10)
+    if 'lip' in ex: a = np.linspace(-1, 1, 25); m.tube('paint~lid', np.stack([a * hw * .84, np.full(25, c['tail'] + .035), fz - .06 - .05 * a**4 * 2], -1), .030, 10)
     if 'wing' in ex:
-        m.rbox('paint', (0, c['deck'] + .17, fz - .20), (hw * 1.72, .030, .20), .014, rx(.10))
-        for sx in two: m.rbox('paint', (sx * hw * .70, c['deck'] + .08, fz - .18), (.035, .18, .15), .014)
+        m.rbox('paint~lid', (0, c['deck'] + .17, fz - .20), (hw * 1.72, .030, .20), .014, rx(.10))
+        for sx in two: m.rbox('paint~lid', (sx * hw * .70, c['deck'] + .08, fz - .18), (.035, .18, .15), .014)
     if 'rack' in ex:
         for sx in two: zz = np.linspace(s2 + .25, s3 - .15, 12) - z0; m.tube('chrome', np.stack([np.full(12, sx * wr * .82), np.full(12, yr + .055), zz], -1), .012, 8)
         for z in np.linspace(s2 + .30, s3 - .20, 4): m.tube('chrome', [[-wr * .82, yr + .055, z - z0], [0, yr + .065, z - z0], [wr * .82, yr + .055, z - z0]], .010, 8)
     if 'louvre' in ex:
-        for t in np.linspace(.12, .90, 9): a = np.linspace(-.90, .90, 15); P = k['cross'](False, a, np.full(15, t)); m.grid('trim', np.stack([P + [0, .015, .02], P + [0, .035, .085]], 0), None, None, False); m.grid('trim', np.stack([P + [0, .015, .02], P + [0, .035, .085]], 0), None, None, True)
+        for t in np.linspace(.12, .90, 9): a = np.linspace(-.90, .90, 15); P = k['cross'](False, a, np.full(15, t)); m.grid('trim~lid', np.stack([P + [0, .015, .02], P + [0, .035, .085]], 0), None, None, False); m.grid('trim~lid', np.stack([P + [0, .015, .02], P + [0, .035, .085]], 0), None, None, True)
     if 'flares' in ex:
         for ax in c['ax']:
             for sx in two: q0 = np.arcsin(np.clip((c['rock'] + .05 - R - .015) / (Ra + .025), -.4, .4)); a = np.linspace(q0, np.pi - q0, 26); m.tube('trim', np.stack([np.full(26, sx * (hw + .006)), R + .015 + (Ra + .025) * np.sin(a), ax - z0 + (Ra + .025) * np.cos(a)], -1), .034, 8)
@@ -215,7 +221,7 @@ def extras(m, name, c, k):
         for sx in two: m.rbox('trim', (sx * (hw - .02), c['rock'] + .03, (c['ax'][0] + c['ax'][1]) / 2 - z0), (.07, .12, c['ax'][1] - c['ax'][0] - Ra * 2 - .06), .02)
     if 'steps' in ex:
         for sx in two: m.rbox('grate', (sx * (hw + .03), c['rock'] - .02, (s1 + min(s4, c['ax'][1] - Ra)) / 2 - z0), (.20, .035, min(s4, c['ax'][1] - Ra) - s1 + .05), .012)
-    if 'spare' in ex: q = Mesh(); q.lathe('tire', [(-.10, .05), (-.10, R * .9), (-.07, R), (.07, R), (.10, R * .9), (.10, .05)], 40, flip=True); q.lathe('trim', [(.102, R * .92), (.112, R * .7), (.112, .001)], 40, flip=True); spin(m, q, (0, yb - .02, fz + .13), 1)
+    if 'spare' in ex: q = Mesh(); q.lathe('tire~lid', [(-.10, .05), (-.10, R * .9), (-.07, R), (.07, R), (.10, R * .9), (.10, .05)], 40, flip=True); q.lathe('trim~lid', [(.102, R * .92), (.112, R * .7), (.112, .001)], 40, flip=True); spin(m, q, (0, yb - .02, fz + .13), 1)
     if 'bull' in ex:  # push bar: two uprights and three rails with rubber faces
         zz = -z0 - .17
         for sx in two: m.tube('steel', [[sx * hw * .42, by - .16, zz + .08], [sx * hw * .42, by + .05, zz], [sx * hw * .42, c['nose'] + .02, zz + .02], [sx * hw * .42, c['nose'] + .10, zz + .10]], .034, 10); m.rbox('trim', (sx * hw * .42, by + .10, zz - .035), (.075, .42, .03), .012); m.tube('steel', [[sx * hw * .42, by + .02, zz], [sx * hw * .80, by + .02, zz + .03], [sx * hw * .92, by + .10, zz + .14], [sx * hw * .92, c['nose'] - .06, zz + .16], [sx * hw * .78, c['nose'] + .0, zz + .05], [sx * hw * .42, c['nose'] + .0, zz + .02]], .024, 10)
@@ -240,6 +246,27 @@ def extras(m, name, c, k):
     if 'bands' in ex:
         for y in (c['rock'] + .42, yb - .06):
             for sx in two: m.tube('trim', [[sx * (hw + .010), y, .35 + c['ax'][0] + Ra - z0], [sx * (hw + .010), y, c['ax'][1] - Ra - .1 - z0]], .022, 8)
+    if 'transit' in ex:  # city bus: glass doors at the kerb, benches and poles, sign boxes, a cooling unit on the roof
+        fl = c['rock'] + .10; iw = wb - .06; sx = 1
+        for za_, n_ in ((.52, 2), (5.56, 2)):  # front and middle doors
+            for q in range(n_):
+                z = za_ + .27 + q * .54 - z0
+                for w_, h_, y_, mt in ((.50, yb - c['rock'] - .12, (c['rock'] + yb) / 2 + .02, 'trim'), (.36, yb - c['rock'] - .30, (c['rock'] + yb) / 2 + .02, 'glass')): m.rbox(mt, (hw + (.008 if mt == 'trim' else .020), y_, z), (.024, h_, w_), .008)
+                m.rbox('trim', (hw - .022, (yb + yr) / 2 - .06, z + (.25 if q == 0 else -.25)), (.05, yr - yb - .24, .035), .008)
+                m.rbox('trim', (hw - .012, (yb + yr) / 2 - .10, z), (.034, .05, .50), .008); m.tube('chrome', [[hw + .045, yb - .32, z + (.17 if q == 0 else -.17)], [hw + .045, yb - .02, z + (.17 if q == 0 else -.17)]], .012, 8)
+            m.rbox('chrome', (hw + .03, c['rock'] + .03, za_ + .54 - z0), (.03, .04, 1.10), .008)
+        for z in np.arange(s1 + 2.95, s4 - .55, .84):
+            for sx in two:
+                if sx > 0 and 5.0 < z < 6.9: continue
+                m.rbox('seat', (sx * iw * .66, fl + .36, z - z0), (iw * .60, .09, .44), .03); m.rbox('seat', (sx * iw * .66, fl + .70, z + .25 - z0), (iw * .60, .62, .07), .03, rx(.12)); m.rbox('steel', (sx * iw * .66, fl + .16, z - z0), (iw * .30, .32, .06), .01)
+                m.tube('chrome', [[sx * iw * .36, fl + .96, z + .29 - z0], [sx * iw * .36, yr - .12, z + .29 - z0]], .016, 8)
+        for sx in two: m.tube('chrome', [[sx * iw * .36, yr - .16, s1 + 1.6 - z0], [sx * iw * .36, yr - .16, s4 - .5 - z0]], .016, 8)
+        m.rbox('paint', (0, yr + .13, L - 2.1 - z0), (1.70, .24, 2.30), .07, k=5)
+        for z in np.arange(L - 3.0, L - 1.2, .22): m.rbox('trim', (0, yr + .255, z - z0), (1.30, .02, .10), .006)
+        for z in (3.4, 5.6): m.rbox('paint', (0, yr + .05, z - z0), (.62, .09, .62), .03)
+        m.rbox('trim', (0, yr - .02, s2 - .02 - z0), (1.74, .30, .16), .03); m.rbox('trim', (hw - .03, yr - .17, 2.36 - z0), (.05, .17, 1.05), .012)
+        for sx in two: m.rbox('trim', (sx * hw * .60, by - .02, -z0 - .12), (.30, .18, .05), .02)
+        for sx in two: m.rbox('trim', (sx * (hw + .004), c['rock'] + .13, (c['ax'][0] + c['ax'][1]) / 2 - z0), (.018, .05, c['ax'][1] - c['ax'][0] - Ra * 2 - .1), .006)
     if 'clearance' in ex:
         for x in np.linspace(-wr * .8, wr * .8, 5): m.rbox('lamp_turn', (x, yr + .022, s2 + .05 - z0), (.09, .04, .055), .014)
     if dual and c.get('bed'):  # wide bolt-on fenders over the twin wheels, flowing out of the bed sides
@@ -298,13 +325,6 @@ def extras(m, name, c, k):
                 m.rbox('steel', (sx * w, y0 + .02, zc), (.05, .11, ln + .02), .012)
                 for z in np.arange(a0 + .5, a1 - .1, .75): m.rbox('wood', (sx * (w - .03), y0 + .22, z - z0), (.05, .40, .08), .008)
                 for y in (y0 + .17, y0 + .36): m.rbox('wood', (sx * (w - .005), y, zc + .1), (.025, .12, ln - .3), .006)
-            for (x, z, sy_) in ((-.45, a0 + .60, .62), (.42, a0 + .62, .50)) if ln > 3. else ():  # crates, with room behind them
-                yy = y0 + .055; m.rbox('wood', (x, yy + sy_ / 2, z - z0), (.74, sy_ - .02, .74), .006)
-                for sy2 in (.05, .5, .95):
-                    for sz2 in two: m.rbox('wood', (x, yy + sy_ * sy2, z - z0 + sz2 * .378), (.78, .09, .022), .004); m.rbox('wood', (x + sz2 * .378, yy + sy_ * sy2, z - z0), (.022, .09, .78), .004)
-                for sx2 in two:
-                    for sz2 in two: m.rbox('wood', (x + sx2 * .35, yy + sy_ / 2, z - z0 + sz2 * .392), (.08, sy_, .018), .004)
-            for x in (-.62, -.02) if ln > 3. else (): upright(m, 'stripe' if x < -.3 else 'rim', [(0, .001), (0, .285), (.02, .292), (.28, .285), (.29, .294), (.31, .285), (.58, .285), (.59, .294), (.61, .285), (.86, .292), (.88, .285), (.875, .27), (.86, .001)], (x, y0 + .055, a0 + 1.34 - z0))
 def spin(m, q, at, s):
     """Adds a lathe made about X so that it faces along Z."""
     for mat, (P, N, U, I, _) in q.p.items(): T = np.array([[0, 0, s], [0, 1, 0], [-s, 0, 0.]]); m.add(mat, np.concatenate(P) @ T.T.T + np.array(at), np.concatenate(N) @ T, np.concatenate(U), np.concatenate(I))
@@ -570,6 +590,7 @@ def build(name, c):
     def inside(P):  # every corner clear of the roof lining, the side glass and the sloping front and rear glass
         t = np.clip((P[:, 1] - yb) / (yr - .035 - yb), 0, 1); lim = np.where(P[:, 1] < yb, iw, wb + (wr - wb) * t**1.12) - .02; S_ = P[:, 2] + z0
         return bool(np.all(P[:, 1] < yr - .075) and np.all(np.abs(P[:, 0]) < lim) and np.all(S_ < s4 + (s3 - s4) * t - .035) and np.all(S_ > s1 + (s2 - s1) * t + .035))
+    rows = []
     for q, z in enumerate(seats):  # same seat in every car, lowered, slimmed or moved forward only as far as the glass demands
         best = None
         for hb in np.arange(.60, .33, -.02):
@@ -582,7 +603,7 @@ def build(name, c):
                             if best is None or cost < best[0]: best = (cost, hb, wd, fw, head, ba, hr)
         assert best or q, f'{name}: no seat fits row {q}'
         if not best: continue
-        _, hb, wd, fw, head, ba, hr = best; print(f'  {name} row {q}: back {hb:.2f} m, width {wd:.2f}, forward {fw:.2f}, headrest {head}')
+        _, hb, wd, fw, head, ba, hr = best; rows.append((z - fw - z0, hb)); print(f'  {name} row {q}: back {hb:.2f} m, width {wd:.2f}, forward {fw:.2f}, headrest {head}')
         kx = min(1., (hw - .37) / (iw * .95)) if q else 1.  # the back bench stays between the wheel arches
         for sx in (1, -1):
             mir = np.array([sx * kx, 1, 1]); m.rbox('seat', (sx * iw * .49 * kx, sy, z - fw - z0), (iw * .92 * kx, .17, .54), .07, k=5); m.rbox('seat', tuple(np.array(ba[0]) * mir), (ba[1][0] * kx, ba[1][1], ba[1][2]), .07, rx(.24), 5)
@@ -637,14 +658,17 @@ def build(name, c):
         for g in ring(8): t.rbox('under', (hwid - .044, np.cos(g) * rr * .74, np.sin(g) * rr * .74), (.014, .05, .06), .012, rx(g)); t.rbox('chrome', (hwid + .018, np.cos(g + .39) * rr * .38, np.sin(g + .39) * rr * .38), (.03, .022, .022), .006)
     if hub not in ('wire', 'cover', 'truck'):
         for q in range(5): g = q / 5 * 2 * np.pi; t.rbox('chrome', (hwid - .010, np.cos(g) * rr * .23, np.sin(g) * rr * .23), (.014, .017, .017), .005)
+    lid = not (truck or bed or solid or s4 > L - .55); parts, hold, bench = openings.plan(m, name, c, dict(L=L, hw=hw, R=R, z0=z0, s=(s1, s2, s3, s4), yb=yb, yr=yr, wb=wb, wr=wr, Ra=Ra, uf=uf, bt=bt, iw=iw, fl=fl, lid=lid, rows=rows, sy=sy, sz=sz, top=top, width=width, load=LOAD[cargo](c) if cargo in LOAD else None)); own = openings.gather(m, parts); P0 = {q: np.concatenate(d[0]) for q, d in m.p.items()}
     warp(m, c, dict(L=L, hw=hw, z0=z0, s=(s1, s2, s3, s4), yb=yb, yr=yr, by=by, rock=c['rock'], hoody=c['hood']), lamps)
-    seat_plates(m, bool(c.get('truck')))
+    seat_plates(m, bool(c.get('truck'))); openings.split(m, P0, parts, own)
     nodes = [('body', m, (0, 0, 0)), ('steering', w, st), ('wheel', t, (0, 0, 0))]
     if dual: nodes.append(('wheel2', rear_wheel(R, hwid, rr), (0, 0, 0)))
     tris = write_glb(f'{OUT}/{name}.glb', nodes)
-    print(name, tris, 'tris'); d = dict(length=L, half_width=hw, height=yr, belt=yb, rock=c['rock'], wheel_radius=R, axles=[a - z0 for a in c['ax']], track=hw - hwid - .035, doors=[d - z0 for d in c['doors']][:4], hood=[s1 - z0], deck=[s4 - z0], roof=[s2 - z0, s3 - z0], steering=st, driver=[drv, sy + .02, sz - z0], passenger=[-drv, sy + .02, sz - z0], lamps=lamps, windshield=[s1 - z0, yb, s2 - z0, yr], glass_v=gv, glass_half=[wb, wr], wheel_half_width=hwid, mirrors=[[-hw - .08, my, mz + .04, mw / 2, mh / 2], [hw + .08, my, mz + .04, mw / 2, mh / 2], [0, iy, iz + .017, .12, .029]], lid=not (truck or bed or solid or s4 > L - .55))
+    print(name, tris, 'tris'); d = dict(length=L, half_width=hw, height=yr, belt=yb, rock=c['rock'], wheel_radius=R, axles=[a - z0 for a in c['ax']], track=hw - hwid - .035, doors=[d - z0 for d in c['doors']][:4], hood=[s1 - z0], deck=[s4 - z0], roof=[s2 - z0, s3 - z0], steering=st, driver=[drv, sy + .02, sz - z0], passenger=[-drv, sy + .02, sz - z0], lamps=lamps, windshield=[s1 - z0, yb, s2 - z0, yr], glass_v=gv, glass_half=[wb, wr], wheel_half_width=hwid, mirrors=[[-hw - .08, my, mz + .04, mw / 2, mh / 2], [hw + .08, my, mz + .04, mw / 2, mh / 2], [0, iy, iz + .017, .12, .029]], lid=lid, parts=[{q: p[q] for q in ('name', 'kind', 'tag', 'pivot', 'axis', 'angle')} for p in parts])
+    if hold: d['hold'] = [float(q) for q in hold]  # where someone can lie behind the seats: half width, floor, front, back
+    if bench: d['bench'] = [float(q) for q in bench]  # the back seat: height, middle, half width
     if c.get('bed'): d['bed'] = [s4 + .07 - z0, L - .10 - z0, hw - .16, c['rock'] + .28]  # where a load can lie: front, back, half width, floor
-    elif cargo == 'flat': q = LOAD['flat'](c); d['bed'] = [q[0] + (1.70 if q[1] - q[0] > 3 else .12) - z0, q[1] - .04 - z0, q[2] - .10, q[3] + .06]
+    elif cargo == 'flat': q = LOAD['flat'](c); d['bed'] = [q[0] + .12 - z0, q[1] - .04 - z0, q[2] - .10, q[3] + .06]
     elif cargo == 'wreck': d['bed'] = [c['ax'][1] + .22 - z0, L - .05 - z0, .72, c['rock'] + .61]
     d['track2'] = hw + .02 - hwid if dual else d['track']; d['dual'] = hwid * 2 + .035 if dual else 0
     if dual: d['track2'] = hw + .115 - hwid - d['dual'] / 2

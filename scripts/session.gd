@@ -16,6 +16,7 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	lens = lens_mat
 	Game.world = self
 	Game.reset()
+	Junk.reset()
 	var free := Game.night == 0
 	w.roam = free
 	w.change = 150.0

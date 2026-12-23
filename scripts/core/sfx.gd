@@ -45,10 +45,19 @@ func at(n: String, pos: Vector3, db := 0., pitch := 1., unit := 6., delay := 0.)
 	for p in pool: if not p.playing: best = p; break
 	if best == null: best = pool[randi() % pool.size()]
 	best.stream = stream(n); best.global_position = pos; best.volume_db = db; best.pitch_scale = pitch * randf_range(.95, 1.05); best.unit_size = unit; best.max_distance = 140; best.play()
-## Someone's voice: kind is effort, hurt, fall or moan; who picks one of four men, or a woman (4).
+## Someone's voice: kind is effort, hurt, fall, fear, gasp or moan; who picks one of four men, or one of three women (4 to 6). All are recordings of people.
+var said := {} # the clip each voice used last, so it doesn't repeat itself
 func voice(kind: String, who: int, pos: Vector3, db := -4., delay := 0.) -> void:
-	var v := mini(who, 3); var n := "moan_%d" % (randi() % 3) if kind == "moan" else "%s_%d_%d" % [kind, v, randi() % (4 if kind == "hurt" else 2)]
-	at(n, pos, db, 1.42 if who == 4 else 1., 5., delay)
+	var woman := who >= 4; var n := kind; var many := 2
+	match kind:
+		"moan": n = "gasp_w" if woman else "moan"; many = 2 if woman else 6
+		"fear": n = "fear_w" if woman else "fear_m"; many = 6
+		"gasp": n = "gasp_w" if woman else "gasp_m"; many = 2 if woman else 3
+		"hurt": n = "hurt_%d" % who; many = 5 if woman else 6
+		"fall": n = "fall_%d" % who; many = 2 if woman else 3
+		_: n = "%s_%d" % [kind, mini(who, 3)]
+	var i := randi() % many; if i == said.get(n, -1): i = (i + 1) % many
+	said[n] = i; at("%s_%d" % [n, i], pos, db, [1., .96, 1.05, .98, 1., 1.04, .97][clampi(who, 0, 6)], 5., delay)
 func ui(n := "ui", db := -10., pitch := 1.) -> void: for p in ui_pool: if not p.playing: p.stream = stream(n); p.volume_db = db; p.pitch_scale = pitch; p.play(); return
 func loop3d(n: String, parent: Node3D, db := -80., unit := 5., maxd := 90.) -> AudioStreamPlayer3D: var p := AudioStreamPlayer3D.new(); p.stream = stream(n, true); p.bus = "Sfx"; p.volume_db = db; p.unit_size = unit; p.max_distance = maxd; p.doppler_tracking = AudioStreamPlayer3D.DOPPLER_TRACKING_PHYSICS_STEP; parent.add_child(p); p.play(randf() * p.stream.get_length()); return p
 func rand(base: String, n: int) -> String: return "%s_%d" % [base, randi() % n]

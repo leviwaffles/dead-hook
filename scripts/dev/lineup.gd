@@ -33,9 +33,17 @@ func _ready() -> void:
 	var i := 0
 	for k: String in kinds:
 		var car = load("res://scripts/cars/car_visual.gd").new()
-		car.setup(k, cols[i % 5], 7)
+		if k == "citybus":
+			car.setup(k, Color(0.42, 0.43, 0.43), 7, Color(0.02, 0.06, 0.2))
+		else:
+			car.setup(k, cols[i % 5], 7)
 		add_child(car)
 		i += 1
+		if a.has("open"):
+			var ds: CarParts = car.doors()
+			for p: String in ds.amount:
+				ds.swing(p, true)
+			await get_tree().create_timer(0.8).timeout
 		if a.has("cab"): # from the driver's seat instead: ahead, left, right
 			var seat: Array = car.data.driver
 			var glass: GeometryInstance3D = car.body
@@ -53,10 +61,10 @@ func _ready() -> void:
 		for v: Array in [["side", 90.0, 3.0, 24.0, 20.0], ["front", 215.0, 11.0, 34.0, 11.0], ["rear", 35.0, 11.0, 34.0, 11.0]]:
 			var yaw := deg_to_rad(v[1])
 			var pit := deg_to_rad(v[2])
-			var size: float = car.d.length if "d" in car else 5.0
+			var size: float = car.data.length
 			var tgt := Vector3(0, 0.75 if size < 6.0 else 1.1, 0)
 			cam.fov = v[3] * (0.62 if not a.has("wide") else 0.85)
-			cam.position = tgt + Vector3(sin(yaw) * cos(pit), sin(pit), cos(yaw) * cos(pit)) * v[4] * clampf(size / 5.4, 0.9, 1.5)
+			cam.position = tgt + Vector3(sin(yaw) * cos(pit), sin(pit), cos(yaw) * cos(pit)) * v[4] * clampf(size / 5.4, 0.9, 2.2)
 			cam.look_at(tgt)
 			for f in 3:
 				await get_tree().process_frame

@@ -107,6 +107,20 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Radio** (`radio.gd`): the stations run on one clock, whether or not anybody listens.
 - **Voices** are generated once, not while playing. Lines with a changing name or price in them are text only.
 
+## Version 1.6.0: more requests from playing it
+
+- **Engines** climb once per gear. The recordings used before had blips of the throttle in them; loops are now cut only from steady stretches, and the gearbox holds each gear until its shift point.
+- **Openings** (`tools/car_openings.py`, `car_parts.gd`): lids, hatches, rear doors and the doors of vans and box trucks are cut out of the finished bodies as parts of their own, with an inside behind them. The whole car is swapped for its parts only while something is open.
+- **Room** (`haul.gd`): places follow the real size of the bed or trunk. A sedan's trunk takes 2 people, a pickup bed 15, the dually 21, a box truck 56, the big cargo truck 96. A test packed 435 things into the box truck and 882 into the cargo truck. A small light comes on under an open lid.
+- **Seats**: every car but the buses, garbage and step vans has a passenger door that opens. Two people go on the front seat; the back row takes two in the footwell and as many on the seat as the roof allows (4 to 7 in all). With two doors, the back is reached past the front seat. An empty passenger side still means getting in.
+- **Trash** (`junk.gd`) is part of the street's instanced meshes until it is lifted; then that one instance is hidden and a loose object takes its place. A street gets its trash back once you have been far away.
+- **Garage** (`garage.gd`, `roll_door.gd`): the hall is real space in the house at the south side of the yard. Anything up to 7 m fits. The door stays shut while the police are after you.
+- **Yard**: "cars that I leave in the tow yard don't disappear" is read as: they stay, also after the game was closed. Past fourteen the oldest goes to the crusher.
+- **Snatch hook**: needs a car going the same way, at most 6.5 m from the hook and within 5 m/s of the truck's speed. Its driver stays in until truck and car have stopped. Police cars and long trucks are out of reach.
+- **Fights** (`brawler.gd`): the whole body is posed by code. Feet are planted and step, hips and shoulders wind up and turn into each blow, and every hit throws the body its own way.
+- **Buses and cargo trucks** go straight on where they can, as they take up too much of a crossing.
+- **Voices**: shouts, cries and the ringside crowd are recordings. Story lines are computer speech from a better model, each checked by a speech recogniser.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.

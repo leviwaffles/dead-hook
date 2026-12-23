@@ -3,7 +3,7 @@ class_name Building extends RefCounted
 const FH := 3.25  # storey height
 const GH := 4.1   # ground floor height
 var city: Node3D; var kit: Kit; var r: RandomNumberGenerator
-var brick: Material; var stone: Material; var trim: Material; var tint: Color; var rect: Rect2; var floors: int; var top: float
+var brick: Material; var stone: Material; var trim: Material; var tint: Color; var rect: Rect2; var floors: int; var top: float; var gate := [] # a way in through the north wall: from, to, height
 static var BRICKS := [["brickRed", 2.2, Color(.62, .50, .46)], ["brickFactory", 2.4, Color(.66, .56, .52)], ["brickRed", 2.2, Color(.42, .30, .27)], ["brickDark", 2.0, Color(.78, .74, .72)], ["brickYellow", 2.6, Color(.60, .54, .47)], ["brickFactory", 2.2, Color(.44, .39, .38)], ["brickPainted", 2.0, Color(.46, .46, .44), {"desat": .92}], ["brickPainted", 2.0, Color(.40, .30, .27), {"desat": 1.}]]
 
 func _init(c: Node3D, rc: Rect2, fl: int, seed_: int) -> void:
@@ -20,6 +20,7 @@ func face_xf(side: int) -> Array:
 		_: return [Transform3D(Basis(Vector3(0, 0, 1), Vector3.UP, Vector3(-1, 0, 0)), Vector3(p.x, 0, p.y)), rect.size.y]
 
 func build(kinds: Array, shop := {}) -> void:
+	gate = shop.get("gate", [])
 	for sd in 4:
 		var f := face_xf(sd); kit.xf = f[0]
 		match kinds[sd]:
@@ -27,6 +28,7 @@ func build(kinds: Array, shop := {}) -> void:
 			"alley": _alley(f[1], sd)
 			_: _wall(0, f[1], 0, top + .9)
 	kit.xf = Transform3D.IDENTITY; _roof(); if not city.merge: kit.commit(city.static_root, "building")
+	if not gate.is_empty(): _hollow(); return
 	city.solid.append(AABB(Vector3(rect.position.x + .3, 0, rect.position.y + .3), Vector3(rect.size.x - .6, top, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))
 
 func _wall(x0: float, x1: float, y0: float, y1: float, mat: Material = null, col := Color.WHITE) -> void:
@@ -73,11 +75,20 @@ func _street(w: float, shop: Dictionary) -> void:
 	kit.tube(trim, PackedVector3Array([Vector3(w - .16, .1, .09), Vector3(w - .16, top, .09)]), .05, 8)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1.5, w - 1.5), r.randf_range(4, top - 1.5), 0), kit.xf.basis.z, Vector2(3, r.randf_range(3, 5)), .75)
 
+## The ground floor stands empty behind the gate: walls to run into, and the storeys above as one block.
+func _hollow() -> void:
+	var a := rect.position; var e := rect.end; var c := rect.get_center(); var h := GH - .2; var x0 := e.x - float(gate[1]); var x1 := e.x - float(gate[0])
+	city.solid.append(AABB(Vector3(a.x + .3, GH, a.y + .3), Vector3(rect.size.x - .6, top - GH, rect.size.y - .6))); city.add_box(Vector3(c.x, (h + top) * .5, c.y), Vector3(rect.size.x, top - h, rect.size.y))
+	for r: Rect2 in [Rect2(a.x, a.y, Garage.HALL.position.x - a.x, rect.size.y), Rect2(Garage.HALL.end.x, a.y, e.x - Garage.HALL.end.x, rect.size.y), Rect2(a.x, Garage.HALL.end.y, rect.size.x, e.y - Garage.HALL.end.y), Rect2(a.x, a.y, x0 - a.x, Garage.HALL.position.y - a.y), Rect2(x1, a.y, e.x - x1, Garage.HALL.position.y - a.y)]: city.add_box(Vector3(r.get_center().x, h * .5, r.get_center().y), Vector3(r.size.x, h, r.size.y))
+	city.add_box(Vector3((x0 + x1) * .5, (h + float(gate[2])) * .5, a.y + .15), Vector3(x1 - x0, h - float(gate[2]), .3))
+
 func _alley(w: float, _sd: int) -> void:
-	var xs := _bays(w, 4.4); _wall(0, w, 0, GH)
+	var xs := _bays(w, 4.4)
+	if gate.is_empty() or _sd != 1: _wall(0, w, 0, GH)
+	else: _wall(0, gate[0], 0, GH); _wall(gate[1], w, 0, GH); _wall(gate[0], gate[1], gate[2], GH); _opening(gate[0], 0, float(gate[1]) - float(gate[0]), gate[2], .32)
 	for f in range(1, floors): _floor_band(w, GH + FH * (f - 1), xs, 1.1, 1.75, .78, .16, false)
 	_wall(0, w, top, top + .9); kit.box(stone, Vector3(0, top + .8, -.3), Vector3(w, .14, .36))
-	if w > 9: city.add_fire_escape(kit.xf, w * .5, floors, r.randi() % 2)
+	if w > 9: city.add_fire_escape(kit.xf, w * .5 if gate.is_empty() or _sd != 1 else 8., floors, r.randi() % 2)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1, w - 1), r.randf_range(3, top - 2), 0), kit.xf.basis.z, Vector2(3.5, 5), .9)
 	city.add_decal("graffiti", kit.xf * Vector3(r.randf_range(2, w - 2), 1.6, 0), kit.xf.basis.z, Vector2(2.2, 1.6), .85, r.randi() % 16)
 	var px := r.randf_range(1, w - 1); kit.tube(Mat.surf("rust", 1.2, Color(.4, .36, .33)), PackedVector3Array([Vector3(px, 0, .10), Vector3(px, top, .10)]), .06, 8)

@@ -5,6 +5,11 @@ const OFFICE := Vector3(10.5, 0.15, -8.7)   # Kessler's door
 const ENTRY := 200                          # to race
 const PURSES := [200, 400, 800, 1500]
 const MEAL := 10
+const BAR_PURSE := 700                      # for facing a man with a crowbar
+const PATCH := 30
+const DRINK := 5
+const STAKES := [20, 50, 100, 250, 500, 1000, 2500]
+const FIGHTERS := ["Sal Gallo", "Dutch Weems", "Mickey Flood", "Tito Vance", "Big Leon", "Cal Rusk", "Ox Moran", "Jimmy Two Coats", "Stan Kozak", "Rooster Hale", "Preacher Dodd", "Vic Amato"]
 const PAINT := 150
 const WANTED := ["Eddie Marsh", "Vince Tolley", "Carl Pruitt", "Ray Dunphy", "Nicky Salerno", "Hal Brandt", "Joey Krantz", "Lou Petrakis"]
 
@@ -14,6 +19,9 @@ var hot := ""                               # the kind of car the garage pays do
 var streak := 0
 var near: Dictionary = {}                   # the place the player stands at
 var look_cd := 0.0
+var card: Array[Dictionary] = []           # who fights next: name, might, pays
+var stake := 50
+var tip_cd := 0.0
 
 
 func _init(mission: Mission) -> void:
@@ -49,13 +57,16 @@ static func spots(city: City, k: Vector2i) -> Array[Dictionary]:
 
 func _offers(at: Vector3, reach: float) -> Dictionary:
 	var best := {}
+	var ring := {}
 	var gap := reach
 	for s in spots(Game.world.city, City.cell_of(at)):
 		var g := (s.at as Vector3).distance_to(at)
+		if s.kind == "fights" and reach < 5.0 and g < 9.5: # the ring is wide: anywhere round it will do
+			ring = s
 		if g < gap:
 			gap = g
 			best = s
-	return best
+	return ring if best.is_empty() else best
 
 
 ## Another place at a fair distance, for errands.
@@ -83,6 +94,8 @@ func _goal(text: String, at: Vector3) -> void:
 func quit() -> void:
 	Game.quiet = false
 	m.clock = -1.0
+	if is_instance_valid(job.get("noise")):
+		job.noise.queue_free()
 	for n in job.get("people", []):
 		if is_instance_valid(n):
 			n.keep = false
@@ -109,9 +122,11 @@ func _lost(text: String) -> void:
 ## True when it has set the prompt.
 func run(dt: float) -> bool:
 	var p := Game.world.player
+	tip_cd = maxf(0.0, tip_cd - dt)
 	if not job.is_empty():
 		match job.kind:
 			"fights": return _fights()
+			"bout": return _bout()
 			"race": _race(dt)
 			"bounty": _bounty()
 			"courier": _courier(dt)
@@ -188,8 +203,10 @@ func _offer(p: Player, s: Dictionary) -> bool:
 				p.stamina = 1.0
 				Game.notice.emit("That helps")
 		"fights":
-			if _ask(p, "Fight for $%d" % PURSES[0]):
-				_start_fight(s)
+			if _ask(p, "Fight ring: fight, bet, drink"):
+				if card.is_empty():
+					_new_card()
+				Game.ring_opened.emit()
 		"bounty":
 			if job.get("kind", "") == "bounty":
 				p.prompt = "Bring %s here" % job.name
@@ -213,21 +230,180 @@ func _offer(p: Player, s: Dictionary) -> bool:
 
 # ---------------------------------------------------------------- the ring
 
-func _start_fight(s: Dictionary) -> void:
+## Two more names on the board. The odds are close to right, not exactly.
+func _new_card() -> void:
+	var names := FIGHTERS.duplicate()
+	names.shuffle()
+	card.clear()
+	for i in 2:
+		card.append({"name": names[i], "might": randf_range(0.75, 1.35)})
+	var a: float = pow(card[0].might * randf_range(0.88, 1.12), 3.0)
+	var b: float = pow(card[1].might * randf_range(0.88, 1.12), 3.0)
+	card[0].pays = snappedf(clampf(0.93 * (a + b) / a, 1.15, 5.0), 0.05)
+	card[1].pays = snappedf(clampf(0.93 * (a + b) / b, 1.15, 5.0), 0.05)
+
+
+func next_stake() -> void:
+	var can := STAKES.filter(func(x: int) -> bool: return x <= Save.cash)
+	stake = can[(can.find(stake) + 1) % can.size()] if not can.is_empty() else STAKES[0]
+
+
+## Puts the stake on one of the two on the card and sends them in.
+func bet(who: int) -> void:
+	var at: Vector3 = near.at
 	quit()
-	job = {"kind": "fights", "at": s.at, "round": 0, "foe": null, "wait": 1.5, "people": [], "asked": false}
+	Save.earn(-stake)
+	job = {"kind": "bout", "at": at, "on": who, "stake": stake, "people": [], "time": 0.0, "over": 0.0, "roar": 0.0}
 	Game.quiet = true
-	Game.notice.emit("No knives. Last one standing takes the money")
+	_clear_ring(at)
+	for i in 2:
+		var n: Npc = Game.world.crowd.spawn_at([["denim", "worker"][i], {"beanie": i == 1}], "thug", at + Vector3(0, 0, -2.6 if i == 0 else 2.6))
+		n.keep = true
+		n.hp = 120.0
+		n.might = card[i].might
+		job.people.append(n)
+	for i in 2:
+		job.people[i].foe = job.people[1 - i]
+		job.people[i]._start_fight()
+	_goal("$%d on %s" % [stake, card[who].name], Vector3.INF)
+	Game.notice.emit("%s against %s" % [card[0].name, card[1].name])
+
+
+## Nobody stands in the ring while two others fight, the player included.
+func _clear_ring(at: Vector3) -> void:
+	_sweep(at)
+	var p := Game.world.player
+	var off := p.global_position - at
+	if maxf(absf(off.x), absf(off.z)) < 4.3:
+		p.place(at + Vector3(0, 0.1, -5.6), PI)
+
+
+## The people round the ring shout when something lands.
+func _ringside(at: Vector3, seconds: float) -> void:
+	for n in Game.world.crowd.npcs:
+		if is_instance_valid(n) and n.state == Npc.S.WAIT and n.global_position.distance_to(at) < 10.0 and randf() < 0.7:
+			n.cheer(seconds * randf_range(0.6, 1.4))
+	if seconds >= 2.0:
+		Sfx.at("crowd_cheer_%d" % (randi() % 3), at + Vector3.UP * 1.7, -5.0, 1.0, 9.0)
+	elif randf() < 0.6:
+		Sfx.at("crowd_gasp_%d" % (randi() % 2) if randf() < 0.45 else "crowd_cheer_1", at + Vector3.UP * 1.7, -10.0, 1.0, 9.0)
+
+
+## The noise round the ring for as long as somebody is fighting in it.
+func _murmur() -> void:
+	if job.has("noise") or not job.has("at"):
+		return
+	var n := Node3D.new()
+	m.add_child(n)
+	n.global_position = (job.at as Vector3) + Vector3.UP * 1.7
+	Sfx.loop3d("crowd_fight", n, -15.0, 8.0, 45.0)
+	job.noise = n
+
+
+## Whoever is left in the ring from the fight before makes room: the ones on their feet go home, the others are dragged off.
+func _sweep(at: Vector3) -> void:
+	for n in Game.world.crowd.npcs.duplicate():
+		if not is_instance_valid(n) or n.role != "thug" or n.lies_in or n.held or job.get("people", []).has(n):
+			continue
+		var off: Vector3 = (n.lying_at() if n.state == Npc.S.DOWN else n.global_position) - at
+		if maxf(absf(off.x), absf(off.z)) < 4.6:
+			Game.world.crowd.npcs.erase(n)
+			n.queue_free()
+
+
+func _bout() -> bool:
+	var p := Game.world.player
+	var dt := get_physics_process_delta_time()
+	var at: Vector3 = job.at
+	_murmur()
+	job.time += dt
+	if p.global_position.distance_to(at) > 24.0 or p.car:
+		_lost("You left before it was over. So did your $%d" % job.stake)
+		return false
+	var a: Variant = job.people[0]
+	var b: Variant = job.people[1]
+	var out_a: bool = not is_instance_valid(a) or a.state == Npc.S.DOWN
+	var out_b: bool = not is_instance_valid(b) or b.state == Npc.S.DOWN
+	if not out_a and not out_b:
+		job.roar -= dt
+		if job.roar <= 0.0 and (a.stun > 0.0 or b.stun > 0.0):
+			job.roar = 1.6
+			_ringside(at, 1.3)
+		_goal("%s %d%%, %s %d%%" % [card[0].name, clampi(roundi(a.hp / 1.2), 0, 100), card[1].name, clampi(roundi(b.hp / 1.2), 0, 100)], Vector3.INF)
+		if job.time > 50.0: # tired by now: whatever lands, ends it
+			a.hp = minf(a.hp, 9.0)
+			b.hp = minf(b.hp, 9.0)
+		return false
+	if job.over == 0.0:
+		_ringside(at, 4.0)
+	job.over += dt
+	if job.over < 1.4:
+		return false
+	var winner := 1 if out_a else 0
+	var on: int = job.on
+	var name_: String = card[winner].name
+	var pay := roundi(job.stake * float(card[on].pays) / 5.0) * 5
+	card.clear()
+	if winner == on:
+		_won("%s wins. You take" % name_, pay)
+	else:
+		_lost("%s wins. Your $%d is gone" % [name_, job.stake])
+	return false
+
+
+func patch_up() -> void:
+	Save.earn(-PATCH)
+	Game.world.player.hp = 100.0
+
+
+func drink() -> void:
+	Save.earn(-DRINK)
+	var p := Game.world.player
+	p.stamina = 1.0
+	p.numb = 90.0
+
+
+## Somebody always knows something. What they know goes on the map.
+func ask_around() -> String:
+	if tip_cd > 0.0:
+		return "\"That's all I heard.\""
+	tip_cd = 60.0
+	if randf() < 0.35:
+		return "\"The garage on Mercer is paying double for a %s this week.\"" % hot_name()
+	var s := _elsewhere(Game.world.player.global_position, 60.0, 900.0, ["dice", "race", "bounty", "courier", "shop"])
+	if s.is_empty():
+		return "\"Quiet night. Nothing doing.\""
+	m.waypoint = Vector3(City.held(s.at).x, 1.6, City.held(s.at).z)
+	return "\"%s, %s. I put it on your map.\"" % [NAMES[s.kind], where(s.at)]
+
+
+func _start_fight(s: Dictionary, bar := false) -> void:
+	quit()
+	_clear_ring_of(s.at)
+	job = {"kind": "fights", "purses": [BAR_PURSE] if bar else PURSES, "bar": bar, "at": s.at, "round": 0, "foe": null, "wait": 1.5, "people": [], "asked": false}
+	Game.quiet = true
+	Game.notice.emit("He brought a crowbar. $%d if you put him down" % BAR_PURSE if bar else "No knives. Last one standing takes the money")
+
+
+## Steps into the middle for a fight, wherever at the ringside it was agreed.
+func _clear_ring_of(at: Vector3) -> void:
+	_sweep(at)
+	var p := Game.world.player
+	var off := p.global_position - at
+	if maxf(absf(off.x), absf(off.z)) > 3.6:
+		p.place(at + Vector3(0, 0.1, -2.4), PI)
 
 
 func _fights() -> bool:
 	var p := Game.world.player
 	var at: Vector3 = job.at
+	_murmur()
 	if p.global_position.distance_to(at) > 13.0 or p.car:
 		var won := int(job.get("purse", 0))
 		if won > 0:
 			_won("You walk away with", won)
 		else:
+			Sfx.at("crowd_boo_0", at + Vector3.UP * 1.7, -4.0, 1.0, 9.0)
 			_lost("You left the ring")
 		return false
 	if p.state == Player.State.DOWN:
@@ -235,20 +411,25 @@ func _fights() -> bool:
 		return false
 	if job.asked:
 		var purse: int = job.purse
-		if _ask(p, "Next fight for $%d. Walk off to keep $%d" % [PURSES[job.round], purse]):
+		if _ask(p, "Next fight for $%d. Walk off to keep $%d" % [job.purses[job.round], purse]):
 			job.asked = false
 			job.wait = 1.2
 			p.hp = maxf(p.hp, 60.0)
 		return true
 	if job.foe == null:
 		job.wait -= get_physics_process_delta_time()
-		_goal("Round %d for $%d" % [job.round + 1, PURSES[job.round]], Vector3.INF)
+		_goal("Round %d for $%d" % [job.round + 1, job.purses[job.round]], Vector3.INF)
 		if job.wait <= 0.0:
 			var away := at - p.global_position
 			away.y = 0.0
 			var n: Npc = Game.world.crowd.spawn_at([["worker", "denim", "jacket", "brown"][job.round], {"beanie": job.round % 2 == 0}], "thug", at + (away.normalized() if away.length() > 0.3 else Vector3.FORWARD) * 3.0)
 			n.keep = true
 			n.hp = 60.0 + job.round * 28.0
+			if job.bar:
+				n.hp = 95.0
+				n.armed = true
+				n.human.tool(true)
+			_ringside(at, 2.0)
 			n._start_fight()
 			job.people.append(n)
 			job.foe = n
@@ -258,13 +439,18 @@ func _fights() -> bool:
 		foe.timer = 20.0
 		if foe.state != Npc.S.FIGHT and foe.stun <= 0.0:
 			foe._start_fight()
+		job.roar = float(job.get("roar", 0.0)) - get_physics_process_delta_time()
+		if job.roar <= 0.0 and (foe.stun > 0.0 or p.since_hurt < 0.2):
+			job.roar = 1.6
+			_ringside(at, 1.3)
 		return false
-	job.purse = PURSES[job.round]
+	_ringside(at, 3.5)
+	job.purse = job.purses[job.round]
 	job.round += 1
 	job.foe = null
 	if is_instance_valid(foe):
 		foe.keep = false
-	if job.round >= PURSES.size():
+	if job.round >= job.purses.size():
 		_won("Nobody left to fight you.", job.purse)
 	else:
 		job.asked = true
@@ -432,7 +618,7 @@ func _bounty() -> void:
 		return
 	var lies := n.lying_at()
 	var with_me: bool = p.haul.who == n or (n.lies_in != null and n.lies_in == p.car)
-	if lies.distance_to(job.home) < 11.0 and p.haul.who != n and (n.lies_in == null or n.lies_in.linear_velocity.length() < 1.0):
+	if lies.distance_to(job.home) < 11.0 and p.haul.who != n and (n.lies_in == null or n.lies_in is Dumpster or n.lies_in.linear_velocity.length() < 1.0):
 		n.keep = false
 		if n.lies_in or n.held:
 			n.queue_free()
