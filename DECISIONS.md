@@ -45,6 +45,8 @@ Measured on this PC at 1080p with vsync off, during a level-3 police chase in th
 
 Driving flat out across the map on Medium, without police or traffic, averaged about 80 fps with a worst frame of 49 to 80 ms. Low averaged 98 fps in a version 1.0 run where police stayed further away. The game renders below native resolution and upscales with FSR 2: 50%, 59% and 77% for Low, Medium and High. The test bot drove, off-screen.
 
+The heavy nights of 2.0.0 on Medium at 1080p, average (median frame): night 26 61 fps (13.4 ms), night 31 66 fps (14.7 ms), night 34 69 fps (13.4 ms), night 39 59 fps (15.5 ms, a ten-second run). The test player jumps from place to place, so blocks load more often than when driving.
+
 ## The 8 viewpoints
 
 My own scores from the final High renders, 1 to 10. The images are in `docs/views`; `tools/shots.sh 2` renders them again.
