@@ -13,7 +13,7 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing():
 		return
 	call_cd = maxf(0.0, call_cd - dt)
-	for n: Npc in Game.world.crowd.npcs.duplicate():
+	for n: Variant in Game.world.crowd.npcs.duplicate():
 		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0:
 			continue
 		if not n.awake:

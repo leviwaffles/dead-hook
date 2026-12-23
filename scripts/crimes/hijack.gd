@@ -11,6 +11,7 @@ const LOADS := {
 }
 const TRUCKS := ["boxtruck", "step", "van", "freight"]
 var truck: Vehicle
+var met := false                          # it has been on the road: when it is gone now, it is gone
 var load_ := ""
 var to := Vector3.INF
 var clock := -1.0
@@ -27,7 +28,7 @@ func start() -> void:
 
 
 func work(dt: float) -> void:
-	if truck == null:
+	if not met:
 		goal("Find the %s near %s" % [o.get("name", "truck"), where(o.at)], o.at)
 		if flat(p().where(), o.at) < 150.0:
 			var stops: Array = o.get("stops", [])
@@ -39,6 +40,7 @@ func work(dt: float) -> void:
 			truck = runner(o.get("truck", TRUCKS.pick_random()), at, Vector3(signf(stops[0].x - at.x) if absf(stops[0].x - at.x) > 1.0 else 1.0, 0, 0), o.get("color", Color(0.42, 0.42, 0.40)), stops, o.get("top", 8.5), {"age": 0.4})
 			truck.set_meta("grab", true)
 			truck.target_car = true
+			met = true
 			o.route = stops
 		return
 	if not is_instance_valid(truck):
