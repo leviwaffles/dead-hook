@@ -43,7 +43,7 @@ func stream(p: Vector3) -> void:
 	here = c; floor_body.position = cell_pos(c)
 	for k: Vector2i in cells.keys():
 		if absi(k.x - c.x) > NX or absi(k.y - c.y) > NZ:
-			var e: Dictionary = cells[k]; e.node.visible = false; Junk.restore(e.node); if not pool.has(e.kind): pool[e.kind] = []
+			var e: Dictionary = cells[k]; e.node.visible = false; Dumpster.empty(e.node); Junk.restore(e.node); if not pool.has(e.kind): pool[e.kind] = []
 			pool[e.kind].append(e.node); cells.erase(k)
 	for k: Vector2i in tiles.keys(): if absi(k.x - c.x) > NX or absi(k.y - c.y) > NZ: spare_tiles.append(tiles[k]); tiles.erase(k)
 	for i in range(c.x - NX, c.x + NX + 1): for j in range(c.y - NZ, c.y + NZ + 1):
@@ -381,8 +381,31 @@ static func flicker(e: Dictionary, t: float) -> void:
 		"hum": k = .94 + .06 * sin(t * 40. + e.s)
 	e.l.light_energy = e.e * k; if e.m: e.m.emission_energy_multiplier = e.me * k
 
+## Lightning in the wrong place: every lamp, sign and window in these streets goes dark, and comes back on later.
+var power := true; var dim_at := Vector2i(9999, 0); var dimmed := {}
+func set_power(on: bool) -> void:
+	if on == power: return
+	power = on; RenderingServer.global_shader_parameter_set("g_power", 1. if on else 0.); dim_at = Vector2i(9999, 0)
+	if on:
+		for m in dimmed: m.emission_energy_multiplier = dimmed[m]
+		dimmed.clear()
+		for l in find_children("*", "Light3D", true, false): if l.has_meta("dark"): l.visible = true; l.remove_meta("dark")
+	else: _darken(self)
+func _darken(n: Node) -> void:
+	if n is Light3D:
+		if n.visible: n.visible = false; n.set_meta("dark", true)
+	elif n is MeshInstance3D and n.mesh:
+		for i in n.mesh.get_surface_count():
+			var m: Material = n.get_surface_override_material(i) if n.get_surface_override_material(i) else n.mesh.surface_get_material(i)
+			if m is StandardMaterial3D and m.emission_enabled and m.emission_energy_multiplier > .6 and not dimmed.has(m): dimmed[m] = m.emission_energy_multiplier; m.emission_energy_multiplier = .02
+	for c in n.get_children(): _darken(c)
+
 func _process(dt: float) -> void:
 	signal_time += dt
+	if not power:
+		var eye := get_viewport().get_camera_3d(); if eye: stream(eye.global_position)
+		if dim_at != here: dim_at = here; _darken(self)
+		return
 	for g in 2: var s := signal_state(g == 0); for i in 3: signals[g][i].emission_energy_multiplier = 9. if i == s else .02
 	var cam := get_viewport().get_camera_3d(); if cam == null: return
 	var p := cam.global_position; stream(p); _roam(p, dt); var t := Time.get_ticks_msec() * .001

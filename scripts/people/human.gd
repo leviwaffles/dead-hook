@@ -194,6 +194,11 @@ func ragdoll(vel: Vector3, impulse := Vector3.ZERO, at_bone := "Spine2") -> void
 func sit_in(v: Vehicle, sx := -1.) -> void:
 	play("sit", .6, 0.); ap.advance(0.); pose.sit = 1.; pose.lean = Vector3(-.16, 0, 0); rotation = Vector3.ZERO
 	var hip := root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Pelvis")).origin) if sk.get_parent() == root else to_local(bone_pos("Pelvis"))
+	if absf(sx) >= 2.: # 2 and 3: in the back, left and right; 4: between them
+		var deep: float = v.d.bench[1] if v.d.has("bench") else (float(v.d.hold[2]) + .75 if v.d.has("hold") else float(v.d.driver[2]) + .8); var up: float = float(v.d.driver[1]) + .05 if v.d.has("bench") else (float(v.d.hold[1]) + .12 if v.d.has("hold") else float(v.d.driver[1]))
+		var x: float = [-.36, .36, 0.][int(absf(sx)) - 2] * (1. if v.d.half_width > .8 else .9)
+		position = Vector3(x, up, deep - .02) - hip; var top := (root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Head")).origin)).y + position.y + .20 if sk.get_parent() == root else 0.
+		position.y -= maxf(0., top - float(v.d.height) + .07); return
 	var seat: Array = v.d.driver; position = Vector3(absf(seat[0]) * sx, seat[1] - .02, seat[2] + .06) - hip
 	var crown := (root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Head")).origin)).y + position.y + .20 if sk.get_parent() == root else 0.
 	position.y -= maxf(0., crown - float(v.d.height) + .07)
@@ -222,5 +227,11 @@ func parts_in(t: Transform3D) -> Dictionary:
 func release(vel: Vector3) -> void:
 	var at := parts_in(Transform3D.IDENTITY); pose.frame = null; pose.in_frame = {}
 	for b in at: var r: RigidBody3D = pose.bodies[b]; r.global_transform = at[b]; r.reset_physics_interpolation(); r.collision_layer = 16; r.collision_mask = 1 | 2; r.freeze = false; r.sleeping = false; r.linear_velocity = vel; r.angular_velocity = Vector3.ZERO
+## Where the hips are now, limp or held.
+func lying_or(at: Vector3) -> Vector3: return pose.where_frame() * (pose.in_frame.values()[0] as Transform3D).origin if is_instance_valid(pose.frame) and not pose.in_frame.is_empty() else (rag[0].global_position if not rag.is_empty() else at)
+## Awake again: the limp parts go and the animations take over.
+func on_feet() -> void:
+	for r in rag: if is_instance_valid(r): r.queue_free()
+	rag.clear(); pose.bodies.clear(); pose.frame = null; pose.in_frame = {}; pose.ik.clear(); pose.sit = 0.; pose.lean = Vector3.ZERO; cur = ""; ap.play("idle")
 func settle() -> void: for r in rag: if is_instance_valid(r): r.freeze = true
 func _exit_tree() -> void: for r in rag: if is_instance_valid(r): r.queue_free()

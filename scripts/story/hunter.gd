@@ -7,6 +7,8 @@ var lost_for := 0.0
 var greeted := false
 var over := false
 var age := 0.0
+var called := "COSTA'S MAN"      # who speaks
+var greeting := ""               # instead of the usual words
 var blocked := 0.0               # seconds stuck behind something close to the player
 
 
@@ -83,7 +85,7 @@ func _physics_process(dt: float) -> void:
 	if gap < 30.0 and not greeted:
 		greeted = true
 		var n: Npc = standing()[0]
-		Game.shout(n, Npc.LINES.costa.pick_random(), 2.6, "COSTA'S MAN")
+		Game.shout(n, greeting if greeting != "" else Npc.LINES.costa.pick_random(), 2.6, called)
 	if gap < (14.0 if walking else 9.5) and (walking or absf(p.car.speed) < 1.5):
 		want = 0.0
 		bail += dt

@@ -13,6 +13,11 @@ const LINES := {
 	"talk": ["Rent went up again. Again!", "Eleven years on this block. Eleven.", "I told him, don't call me at work.", "Who jogs in this weather?", "My feet are killing me.", "You believe that game last night?", "Coffee's a dollar now. A dollar!", "The F train's stuck again. Naturally.", "She said nine o'clock. It's ten.", "Forty bucks for a haircut. Look at it!", "I gotta get out of this city.", "Somebody took my umbrella. Unbelievable.", "I had the same dream about the pigeons.", "Ma, I'm outside. I'm walking. I'm fine.", "Best dumplings in the city, right there.", "No heat, no hot water, and he wants the rent.", "Four locks on the door and they took the door.", "I'm not lost. I'm just walking."],
 	"rain": ["It's coming down sideways out here.", "These were new shoes.", "Is it ever gonna stop raining?", "I'm soaked. I'm completely soaked.", "Weatherman said clear skies. Clear skies!"],
 	"pair": ["You hungry?", "I could eat.", "You hear about Eddie?", "Don't tell me. He's back inside.", "How's your mother?", "Mean as ever. She says hello.", "Is the subway running?", "Define running.", "You still owe me twenty.", "I thought you owed me twenty.", "What's that smell?", "That's the river. You get used to it.", "They're closing the diner.", "They say that every year.", "You going to work like that?", "It's the night shift. Who's looking?"],
+	"trunk": ["Hey! HEY! Let me out!", "I can't breathe in here!", "I know you hear me!", "Somebody! In the trunk!", "You're dead, tow man!", "Open it! Open it up!"],
+	"woke": ["Where... where am I?", "My head. My head.", "You. You're crazy.", "Stay away from me!"],
+	"check": ["Evening. Engine off.", "License and patience, please.", "Where are we headed tonight?"],
+	"search": ["What's in the back?", "Something you want to tell me?", "Pop it open. Slowly."],
+	"clear": ["Go ahead.", "Drive safe.", "All right. Move it along."],
 	"cop": ["Police! Don't move!", "Hands! Let me see hands!", "Stay right there!"],
 }
 
@@ -58,6 +63,15 @@ var back_off := 0.0         # seconds of stepping out after a flurry
 var string := 0              # punches left in this flurry
 var foe: Npc                 # someone other than the player to fight
 var might := 1.0             # how hard they hit
+var out_for := 0.0           # seconds left out cold
+var pinned := false          # the story keeps this one asleep, or wakes them itself
+var awake := false           # shouting in a trunk, or sitting up in a bed
+var restless := 0.0          # how long they have been awake in there
+var rising := -1.0           # getting up off the ground, 0 to 1
+var from := {}               # the pose they get up from
+var then := "flee"           # what they do once they stand
+var seat := -1.0             # which seat they ride in: -1 driver, 1 beside him, 2, 3 and 4 in the back
+var nick := ""               # what the story calls them
 
 
 func setup(c: Crowd, look: Array, r: String) -> void:
@@ -120,6 +134,9 @@ func dist_to_player() -> float:
 
 func _physics_process(dt: float) -> void:
 	if state == S.DRIVE:
+		return
+	if rising >= 0.0:
+		_get_up(dt)
 		return
 	if state == S.DOWN:
 		if held:
@@ -613,6 +630,9 @@ func _let_go(v: Vehicle) -> void:
 
 func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 	state = S.DOWN
+	awake = false
+	restless = 0.0
+	out_for = randf_range(90.0, 150.0)
 	down_age = 0.0
 	reported_heat = 0.0
 	collision_layer = 0
@@ -623,6 +643,63 @@ func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 	Sfx.at(Sfx.rand("bodyfall", 3), global_position, -1.0, 1.0, 5.0, 0.55)
 	Game.stats.knockouts += 1
 	crowd.startle(global_position, 14.0)
+
+
+## Comes to, on the ground at a place, and gets up: flee, fight or wait.
+func rise(at: Vector3, after := "flee") -> void:
+	if state != S.DOWN or human.rag.is_empty() or rising >= 0.0:
+		return
+	var parts := human.parts_in(Transform3D.IDENTITY)
+	then = after
+	awake = false
+	hold(false)
+	lies_in = null
+	lies_at = ""
+	human.visible = true
+	var hip: Vector3 = human.lying_or(at)
+	var turn := at - hip
+	turn.y = 0.0
+	facing = atan2(-turn.x, -turn.z) if turn.length() > 0.3 else facing
+	global_transform = Transform3D(Basis(Vector3.UP, facing), at)
+	floor_y = at.y
+	reset_physics_interpolation()
+	var inv := global_transform.affine_inverse()
+	for b: int in parts:
+		parts[b] = inv * (parts[b] as Transform3D)
+	from = Limp.read(human.sk, parts)
+	human.attach(self)
+	human.pose.in_frame = Limp.build(human.sk, from)
+	rising = 0.0
+
+
+func _get_up(dt: float) -> void:
+	rising += dt / 1.5
+	var low := Limp.sided(human.sk, Limp.upright(human.sk, 1.0))
+	var up := Limp.sided(human.sk, Limp.upright(human.sk, 0.0))
+	var p := Limp.blend(from, low, smoothstep(0.0, 0.5, rising)) if rising < 0.5 else Limp.blend(low, up, smoothstep(0.5, 1.0, rising))
+	human.pose.in_frame = Limp.build(human.sk, p)
+	if rising < 1.0:
+		return
+	rising = -1.0
+	human.on_feet()
+	collision_layer = 4
+	collision_mask = 1 | 2 | 4 | 8
+	hp = maxf(30.0, minf(hp, 40.0))
+	stun = 0.0
+	velocity = Vector3.ZERO
+	knock = Vector3.ZERO
+	human.play("idle")
+	crowd.nearest_goal(self)
+	match then:
+		"fight":
+			state = S.WALK
+			_start_fight()
+		"wait":
+			state = S.WAIT
+			timer = 1e9
+		_:
+			state = S.FLEE
+			timer = randf_range(4.0, 7.0)
 
 
 func panic(report: float) -> void:
@@ -651,6 +728,7 @@ func ride(v: Vehicle, seat := -1.0) -> void:
 	transform = Transform3D.IDENTITY
 	if human.umbrella:
 		human.umbrella.visible = false
+	self.seat = seat
 	human.sit_in(v, seat)
 	set_process(seat < 0.0)
 
@@ -676,7 +754,7 @@ func _process(_dt: float) -> void:
 
 
 func step_out(v: Vehicle, side: float) -> void:
-	var spot := v.door_pos(side)
+	var spot := v.door_pos(clampf(side, -1.0, 1.0)) + (v.global_basis.z * 1.0 if seat >= 2.0 else Vector3.ZERO)
 	if v.driver == self:
 		v.driver = null
 	v.remove_child(self)

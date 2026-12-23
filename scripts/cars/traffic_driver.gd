@@ -36,6 +36,7 @@ func _physics_process(dt: float) -> void:
 			if dist < 16.5 and dist > 10.4 and tr.city.signal_state(absf(heading.z) > .5) != 2 and panic <= 0: want = minf(want, maxf(0., (dist - 13.) * 1.5)) if dist > 12.2 else want
 			elif dist <= 10.4 and dist > -2.: _choose(c)
 		goal = _lane(p + heading * look, heading)
+	want = minf(want, Checkpoint.guide(self))
 	# obstacles ahead
 	var ss := v.get_world_3d().direct_space_state; var reach := 3.5 + absf(v.speed) * .95; var o = p + Vector3(0, .65, 0) + f * (v.d.length * .5 - .1); var blocked := 1e9; var who: Object = null
 	for sx: float in [-.75, 0., .75]:

@@ -136,7 +136,7 @@ func _ground(w: float, shop: Dictionary) -> void:
 			kit.tube(iron, PackedVector3Array([Vector3(dx + sx * .95, .75, .1), Vector3(dx + sx * .95, 1.65, .1), Vector3(dx + sx * .95, 1.05, 1.25), Vector3(dx + sx * .95, .15, 1.25)]), .025, 6)
 			for wx in [.28, .68]: var cx := lerpf(dx + sx * .7, (w - pier) if sx > 0 else pier, wx); city.add_window(kit.xf * Transform3D(Basis.IDENTITY, Vector3(cx, 2.1, .03)), r.randf(), .7 if r.randf() < .4 else 0.); _bars(cx, 2.1)
 		city.add_wall_lamp(kit.xf * Transform3D(Basis.IDENTITY, Vector3(dx, 3.5, .04)), false); return
-	var x0 := pier; var x1 := w - pier; var sign_y := 3.05
+	var x0 := pier; var x1 := w - pier; var sign_y := 3.05; city.fronts.append({"at": kit.xf * Vector3(w * .5, 0, 0), "out": kit.xf.basis.z, "w": x1 - x0, "type": type, "sign": shop.get("sign", "")})
 	kit.box(trim, Vector3(x0, sign_y - .1, -.05), Vector3(x1 - x0, ey - sign_y + .1, .16), Color.WHITE, 16)
 	if type == "shutter":
 		var n := maxi(1, int((x1 - x0) / 3.1)); var pw := (x1 - x0) / n

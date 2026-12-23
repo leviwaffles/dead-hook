@@ -8,6 +8,12 @@ static var garage: Array = [] # cars kept in the yard: kind, color, opts, hp
 static var yard: Array = []   # cars left standing in the tow yard: kind, color, opts, hp, at, yaw
 static var known := 0.0      # how well the city knows the tow truck, 0 to 1
 static var beaten := 0       # how many of Costa's crews have come off worst
+static var heat := {}         # how hot each kind of work is, 0 to 1
+static var blocks := {}       # blocks under protection: "x,z" -> {rate, missed}
+static var parts: Array = []  # car parts on the bench: name, worth
+static var waiting: Array = [] # owners of towed cars who still have to come to the office
+static var armored_rest := 0.0 # seconds until the next armored car
+static var last_pay := 0     # what the night that just ended paid into the pocket
 static var read := false
 
 
@@ -32,6 +38,11 @@ static func fetch() -> void:
 		yard = c.get_value("roam", "yard", []).filter(func(e: Variant) -> bool: return e is Dictionary and CarSpecs.ALL.has(e.get("kind", "")) and e.get("at") is Vector3)
 		known = clampf(float(c.get_value("city", "known", 0.0)), 0.0, 1.0)
 		beaten = int(c.get_value("city", "beaten", 0))
+		heat = c.get_value("crime", "heat", {})
+		blocks = c.get_value("crime", "blocks", {})
+		parts = c.get_value("crime", "parts", [])
+		waiting = c.get_value("crime", "waiting", []).filter(func(e: Variant) -> bool: return e is Dictionary and CrimeScam.SORTS.has(e.get("sort", "")))
+		armored_rest = float(c.get_value("crime", "armored_rest", 0.0))
 
 
 static func keep() -> void:
@@ -45,10 +56,19 @@ static func keep() -> void:
 	c.set_value("roam", "yard", yard)
 	c.set_value("city", "known", known)
 	c.set_value("city", "beaten", beaten)
+	c.set_value("crime", "heat", heat)
+	c.set_value("crime", "blocks", blocks)
+	c.set_value("crime", "parts", parts)
+	c.set_value("crime", "waiting", waiting)
+	c.set_value("crime", "armored_rest", armored_rest)
 	c.save(_path())
 
 
 static func night_done(night: int) -> void:
+	last_pay = 0
+	if night == reached and night >= Nights.CASH_FROM: # own money now, and only the first time
+		last_pay = Nights.LIST[night - 1].pay
+		cash += last_pay
 	reached = maxi(reached, night + 1)
 	keep()
 

@@ -1,0 +1,316 @@
+class_name CrimeChop extends Crime
+## The chop shop: take a car in the garage apart, piece by piece. What reaches the bench is stock, and is sold from there or driven to a body shop.
+## Options: cars (story: names of the cars, in order), back (the one that has to be put together again), undo (true while doing that), clock.
+const SHARE := {"door": 0.07, "lid": 0.08, "wheel": 0.055, "seats": 0.10, "engine": 0.42}
+const TIME := {"door": 2.6, "lid": 2.2, "wheel": 2.4, "seats": 3.0, "engine": 5.0}
+const NAMES := {"door_f": "right front door", "door_l": "left rear door", "door_r": "right rear door", "trunk": "trunk lid", "hatch": "hatch", "gate": "tailgate", "back": "rear door", "back_l": "left rear door", "back_r": "right rear door", "roll": "rear door"}
+var v: Vehicle
+var parts: Array = []                     # {name, kind, at, piece, off}
+var stock := 0
+var stocked := 0                          # pieces on the bench
+var queue: Array = []
+var rebuild := false
+var hot := false
+var knock := -1.0
+var stands: Node3D
+
+
+func start() -> void:
+	if story:
+		queue = o.cars.duplicate()
+		go("fetch")
+		return
+	v = o.car
+	home = v.global_position
+	hot = Game.world.police.board.get(v.get_instance_id(), -1) == v.plate or v.is_police
+	_begin(v)
+
+
+func _begin(c: Vehicle) -> void:
+	v = c
+	v.hold()
+	v.engine_on = false
+	v.lights_on = false
+	v.set_meta("asked", true)
+	v.set_meta("stripped", true)
+	Garage.gone(v)
+	v.keep = true
+	parts = _parts(v)
+	if o.has("only"):
+		parts = parts.filter(func(e: Dictionary) -> bool: return e.kind in o.only).slice(-int(o.get("most", 9)))
+	hot = hot or bool(o.get("hot", false))
+	knock = randf_range(70.0, 110.0) / (1.0 + heat()) if hot else -1.0
+	go("strip")
+
+
+static func _parts(c: Vehicle) -> Array:
+	var out := []
+	var d := c.d
+	var hw: float = d.half_width
+	for q: Dictionary in d.get("parts", []):
+		var at := Vector3(q.pivot[0], 0, q.pivot[2])
+		if q.kind == "door":
+			at = Vector3((hw + 0.75) * (-1.0 if q.name == "door_l" else 1.0), 0, float(q.pivot[2]) + 0.45)
+		else:
+			at = Vector3(0.45 * signf(at.x) if absf(at.x) > 0.3 else 0.0, 0, float(d.length) * 0.5 + 0.7)
+		out.append({"name": NAMES.get(q.name, "lid"), "part": q.name, "kind": "door" if q.kind == "door" else "lid", "at": at, "off": false})
+	for i in 4:
+		var w: Node3D = c.visual.wheels[i]
+		out.append({"name": ["left front wheel", "right front wheel", "left rear wheel", "right rear wheel"][i], "wheel": i, "kind": "wheel", "at": Vector3(signf(w.position.x) * (hw + 0.7), 0, w.position.z), "off": false})
+	out.append({"name": "seats", "kind": "seats", "at": Vector3(-hw - 0.7, 0, float(d.driver[2]) + 0.1), "off": false})
+	out.append({"name": "engine", "kind": "engine", "at": Vector3(0, 0, -float(d.length) * 0.5 - 0.7), "off": false})
+	return out
+
+
+func worth(e: Dictionary) -> int:
+	var whole: float = v.spec.pay * clampf(v.hp / 100.0, 0.3, 1.0) * Crimes.ALLEY * 1.6 * (1.0 - heat() * 0.45)
+	return maxi(5, roundi(whole * float(SHARE[e.kind]) / _sum() / 5.0) * 5)
+
+
+func _sum() -> float:
+	var s := 0.0
+	for e: Dictionary in parts:
+		s += SHARE[e.kind]
+	return s
+
+
+func work(dt: float) -> void:
+	if stage == "fetch":
+		_fetch()
+		return
+	if not is_instance_valid(v):
+		fail("THE CAR IS GONE" if story else "The car is gone")
+		return
+	if not story:
+		home = v.global_position
+	v.hold()
+	if knock > 0.0 and Garage.inside(v.global_position):
+		knock -= dt * (0.6 if Garage.level("tools") > 1 else 1.0)
+		if knock <= 0.0:
+			say("RADIO", "Got a call on that stolen car. Somebody's taking it apart on Mercer.")
+			alert(1)
+	var me := p()
+	var piece := me.haul.thing
+	var left := parts.filter(func(e: Dictionary) -> bool: return not e.off)
+	if rebuild:
+		_putting_back(dt, left)
+		return
+	var loose := parts.filter(func(e: Dictionary) -> bool: return e.off and is_instance_valid(e.get("piece")) and not e.get("in", false))
+	if piece and piece.has_meta("chop") and piece.get_meta("chop") == get_instance_id():
+		goal("Bring it to the bench (%d of %d)" % [stocked, parts.size()], Garage.BENCH)
+		if flat(me.global_position, Garage.BENCH) < 3.0 and ask("Put the %s on the bench" % piece.tag):
+			_shelve(piece)
+		return
+	if left.is_empty() and loose.is_empty():
+		_finished()
+		return
+	var near := {}
+	for e: Dictionary in left:
+		var at := v.to_global(e.at)
+		if near.is_empty() or flat(at, me.global_position) < flat(v.to_global(near.at), me.global_position):
+			near = e
+	var to: Vector3 = v.to_global(near.at) if not near.is_empty() else loose[0].piece.global_position
+	goal("%s (%d of %d on the bench)" % [o.get("text", "Strip the %s" % v.spec.name), stocked, parts.size()], to)
+	if near.is_empty() or me.car or me.haul.thing or me.haul.who or flat(me.global_position, to) > 1.05:
+		if not story and me.car == null and not me.haul.thing and stocked > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
+			_finished()
+		return
+	if keep_at("Hold to take the %s off" % near.name if near.kind != "seats" else "Hold to take the seats out", float(TIME[near.kind]) * [1.0, 0.8, 0.6, 0.45][Garage.level("bench")], dt):
+		_off(near)
+
+
+func _off(e: Dictionary) -> void:
+	e.off = true
+	var at := v.to_global(e.at) + Vector3.UP * 0.7
+	var n := Node3D.new()
+	var size_ := Vector3(0.6, 0.6, 0.3)
+	if e.has("part"):
+		var c := v.visual.doors()
+		if c.shell == null:
+			c._take_apart()
+		var h: Node3D = c.hinges[e.part]
+		var box := AABB()
+		var first := true
+		for mi in h.get_children():
+			if mi is MeshInstance3D and mi.mesh and mi.mesh.get_surface_count() > 0:
+				var k := (mi as MeshInstance3D).duplicate() as MeshInstance3D
+				for i in mi.get_surface_override_material_count():
+					k.set_surface_override_material(i, mi.get_surface_override_material(i))
+				for q: String in CarParts.LOOKS:
+					var x: Variant = mi.get_instance_shader_parameter(q)
+					if x != null:
+						k.set_instance_shader_parameter(q, x)
+				n.add_child(k)
+				var b: AABB = mi.transform * mi.mesh.get_aabb()
+				box = b if first else box.merge(b)
+				first = false
+		for k in n.get_children():
+			k.position -= box.get_center()
+		size_ = box.size.max(Vector3.ONE * 0.08)
+		h.visible = false
+	elif e.has("wheel"):
+		var w: Node3D = v.visual.wheels[e.wheel]
+		for mi in w.find_children("*", "MeshInstance3D", true, false):
+			var k := (mi as MeshInstance3D).duplicate() as MeshInstance3D
+			n.add_child(k)
+			k.transform = Transform3D.IDENTITY
+		var r: float = float(v.d.wheel_radius) * 2.0
+		size_ = Vector3(0.24, r, r)
+		w.visible = false
+		_jack(w.position)
+	else:
+		var k := Kit.new()
+		if e.kind == "seats":
+			var cloth := Mat.surf("leather", 1.0, Color(0.10, 0.08, 0.07), {"grime": 0.3})
+			k.rbox(cloth, Vector3(-0.27, -0.36, -0.28), Vector3(0.54, 0.18, 0.56), 0.05)
+			k.rbox(cloth, Vector3(-0.27, -0.22, 0.16), Vector3(0.54, 0.62, 0.15), 0.05)
+			size_ = Vector3(0.54, 0.76, 0.6)
+		else:
+			var iron := Mat.surf("rust", 1.0, Color(0.16, 0.16, 0.17), {"metal": 0.6, "grime": 1.0})
+			k.rbox(iron, Vector3(-0.22, -0.24, -0.32), Vector3(0.44, 0.34, 0.64), 0.03)
+			for s: float in [-1.0, 1.0]:
+				k.rbox(Props.steel(Color(0.30, 0.30, 0.31)), Vector3(s * 0.17 - 0.08, 0.08, -0.28), Vector3(0.16, 0.12, 0.56), 0.02)
+			k.lathe(Props.steel(), Vector3(0, 0.14, 0), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.17, 0.10), Vector2(0.0, 0.11)]), 16)
+			size_ = Vector3(0.5, 0.5, 0.64)
+		k.commit(n, "piece", true, 60.0)
+	var j := Junk.pack(n, size_, e.name, at, v.global_rotation.y)
+	j.set_meta("chop", get_instance_id())
+	j.goods = "crime"
+	j.hot = true
+	j.worth = worth(e)
+	e.piece = j
+	bits.append(j)
+	Sfx.at("clank", at, -2.0, 0.8)
+	if Garage.level("tools") == 0 and randf() < 0.25 + heat() * 0.4:
+		Game.world.crowd.startle(v.global_position, 12.0)
+	p().haul.take(j)
+
+
+## The corner stands on a block once its wheel is gone.
+func _jack(at: Vector3) -> void:
+	if stands == null:
+		stands = Node3D.new()
+		v.add_child(stands)
+	var k := Kit.new()
+	var h: float = v.d.get("rock", 0.25)
+	k.rbox(Mat.surf("concrete", 1.0, Color(0.5, 0.48, 0.45)), Vector3(at.x * 0.72 - 0.11, 0.0, at.z - 0.16), Vector3(0.22, maxf(0.14, h), 0.32), 0.012)
+	k.commit(stands, "block", false, 60.0)
+
+
+func _shelve(j: Junk) -> void:
+	for e: Dictionary in parts:
+		if e.get("piece") == j:
+			e.in = true
+			stocked += 1
+			stock += j.worth
+	if p().haul.thing == j:
+		p().haul.thing = null
+		p().haul.near = {}
+	if story and o.get("back", "") == _name():
+		j.hold(Game.world)
+		j.global_position = Garage.BENCH + Vector3(randf_range(-0.9, 0.9), 0.95, 0.0)
+	else:
+		if not story:
+			Save.parts.append({"name": "%s, %s" % [v.spec.name, j.tag], "worth": j.worth})
+			Save.keep()
+		bits.erase(j)
+		j.queue_free()
+	Sfx.at("block_2", Garage.BENCH + Vector3.UP, -5.0, 0.8)
+	if not story:
+		Game.notice.emit("$%d on the bench" % stock)
+
+
+func _name() -> String:
+	return o.cars[o.cars.size() - queue.size() - 1] if story else ""
+
+
+func _finished() -> void:
+	if story:
+		if o.get("back", "") == _name():
+			if o.has("back_say"):
+				m._say(o.back_say)
+			rebuild = true
+			go("strip")
+			return
+		if o.has("each"):
+			m._say([o.each[o.cars.size() - queue.size() - 1]])
+		_haul_off()
+		if queue.is_empty():
+			win(0, "")
+		else:
+			go("fetch")
+		return
+	_haul_off()
+	win(0, "%d parts on the bench, worth $%d." % [stocked, stock])
+
+
+## What is left of it goes to the crusher.
+func _haul_off() -> void:
+	v.keep = false
+	cars.erase(v)
+	Garage.gone(v)
+	Game.world.police.board.erase(v.get_instance_id())
+	m._fade_out(v)
+
+
+## Every piece back where it came from.
+func _putting_back(dt: float, _left: Array) -> void:
+	var me := p()
+	var off := parts.filter(func(e: Dictionary) -> bool: return e.off)
+	if off.is_empty():
+		if o.has("whole_say"):
+			m._say(o.whole_say)
+		v.remove_meta("stripped")
+		win(0, "")
+		return
+	var piece := me.haul.thing
+	var mine := {}
+	for e: Dictionary in off:
+		if piece and e.get("piece") == piece:
+			mine = e
+	if mine.is_empty():
+		goal("%s (%d pieces left)" % [o.get("back_text", "Put it back together"), off.size()], Garage.BENCH)
+		if me.car == null and piece == null and flat(me.global_position, Garage.BENCH) < 3.0 and ask("Pick up the %s" % off[0].name):
+			(off[0].piece as Junk).lies_in = null
+			me.haul.take(off[0].piece)
+		return
+	var at := v.to_global(mine.at)
+	goal("Fit the %s" % mine.name, at)
+	if flat(me.global_position, at) < 1.2 and keep_at("Hold to fit the %s" % mine.name, float(TIME[mine.kind]) * 0.55, dt):
+		mine.off = false
+		me.haul.thing = null
+		me.haul.near = {}
+		bits.erase(piece)
+		piece.queue_free()
+		if mine.has("part"):
+			if v.visual.doors().hinges.has(mine.part):
+				v.visual.doors().hinges[mine.part].visible = true
+		elif mine.has("wheel"):
+			v.visual.wheels[mine.wheel].visible = true
+			if stands and parts.all(func(e: Dictionary) -> bool: return not (e.has("wheel") and e.off)):
+				stands.queue_free()
+				stands = null
+		Sfx.at("clank", at, -4.0, 1.2)
+
+
+## The story's cars wait in the garage one after another.
+func _fetch() -> void:
+	var c: Vehicle = m._car(queue[0], true)
+	if c == null:
+		return
+	goal(o.get("text", "Strip the cars in the garage"), c.global_position)
+	if flat(p().where(), c.global_position) < 9.0 and p().car == null:
+		queue.pop_front()
+		if o.has("arrive") and o.arrive.size() > o.cars.size() - queue.size() - 1:
+			m._say([o.arrive[o.cars.size() - queue.size() - 1]])
+		_begin(c)
+
+
+func quit() -> void:
+	if not over and not story and is_instance_valid(v):
+		if parts.any(func(e: Dictionary) -> bool: return e.off): # nobody drives a car like that
+			cars.append(v)
+			v.locked = true
+		else:
+			v.remove_meta("stripped")
+	super()

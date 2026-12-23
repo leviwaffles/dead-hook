@@ -55,5 +55,6 @@ textures/vram_compression/import_s3tc_bptc=true
 [shader_globals]
 g_wet={"type": "float", "value": 1.0}
 g_rain={"type": "float", "value": 1.0}
+g_power={"type": "float", "value": 1.0}
 g_flash={"type": "float", "value": 0.0}
 g_wind={"type": "vec3", "value": Vector3(1.6, 0, 0.7)}
