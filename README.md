@@ -40,7 +40,7 @@ Other things to do in Free Roam:
 
 ## The rest of the garage
 
-In Free Roam, the rest of the garage's building is for sale for $5,000: at the shutter inside the hall, or on the garage page. Downstairs that adds six spaces for vehicles and shelves for stolen goods. Upstairs are the holding rooms, a chair under a lamp, and a place for Nick to live.
+In Free Roam, the rest of the garage's building is for sale for $5,000: at the shutter inside the hall, or on the garage page. Downstairs that adds four spaces for vehicles and shelves for stolen goods. Upstairs are the holding rooms, a chair under a lamp, and a place for Nick to live.
 
 - **Take people**: come up behind somebody and hold E, then keep holding to tie them up. There is always rope, so there is no limit. Somebody tied is carried, thrown and loaded like anybody out cold, but is much quieter. A tarp hides whoever is in an open truck bed, until it blows off at high speed. If a witness sees any of it, that's a crime.
 - **Keep them**: five rooms at first, thirteen in the end. The board by the stairs says who is where and what they may still know. Feed them now and then. Nobody escapes from a room.

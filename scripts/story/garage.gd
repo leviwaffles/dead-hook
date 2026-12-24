@@ -28,6 +28,7 @@ const UPGRADES := {
 
 func _ready() -> void:
 	var used := []
+	var over: Array = []
 	for e: Dictionary in Save.garage: # everything kept here stands in its space, whatever was out last time included
 		e.out = false
 		if e.has("at") and not e.has("hall") and e.at.z > 5.0: # kept before the back wall was moved
@@ -36,16 +37,26 @@ func _ready() -> void:
 			var k := SPACES + clampi(int((e.at.x - 4.15) / 3.5), 0, Warehouse.BAYS - 1)
 			e.at = bay(k)
 			e.yaw = bay_yaw(k)
-		e.hall = 3
+		if e.has("at") and int(e.get("hall", 0)) < 4 and (e.at as Vector3).x > Warehouse.WING.position.x and (e.at as Vector3).z > bay(ROOM - 1).z + 1.7: # kept in 21 or 22, where the elevator is now
+			e.erase("at")
+		e.hall = 4
 		if not e.has("at") or e.at in used:
 			for i in spaces():
 				if not Save.garage.any(func(o: Dictionary) -> bool: return o != e and o.has("at") and bay_of(o.at) == i):
 					e.at = bay(i)
 					e.yaw = bay_yaw(i)
 					break
+		if not e.has("at"): # no space left for it in here
+			over.append(e)
+			continue
 		used.append(e.at)
 		var v := _stand(e)
 		v.set_meta("slot", e)
+	for e: Dictionary in over:
+		Save.garage.erase(e)
+		e.at = Vector3(17.0, 0.0, -17.0)
+		e.yaw = 0.0
+		Save.yard.append(e)
 	_settle_yard()
 	for e: Dictionary in Save.yard:
 		var v := _stand(e)
@@ -373,6 +384,11 @@ func _physics_process(dt: float) -> void:
 			changed = _in_yard(v, still) or changed
 	if changed:
 		Save.keep()
+
+
+## Whoever is left lying in here stays, until the player carries them off. The nights have rules of their own.
+static func holds(at: Vector3) -> bool:
+	return Game.world.mission != null and Game.world.mission.roaming() and (inside(at) or Warehouse.inside(at))
 
 
 ## Locked with the lever beside it. Only in Free Roam: the nights need it to open.

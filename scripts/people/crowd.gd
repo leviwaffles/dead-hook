@@ -317,6 +317,8 @@ func _process(dt: float) -> void:
 				npcs.erase(n)
 				n.queue_free()
 			continue
+		if n.state == Npc.S.DOWN and Garage.holds(n.lying_at()):
+			continue
 		var limit := 45.0 if n.state == Npc.S.DOWN else 90.0
 		if gap > limit and not _visible(n.global_position) and n.role != "cop":
 			npcs.erase(n)

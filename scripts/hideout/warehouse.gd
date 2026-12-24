@@ -18,12 +18,13 @@ const BACKS := 18.0                        # from here on, taller houses stand o
 const FLOOR := Rect2(-13.1, 0.3, 15.3, 21.9) # the new part of the ground floor
 const WING := Rect2(40.0, -3.7, 15.3, 21.9)
 const GATE := Vector2(2.4, 2.65)           # the way through from the hall
-const BAYS := 6
+const BAYS := 4
 const HOLD := 10.0                         # the back part, from here on, belongs to the rooms
 const VOID := Rect2(8.0, 5.4, 4.6, 4.6)    # the hole the office looks down through
 const STAIR := Rect2(0.3, 5.2, 1.6, 6.9)   # climbs from the front to the back
-const LIFT := Rect2(-3.3, 17.4, 3.0, 3.1)
-const SHAFT := Rect2(42.2, 13.25, 3.5, 3.4)
+const LIFT := Rect2(-12.95, 16.3, 4.4, 4.15) # where spaces 21 and 22 were; open towards the aisle downstairs and the bridge upstairs
+const BRIDGE := Vector2(17.75, 20.25)       # v of the short passage from there to the rooms
+const SHAFT := Rect2(42.2, 12.1, 13.1, 4.6)
 const AIR := Rect2(14.2, 22.0, 28.0, 1.3)  # the air shaft behind the rooms
 const CELL := Vector2(3.2, 4.0)
 const CORRIDOR := Vector2(17.5, 20.4)      # v of the passage between the two rows
@@ -84,7 +85,7 @@ static func on_roof(p: Vector3) -> bool:
 	return RECT.has_point(Vector2(p.x, p.z)) and p.y > ROOF - 0.6
 
 
-## Six more in a row along the east wall.
+## Four more in a row along the east wall.
 static func bay(i: int) -> Vector3:
 	return Vector3(WING.end.x - 0.1 - Garage.BAY.y * 0.5, 0.0, -3.45 + (i + 0.5) * Garage.BAY.x)
 
@@ -379,9 +380,9 @@ func _ground_floor() -> void:
 	_wall(p, board, Vector2(STAIR.position.x - 0.12, STAIR.position.y - 0.12), STAIR.size.y + 0.24, false, 0.12, LOW, top_)
 	_wall(p, board, Vector2(SKIN, STAIR.position.y - 0.12), STAIR.size.x, true, 0.12, LOW, top_, [[0.18, 1.42, 0.0, 2.2]])
 	_wall(p, board, Vector2(SKIN, STAIR.end.y), STAIR.size.x, true, 0.12, LOW, top_)
-	# the shaft of the freight elevator: open towards the aisle downstairs, and towards the passage upstairs
+	# the shaft of the freight elevator, against the east wall: open towards the aisle
 	var mesh := Place._wire()
-	for q: Array in [[LIFT.position.x, LIFT.position.y, 0.0, LIFT.size.y], [LIFT.position.x, LIFT.end.y, LIFT.size.x, 0.0], [LIFT.end.x, LIFT.position.y, 0.0, LIFT.size.y]]:
+	for q: Array in [[LIFT.position.x, LIFT.position.y, LIFT.size.x, 0.0], [LIFT.position.x, LIFT.end.y, LIFT.size.x, 0.0]]:
 		_cage(p, mesh, loc(q[0], q[1]), loc(q[0] + q[2], q[1] + q[3]), UNDER - LOW)
 
 
@@ -471,14 +472,20 @@ func _upper_floor() -> void:
 	_wall(p, cold, Vector2(2.2, 13.4), WIDE - SKIN - 2.2, true, 0.10, HIGH, y1)
 	_wall(p, cold, Vector2(8.1, CORRIDOR.y), DEEP - SKIN - CORRIDOR.y, false, 0.10, HIGH, y1)
 	_wall(p, cold, Vector2(SKIN, CORRIDOR.y), 7.8, true, 0.10, HIGH, y1, [[5.7, 6.9, 0.0, 2.2]])
-	# the top of the elevator shaft, outside the east wall
+	# the top of the elevator shaft over the new part, and the passage from it to the rooms
 	var raw := _surf("brickDark", 2.0, Color(0.42, 0.38, 0.36))
 	var s := LIFT
-	_block(p, raw, s.position.x - 0.12, s.position.y - 0.12, 0.12, s.size.y + 0.24, UNDER, 7.7)
-	_block(p, raw, s.position.x, s.position.y - 0.12, s.size.x + SKIN, 0.12, UNDER, 7.7)
-	_block(p, raw, s.position.x, s.end.y, s.size.x + SKIN, 0.12, UNDER, 7.7)
-	_block(p, raw, s.position.x - 0.12, s.position.y - 0.12, s.size.x + SKIN + 0.12, s.size.y + 0.24, 7.55, 7.7)
-	_block(p, under, s.end.x, s.position.y, SKIN, s.size.y, UNDER, HIGH)
+	var t2 := 0.12
+	_block(p, raw, s.position.x - t2, s.position.y - t2, t2, s.size.y + t2 * 2.0, UNDER, 7.7)
+	_block(p, raw, s.position.x, s.position.y - t2, s.size.x, t2, UNDER, 7.7)
+	_block(p, raw, s.position.x, s.end.y, s.size.x, t2, UNDER, 7.7)
+	_block(p, raw, s.position.x - t2, s.position.y - t2, s.size.x + t2 * 2.0, s.size.y + t2 * 2.0, 7.55, 7.7)
+	_wall(p, raw, Vector2(s.end.x, s.position.y - t2), s.size.y + t2 * 2.0, false, t2, UNDER, 7.7, [[BRIDGE.x - s.position.y + t2, BRIDGE.y - s.position.y + t2, HIGH - UNDER, HIGH - UNDER + 2.5]])
+	var from := s.end.x + t2
+	_block(p, under, from, BRIDGE.x, SKIN - from, BRIDGE.y - BRIDGE.x, HIGH - SLAB, HIGH)
+	_block(p, raw, from, BRIDGE.x - t2, -from, t2, HIGH - SLAB, 7.2)
+	_block(p, raw, from, BRIDGE.y, -from, t2, HIGH - SLAB, 7.2)
+	_block(p, under, from, BRIDGE.x - t2, -from, BRIDGE.y - BRIDGE.x + t2 * 2.0, HIGH + 2.5, 7.2)
 
 
 func _pane(p: Place, a: Vector2, long: float, along_u: bool, y: float, h: float) -> void:
@@ -577,9 +584,9 @@ func _doors() -> void:
 	add_child(fence)
 	var q := Kit.new()
 	for i in 14:
-		q.tube(Props.steel(Color(0.30, 0.31, 0.32)), PackedVector3Array([loc(0.20, 17.8 + i * 0.184, HIGH), loc(0.20, 17.8 + i * 0.184, HIGH + 1.5)]), 0.011, 5)
+		q.tube(Props.steel(Color(0.30, 0.31, 0.32)), PackedVector3Array([loc(LIFT.end.x + 0.06, 17.8 + i * 0.184, HIGH), loc(LIFT.end.x + 0.06, 17.8 + i * 0.184, HIGH + 1.5)]), 0.011, 5)
 	for y: float in [0.12, 0.75, 1.48]:
-		q.box(Props.steel(Color(0.30, 0.31, 0.32)), loc(0.18, 20.25, HIGH + y), Vector3(0.04, 0.03, 2.5))
+		q.box(Props.steel(Color(0.30, 0.31, 0.32)), loc(LIFT.end.x + 0.04, 20.25, HIGH + y), Vector3(0.04, 0.03, 2.5))
 	q.commit(fence, "fence", false)
 	var fb := StaticBody3D.new()
 	fb.collision_layer = 1
@@ -588,7 +595,7 @@ func _doors() -> void:
 	var fs := BoxShape3D.new()
 	fs.size = Vector3(0.10, 2.2, 2.5)
 	fence_solid.shape = fs
-	fence_solid.position = loc(0.15, 19.0, HIGH + 1.1)
+	fence_solid.position = loc(LIFT.end.x + 0.06, 19.0, HIGH + 1.1)
 	fb.add_child(fence_solid)
 	fence.add_child(fb)
 

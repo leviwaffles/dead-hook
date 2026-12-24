@@ -207,6 +207,8 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **No leaks**: drips, buckets and wet floors are gone, and so is the roof repair upgrade.
 - **The wagon** counts as a dumpster without lids, so piling and unloading work through the code that was there. It carries thirteen, one for each room. It follows like a trailer and cannot be pushed. Its corners may brush the frame of the elevator, or it would not get round that corner.
 - **The garage door** opens at 3.2 m on foot (was 7) and at 7 to 8 m in a car (was 10 to 13). The lever keeps it shut in Free Roam only, because the nights need it to open.
+- **The freight elevator** stands where spaces 21 and 22 were, so the new part has four spaces, 17 to 20. It is twice as big, opens the same way on both floors, and a short passage leads from it to the rooms. Cars kept in 21 or 22 move to a free space, or to the yard if there is none. Five more chairs stand where it was, in two rows of five.
+- **People left in the garage** stay where they lie, tied or out cold, also after closing the game, and the wagon stays where it was left. This only applies in Free Roam.
 - **Jumping** is about 0.8 m high. It doesn't work with somebody over the shoulder, with the wagon in hand, or in the middle of a punch.
 - **The rain pipe** on the front is placed clear of the garage door by hand. Its place was random, and the lower house moved it in front of the door.
 

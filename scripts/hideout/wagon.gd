@@ -66,6 +66,9 @@ func _init() -> void:
 	add_child(solid)
 
 
+var past := false                          # whoever pulls it can squeeze by
+
+
 func _exit_tree() -> void:
 	if mine == self:
 		mine = null
@@ -86,7 +89,18 @@ func shown() -> bool:
 func go_home() -> void:
 	held = false
 	global_transform = Transform3D(Basis(Vector3.UP, PI), Warehouse.at(-0.82, 11.2, Warehouse.LOW))
+	Hideout.data().wagon = []
 	reset_physics_interpolation()
+
+
+## Where it was left the last time, if that was in the garage.
+func back_again() -> void:
+	var at: Array = Hideout.data().get("wagon", [])
+	go_home()
+	if at.size() == 2:
+		global_transform = Transform3D(Basis(Vector3.UP, float(at[1])), at[0])
+		reset_physics_interpolation()
+		Hideout.data().wagon = at
 
 
 func load_() -> int:
@@ -122,6 +136,8 @@ func run(p: Player) -> bool:
 
 func let_go() -> void:
 	held = false
+	Hideout.data().wagon = [global_position.snapped(Vector3.ONE * 0.01), snappedf(global_rotation.y, 0.01)] if Garage.holds(global_position) else []
+	Save.keep()
 	Sfx.at("clank", global_position + Vector3.UP * 0.3, -14.0, 1.0, 4.0)
 
 
@@ -129,7 +145,7 @@ func let_go() -> void:
 func _free(t: Transform3D) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var b := BoxShape3D.new()
-	var trim := 0.45 if Warehouse.LIFT.grow(1.6).has_point(Warehouse.uv(t.origin)) else 0.06 # its corners may brush the frame of the elevator
+	var trim := 0.45 if Warehouse.LIFT.grow(1.6).merge(Rect2(-9.0, 17.7, 10.6, 2.6)).has_point(Warehouse.uv(t.origin)) else 0.06 # its corners may brush the walls in and by the elevator
 	b.size = Vector3(HALF.x * 2.0 - trim, 0.50, HALF.y * 2.0 - trim)
 	q.shape = b
 	q.transform = t * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, 0))
@@ -150,6 +166,12 @@ func _physics_process(dt: float) -> void:
 	if away > 45.0:
 		return
 	var was := global_position
+	if (held and Warehouse.LIFT.grow(1.3).has_point(Warehouse.uv(global_position))) != past: # there is no room to walk round it in the elevator
+		past = not past
+		if past:
+			p.add_collision_exception_with(solid)
+		else:
+			p.remove_collision_exception_with(solid)
 	if held:
 		_follow(p)
 	_settle(dt)

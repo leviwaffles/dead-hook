@@ -21,7 +21,7 @@ const FIX := {                             # what can be paid for, one level aft
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 }
 const PAINTS := [[Color(0.44, 0.45, 0.43), Color(0.50, 0.50, 0.45)], [Color(0.30, 0.42, 0.40), Color(0.52, 0.56, 0.48)], [Color(0.46, 0.36, 0.26), Color(0.60, 0.50, 0.36)], [Color(0.44, 0.44, 0.45), Color(0.56, 0.55, 0.53)]]
-const FRESH := {"own": false, "barred": false, "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
+const FRESH := {"own": false, "barred": false, "wagon": [], "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
 	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0}
 const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
 const BENCH := Vector2(-1.1, 8.3)
@@ -34,7 +34,7 @@ const COUNT := Vector2(13.1, 1.0)
 const BED := Vector2(25.3, 4.6)
 const CLOSET := Vector2(21.7, 1.3)
 const BOARD := Vector2(1.4, 14.65)
-const LIFT_UP := Vector2(1.0, 19.0)
+const LIFT_UP := Vector2(-7.4, 19.0)       # in front of the elevator, on both floors
 static var lent := false                   # for one night of the story
 static var me: Hideout                     # the one running now
 var m: Mission
@@ -209,7 +209,7 @@ func _floors() -> void:
 
 func _elevator(dt: float) -> void:
 	var y := w.platform.position.y
-	if y == lift_to:
+	if is_equal_approx(y, lift_to): # a place is kept with less precision than a number
 		return
 	w.platform.position.y = move_toward(y, lift_to, dt * 1.1)
 	w.shut_fence(w.platform.position.y < Warehouse.HIGH - 0.02)
@@ -218,13 +218,22 @@ func _elevator(dt: float) -> void:
 		var q := Warehouse.uv(n.global_position)
 		if Warehouse.LIFT.has_point(q) and absf(n.global_position.y - y) < 0.7:
 			n.global_position.y += by
-	if w.platform.position.y == lift_to:
-		Sfx.at("clank", Warehouse.at(-1.8, 19.0, lift_to), -6.0, 0.6)
+	for n: Variant in Game.world.crowd.npcs: # and whoever was left lying on it
+		if is_instance_valid(n) and n.state == Npc.S.DOWN and not n.held and n.rising < 0.0 and n != Game.world.player.haul.who:
+			var at: Vector3 = n.lying_at()
+			if Warehouse.LIFT.has_point(Warehouse.uv(at)) and at.y > y - 0.2 and at.y < y + 0.9:
+				for r: RigidBody3D in n.human.rag:
+					r.global_position.y += by
+	if is_equal_approx(w.platform.position.y, lift_to):
+		Sfx.at("clank", Warehouse.at(-10.7, 18.4, lift_to), -6.0, 0.6)
 
 
 func call_lift() -> void:
+	if fixed("lift") == 0:
+		fix_page()
+		return
 	lift_to = Warehouse.LOW if lift_to > Warehouse.LOW + 0.1 else Warehouse.HIGH
-	Sfx.at("winch", Warehouse.at(-1.8, 19.0, w.platform.position.y), -3.0, 0.7)
+	Sfx.at("winch", Warehouse.at(-10.7, 18.4, w.platform.position.y), -3.0, 0.7)
 
 
 # ---------------------------------------------------------------- goods
@@ -233,7 +242,7 @@ func call_lift() -> void:
 func _wagon() -> void:
 	if owned() and m.roaming() and Wagon.mine == null:
 		add_child(Wagon.new())
-		Wagon.mine.go_home()
+		Wagon.mine.back_again()
 
 
 ## What was kept across the street, before that became part of the garage, goes on and in front of the shelves here.
@@ -400,16 +409,16 @@ func buy() -> void:
 	Sfx.ui("ui", -6.0, 1.3)
 	_look_of_it()
 	_wagon()
-	Game.notice.emit("It's dark, it's dusty, and it's yours. Six more spaces, a wagon, and a whole upstairs")
+	Game.notice.emit("It's dark, it's dusty, and it's yours. Four more spaces, a wagon, and a whole upstairs")
 
 
 func _things() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
 		{"at": BENCH, "up": false, "r": 1.7, "words": func() -> String: return "Fix up the place" if m.roaming() else "", "act": fix_page},
-		{"at": Vector2(-1.8, 16.6), "up": false, "words": _lift_text.bind(false), "act": call_lift},
+		{"at": LIFT_UP, "up": false, "words": _lift_text.bind(false), "act": call_lift},
 		{"at": LIFT_UP, "up": true, "words": _lift_text.bind(true), "act": call_lift},
-		{"at": Vector2(-1.8, 19.0), "up": true, "r": 1.4, "words": _lift_text.bind(true), "act": call_lift},
-		{"at": Vector2(-1.8, 19.0), "up": false, "r": 1.4, "words": _lift_text.bind(false), "act": call_lift},
+		{"at": Warehouse.LIFT.get_center(), "up": true, "r": 2.2, "words": _lift_text.bind(true), "act": call_lift},
+		{"at": Warehouse.LIFT.get_center(), "up": false, "r": 2.2, "words": _lift_text.bind(false), "act": call_lift},
 		{"at": BOARD, "up": true, "r": 1.6, "words": func() -> String: return "Read the board", "act": board_page},
 		{"at": PLAN, "up": true, "r": 1.8, "words": func() -> String: return "Planning wall", "act": plan_page},
 		{"at": PHONE, "up": true, "words": func() -> String: return "Use the phone" if m.roaming() else "", "act": phone_page},
@@ -425,7 +434,9 @@ func _things() -> Array[Dictionary]:
 
 
 func _lift_text(up: bool) -> String:
-	if fixed("lift") == 0 or w.platform.position.y != lift_to:
+	if fixed("lift") == 0:
+		return "Get the freight elevator running, $%s" % Style.money(int(FIX.lift.cost)) if FIX.lift.cost is int else ""
+	if not is_equal_approx(w.platform.position.y, lift_to):
 		return ""
 	var here := absf(w.platform.position.y - (Warehouse.HIGH if up else Warehouse.LOW)) < 0.1
 	return ("Send the elevator down" if up else "Send the elevator up") if here else "Call the elevator"
