@@ -3160,8 +3160,8 @@ func h_long() -> void:
 			no.append("%s %.2f" % [kind, top])
 		main.session.traffic.remove(v)
 	check("nothing is refused or too tall: %s" % [no], no.is_empty())
-	for kind: String in str(Settings.user_args.get("cars", "citybus,limo")).split(","):
-		var i: int = {"citybus": 4, "freight": 5, "garbage": 4, "limo": 5}[kind]
+	for kind: String in str(Settings.user_args.get("cars", "citybus,limo,freight,boxtruck")).split(","):
+		var i: int = {"citybus": 4, "freight": 4, "boxtruck": 4, "garbage": 4, "limo": 5}[kind]
 		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI), Vector3(Garage.DOOR.x, 0.2, -13.0)), Color(0.35, 0.3, 0.1), {})
 		v.locked = false
 		await _get_in(v)
@@ -3200,6 +3200,93 @@ func _hold(a: String, on: bool) -> void:
 		Input.action_press(a)
 	else:
 		Input.action_release(a)
+
+
+## How high everything reaches at the door: on its own wheels, and hanging from the tow truck by either end.
+func h_tall() -> void:
+	await roam_with({})
+	calm(200.0)
+	var tr: Traffic = main.session.traffic
+	var door := Game.world.city.garage_door
+	door.set_open(true)
+	var free := door.high * 0.995
+	var t := tr.tow
+	var worst := 0.0
+	var no := []
+	for kind: String in Mat.car_data:
+		if kind == "tow":
+			continue
+		for s: float in [-1.0, 1.0]:
+			t.global_transform = Transform3D(Basis.IDENTITY, Vector3(18.0, 0.05, -22.0))
+			t.linear_velocity = Vector3.ZERO
+			var v := tr.spawn(kind, Transform3D(Basis.IDENTITY, Vector3(18.0, 0.1, -10.0)), Color(0.2, 0.2, 0.2), {})
+			t.hitch.attach(v, s, true)
+			for i in 6:
+				await get_tree().physics_frame
+			var top := _top(v)
+			worst = maxf(worst, top)
+			if top > free - 0.05:
+				no.append("%s %.2f" % [kind, top])
+			t.hitch.load = null
+			t.hitch.state = TowHitch.S.REST
+			tr.remove(v)
+			await get_tree().physics_frame
+	check("everything clears %.2f m on the hook, the tallest at %.2f: %s" % [free, worst, no], no.is_empty())
+	# through it for real, quickly, with the truck's bounce, and hanging from the tow truck
+	for how: String in ["alone", "hooked"]:
+		var from := Vector3(Garage.DOOR.x, 0.1, -19.0)
+		var v := tr.spawn("freight", Transform3D(Basis(Vector3.UP, PI), from + (Vector3(0, 0, -9.5) if how == "hooked" else Vector3.ZERO)), Color(0.2, 0.2, 0.3), {})
+		v.stolen = true
+		var drives: Vehicle = v
+		if how == "hooked":
+			drives = t
+			t.global_transform = Transform3D(Basis(Vector3.UP, PI), from + Vector3(0, 0, 1.0))
+			t.linear_velocity = Vector3.ZERO
+			t.hitch.attach(v, -1.0, true)
+		var hp := v.hp
+		var most := 0.0
+		for i in 400:
+			door.set_open(true)
+			drives.freeze = false
+			drives.idle_frames = 0
+			drives.linear_velocity = Vector3(0, drives.linear_velocity.y, 7.0)
+			await get_tree().physics_frame
+			if absf(v.global_position.z + 4.0) < 5.5:
+				most = maxf(most, _top(v))
+			if drives.global_position.z > 11.0:
+				break
+		check("freight truck %s: inside at z %.1f, top %.2f, %.0f of %.0f" % [how, drives.global_position.z, most, v.hp, hp], drives.global_position.z > 10.5 and v.hp > hp - 1.0)
+		await snap("tall_" + how)
+		if how == "hooked":
+			t.hitch.release()
+		tr.remove(v)
+
+
+static func _top(v: Vehicle) -> float:
+	var top := 0.0
+	for c in v.get_children():
+		if c is CollisionShape3D and c.shape is BoxShape3D:
+			var h: Vector3 = c.shape.size * 0.5
+			for i in 8:
+				top = maxf(top, (v.global_transform * (c.position + h * Vector3(1 if i & 1 else -1, 1 if i & 2 else -1, 1 if i & 4 else -1))).y)
+	return top
+
+
+func h_tall_look() -> void:
+	await roam_with({"own": true})
+	calm(200.0)
+	var tr: Traffic = main.session.traffic
+	var v := tr.spawn("freight", Transform3D(Basis(Vector3.UP, PI), Vector3(Garage.DOOR.x, 0.1, -9.0)), Color(0.3, 0.06, 0.05), {})
+	v.hold()
+	Game.world.city.garage_door.set_open(true)
+	for q: Array in [[Vector3(26.5, 0.1, -17.0), Vector3(21.0, 2.6, -4.0)], [Vector3(16.0, 0.1, 8.0), Vector3(21.0, 3.2, -4.0)], [Vector3(34.0, 0.1, 18.0), Vector3(22.0, 3.6, 4.0)]]:
+		p.place(q[0], 0.0)
+		face(q[1])
+		Garage.gone(v)
+		for i in 10:
+			Game.world.city.garage_door.set_open(true)
+			await secs(0.1)
+		await snap("tall")
 
 
 ## The wagon in the passage upstairs: in, past it and back the way it came, and into a room's door and out.
