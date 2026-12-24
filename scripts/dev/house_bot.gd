@@ -3202,6 +3202,212 @@ func _hold(a: String, on: bool) -> void:
 		Input.action_release(a)
 
 
+## Buys everything there is in every store, and sees that it does what it says.
+func h_goods() -> void:
+	await roam_with({"own": true, "fix": all_fixed()})
+	calm(200.0)
+	var rooms: Rooms = Game.world.city.rooms
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void: page.clear(); page.merge(d))
+	Save.cash = 90000
+	var all := 0
+	var sold := {}
+	for id: String in ["_page_diner", "_page_road", "_page_bar", "_page_pawn", "_page_swing", "_page_truck", "_page_house", "_page_clothes", "_page_wear", "_page_guns", "_page_machine"]:
+		rooms.call(id)
+		await secs(0.05)
+		var n := 0
+		var had := {}
+		for go in 60:
+			Goods.own().pocket = {}
+			rooms.call(id)
+			var row: Array = []
+			for r: Array in page.rows:
+				var key := str(r[0]).get_slice("$", 0)
+				if r[1] is Callable and "$" in str(r[0]) and not had.has(key):
+					row = r
+					had[key] = true
+					break
+			if row.is_empty():
+				break
+			var cash := Save.cash
+			var price := str(row[0]).split("$")[1].get_slice(" ", 0).replace(",", "").to_int() if "$" in row[0] else 0
+			p.hp = 40.0
+			row[1].call()
+			if cash - Save.cash != price:
+				check("%s costs what it says, took %d" % [row[0], cash - Save.cash], false)
+			n += 1
+			sold[key_of(row[0])] = true
+		all += n
+		print("     %s: %d things" % [id, n])
+		main.menus.clear()
+		Game.set_mode(Game.Mode.PLAY)
+	check("%d things for sale, %d different" % [all, sold.size()], sold.size() >= 90)
+	check("everything to keep is kept: %d" % Goods.own().kit.size(), Goods.own().kit.size() == Goods.KIT.size() + Goods.TRUCK.size() + Goods.HOUSE.size())
+	check("all the clothes and weapons", Hideout.data().clothes.size() == Closet.OUTFITS.size() and Hideout.data().arms.size() == Arms.LIST.size())
+	# the pockets
+	Goods.own().pocket = {"aid": 1, "thermos": 2, "aspirin": 1}
+	p.place(Vector3(-20.0, 0.15, 32.0), PI * 0.5)
+	await secs(0.5)
+	p.hp = 25.0
+	await tap("pocket")
+	await secs(0.2)
+	check("G opens the pockets: %s, %s" % [page.title, page.sub], page.title == "Pockets" and Game.mode == Game.Mode.PAUSE and page.rows.size() == 4)
+	page.rows[0][1].call()
+	check("the kit helps: %.0f, %d left" % [p.hp, Goods.count()], p.hp > 94.0 and Goods.count() == 3)
+	Goods.use("thermos")
+	Goods.use("aspirin")
+	check("coffee %.0f s, aspirin %.0f s" % [p.breath, p.numb], p.breath > 170.0 and p.numb > 50.0)
+	main.menus._resume()
+	await secs(0.4)
+	check("and playing again", Game.playing())
+	var hp := p.hp
+	p.numb = 0.0
+	p.hurt(20.0)
+	check("a blow of 20 takes %.1f" % (hp - p.hp), absf(hp - p.hp - 14.4) < 0.1)
+	check("shots to carry: %d" % Arms.most(), Arms.most() == 33)
+	await tap("lights")
+	check("flashlight on", p.torch != null and p.torch.visible)
+	await tap("lights")
+	check("and off", not p.torch.visible)
+	# each new weapon in the hand, and a blow with it
+	for id: String in Arms.LIST:
+		if Arms.LIST[id].has("like"):
+			p.stamina = 1.0
+			p.draw(id)
+			await secs(0.5)
+			await tap("punch")
+			await secs(0.1)
+			check("%s: %s" % [id, p.blow], p.blow == Arms.form(id) and p.body.bar != null)
+			await secs(0.9)
+	p.draw("")
+	check("the junk is on the truck", main.session.traffic.tow.has_node("junk"))
+	check("a hot dog from the cart", page_of_cart(page))
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+
+
+static func key_of(s: String) -> String:
+	return s.get_slice("$", 0)
+
+
+func page_of_cart(page: Dictionary) -> bool:
+	main.session.mission.jobs._cart()
+	return page.title == "Hot food" and page.rows.size() == 6 and page.rows[0][1] is Callable
+
+
+## The list in the garage stays where it was after a repair, and so does a store's.
+func h_list() -> void:
+	await roam_with({"own": true})
+	calm(200.0)
+	Save.cash = 90000
+	var tr: Traffic = main.session.traffic
+	for i in 12:
+		var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, Garage.bay_yaw(i)), Garage.bay(i) + Vector3.UP * 0.1), Color(0.2, 0.05, 0.05), {})
+		v.hp = 60.0
+		var e := {"out": false}
+		Garage._write(e, v)
+		Save.garage.append(e)
+		v.set_meta("slot", e)
+		v.keep = true
+	main.menus.garage()
+	await secs(0.3)
+	var s: ScrollContainer = main.menus.page.find_children("*", "ScrollContainer", true, false)[0]
+	s.scroll_vertical = 100000
+	await secs(0.1)
+	var at := s.scroll_vertical
+	var fix: Array = main.menus.page.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.text.begins_with("Repair"))
+	var one: Button = fix[-3]
+	one.grab_focus()
+	await secs(0.1)
+	at = s.scroll_vertical
+	one.pressed.emit()
+	await secs(0.3)
+	s = main.menus.page.find_children("*", "ScrollContainer", true, false)[0]
+	var on := get_viewport().gui_get_focus_owner() as Button
+	check("%d repairs, from %d to %d, now on '%s'" % [fix.size(), at, s.scroll_vertical, on.text if on else "nothing"], at > 100 and absi(s.scroll_vertical - at) < 4 and on.text.begins_with("Repair") and s.modulate.a == 1.0)
+	await snap("list")
+	Game.world.city.rooms._page_clothes()
+	await secs(0.3)
+	s = main.menus.page.find_children("*", "ScrollContainer", true, false)[0]
+	var rows: Array = s.find_children("*", "Button", true, false)
+	(rows[14] as Button).grab_focus()
+	await secs(0.2)
+	at = s.scroll_vertical
+	(rows[14] as Button).pressed.emit()
+	await secs(0.3)
+	s = main.menus.page.find_children("*", "ScrollContainer", true, false)[0]
+	check("the clothes stay too: %d to %d" % [at, s.scroll_vertical], at > 0 and absi(s.scroll_vertical - at) < 60)
+	await snap("clothes")
+
+
+func h_goods_look() -> void:
+	await roam_with({"own": true, "fix": all_fixed(), "arms": Arms.LIST.keys(), "kit": Goods.KIT.keys() + Goods.TRUCK.keys() + Goods.HOUSE.keys()})
+	calm(200.0)
+	main.hud.hide()
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	cam.fov = 70.0
+	p.body.visible = false
+	for q: Array in [["lounge", Vector2(4.2, 1.6), Vector2(6.4, 4.5)], ["hall", Vector2(8.4, 10.6), Vector2(8.0, 13.2)], ["hall2", Vector2(11.4, 10.6), Vector2(11.5, 13.3)], ["pool", Vector2(17.6, 10.5), Vector2(17.9, 13.3)], ["office", Vector2(4.3, 6.0), Vector2(7.2, 9.3)], ["bed", Vector2(23.4, 3.8), Vector2(22.9, 0.6)], ["rack", Vector2(17.4, 8.6), Vector2(17.6, 5.2)]]:
+		p.place(Warehouse.at(q[1].x, q[1].y, Warehouse.HIGH + 0.05), 0.0)
+		cam.make_current()
+		cam.look_at_from_position(Warehouse.at(q[1].x, q[1].y, Warehouse.HIGH + 1.65), Warehouse.at(q[2].x, q[2].y, Warehouse.HIGH + 1.2))
+		await secs(0.7)
+		await snap("g_" + str(q[0]))
+	var t: Vehicle = main.session.traffic.tow
+	p.place(t.to_global(Vector3(-4.0, 0.1, 0.0)), 0.0)
+	cam.look_at_from_position(t.to_global(Vector3(-3.6, 1.7, -5.0)), t.to_global(Vector3(0, 1.1, -0.6)))
+	await secs(0.7)
+	await snap("g_truck")
+	cam.look_at_from_position(t.to_global(Vector3(-0.3, 1.80, -0.55)), t.to_global(Vector3(0.12, 1.66, -1.5)))
+	await secs(0.4)
+	await snap("g_dash")
+	p.body.visible = true
+	p.place(Vector3(-20.0, 0.15, 32.0), PI * 0.5)
+	p.torch = Goods.Torch.new(p)
+	p.add_child(p.torch)
+	p.torch.flip()
+	for id: String in ["pan", "wrench", "club", "shovel"]:
+		p.draw(id)
+		p.cam.set_foot_shot(1 if id in ["pan", "club"] else 2)
+		p.cam.make_current() if p.cam is Camera3D else null
+		await secs(1.0)
+		await snap("g_" + id)
+
+
+func h_goods_more() -> void:
+	await roam_with({"own": true, "fix": all_fixed(), "kit": Goods.KIT.keys() + Goods.HOUSE.keys()})
+	calm(200.0)
+	p.place(up(19.0, 11.9), 0.0)
+	face(up(19.35, 13.3) + Vector3.UP * 1.9)
+	await secs(6.0)
+	await snap("neon")
+	p.place(Vector3(0.0, 0.15, 6.0), 0.0)
+	await secs(0.6)
+	await snap("dark")
+	await tap("lights")
+	await secs(0.4)
+	await snap("torch")
+	Goods.own().pocket = {"aid": 1, "thermos": 2, "sub": 1}
+	Goods.page()
+	await secs(0.3)
+	await snap("pockets")
+	Game.world.city.rooms._page_pawn()
+	await secs(0.3)
+	await snap("pawn")
+	main.menus._resume()
+	p.place(Vector3(-20.0, 0.15, 32.0), PI * 0.5)
+	p.cam.set_foot_shot(2)
+	p.torch.visible = false
+	for q: String in ["navy", "bomber2", "dock", "brown2", "camel", "crew", "moss"]:
+		Closet.dress(p, true)
+		Hideout.data().wear = q
+		Closet.dress(p, true)
+		await secs(0.6)
+		await snap("w_" + q)
+
+
 ## How high everything reaches at the door: on its own wheels, and hanging from the tow truck by either end.
 func h_tall() -> void:
 	await roam_with({})
@@ -3775,6 +3981,82 @@ func h_along_look() -> void:
 		if n.lies_in:
 			break
 	check("loaded", n.lies_in == v)
+
+
+## A fight at the garage: whoever goes down in the yard, the hall or upstairs is tied up by Danny, from his post or out with the player.
+func h_brawl() -> void:
+	var how := str(Settings.user_args.get("how", "post"))
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(200.0)
+	main.session.police.set_physics_process(false)
+	var danny := Helper.me.man
+	if how == "raid":
+		p.place(low(14.5, 5.0), 0.0)
+		await secs(0.5)
+		H.guests.start_raid()
+		while H.guests.raid < 18.5:
+			await secs(0.2)
+			p.hp = 100.0
+			p.arrest = 0.0
+		var four: Array = H.guests.squad.duplicate()
+		for i in 4:
+			four[i].go_limp(200.0)
+			await secs(0.3)
+		p.place(low(-4.0, 8.0), 0.0)
+		Game.set_wanted(0)
+		for i in 120:
+			await secs(0.25)
+			if i == 14:
+				await snap("raid")
+			if four.all(func(n: Npc) -> bool: return n.tied):
+				break
+		check("all four tied: %s, raid over" % [four.map(func(n: Npc) -> bool: return n.tied)], four.all(func(n: Npc) -> bool: return n.tied) and H.guests.raid == 0.0)
+		if Settings.user_args.has("savefile"): # to the title and back
+			await secs(3.0)
+			var lay := four.filter(func(n: Npc) -> bool: return Garage.holds(n.lying_at())).size()
+			Save.keep()
+			main.show_title()
+			await secs(1.0)
+			Save.read = false
+			Save.house = {}
+			Save.fetch()
+			await _free_roam()
+			H = main.session.mission.house
+			p.place(low(-4.0, 6.0), 0.0)
+			await secs(4.0)
+			var there: Array = main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.tied and not n.guest and n.state == Npc.S.DOWN)
+			check("through the title and back: %d of %d on the floor, %d in rooms" % [there.size(), lay, Guests.list().size()], there.size() == lay and lay + Guests.list().size() == 4)
+			return
+	else:
+		if how == "along":
+			Helper.me.side.start()
+			danny.global_position = Vector3(19.0, 0.1, -14.0)
+		p.place(Vector3(18.0, 0.1, -13.0), 0.0)
+		var spots := [Vector3(15.0, 0.1, -14.0), Vector3(16.0, 0.1, -17.0)] if how == "along" else [Vector3(20.0, 0.1, -12.0), Vector3(22.0, 0.1, 6.0), up(9.0, 18.9), low(-4.0, 8.0)]
+		var who: Array = spots.map(func(q: Vector3) -> Npc: return somebody(q))
+		var bystander := somebody(Vector3(20.0, 0.1, -40.0))
+		await secs(0.3)
+		bystander.mine = false
+		bystander.go_limp(200.0)
+		for n: Npc in who:
+			n.take_hit(300.0, n.global_position + Vector3(1, 0, 0), false, true, true, "bar")
+		var t := 0.0
+		while t < 50.0 and not who.all(func(n: Npc) -> bool: return n.tied):
+			await secs(0.25)
+			t += 0.25
+			if t == 5.0:
+				face(danny.global_position + Vector3.UP * 0.7)
+				await snap("brawl")
+		check("all %d tied after %.0f s: %s" % [who.size(), t, who.map(func(n: Npc) -> bool: return n.tied)], who.all(func(n: Npc) -> bool: return n.tied))
+		check("not the one out in the street", how == "along" or not bystander.tied)
+		await secs(1.0)
+		check("they stay where they fell", who.all(func(n: Npc) -> bool: return n.lies_in == null and not n.held))
+	if how != "along":
+		for i in 120:
+			await secs(0.25)
+			if Helper.me.stage == "":
+				break
+		check("back at his post: %s, '%s'" % [danny.global_position.snapped(Vector3.ONE * 0.1), Helper.me.stage], Helper.me.stage == "" and danny.global_position.distance_to(Helper.POST) < 1.0)
 
 
 ## A car without its wheels can't be driven, whether the work on it was stopped or is still going on. With all of them it can.

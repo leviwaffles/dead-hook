@@ -9,11 +9,27 @@ const LIST := {
 	"bat": {"name": "Baseball bat", "size": "big", "price": 90, "hit": 0.29, "time": 0.72, "hurt": 1.85, "far": 2.25, "tire": 0.10, "open": 1.4, "life": 45, "two": Vector3(0, -0.10, 0), "about": "Sends them backwards. Wood breaks"},
 	"chain": {"name": "Tow chain", "size": "big", "price": 140, "hit": 0.40, "time": 1.10, "hurt": 1.25, "far": 3.1, "tire": 0.13, "open": 1.6, "about": "Hits everybody in front. Then you wait"},
 	"sledge": {"name": "Sledgehammer", "size": "big", "price": 220, "hit": 0.56, "time": 1.35, "hurt": 3.2, "far": 2.15, "tire": 0.22, "open": 0.5, "two": Vector3(0, -0.34, 0), "about": "No guard holds against it, and few gates"},
+	"pan": {"like": "iron", "name": "Frying pan", "size": "small", "price": 45, "hit": 0.20, "time": 0.52, "hurt": 1.40, "far": 1.85, "tire": 0.07, "open": 1.9, "about": "Cast iron. You hear it before you feel it"},
+	"stick": {"like": "iron", "name": "Nightstick", "size": "small", "price": 95, "hit": 0.16, "time": 0.42, "hurt": 1.40, "far": 2.05, "tire": 0.055, "open": 1.8, "about": "Fast. Don't ask whose it was"},
+	"wrench": {"like": "iron", "name": "Pipe wrench", "size": "small", "price": 130, "hit": 0.23, "time": 0.58, "hurt": 1.75, "far": 1.95, "tire": 0.09, "open": 0.9, "about": "Slower than a tire iron, and worse news"},
+	"club": {"like": "bat", "name": "Golf club", "size": "big", "price": 70, "hit": 0.27, "time": 0.70, "hurt": 1.60, "far": 2.50, "tire": 0.09, "open": 1.6, "life": 30, "two": Vector3(0, -0.10, 0), "about": "Long reach. The shaft won't last"},
+	"hockey": {"like": "bat", "name": "Hockey stick", "size": "big", "price": 75, "hit": 0.28, "time": 0.70, "hurt": 1.70, "far": 2.45, "tire": 0.10, "open": 1.6, "life": 40, "two": Vector3(0, -0.22, 0), "about": "Two minutes for this, at least"},
+	"shovel": {"like": "bat", "name": "Shovel", "size": "big", "price": 130, "hit": 0.36, "time": 0.92, "hurt": 2.25, "far": 2.40, "tire": 0.14, "open": 1.2, "two": Vector3(0, -0.24, 0), "about": "Slow, flat and very loud"},
+	"metal": {"like": "bat", "name": "Aluminum bat", "size": "big", "price": 260, "hit": 0.27, "time": 0.68, "hurt": 1.85, "far": 2.25, "tire": 0.09, "open": 1.4, "two": Vector3(0, -0.10, 0), "about": "The one that never breaks"},
 	"revolver": {"name": "Revolver", "size": "small", "price": 600, "gun": true, "holds": 5, "gap": 0.55, "load": 3.4, "hurt": 40.0, "good": 22.0, "gone": 60.0, "sway": 0.017, "kick": 0.075, "two": Vector3(0.015, -0.035, 0.0), "shot": 4, "about": "Five shots, then a long wait"},
 	"pump": {"name": "Pump shotgun", "size": "big", "price": 1100, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 95.0, "good": 5.0, "gone": 14.0, "sway": 0.022, "kick": 0.15, "wide": 0.075, "two": Vector3(0, 0.035, -0.40), "shot": 7, "about": "Three shells. Useless across the street"},
 	"beanbag": {"name": "Beanbag shotgun", "size": "big", "price": 900, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 62.0, "good": 24.0, "gone": 40.0, "sway": 0.019, "kick": 0.11, "wide": 0.02, "two": Vector3(0, 0.035, -0.40), "shot": 5, "about": "Puts them to sleep from further off"},
 }
 const MOST := 21
+## Some are swung like another one: the blows, the stance and what they do to people are the same.
+static func form(id: String) -> String:
+	return LIST[id].get("like", id) if LIST.has(id) else id
+
+
+static func most() -> int:
+	return 33 if Goods.has("shells") else MOST
+
+
 const LEVELS := 2                          # how often the workbench can make one better
 ## Blows of their own. R is the hand on it, S the way it points: right, up, ahead. See Brawler.
 const MOVES := {
@@ -131,7 +147,7 @@ static func give(id: String) -> void:
 
 static func take_shots(id: String, n: int) -> int:
 	var d := own()
-	var got := clampi(mini(n, MOST - shots()), 0, int(d.stock.get(id, 0)))
+	var got := clampi(mini(n, most() - shots()), 0, int(d.stock.get(id, 0)))
 	d.stock[id] = int(d.stock.get(id, 0)) - got
 	d.shots[id] = int(d.shots.get(id, 0)) + got
 	Save.keep()
@@ -269,7 +285,7 @@ func reload() -> void:
 	if int(own().shots.get(id, 0)) <= loaded(id):
 		Game.notice.emit("That was the last of it. There's more in the weapons room" if int(own().stock.get(id, 0)) > 0 else "Nothing left for this one")
 		return
-	loading = float(LIST[id].load) * (1.0 - 0.12 * level(id))
+	loading = float(LIST[id].load) * (1.0 - 0.12 * level(id)) * (0.5 if id == "revolver" and Goods.has("loader") else 1.0)
 	Sfx.at("gun_open", p.global_position, -10.0, 1.0, 4.0)
 
 
@@ -495,24 +511,31 @@ func power(heavy: bool) -> float:
 ## After it lands: its sound, and wood gives out.
 func landed(at: Vector3) -> void:
 	match p.weapon:
+		"pan": Sfx.at("clank", at, -5.0, randf_range(0.80, 0.86), 6.0)
+		"shovel": Sfx.at("clank", at, -4.0, randf_range(0.66, 0.72), 6.0)
+		"metal": Sfx.at("clank", at, -8.0, randf_range(1.55, 1.70), 6.0)
+		"wrench": Sfx.at("clank", at, -11.0, 1.4, 4.0)
+		"club": Sfx.at("clank", at, -14.0, 2.6, 4.0)
+		"stick", "hockey": Sfx.at("bat", at, -5.0, randf_range(1.2, 1.35), 4.0)
 		"bat": Sfx.at("bat", at, -1.0, randf_range(0.92, 1.08), 5.0)
 		"iron": Sfx.at("clank", at, -11.0, 2.1, 4.0)
 		"chain": Sfx.at("chain", at, -2.0, randf_range(1.1, 1.3), 5.0)
 		"sledge": Sfx.at("bodyfall_1", at, 3.0, 0.7, 6.0)
 		"knuckles": Sfx.at("clank", at, -18.0, 2.8, 3.0)
-	if p.weapon != "bat":
+	var id := p.weapon
+	if not LIST[id].has("life"):
 		return
-	var e := _gear("bat")
+	var e := _gear(id)
 	e.worn = int(e.worn) + 1
-	var most := int(LIST.bat.life) * (1 + level("bat"))
-	if int(e.worn) == most - 8:
-		Game.notice.emit("The bat has a crack in it")
-	elif int(e.worn) >= most:
+	var lasts := int(LIST[id].life) * (1 + level(id))
+	if int(e.worn) == lasts - 8:
+		Game.notice.emit("The %s has a crack in it" % str(LIST[id].name).to_lower() if id != "bat" else "The bat has a crack in it")
+	elif int(e.worn) >= lasts:
 		Sfx.at("bat", at, 2.0, 0.6, 7.0)
-		Game.notice.emit("The bat broke. Thirty-two ounces of ash, in two pieces")
-		own().arms.erase("bat")
-		own().carry.erase("bat")
-		own().gear.erase("bat")
+		Game.notice.emit("The bat broke. Thirty-two ounces of ash, in two pieces" if id == "bat" else "The %s broke. Both halves are yours" % str(LIST[id].name).to_lower())
+		own().arms.erase(id)
+		own().carry.erase(id)
+		own().gear.erase(id)
 		p.draw("")
 		Save.keep()
 
@@ -570,17 +593,18 @@ static func hold(h: Human, id: String, at: Vector3, s: Vector3, f: Vector3, w: f
 ## The player's hands seen through his own eyes. Follows the same blow the body makes.
 func hands(dt: float) -> bool:
 	var id := p.weapon
-	if not HOLD.has(id) or p.haul.who or p.haul.thing or p.state != Player.State.FOOT:
+	var way_ := form(id)
+	if not HOLD.has(way_) or p.haul.who or p.haul.thing or p.state != Player.State.FOOT:
 		return false
 	var view := p.cam.eye
 	var inv := p.body.global_transform.basis.orthonormalized().inverse()
 	var ready_ := clampf(p.combat * 1.4, 0.0, 1.0)
-	var rows: Array = HOLD[id]
+	var rows: Array = HOLD[form(id)]
 	var r: Vector3 = (rows[2][0] as Vector3).lerp(rows[0][0], ready_)
 	var s: Vector3 = (rows[2][1] as Vector3).lerp(rows[0][1], ready_)
-	if SEEN.has(id): # held where he can see it himself
-		r = (rows[2][0] as Vector3).lerp(SEEN[id][0], 1.0 if id == "chain" else 0.6 + 0.4 * ready_)
-		s = SEEN[id][1]
+	if SEEN.has(way_): # held where he can see it himself
+		r = (rows[2][0] as Vector3).lerp(SEEN[way_][0], 1.0 if id == "chain" else 0.6 + 0.4 * ready_)
+		s = SEEN[way_][1]
 	var f := Vector3(-0.15, -0.25, 1.0)
 	if gun(id):
 		var small := id == "revolver"
@@ -589,7 +613,7 @@ func hands(dt: float) -> bool:
 		s = Vector3(0.0 if loading <= 0.0 else -0.35, 1.0, -kick * 0.5 + (0.35 if loading > 0.0 else 0.0))
 		f = Vector3(aim.x, aim.y, 1.0)
 	elif p.moves.w > 0.05:
-		busy = move_toward(busy, 1.0 if p.action != "" or p.blocking or not SEEN.has(id) else 0.0, dt * 9.0)
+		busy = move_toward(busy, 1.0 if p.action != "" or p.blocking or not SEEN.has(way_) else 0.0, dt * 9.0)
 		r = r.lerp(p.moves.now.R, p.moves.w * busy)
 		s = s.lerp(p.moves.now.get("S", s), p.moves.w * busy)
 		r.z += 0.06
@@ -608,9 +632,9 @@ func hands(dt: float) -> bool:
 
 ## The same, seen from outside: the stance has the arms unless it's a gun or a walk.
 func carried(h: Human, id: String, fight: float) -> void:
-	if not HOLD.has(id):
+	if not HOLD.has(form(id)):
 		return
-	var rows: Array = HOLD[id]
+	var rows: Array = HOLD[form(id)]
 	var r: Vector3 = (rows[2][0] as Vector3).lerp(rows[1 if steady > 0.5 else 0][0], fight)
 	var s: Vector3 = (rows[2][1] as Vector3).lerp(rows[0][1], fight)
 	var up := tan(clampf(p.cam.pitch, -0.9, 0.9)) if gun(id) and fight > 0.5 else 0.0
@@ -660,6 +684,43 @@ static func build(id: String) -> Node3D:
 		"bat":
 			k.lathe(wood, Vector3.ZERO, PackedVector2Array([Vector2(0, -0.145), Vector2(0.024, -0.142), Vector2(0.025, -0.128), Vector2(0.0135, -0.118), Vector2(0.0130, 0.10), Vector2(0.0165, 0.24), Vector2(0.027, 0.42), Vector2(0.033, 0.56), Vector2(0.033, 0.66), Vector2(0.024, 0.685), Vector2(0, 0.69)]), 16)
 			k.lathe(Props.rubber(), Vector3.ZERO, PackedVector2Array([Vector2(0.0142, -0.117), Vector2(0.0142, 0.09), Vector2(0.0125, 0.092)]), 12)
+		"pan":
+			var cast := iron_(Color(0.05, 0.05, 0.055))
+			k.tube(cast, PackedVector3Array([Vector3(0, -0.08, 0), Vector3(0, 0.10, 0), Vector3(0, 0.15, -0.006)]), 0.011, 8, Color.WHITE, -1.0, true)
+			k.xf = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.25, 0.0))
+			k.lathe(cast, Vector3.ZERO, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.085, 0.0), Vector2(0.105, 0.040), Vector2(0.101, 0.040), Vector2(0.083, 0.008), Vector2(0.0, 0.008)]), 24)
+			k.xf = Transform3D.IDENTITY
+		"stick":
+			k.lathe(Props.rubber(), Vector3.ZERO, PackedVector2Array([Vector2(0, -0.10), Vector2(0.017, -0.095), Vector2(0.017, 0.07), Vector2(0.021, 0.075), Vector2(0.018, 0.085), Vector2(0.017, 0.42), Vector2(0.012, 0.435), Vector2(0, 0.438)]), 14)
+		"wrench":
+			var red := Props.red()
+			k.rbox(red, Vector3(-0.011, -0.10, -0.016), Vector3(0.022, 0.36, 0.032), 0.007)
+			k.rbox(red, Vector3(-0.015, 0.25, -0.030), Vector3(0.030, 0.07, 0.065), 0.006)
+			k.rbox(steel, Vector3(-0.012, 0.305, -0.085), Vector3(0.024, 0.026, 0.095), 0.003)
+			k.rbox(steel, Vector3(-0.012, 0.355, -0.085), Vector3(0.024, 0.030, 0.105), 0.003)
+			k.rbox(steel, Vector3(-0.009, 0.26, 0.004), Vector3(0.018, 0.12, 0.016), 0.002)
+		"club":
+			k.tube(iron_(Color(0.50, 0.50, 0.52)), PackedVector3Array([Vector3(0, 0.10, 0), Vector3(0, 0.80, 0)]), 0.0065, 8)
+			k.tube(Props.rubber(), PackedVector3Array([Vector3(0, -0.16, 0), Vector3(0, 0.12, 0)]), 0.0135, 10, Color.WHITE, 0.010, true)
+			k.xf = Transform3D(Basis(Vector3.RIGHT, -0.35), Vector3(0, 0.80, 0))
+			k.rbox(iron_(Color(0.42, 0.42, 0.44)), Vector3(-0.009, -0.03, -0.085), Vector3(0.018, 0.055, 0.095), 0.005)
+			k.xf = Transform3D.IDENTITY
+		"hockey":
+			k.rbox(wood, Vector3(-0.010, -0.30, -0.015), Vector3(0.020, 1.15, 0.030), 0.004)
+			k.rbox(Props.rubber(), Vector3(-0.012, -0.305, -0.017), Vector3(0.024, 0.16, 0.034), 0.004)
+			k.xf = Transform3D(Basis(Vector3.RIGHT, 0.42), Vector3(0, 0.83, 0.005))
+			k.rbox(Props.rubber(), Vector3(-0.007, -0.02, -0.27), Vector3(0.014, 0.065, 0.28), 0.004)
+			k.xf = Transform3D.IDENTITY
+		"shovel":
+			k.lathe(wood, Vector3.ZERO, PackedVector2Array([Vector2(0, -0.40), Vector2(0.017, -0.395), Vector2(0.016, 0.50), Vector2(0, 0.505)]), 12)
+			k.tube(steel, PackedVector3Array([Vector3(0, 0.40, 0), Vector3(0, 0.58, 0)]), 0.021, 10, Color.WHITE, 0.016)
+			k.rbox(steel, Vector3(-0.095, 0.56, -0.006), Vector3(0.19, 0.22, 0.008), 0.003)
+			k.rbox(steel, Vector3(-0.065, 0.77, -0.006), Vector3(0.13, 0.05, 0.008), 0.003)
+			for x: float in [-0.099, 0.091]:
+				k.rbox(steel, Vector3(x, 0.56, -0.016), Vector3(0.008, 0.20, 0.018), 0.003)
+		"metal":
+			k.lathe(iron_(Color(0.46, 0.47, 0.50)), Vector3.ZERO, PackedVector2Array([Vector2(0, -0.145), Vector2(0.024, -0.142), Vector2(0.025, -0.128), Vector2(0.0135, -0.118), Vector2(0.0130, 0.10), Vector2(0.0165, 0.24), Vector2(0.029, 0.42), Vector2(0.034, 0.52), Vector2(0.034, 0.67), Vector2(0.026, 0.69), Vector2(0, 0.692)]), 18)
+			k.lathe(Props.rubber(), Vector3.ZERO, PackedVector2Array([Vector2(0.0145, -0.117), Vector2(0.0145, 0.12), Vector2(0.0125, 0.122)]), 12)
 		"sledge":
 			k.lathe(wood, Vector3.ZERO, PackedVector2Array([Vector2(0, -0.44), Vector2(0.020, -0.435), Vector2(0.018, -0.2), Vector2(0.0165, 0.3), Vector2(0.018, 0.44), Vector2(0, 0.445)]), 12)
 			k.rbox(steel, Vector3(-0.036, 0.35, -0.095), Vector3(0.072, 0.075, 0.19), 0.008)
@@ -796,14 +857,14 @@ static func rack_page() -> void:
 			var left := int(d.stock.get(id, 0))
 			rows.append(["%s: %d on you, %d here. Take %d" % [LIST[id].name, int(d.shots.get(id, 0)), left, mini(5, left)], (func() -> void:
 				take_shots(id, 5)
-				_refresh(rack_page)) if left > 0 and shots() < MOST else null])
+				_refresh(rack_page)) if left > 0 and shots() < most() else null])
 			if int(d.shots.get(id, 0)) > 0:
 				rows.append(["Put the %s shells back" % LIST[id].name.to_lower() if id != "revolver" else "Put the bullets back", func() -> void:
 					own().stock[id] = int(own().stock.get(id, 0)) + int(own().shots[id])
 					own().shots[id] = 0
 					_gear(id)["in"] = 0
 					_refresh(rack_page)])
-	Hideout.page("The rack", "One big, one small, and one more. %d of %d shots on you" % [shots(), MOST] if not rows.is_empty() else "Empty hooks. The pawnshop has things to hang on them", rows)
+	Hideout.page("The rack", "One big, one small, and one more. %d of %d shots on you" % [shots(), most()] if not rows.is_empty() else "Empty hooks. The pawnshop has things to hang on them", rows)
 
 
 static func bench_page() -> void:
@@ -833,7 +894,7 @@ static func bench_page() -> void:
 static func _better(id: String) -> String:
 	if gun(id):
 		return "steadier, and quicker to load" if id == "revolver" else "steadier, and one more shell"
-	return {"bat": "a harder one that lasts twice as long", "knuckles": "heavier", "iron": "a better edge", "chain": "bigger links", "sledge": "a longer handle"}.get(id, "better")
+	return {"bat": "a harder one that lasts twice as long", "knuckles": "heavier", "iron": "a better edge", "chain": "bigger links", "sledge": "a longer handle"}.get(id, "a harder one that lasts twice as long" if LIST[id].has("life") else "heavier")
 
 
 ## Rows for a counter that sells some of these.
@@ -878,6 +939,7 @@ static func show_rack() -> void:
 	r.set_meta("up", true)
 	r.visible = stuff.sets.armory.visible if stuff.sets.has("armory") else true
 	var i := 0
+	var more := 0
 	for id: String in LIST:
 		if id == "crowbar" or not has(id) or id in own().carry:
 			continue
@@ -896,6 +958,11 @@ static func show_rack() -> void:
 			m = build(id)
 		r.add_child(m)
 		var long: bool = LIST[id].size == "big" and id != "chain"
+		if LIST[id].has("like"): # these hang in a row of their own, on the wall across
+			m.global_position = Warehouse.at(16.2 + more * 0.42, Warehouse.ARMORY.position.y + 0.14, Warehouse.HIGH + (1.25 if long else 1.45))
+			m.global_rotation = Vector3(0, PI, 0)
+			more += 1
+			continue
 		m.global_position = Warehouse.at(Warehouse.ARMORY.end.x - 0.13, 5.85 + (i % 4) * 0.98, Warehouse.HIGH + (1.05 if i < 4 else 1.75) + (0.1 if long and not gun(id) else 0.35))
 		m.global_rotation = Vector3(0, PI, 0) if gun(id) else Vector3(0, -PI * 0.5, 0)
 		i += 1

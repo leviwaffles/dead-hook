@@ -225,7 +225,11 @@ func _physics_process(dt: float) -> void:
 		return
 	if busy() and rooms.is_empty():
 		_buyer()
+	if stage in ["", "home"] and not busy():
+		_look_round()
 	match stage:
+		"fight":
+			_fight(dt)
 		"":
 			if busy():
 				t += dt
@@ -246,6 +250,107 @@ func _physics_process(dt: float) -> void:
 				stage = ""
 				t = 0.0
 				_stand_there()
+
+
+# ---------------------------------------------------------------- a fight at the garage
+
+var foe: Npc                                # who he is on the way to tie up
+var knot := 0.0
+var look := 0.0
+
+
+## Whoever the player puts down in the yard, the hall or upstairs, and who isn't tied yet. Raiders count however they fell.
+func _down_here() -> Npc:
+	var best: Npc = null
+	var near := 1e9
+	for n: Variant in Game.world.crowd.npcs:
+		if not is_instance_valid(n) or n == man or n.state != Npc.S.DOWN or n.tied or n.guest or n.pinned or n.held or n.lies_in or n.rising >= 0.0 or n.down_age < 1.0 or n.has_meta("left") or not (n.mine or n in h.guests.squad) or Sidekick.is_him(n) or Game.world.player.grab.who == n:
+			continue
+		var at: Vector3 = n.lying_at()
+		if not Garage.holds(at) and not Garage.in_yard(at, 1.5):
+			continue
+		var gap := _long(man.global_position, _way_to(at))
+		if gap < near:
+			near = gap
+			best = n
+	return best
+
+
+func _look_round() -> void:
+	look -= get_physics_process_delta_time()
+	if look > 0.0 or not hired():
+		return
+	look = 0.4
+	foe = _down_here()
+	if foe == null:
+		return
+	way = _way_to(foe.lying_at())
+	stage = "fight"
+	knot = 0.0
+	t = 0.0
+
+
+## From the open floor of the hall to a place: through the small door, over to the new part, or up the stairs.
+static func _leg(at: Vector3) -> Array:
+	if at.y > 3.0:
+		var to := Warehouse.uv(at)
+		var out: Array = Guests.WAY_IN.map(func(q: Vector2) -> Vector3: return Warehouse.at(q.x, q.y))
+		return out + [Warehouse.at(Guests.WAY_ON[0][0].x, 19.0), Warehouse.at(to.x, 19.0), at]
+	if at.z < -3.9:
+		return [DOOR[0], DOOR[1], at]
+	if at.x > Garage.PASS.position.x:
+		var mid := Garage.PASS.get_center()
+		return [Vector3(mid.x - 1.5, 0, mid.y), Vector3(mid.x + 1.5, 0, mid.y), at]
+	return [at]
+
+
+static func _part(at: Vector3) -> int:
+	return 3 if at.y > 3.0 else 1 if at.z < -3.9 else 2 if at.x > Garage.PASS.position.x else 0
+
+
+func _way_to(at: Vector3) -> Array:
+	var from := man.global_position
+	if _part(from) == _part(at):
+		return [at] if _part(at) != 3 or from.distance_to(at) < 4.0 else [Warehouse.at(Warehouse.uv(from).x, 19.0), Warehouse.at(Warehouse.uv(at).x, 19.0), at]
+	var back := _leg(from)
+	back.reverse()
+	return back.slice(1) + _leg(at)
+
+
+func _fight(dt: float) -> void:
+	t += dt
+	if not is_instance_valid(foe) or foe.state != Npc.S.DOWN or foe.tied or foe.held or foe.lies_in or foe.guest or foe.rising >= 0.0:
+		_next_one()
+		return
+	var at := foe.lying_at()
+	if knot <= 0.0:
+		if way.size() == 1:
+			way[0] = at
+		if Vector2(at.x - man.global_position.x, at.z - man.global_position.z).length() < 0.85 and absf(at.y - man.global_position.y) < 1.2:
+			knot = 0.001
+		elif way.is_empty() or t > 45.0:
+			foe.set_meta("left", true)
+			_next_one()
+		else:
+			_walk(man, way, 4.6, dt)
+		return
+	knot += dt
+	man._turn_to(at, dt)
+	side._stand(true)
+	if knot > Sidekick.TIE:
+		Game.world.player.grab.tie(foe)
+		_next_one()
+
+
+func _next_one() -> void:
+	side._stand(false)
+	knot = 0.0
+	t = 0.0
+	foe = _down_here()
+	if foe:
+		way = _way_to(foe.lying_at())
+	else:
+		_home()
 
 
 func _stand_there() -> void:
@@ -468,7 +573,9 @@ func _done() -> void:
 
 func _home() -> void:
 	stage = "home"
-	if man.global_position.z < -3.9:
+	if man.global_position.x > Garage.PASS.position.x and man.global_position.y < 3.0:
+		way = _way_to(POST)
+	elif man.global_position.z < -3.9:
 		way = [DOOR[1], DOOR[0], POST]
 	elif man.global_position.y > 3.0:
 		way = Guests.WAY_IN.map(func(q: Vector2) -> Vector3: return Warehouse.at(q.x, q.y))

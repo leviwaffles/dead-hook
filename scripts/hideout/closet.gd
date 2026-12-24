@@ -8,6 +8,20 @@ const OUTFITS := {
 	"brown": {"name": "Brown leather jacket", "model": "brown", "opts": {}, "price": 180, "seen": "a brown jacket"},
 	"coat": {"name": "Long coat, nearly new", "model": "coat", "opts": {}, "price": 260, "seen": "a long coat"},
 	"yellow": {"name": "Road crew overalls", "model": "worker", "opts": {}, "price": 140, "seen": "work overalls"},
+	"navy": {"name": "Navy hood", "model": "hood", "opts": {"tint": Color(0.10, 0.14, 0.26)}, "price": 55, "seen": "a blue hood"},
+	"maroon": {"name": "Maroon hood, college nobody went to", "model": "hood", "opts": {"tint": Color(0.30, 0.08, 0.10)}, "price": 55, "seen": "a dark red hood"},
+	"tan": {"name": "Tan hood", "model": "hood", "opts": {"tint": Color(0.52, 0.42, 0.28)}, "price": 50, "seen": "a tan hood"},
+	"bomber": {"name": "Hooded jacket", "model": "jacket", "opts": {}, "price": 150, "seen": "a hooded jacket"},
+	"bomber2": {"name": "Hooded jacket, dark red", "model": "jacket", "opts": {"tint": Color(0.62, 0.26, 0.22)}, "price": 170, "seen": "a dark red jacket"},
+	"denim2": {"name": "Black denim", "model": "denim", "opts": {"tint": Color(0.34, 0.34, 0.38)}, "price": 130, "seen": "black denim"},
+	"dock": {"name": "Denim and a watch cap", "model": "denim", "opts": {"beanie": true, "cloth": Color(0.05, 0.07, 0.10)}, "price": 135, "seen": "denim and a wool cap"},
+	"brown2": {"name": "Black leather jacket", "model": "brown", "opts": {"tint": Color(0.36, 0.34, 0.34)}, "price": 220, "seen": "a black leather jacket"},
+	"long": {"name": "Leather and a red cap", "model": "brown", "opts": {"beanie": true, "cloth": Color(0.26, 0.04, 0.03)}, "price": 195, "seen": "a leather jacket and a red cap"},
+	"camel": {"name": "Long coat, tweed", "model": "coat", "opts": {"tint": Color(1.0, 0.82, 0.58)}, "price": 290, "seen": "a tweed coat"},
+	"night": {"name": "Long coat, black", "model": "coat", "opts": {"tint": Color(0.40, 0.40, 0.44)}, "price": 290, "seen": "a long black coat"},
+	"capped": {"name": "Long coat and a wool cap", "model": "coat", "opts": {"beanie": true, "cloth": Color(0.10, 0.10, 0.11)}, "price": 275, "seen": "a long coat and a cap"},
+	"crew": {"name": "Work shirt and a cap, washed out", "model": "worker", "opts": {"tint": Color(0.55, 0.57, 0.62)}, "price": 120, "seen": "a pale work shirt and a cap"},
+	"moss": {"name": "Army surplus and a cap", "model": "hood", "opts": {"tint": Color(0.22, 0.26, 0.15), "beanie": true, "cloth": Color(0.08, 0.10, 0.05)}, "price": 100, "seen": "an army jacket and a cap"},
 }
 
 
@@ -29,7 +43,7 @@ static func burnt() -> float:
 
 static func seen(by := 0.12) -> void:
 	var d := Hideout.data()
-	d.seen_in[wear()] = minf(1.0, float(d.seen_in.get(wear(), 0.0)) + by)
+	d.seen_in[wear()] = minf(1.0, float(d.seen_in.get(wear(), 0.0)) + by * (0.6 if Goods.has("scarf") else 1.0))
 
 
 static func fade(by: float) -> void:

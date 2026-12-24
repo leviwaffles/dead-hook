@@ -218,7 +218,7 @@ func shade(u: float, v: float, top_: float, e: float, far: float, c := Color(1.0
 # ---------------------------------------------------------------- putting it all up
 
 func all() -> void:
-	for n: String in ["lights", "ground", "shelves", "office", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart", "corners"]:
+	for n: String in ["lights", "ground", "shelves", "office", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart", "corners", "extras"]:
 		put(n)
 
 
@@ -606,6 +606,138 @@ func _corners() -> void:
 	k.quad(face, Warehouse.loc(24.79, 12.612, y + 0.10), Warehouse.loc(25.61, 12.612, y + 0.10), Warehouse.loc(25.61, 12.612, y + 1.80), Warehouse.loc(24.79, 12.612, y + 1.80), Color.WHITE, Rect2(0.627, 0.316, 0.246, 0.434))
 	light(25.2, 12.2, 1.2, Color(1.0, 0.60, 0.42), 0.8, 2.6)
 	pic("citymap", Rect2(0.5, 0.25, 0.5, 0.75), 27.67, 18.0, 1.9, 1.3, 1.1, 3)
+
+
+## What was bought for up here, piece by piece.
+func _extras() -> void:
+	_open("extras", true)
+	var wd := wood(Color(0.24, 0.14, 0.08))
+	var black := iron(Color(0.03, 0.03, 0.035))
+	var gold := Props.steel(Color(0.62, 0.45, 0.18))
+	if Goods.has("records"):
+		b(wd, 6.15, 4.22, 0.95, 0.46, 0.0, 0.70, true)
+		b(wd, 6.38, 4.26, 0.50, 0.38, 0.70, 0.10, false, 0.012)
+		k.lathe(black, Warehouse.loc(6.60, 4.45, y + 0.80), PackedVector2Array([Vector2(0.155, 0.0), Vector2(0.155, 0.006), Vector2(0.0, 0.006)]), 26)
+		k.lathe(cloth(Color(0.55, 0.12, 0.05)), Warehouse.loc(6.60, 4.45, y + 0.806), PackedVector2Array([Vector2(0.05, 0.0), Vector2(0.05, 0.002), Vector2(0.0, 0.002)]), 16)
+		rod(Props.steel(), Vector3(6.82, 4.33, 0.83), Vector3(6.69, 4.40, 0.82), 0.005, 5)
+		for i in 9:
+			b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.35, 0.28, 0.12)][i % 3]), 6.93, 4.27 + i * 0.024, 0.14, 0.018, 0.70, 0.29, false, 0.002)
+	if Goods.has("plant"):
+		k.lathe(iron(Color(0.30, 0.12, 0.06)), Warehouse.loc(7.45, 4.40, y), PackedVector2Array([Vector2(0.13, 0.0), Vector2(0.19, 0.34), Vector2(0.17, 0.34), Vector2(0.15, 0.28), Vector2(0.0, 0.28)]), 18)
+		rod(wd, Vector3(7.45, 4.40, 0.28), Vector3(7.43, 4.38, 1.35), 0.012, 6)
+		var leaf := Mat.surf("plaster", 0.7, Color(0.03, 0.13, 0.04), {"expose": 0.0, "grime": 0.0})
+		for i in 16:
+			var base := Warehouse.loc(7.445 - i * 0.001, 4.395 - i * 0.001, y + 0.50 + i * 0.056)
+			var out := Vector3(cos(i * 2.4), 0.35 + i * 0.05, sin(i * 2.4)).normalized() * (0.30 - i * 0.007)
+			var side := out.cross(Vector3.UP).normalized() * 0.055
+			k.quad(leaf, base, base + out * 0.55 - side, base + out, base + out * 0.55 + side)
+			k.quad(leaf, base + out * 0.55 + side, base + out, base + out * 0.55 - side, base)
+	if Goods.has("tank"):
+		b(wd, 22.4, 0.42, 1.1, 0.44, 0.0, 0.74, true)
+		b(black, 22.45, 0.45, 1.0, 0.38, 0.74, 0.04)
+		k.cbox(Mat.emissive(Color(0.05, 0.30, 0.42), 0.9), Warehouse.loc(22.95, 0.64, y + 0.98), Vector3(0.96, 0.38, 0.34))
+		b(black, 22.45, 0.45, 1.0, 0.38, 1.17, 0.05)
+		b(cloth(Color(0.42, 0.34, 0.20)), 22.465, 0.462, 0.97, 0.356, 0.78, 0.045, false, 0.002)
+		for q: Array in [[22.70, 1.02, Color(1.0, 0.35, 0.05)], [23.02, 0.92, Color(1.0, 0.62, 0.08)], [23.24, 1.07, Color(0.95, 0.90, 0.80)]]:
+			k.cbox(Mat.emissive(q[2], 1.0), Warehouse.loc(q[0], 0.818, y + float(q[1])), Vector3(0.075, 0.034, 0.012))
+			k.cbox(Mat.emissive(q[2], 0.7), Warehouse.loc(float(q[0]) + 0.05, 0.818, y + float(q[1])), Vector3(0.022, 0.05, 0.006))
+		for i in 5:
+			rod(Mat.emissive(Color(0.05, 0.35, 0.10), 0.5), Vector3(22.55 + i * 0.045, 0.816, 0.82), Vector3(22.55 + i * 0.045, 0.816, 0.95 + 0.03 * (i % 3)), 0.006, 4)
+		light(22.95, 1.15, 1.05, Color(0.25, 0.65, 0.95), 1.3, 3.2)
+	if Goods.has("neon"):
+		var l := Label3D.new()
+		l.text = "OPEN LATE"
+		l.font = Style.font("Tilt")
+		l.font_size = 96
+		l.pixel_size = 0.0024
+		l.modulate = Color(3.2, 0.35, 0.55)
+		l.outline_modulate = Color(0.5, 0.02, 0.06)
+		l.outline_size = 10
+		l.shaded = false
+		l.double_sided = false
+		l.transform = Transform3D(Basis.IDENTITY, Warehouse.loc(19.35, 13.33, y + 2.05))
+		root.add_child(l)
+		light(19.35, 12.95, 2.0, Color(1.0, 0.22, 0.35), 1.6, 3.6)
+	if Goods.has("darts"):
+		k.xf = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Warehouse.loc(16.35, 13.37, y + 1.73))
+		k.lathe(black, Vector3.ZERO, PackedVector2Array([Vector2(0.225, 0.0), Vector2(0.225, 0.035), Vector2(0.0, 0.035)]), 28)
+		for i in 5:
+			var r0 := [0.170, 0.162, 0.105, 0.097, 0.016][i] as float
+			k.lathe(cloth([Color(0.40, 0.04, 0.03), Color(0.55, 0.48, 0.34), Color(0.03, 0.22, 0.08), Color(0.10, 0.09, 0.08), Color(0.50, 0.03, 0.03)][i]), Vector3(0, 0.035 + i * 0.001, 0), PackedVector2Array([Vector2(r0, 0.0), Vector2(r0, 0.001), Vector2(0.0, 0.001)]), 28)
+		k.xf = Transform3D.IDENTITY
+		for q: Vector2 in [Vector2(16.31, 1.80), Vector2(16.42, 1.69), Vector2(16.36, 1.735)]:
+			rod(gold, Vector3(q.x, 13.33, q.y), Vector3(q.x + 0.008, 13.19, q.y + 0.015), 0.005, 5)
+	if Goods.has("globe"):
+		for i in 3:
+			rod(wd, Vector3(7.2 + cos(i * 2.1) * 0.2, 9.2 + sin(i * 2.1) * 0.2, 0.0), Vector3(7.2, 9.2, 0.52), 0.014, 6)
+		var ball := PackedVector2Array()
+		for i in 13:
+			var a := -PI * 0.5 + PI * i / 12.0
+			ball.append(Vector2(cos(a) * 0.19, sin(a) * 0.19))
+		k.lathe(cloth(Color(0.10, 0.22, 0.30)), Warehouse.loc(7.2, 9.2, y + 0.75), ball, 26)
+		k.lathe(gold, Warehouse.loc(7.2, 9.2, y + 0.74), PackedVector2Array([Vector2(0.205, 0.0), Vector2(0.23, 0.0), Vector2(0.23, 0.015), Vector2(0.205, 0.015)]), 26)
+		block(7.0, 9.0, 0.4, 0.4, 0.0, 0.95)
+	if Goods.has("clock"):
+		b(wd, 8.7, 13.07, 0.52, 0.30, 0.0, 0.42, true, 0.02)
+		b(wd, 8.77, 13.11, 0.38, 0.26, 0.42, 1.10, true, 0.015)
+		b(black, 8.83, 13.095, 0.26, 0.02, 0.52, 0.88)
+		b(wd, 8.7, 13.07, 0.52, 0.30, 1.52, 0.56, true, 0.03)
+		k.lathe(gold, Warehouse.loc(8.96, 13.09, y + 0.68), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.03, 0.03), Vector2(0.0, 0.06)]), 14)
+		rod(gold, Vector3(8.96, 13.09, 0.74), Vector3(8.96, 13.09, 1.38), 0.005, 5)
+		k.xf = Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Warehouse.loc(8.96, 13.07, y + 1.79))
+		k.lathe(paper(), Vector3.ZERO, PackedVector2Array([Vector2(0.18, 0.0), Vector2(0.18, 0.012), Vector2(0.0, 0.012)]), 28)
+		k.xf = Transform3D.IDENTITY
+		rod(black, Vector3(8.96, 13.053, 1.79), Vector3(8.90, 13.053, 1.86), 0.006, 4)
+		rod(black, Vector3(8.96, 13.053, 1.79), Vector3(9.03, 13.053, 1.92), 0.004, 4)
+	if Goods.has("guitar"):
+		k.xf = Transform3D(Basis(Vector3.FORWARD, 0.10) * Basis(Vector3.RIGHT, -0.20), Warehouse.loc(10.4, 13.02, y + 0.02))
+		var body_ := wood(Color(0.52, 0.27, 0.09))
+		for q: Array in [[0.20, 0.19], [0.44, 0.145]]:
+			k.xf = k.xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, q[0], 0))
+			k.lathe(body_, Vector3(0, -0.05, 0), PackedVector2Array([Vector2(0.0, 0.0), Vector2(q[1], 0.0), Vector2(q[1], 0.09), Vector2(0.0, 0.09)]), 24)
+			k.xf = k.xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, q[0], 0)).affine_inverse()
+		k.rbox(wd, Vector3(-0.025, 0.50, 0.03), Vector3(0.05, 0.46, 0.025), 0.004)
+		k.rbox(wd, Vector3(-0.035, 0.95, 0.03), Vector3(0.07, 0.15, 0.02), 0.004)
+		k.xf = Transform3D.IDENTITY
+	if Goods.has("marlin"):
+		b(wd, 11.45, 13.34, 1.5, 0.03, 1.62, 0.34, false, 0.02)
+		var blue := Mat.surf("plaster", 1.0, Color(0.02, 0.10, 0.34), {"expose": 0.0, "grime": 0.0})
+		var pale := Mat.surf("plaster", 1.0, Color(0.50, 0.55, 0.58), {"expose": 0.0, "grime": 0.0})
+		k.tube(blue, PackedVector3Array([Warehouse.loc(11.62, 13.24, y + 1.80), Warehouse.loc(11.95, 13.24, y + 1.83)]), 0.03, 12, Color.WHITE, 0.10)
+		k.tube(blue, PackedVector3Array([Warehouse.loc(11.95, 13.24, y + 1.83), Warehouse.loc(12.45, 13.24, y + 1.81)]), 0.10, 12, Color.WHITE, 0.075)
+		k.tube(blue, PackedVector3Array([Warehouse.loc(12.45, 13.24, y + 1.81), Warehouse.loc(12.62, 13.24, y + 1.78)]), 0.075, 12, Color.WHITE, 0.03)
+		k.tube(pale, PackedVector3Array([Warehouse.loc(12.60, 13.24, y + 1.78), Warehouse.loc(13.00, 13.24, y + 1.80)]), 0.022, 8, Color.WHITE, 0.003)
+		k.tube(pale, PackedVector3Array([Warehouse.loc(11.9, 13.22, y + 1.765), Warehouse.loc(12.45, 13.22, y + 1.755)]), 0.055, 10)
+		var fin := func(q: Array) -> void: # flat, seen from the room and from under it
+			var c: Array = q.map(func(v: Vector2) -> Vector3: return Warehouse.loc(v.x, 13.24, y + v.y))
+			k.quad(blue, c[0], c[1], c[2], c[3])
+			k.quad(blue, c[3], c[2], c[1], c[0])
+		fin.call([Vector2(12.48, 1.86), Vector2(12.40, 2.10), Vector2(12.20, 2.02), Vector2(12.05, 1.90)])
+		fin.call([Vector2(12.10, 1.92), Vector2(12.05, 1.97), Vector2(11.80, 1.91), Vector2(11.75, 1.84)])
+		fin.call([Vector2(11.64, 1.80), Vector2(11.46, 2.08), Vector2(11.52, 1.84), Vector2(11.56, 1.80)])
+		fin.call([Vector2(11.64, 1.80), Vector2(11.56, 1.80), Vector2(11.52, 1.76), Vector2(11.46, 1.52)])
+		fin.call([Vector2(12.40, 1.75), Vector2(12.30, 1.74), Vector2(12.12, 1.58), Vector2(12.24, 1.66)])
+	if Goods.has("pinball"):
+		b(iron(Color(0.05, 0.08, 0.26)), 5.95, 12.10, 0.68, 1.16, 0.72, 0.24, true, 0.02)
+		for q: Vector2 in [Vector2(5.98, 12.14), Vector2(6.55, 12.14), Vector2(5.98, 13.18), Vector2(6.55, 13.18)]:
+			rod(Props.steel(), Vector3(q.x + 0.025, q.y, 0.0), Vector3(q.x + 0.025, q.y, 0.74), 0.018, 6)
+		block(5.95, 12.10, 0.68, 1.25, 0.0, 0.72)
+		b(iron(Color(0.32, 0.04, 0.04)), 5.93, 13.12, 0.72, 0.22, 0.90, 0.92, true, 0.02)
+		k.cbox(Mat.emissive(Color(0.12, 0.35, 0.55), 1.3), Warehouse.loc(6.29, 12.66, y + 0.963), Vector3(0.58, 0.006, 0.92))
+		for q: Array in [[6.12, 12.95, Color(1.0, 0.3, 0.1)], [6.44, 12.95, Color(1.0, 0.8, 0.2)], [6.28, 12.75, Color(0.9, 0.9, 1.0)], [6.10, 12.5, Color(0.2, 1.0, 0.4)], [6.47, 12.5, Color(0.2, 1.0, 0.4)]]:
+			k.lathe(Mat.emissive(q[2], 2.6), Warehouse.loc(q[0], q[1], y + 0.966), PackedVector2Array([Vector2(0.034, 0.0), Vector2(0.030, 0.022), Vector2(0.0, 0.026)]), 12)
+		k.cbox(Mat.emissive(Color(0.95, 0.42, 0.10), 1.5), Warehouse.loc(6.29, 13.115, y + 1.42), Vector3(0.62, 0.62, 0.006))
+		var t := Label3D.new()
+		t.text = "FLAT TIRE"
+		t.font = Style.font("Limelight")
+		t.font_size = 80
+		t.pixel_size = 0.0014
+		t.modulate = Color(0.06, 0.03, 0.12)
+		t.outline_size = 0
+		t.double_sided = false
+		t.transform = Transform3D(Basis.IDENTITY, Warehouse.loc(6.29, 13.105, y + 1.50))
+		root.add_child(t)
+		light(6.29, 12.3, 1.5, Color(1.0, 0.55, 0.30), 1.1, 2.6)
 
 
 func _armory() -> void:

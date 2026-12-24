@@ -359,17 +359,22 @@ static func _cuts(box: Rect2, a: Vector2, b: Vector2) -> bool:
 
 # ---------------------------------------------------------------- the work
 
-## Somebody the player put down, nearby, not loaded yet. Not in the garage or the yard: there they are where they should be.
+## At home: they are tied there, and stay where they are.
+static func _at_home(at: Vector3) -> bool:
+	return Garage.holds(at) or Garage.in_yard(at, 1.0)
+
+
+## Somebody the player put down, nearby, not loaded yet. In the garage and the yard only those who still have to be tied.
 func _target(p: Player) -> Npc:
 	var best: Npc = null
 	var near := 1e9
 	var mid := p.car.global_position if p.car else p.global_position
 	for n: Variant in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.state != Npc.S.DOWN or not n.mine or n.held or n.guest or n.pinned or n.lies_in or n.rising >= 0.0 or n.has_meta("loaded") or n == hand.man or n.down_age < 1.2 or n.human.rag.is_empty():
+		if not is_instance_valid(n) or n.state != Npc.S.DOWN or not (n.mine or n in hand.h.guests.squad) or n.held or n.guest or n.pinned or n.lies_in or n.rising >= 0.0 or n.has_meta("loaded") or n == hand.man or n.down_age < 1.2 or n.human.rag.is_empty():
 			continue
 		var at: Vector3 = n.lying_at()
 		var gap := at.distance_to(mid)
-		if gap > REACH or absf(at.y - mid.y) > 1.8 or n.human.speed() > 0.7 or Garage.holds(at) or Garage.in_yard(at, 1.0) or p.grab.who == n:
+		if gap > REACH or absf(at.y - mid.y) > 1.8 or n.human.speed() > 0.7 or p.grab.who == n or (n.tied and _at_home(at)):
 			continue
 		if n.tied and _place(at).is_empty(): # tied already, and nowhere to put them
 			continue
@@ -451,7 +456,7 @@ func _work(p: Player, man: Npc, dt: float) -> void:
 				_stand(false)
 				var q := _place(n.lying_at())
 				var next := _target(p)
-				if next and not next.tied:
+				if (next and not next.tied) or _at_home(n.lying_at()):
 					_done()
 				elif q.is_empty():
 					_no_room(man)
@@ -514,7 +519,7 @@ func _no_room(man: Npc) -> void:
 func _hurry(p: Player, n: Npc) -> void:
 	if not n.tied:
 		p.grab.tie(n)
-	if n.lies_in == null:
+	if n.lies_in == null and not _at_home(n.lying_at()):
 		job.at = _place(car.global_position)
 		if job.at.is_empty():
 			_let_down()

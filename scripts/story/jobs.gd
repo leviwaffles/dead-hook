@@ -4,7 +4,6 @@ const NAMES := {"dice": "Dice game", "fights": "Fight ring", "race": "Street rac
 const OFFICE := Vector3(10.5, 0.15, -8.7)   # Kessler's door
 const ENTRY := 200                          # to race
 const PURSES := [200, 400, 800, 1500]
-const MEAL := 10
 const BAR_PURSE := 700                      # for facing a man with a crowbar
 const PATCH := 30
 const DRINK := 5
@@ -149,6 +148,10 @@ func _ask(p: Player, text: String, cost := 0) -> bool:
 	return Input.is_action_just_pressed("shove")
 
 
+func _cart() -> void:
+	Hideout.page("Hot food", "%s. %d%% on your feet" % [Goods.purse(), roundi(Game.world.player.hp)], Goods.eat(["dog", "pretzel", "knish", "cup", "warm", "plate"], _cart))
+
+
 func _offer(p: Player, s: Dictionary) -> bool:
 	if Game.wanted > 0 and s.kind not in ["food", "shop"]:
 		p.prompt = "Nobody deals with the police around"
@@ -194,14 +197,8 @@ func _offer(p: Player, s: Dictionary) -> bool:
 				Save.earn(bet if you > they else (-bet if you < they else 0))
 				Game.notice.emit("You rolled %d, they rolled %d. %s" % [you, they, "You win $%d" % bet if you > they else ("You lose $%d" % bet if you < they else "Nobody wins")])
 		"food":
-			if p.hp > 99.0:
-				p.prompt = "You aren't hungry"
-				p.prompt_action = ""
-			elif _ask(p, "Eat for $%d" % MEAL, MEAL):
-				Save.earn(-MEAL)
-				p.hp = 100.0
-				p.stamina = 1.0
-				Game.notice.emit("That helps")
+			if _ask(p, "See what's hot"):
+				_cart()
 		"fights":
 			if _ask(p, "Fight ring: fight, bet, drink"):
 				if card.is_empty():

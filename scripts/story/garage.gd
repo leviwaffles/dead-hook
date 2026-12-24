@@ -281,6 +281,7 @@ static func fit(v: Vehicle) -> void:
 	if level("ram") > 0:
 		on.append(rig.get_node("ram%d" % level("ram")))
 	v.visual.bolt_on(on)
+	Goods.dress(v)
 	for l in v.visual.get_children(): # the lettering goes on top of the door plates
 		if l is Label3D and absf(l.position.z) < 1.4 and l.position.y < 1.4:
 			if not l.has_meta("x"):
