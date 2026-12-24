@@ -182,9 +182,14 @@ Medium, 1080p, off-screen, average:
 | --- | --- | --- |
 | Driving flat out across the city | 67.1 fps | 67.5 fps |
 | Walking by the yard | 78.5 fps | 78.8 fps |
-| Warehouse, 13 people: rooms, hideout, ground floor, street | | 87, 85, 92, 82 fps |
-| Diner, bar, gun counter | | 88, 85, 92 fps |
-HEAVY
+| Warehouse, 13 people: rooms, hideout, ground floor, street | | 87, 83, 92, 81 fps |
+| Diner, bar, gun counter | | 87, 83, 92 fps |
+| Night 26, two runs | 68.8 and 66.6 fps | 65.5 and 64.9 fps |
+| Night 31 | 70.3 fps | 70.2 fps |
+| Night 34 | 74.4 fps | 74.5 fps |
+| Night 39 | 61.5 fps | 64.3 fps |
+
+Both versions were run one after the other on the same evening. On night 26 the median frame is the same (12.4 and 12.7 ms against 12.1 and 12.7 ms), but the average came out 2 to 3 fps lower both times.
 
 ## Tests
 
@@ -196,7 +201,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 ## Not verified
 
-- **Try these first in 3.0.0**: grabbing somebody on a busy street (is the struggle too short or too long), a whole shakedown (can you read the tell), a raid with people upstairs, a gunfight at three badges, and night 35. The bot has played all of them, but it says nothing about how they feel.
+- **Try these first in 3.0.0**: grabbing somebody on a busy street (is the struggle too short or too long), a whole shakedown (can you read the tell), a raid with people upstairs, a gunfight at three badges, and night 35. The bot has grabbed, asked, raided, and fought an armed guard with every weapon, but it says nothing about how that feels, and at three badges it has only seen an officer draw, not fought it out.
 - **Following a regular** for a whole evening has only been tested in pieces.
 - **Play these nights first**: 15 (how hard to pull on the cable), 5 and 24 (how close to follow), 28 and 38 (how gentle is gentle), 30 (whether there is time before the garbage truck), 33 (the race), 34 (the armored car), 37 (three badges all night) and 39 (the convoy). These depend most on feel.
 - **Length**: nights are meant to take 5 to 10 minutes. Nobody has timed them.
