@@ -1094,3 +1094,183 @@ func h_weapons() -> void:
 		await snap("a_%s_3" % id)
 		Input.action_release("block")
 		await secs(0.4)
+
+
+## How fast it draws: the full warehouse from several spots, the street outside, and each of the five places.
+func h_fps() -> void:
+	await roam_with({"own": true, "fix": all_fixed(), "arms": Arms.LIST.keys()}, 14000)
+	p.place(up(12.0, 18.9), 0.0)
+	await secs(0.5)
+	for i in 13:
+		H.guests.put(await bundle(up(12.0, 18.9)), i)
+	for q: Array in [["passage", up(2.0, 18.9), up(20.0, 18.9)], ["front rooms", up(18.0, 3.0), up(2.0, 3.0)], ["floor", low(26.0, 3.0), low(4.0, 18.0)], ["street", low(8.0, -14.0), low(14.0, 0.0)]]:
+		p.place(q[1], 0.0)
+		face(q[2], -0.05)
+		await secs(2.5)
+		measure(true)
+		await secs(3.5)
+		measure(false, "%s, %d people" % [q[0], Guests.list().size()])
+	for id: String in ["diner", "bar", "guns"]:
+		var r: Dictionary = Rooms.LIST[id]
+		p.place(Vector3(float(r.door) + 0.57, 0.2, 28.2), 0.0)
+		face(Vector3((r.x0 + r.x1) * 0.5, 0, r.back))
+		await secs(2.5)
+		measure(true)
+		await secs(3.0)
+		measure(false, id)
+
+
+## Every weapon against a guard who has a gun, and what the police do at three badges.
+func h_guard() -> void:
+	var all: Array = Arms.LIST.keys()
+	await roam_with({"own": true, "arms": all, "carry": all.slice(0, 4), "shots": {}})
+	main.session.mission.set_physics_process(false)
+	main.session.police.set_physics_process(false)
+	var spot := Vector3(-24.0, 0.15, 33.6)
+	# two misses first, and time to get behind something
+	Game.set_wanted(0)
+	calm(60.0)
+	p.hp = 100.0
+	p.place(spot, 0.0)
+	var g := _guard(spot + Vector3(11.0, 0, 0))
+	var t := 0.0
+	var first := -1.0
+	var hurt_at := -1
+	while t < 14.0 and is_instance_valid(g):
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		if first < 0.0 and g.gun_n > 0:
+			first = t
+		if hurt_at < 0 and p.hp < 99.0:
+			hurt_at = g.gun_n
+			break
+	check("the guard's first shot after %.1f s, the first to hit is number %d" % [first, hurt_at], first > 1.2 and (hurt_at < 0 or hurt_at > 2))
+	_gone(g)
+	for id: String in str(Settings.user_args.get("ids", ",".join(all))).split(","):
+		var wins := 0
+		var took := 0.0
+		var left := 0.0
+		var dropped := 0
+		for go in 3:
+			Game.set_wanted(0)
+			calm(60.0)
+			p.hp = 100.0
+			p.stamina = 1.0
+			p.place(spot, 0.0)
+			p.draw(id)
+			if Arms.gun(id):
+				Arms.own().shots[id] = 21
+				p.arms.reload()
+				await secs(3.0)
+			var n := _guard(spot + Vector3(6.0, 0, 0))
+			t = 0.0
+			var next := 0.0
+			while t < 25.0 and p.hp > 0.0 and p.state == Player.State.FOOT and is_instance_valid(n) and n.state != Npc.S.DOWN:
+				face(n.global_position, -0.02 if Arms.gun(id) else -0.1)
+				if not Arms.gun(id):
+					_axis("fwd", "back", 1.0 if n.dist_to_player() > 1.6 else 0.0)
+				else:
+					Input.action_press("block")
+				next -= 1.0 / 60.0
+				if next <= 0.0 and (Arms.gun(id) or n.dist_to_player() < 1.9):
+					Input.action_press("punch")
+					await get_tree().physics_frame
+					await get_tree().physics_frame
+					Input.action_release("punch")
+					next = 0.42 if not Arms.gun(id) else 0.9
+				if Settings.user_args.has("trace") and go == 0 and int(t * 60.0) % 60 == 0:
+					print("       %.0f s gap %.1f hp %.0f his %.0f state %d gun '%s' me %s act '%s' can %s shots %s" % [t, n.dist_to_player(), p.hp, n.hp, n.state, n.gun, p.global_position, p.action, p.can_act(), Arms.own().shots])
+				await get_tree().physics_frame
+				t += 1.0 / 60.0
+			release()
+			if not is_instance_valid(n) or n.state == Npc.S.DOWN:
+				wins += 1
+			if is_instance_valid(n) and n.gun == "":
+				dropped += 1
+			took += t
+			left += p.hp
+			_gone(n)
+			if p.state != Player.State.FOOT or p.hp <= 0.0:
+				break
+		check("%s against an armed guard: %d of 3 won, %.1f s each, %.0f health left, gun knocked away %d times" % [id, wins, took / 3.0, left / 3.0, dropped], wins > 0)
+		if p.state != Player.State.FOOT:
+			await roam_with({"own": true, "arms": all, "carry": all.slice(0, 4), "shots": {}})
+			main.session.mission.set_physics_process(false)
+	# an officer at two badges, then at three
+	calm(60.0)
+	p.draw("")
+	for badges: int in [2, 3]:
+		Game.set_wanted(badges)
+		p.hp = 100.0
+		p.place(spot, 0.0)
+		var c: Npc = main.session.crowd.spawn_at(["cop", {}], "cop", spot + Vector3(12.0, 0, 0))
+		c.keep = true
+		c.state = Npc.S.PURSUE
+		var seen_gun := false
+		for i in 90:
+			await get_tree().physics_frame
+			if is_instance_valid(c) and c.gun != "":
+				seen_gun = true
+		check("%d badges: the officer %s" % [badges, "has a gun out" if seen_gun else "has no gun out"], seen_gun == (badges == 3))
+		_gone(c)
+
+
+func _guard(at: Vector3) -> Npc:
+	var n := somebody(at, 0.0, ["cop", {}])
+	n.role = "thug"
+	n.hp = 95.0
+	n.might = 1.35
+	n.courage = 1.0
+	n.gun = "revolver"
+	n.human.tool(n.gun)
+	n._start_fight()
+	return n
+
+
+func _gone(n: Variant) -> void:
+	if is_instance_valid(n):
+		main.session.crowd.npcs.erase(n)
+		n.queue_free()
+
+
+## Through a police checkpoint with somebody tied: under a tarp, without one, on a seat, in a quiet trunk and in one that thumps.
+func h_check() -> void:
+	for q: Array in [["pickup", "bed", true, 0], ["pickup", "bed", false, 3], ["sedan", "seat", false, 3], ["sedan", "back", false, 0], ["sedan", "back", false, 3]]:
+		await roam_with({"own": true, "tarp": 2})
+		main.session.mission.set_physics_process(false)
+		calm(80.0)
+		var kind: String = q[0]
+		if not CarSpecs.ALL.has(kind):
+			kind = CarSpecs.ALL.keys().filter(func(k: String) -> bool: return CarSpecs.ALL[k].has("bed") == (q[1] == "bed") and CarSpecs.ALL[k].has({"bed": "bed", "seat": "bench", "back": "hold"}[q[1]]))[0]
+		var tr: Traffic = main.session.traffic
+		tr.set_process(false)
+		for old: Variant in tr.cars.duplicate():
+			if is_instance_valid(old) and old.global_position.distance_to(Vector3(-20, 0, 41.8)) < 70.0:
+				tr.remove(old)
+		var v := tr.spawn(kind, Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(-40, 0.1, 41.8)), Color(0.10, 0.012, 0.012), {"age": 0.1})
+		v.locked = false
+		v.stolen = true
+		v.wake()
+		await secs(0.3)
+		var n := await bundle(v.global_position + Vector3(0, 0, 3.0))
+		p.haul._lay(n, {"node": v, "where": q[1]}, p.haul._free_place({"node": v, "where": q[1]}))
+		await secs(1.0)
+		if q[2]:
+			Tarp.put(v)
+		var c: Checkpoint = main.session.police.place_check(Vector3(-14.0, 0, 40.0), Vector3.RIGHT, {"strict": true} if q[1] == "back" and q[3] > 0 else {})
+		p.place(v.door_pos(-1.0), 0.0)
+		await secs(0.2)
+		p._enter(v)
+		var t := 0.0
+		var most := 0
+		while t < 34.0 and not c.cleared and most == 0:
+			var a: float = c.along(v.global_position)
+			_axis("gas", "brake", 0.0 if absf(a) < Checkpoint.STOP - 1.5 else 0.45 if v.speed < 5.0 else 0.0)
+			if absf(a) < Checkpoint.STOP - 1.0:
+				Input.action_press("handbrake")
+			_axis("left", "right", 0.0)
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			most = maxi(most, Game.wanted)
+		release()
+		check("%s, tied in the %s%s%s: %s after %.0f s" % [kind, q[1], ", tarp" if q[2] else "", ", he looks in the back" if c.opts.has("strict") else "", "%d badges" % most if most else "waved through" if c.cleared else "nothing, state " + c.state, t], most > 0 if q[3] > 0 else c.cleared and most == 0)

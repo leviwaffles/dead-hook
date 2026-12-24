@@ -157,6 +157,35 @@ My own scores from the final High renders, 1 to 10. The images are in `docs/view
 - **Two debts in the menu**: $36,000 to Sal until night 10 and $55,000 to Costa from night 14 to 24. From night 26 the pay is the player's, once per night.
 - **Old saves** keep their night. Someone who had finished night 10 can go on with night 11.
 
+## Version 3.0.0: the warehouse
+
+- The brief is in `.cache/BRIEF_3.0.md` (not in the repository). It is built on 2.0.0 (`bdffbe0`), part by part, one commit each.
+- The warehouse stands across W 94 St from the yard gate, 28 x 26 m, two floors and a roof. Its big door lies between two parking meters and opposite the gate, so the tow truck drives straight across.
+- Upstairs the back 16 of 26 m (61.5%) hold the 13 rooms, the shakedown room and their corridors; the front 10 m (38.5%) are the hideout.
+- Its vehicle spaces are extra garage spaces, numbered after the sixteen in the yard, so parking, saving, repairs and wrecks work through the code that was already there.
+- **The door problem**: E means one thing at a time. Handles, doors and people lying on the ground come first; grabbing needs a standing person with their back turned, close by, and nothing in Nick's hands.
+- **Grabbing only works in Free Roam and on night 35.** The other nights were balanced without it.
+- **Night 35** lends the warehouse and puts one of Costa's unpaid men on the chair. If he says nothing, Nick simply asks him again: the talk starts over until the secret is out.
+- **The rooms are garage-style records.** A person in a room is a line in the save file (face, name, mood, money, secret, what they told). A body only exists while the player is near.
+- **A lie costs the trip, not the game**: a false stash is empty, a bad meeting has men with crowbars.
+- **Weapons**: melee hits harder per second than a gun up close, and a hit knocks the gun away. The bat breaks after 45 hits, the bench mends it.
+- **The interiors stand in shop units that were already there**, so the street outside didn't change. They are built when the player comes near, and hidden when out of sight.
+- **Regulars** run on a clock: one hour of theirs is three minutes. Far away each is a position in a timetable. Close by they take over an ordinary walker or driver.
+- **Thirteen kinds of people** share 21 regulars and everybody else on the street, with hints in clothes and routine.
+- **Money** (`tools/economy.py`): the warehouse after about 34 minutes of Free Roam, all its upgrades $24,250, every weapon $3,190. A shakedown brings about $6,800 an hour, between rip and run ($5,900) and the chop shop ($8,700). My first numbers gave half that, so what people carry was doubled and what buyers pay tripled. Doing one thing for two hours brings $8,000 an hour at best, mixing them $10,600. The minutes per job are estimates.
+
+### Frame rate of 3.0.0
+
+Medium, 1080p, off-screen, average:
+
+| Where | 2.0.0 | 3.0.0 |
+| --- | --- | --- |
+| Driving flat out across the city | 67.1 fps | 67.5 fps |
+| Walking by the yard | 78.5 fps | 78.8 fps |
+| Warehouse, 13 people: rooms, hideout, ground floor, street | | 87, 85, 92, 82 fps |
+| Diner, bar, gun counter | | 88, 85, 92 fps |
+HEAVY
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.
@@ -167,6 +196,8 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 ## Not verified
 
+- **Try these first in 3.0.0**: grabbing somebody on a busy street (is the struggle too short or too long), a whole shakedown (can you read the tell), a raid with people upstairs, a gunfight at three badges, and night 35. The bot has played all of them, but it says nothing about how they feel.
+- **Following a regular** for a whole evening has only been tested in pieces.
 - **Play these nights first**: 15 (how hard to pull on the cable), 5 and 24 (how close to follow), 28 and 38 (how gentle is gentle), 30 (whether there is time before the garbage truck), 33 (the race), 34 (the armored car), 37 (three badges all night) and 39 (the convoy). These depend most on feel.
 - **Length**: nights are meant to take 5 to 10 minutes. Nobody has timed them.
 
@@ -174,10 +205,3 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **Gamepad**: bound, but never tried with a real one.
 - **Clocks, chases, mouse sensitivity and difficulty** may need adjusting.
 - **Full screen on your monitor**: tests ran in a hidden window, so the normal start in full screen has not been seen.
-
-## Version 3.0.0: the warehouse
-
-- The brief is in `.cache/BRIEF_3.0.md` (not in the repository). It is built on 2.0.0 (`bdffbe0`), part by part, one commit each.
-- The warehouse stands across W 94 St from the yard gate, 28 x 26 m, two floors and a roof. Its big door lies between two parking meters and opposite the gate, so the tow truck drives straight across.
-- Upstairs the back 16 of 26 m (61.5%) hold the 13 rooms, the shakedown room and their corridors; the front 10 m (38.5%) are the hideout.
-- Its vehicle spaces are extra garage spaces, numbered after the sixteen in the yard, so parking, saving, repairs and wrecks work through the code that was already there.
