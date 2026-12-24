@@ -698,7 +698,6 @@ func _cells() -> void:
 		k.cbox(Mat.emissive(Color(1.0, 0.72, 0.42), 3.0), Warehouse.loc(r.get_center().x, r.get_center().y, y + 3.05), Vector3(0.10, 0.05, 0.10))
 		var d2: Array = Warehouse.cell_door(i)
 		var c2: Vector2 = d2[0]
-		text(str(i + 1), c2.x + 0.95, c2.y + d2[1] * 0.02, 1.62, PI if i >= 5 else 0.0, 0.26, Color(0.74, 0.72, 0.64))
 
 
 func _heat() -> void:
@@ -730,12 +729,14 @@ func _sign() -> void:
 
 
 func _locks() -> void:
-	_open("locks", false)
-	root.set_meta("out", true)
-	var n := lv("locks")
-	for i in n:
-		b(Props.steel(), 16.95, 0.32, 1.10, 0.06, 0.55 + i * 0.55, 0.07)
-		b(iron(Color(0.45, 0.34, 0.08)), 17.44, 0.36, 0.12, 0.08, 0.53 + i * 0.55, 0.11)
+	var d := Game.world.city.side_door
+	d.fit(lv("locks"), signf(d.to_local(d.global_position + Vector3(0, 0, -1)).z)) # inside is north of it
+	for i in 13:
+		var c: WalkDoor = house.doors["cell%d" % i]
+		var hall := Warehouse.at(0.0, (Warehouse.CORRIDOR.x + Warehouse.CORRIDOR.y) * 0.5).z
+		var s := signf(c.to_local(Vector3(c.global_position.x, c.global_position.y, hall)).z)
+		c.fit("bolt", s)
+		c.number(i + 1, s)
 
 
 func _cart() -> void:

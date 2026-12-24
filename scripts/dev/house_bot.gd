@@ -2779,3 +2779,172 @@ func h_street() -> void:
 	await tap("shove")
 	await secs(1.0)
 	check("a head start", is_instance_valid(Standoff.me) and Standoff.me.wait > 15.0)
+
+
+# ---------------------------------------------------------------- the cars, close up
+
+func h_cars() -> void:
+	await roam_with({"own": true})
+	calm()
+	var spot := Vector3(-29.0, 0.05, 41.8)
+	p.place(spot + Vector3(-7, 0.15, -9.0), 0.0)
+	p.visible = false
+	main.session.traffic.set_process(false)
+	for o: Vehicle in main.session.traffic.cars.duplicate():
+		if is_instance_valid(o) and not o.keep and o.global_position.distance_to(spot) < 22.0:
+			main.session.traffic.remove(o)
+	var list: Array = str(Settings.user_args.get("cars", "sedan,coupe,luxury,muscle,pickup,tow")).split(",")
+	var c := Camera3D.new()
+	main.add_child(c)
+	c.fov = 42
+	for id: String in list:
+		var v: Vehicle = main.session.traffic.spawn(id, Transform3D(Basis(Vector3.UP, PI * 0.5), spot), Color(0.10, 0.012, 0.012) if list.find(id) % 2 else Color(0.02, 0.035, 0.09), {"age": 0.15})
+		v.lights_on = true
+		await secs(0.5)
+		var t := v.global_transform
+		c.make_current()
+		for q: Array in [["front", Vector3(-3.4, 1.35, -4.9), Vector3(0, 0.6, -0.9)], ["side", Vector3(-5.6, 1.2, 0.2), Vector3(0, 0.65, 0.0)], ["rear", Vector3(-3.3, 1.45, 5.0), Vector3(0, 0.6, 0.9)], ["close", Vector3(-2.2, 0.95, -3.0), Vector3(-0.6, 0.5, -1.5)]]:
+			c.look_at_from_position(t * (q[1] as Vector3), t * (q[2] as Vector3))
+			await secs(0.15)
+			await snap("%s_%s" % [id, q[0]])
+		main.session.traffic.remove(v)
+	c.queue_free()
+
+
+## Updates, against a small server on this computer (.cache/upd_server.py). --how=good|bad|none|old|off
+func h_update() -> void:
+	var how: String = Settings.user_args.get("how", "good")
+	check("3.10 is newer than 3.9.2, and nothing is newer than itself", Updates.newer("3.10.0", "3.9.2") and not Updates.newer("3.3.0", "3.3.0") and not Updates.newer("3.2.9", "3.3.0") and Updates.newer("4.0", "3.9.9"))
+	var ms: Menus = main.menus
+	ms.title()
+	await secs(0.2)
+	var u := ms.news
+	check("tests never ask by themselves", u.state == Updates.S.IDLE)
+	ms.update()
+	var t := 0.0
+	while u.busy() and t < 20.0:
+		await get_tree().create_timer(0.1).timeout
+		t += 0.1
+	if how != "good" and how != "bad":
+		check("%s: '%s'" % [how, u.why], u.state == (Updates.S.NEWEST if how == "old" else Updates.S.FAILED))
+		await snap("update_" + how)
+		return
+	check("found %s, %d bytes" % [u.version, u.size], u.state == Updates.S.FOUND)
+	await snap("update_found")
+	ms.title()
+	await secs(0.2)
+	await snap("update_title")
+	ms.update()
+	u.fetch()
+	await get_tree().process_frame
+	await snap("update_loading")
+	t = 0.0
+	while u.busy() and t < 20.0:
+		await get_tree().create_timer(0.1).timeout
+		t += 0.1
+	if how == "bad":
+		check("a damaged download is thrown away: '%s'" % u.why, u.state == Updates.S.FAILED and not FileAccess.file_exists(u.file))
+		u.install()
+		check("and never started", u.started == "")
+		return
+	check("whole, and ready", u.state == Updates.S.READY and FileAccess.file_exists(u.file))
+	await snap("update_ready")
+	u.install()
+	check("would start %s" % u.started.get_file(), u.started.ends_with("DeadHook-Setup-%s.exe" % u.version))
+	DirAccess.remove_absolute(u.file)
+	ms.settings(ms.title)
+	await secs(0.2)
+	await snap("update_settings")
+
+
+## The locks, close up.
+func h_locks() -> void:
+	await roam_with({"own": true, "fix": all_fixed()})
+	calm()
+	main.session.mission.set_physics_process(false)
+	p.body.visible = false
+	var c := Camera3D.new()
+	main.add_child(c)
+	c.fov = 50
+	c.make_current()
+	var side: WalkDoor = main.city.side_door
+	var s := signf(side.to_local(side.global_position + Vector3(0, 0, -1)).z)
+	check("three locks: %d bars" % side.bars.size(), side.bars.size() == 2 and side.hinge.has_node("locks"))
+	var cell: WalkDoor = H.w.doors["cell6"]
+	var hall := signf(cell.to_local(Vector3(cell.global_position.x, cell.global_position.y, Warehouse.at(0.0, (Warehouse.CORRIDOR.x + Warehouse.CORRIDOR.y) * 0.5).z)).z)
+	for q: Array in [["in", side, Vector3(0.35, 1.5, 1.6 * s), Vector3(0, 1.15, 0)], ["in_near", side, Vector3(0.75, 1.55, 0.6 * s), Vector3(0.45, 1.35, 0)], ["bar", side, Vector3(0.2, 1.05, 0.75 * s), Vector3(0, 0.82, 0)], ["out", side, Vector3(0.5, 1.5, -1.3 * s), Vector3(0.3, 1.2, 0)], ["cell", cell, Vector3(0.3, 1.5, 1.3 * hall), Vector3(0.1, 1.2, 0)], ["cell_near", cell, Vector3(0.5, 1.35, 0.55 * hall), Vector3(0.36, 1.16, 0)], ["hall", cell, Vector3(2.6, 1.6, 0.9 * hall), Vector3(-1.5, 1.5, 0.3 * hall)]]:
+		var d: WalkDoor = q[1]
+		var at := d.to_global(q[3])
+		p.global_position = Vector3(d.to_global(q[2]).x, maxf(0.05, d.global_position.y + 0.05), d.to_global(q[2]).z)
+		c.look_at_from_position(d.to_global(q[2]), at)
+		await secs(0.4)
+		await snap("lock_" + q[0])
+	p.place(cell.to_global(Vector3(0, 0.05, 1.0 * hall)), 0.0)
+	face(cell.global_position)
+	await secs(0.3)
+	check("prompt: '%s'" % p.prompt, p.prompt == "Open room 7")
+	side.swing(-s)
+	side.held = true
+	await secs(0.8)
+	c.look_at_from_position(side.to_global(Vector3(0.6, 1.6, 2.2 * s)), side.to_global(Vector3(-0.2, 1.1, 0)))
+	await secs(0.3)
+	check("the bars are in", absf(side.bars[0].position.x) > 0.4)
+	await snap("lock_open")
+
+
+## Under the garage door while it is still going up, on foot and in a car.
+func h_under() -> void:
+	await roam_with({"own": true})
+	calm()
+	var d: RollDoor = Game.world.city.garage_door
+	p.place(Vector3(Garage.DOOR.x, 0.1, -9.5), PI)
+	await secs(2.0)
+	check("shut", d.amount == 0.0 and not d.low.disabled)
+	Input.action_press("fwd")
+	Input.action_press("sprint")
+	var t := 0.0
+	var at := -1.0
+	var low := 9.0
+	var stopped := 0.0
+	while p.global_position.z < -2.4 and t < 6.0:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+		low = minf(low, p.cam.global_position.y)
+		if p.global_position.z > -6.0 and p.velocity.length() < 1.0:
+			stopped += get_physics_process_delta_time()
+		if at < 0.0 and p.global_position.z > -3.8:
+			at = d.amount
+			await snap("under")
+	release()
+	check("through with the door at %.2f, held up %.2f s, eyes down to %.2f" % [at, stopped, low], at > 0.0 and at < 0.8 and low < 1.6)
+	await secs(1.0)
+	check("up again: %.2f" % p.cam.stoop, p.cam.stoop < 0.02)
+	d.set_open(false)
+	d.set_physics_process(false)
+	p.place(Vector3(Garage.DOOR.x, 0.1, -6.0), PI)
+	Input.action_press("fwd")
+	await secs(1.5)
+	release()
+	check("a shut one still stops the player at %.2f" % p.global_position.z, p.global_position.z < -3.9)
+	d.set_physics_process(true)
+	p.place(Vector3(Garage.DOOR.x, 0.1, -25.0), PI)
+	await secs(3.0)
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, PI), Vector3(Garage.DOOR.x, 0.1, -17.0)), Color(0.1, 0.1, 0.2), {})
+	v.locked = false
+	await _get_in(v)
+	var hp := v.hp
+	Input.action_press("gas")
+	t = 0.0
+	at = -1.0
+	while v.global_position.z < -1.0 and t < 8.0:
+		await get_tree().physics_frame
+		t += get_physics_process_delta_time()
+		if v.speed > 6.5:
+			Input.action_release("gas")
+		if at < 0.0 and v.global_position.z + v.d.length * 0.5 > -3.8:
+			at = d.amount
+	release()
+	Input.action_press("handbrake")
+	await secs(1.0)
+	release()
+	check("the car as well, with the door at %.2f: hp %.0f of %.0f" % [at, v.hp, hp], v.global_position.z > -1.2 and v.hp > hp - 3.0)

@@ -20,6 +20,7 @@ var kick_v := Vector3.ZERO
 var kick_p := Vector3.ZERO
 var bob := Vector3.ZERO
 var dip := 0.0
+var stoop := 0.0 # under a door that is still on its way up
 var roll := 0.0
 var chase_dir := Vector3.FORWARD
 var surge := 0.0             # chase camera falls back under power and closes in under braking
@@ -179,11 +180,12 @@ func _foot(dt: float) -> Transform3D:
 	var want := Vector3(sin(ph) * 0.018, -absf(sin(ph)) * 0.020, 0.0) * amp + Vector3(0, sin(clock * 1.5) * 0.004, 0)
 	bob = bob.lerp(want, 1.0 - exp(-dt * 14.0))
 	dip = lerpf(dip, 0.0, 1.0 - exp(-dt * 9.0))
+	stoop = lerpf(stoop, RollDoor.stoop(player.global_position, 1.86), 1.0 - exp(-dt * 16.0))
 	var fwd := player.forward()
 	var side := player.velocity.dot(Vector3(-fwd.z, 0, fwd.x))
 	roll = lerpf(roll, -side * 0.0055 + sin(ph) * 0.004 * amp, 1.0 - exp(-dt * 7.0))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll)
-	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip, 0)
+	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip - stoop, 0)
 	if player.state == Player.State.DOWN:
 		at.y -= 1.15 * minf(1.0, Game.world.mission.down_time)
 		b = b * Basis(Vector3.BACK, 0.9 * minf(1.0, Game.world.mission.down_time))
