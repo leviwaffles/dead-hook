@@ -88,49 +88,128 @@ static func boost(kind: String) -> Dictionary:
 	return t if not t.is_empty() and t.sort == "crime" and t.kind == kind else {}
 
 
-static func wall_page() -> void:
-	var rows := []
+## Everything on the planning wall, for the menu and for the wall itself: groups of rows that all have the same parts.
+static func entries() -> Array:
 	var d := Hideout.data()
-	rows.append(["What somebody told you", null, true])
-	if d.tips.is_empty():
-		rows.append(["Nothing yet. People upstairs know things", null])
+	var me := Game.player_pos()
+	var tips := []
 	for t: Dictionary in d.tips:
-		var on := int(d.plan) == int(t.id)
-		rows.append(["%s%s  %s" % ["Next: " if on else "", t.text, "(%s)" % t.from], null if on or t.sort == "payer" else choose.bind(t)])
+		var from := "%s said so. It may be a lie" % t.from
+		var e := {"id": "tip%d" % int(t.id), "at": t.at, "title": "", "right": "", "place": "", "tint": Color(0.98, 0.80, 0.42), "about": t.text, "facts": [["Source", from]], "steps": [], "act": choose.bind(t), "go": "Do this next"}
+		match str(t.sort):
+			"car":
+				e.title = "Take a %s" % str(CarSpecs.ALL[t.kind].name)
+				e.steps = ["Follow the blue arrows on the street", "Get in. It isn't locked", "Drive it home and keep it, or sell it"]
+			"stash":
+				e.title = "Open a hidden toolbox"
+				e.steps = ["Follow the blue arrows on the street", "Look for a red toolbox by the wall", "Hold %s to look inside" % Controls.label("shove")]
+			"crime":
+				e.title = "%s, with inside help" % FOR[t.kind]
+				e.right = "+60%"
+				e.tint = Crime.KINDS[t.kind].tint
+				var s := _nearest(t.kind)
+				if not s.is_empty():
+					e.at = s.at
+				e.facts.append(["If it's true", "that job pays 60% more"])
+				e.facts.append(["If it's a lie", "it pays 30% less, and the police come"])
+				e.steps = ["Pick this first, so the tip counts", "Follow the blue arrows on the street", "Press %s where they end" % Controls.label("shove")]
+			_:
+				var g := Guests.by_id(int(t.who)) if t.has("who") else {}
+				e.title = "Get paid for %s" % (Folks.first(g) if not g.is_empty() else "somebody upstairs")
+				e.act = null
+				e.go = ""
+				e.right = "phone"
+				e.steps = ["Go to the phone, on the table in this room", "Call about them", "Bring them to the man who pays"]
+		_place(e, me)
+		tips.append(e)
+	var work := []
 	if Hideout.me and Hideout.me.m.crimes:
-		rows.append(["Work that is waiting", null, true])
 		var seen := []
-		for s: Dictionary in Hideout.me.m.crimes.spots:
+		var spots: Array = Hideout.me.m.crimes.spots.duplicate()
+		spots.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return Crime.flat(x.at, me) < Crime.flat(y.at, me)) # the closest of each kind
+		for s: Dictionary in spots:
 			if s.kind in seen:
 				continue
 			seen.append(s.kind)
-			rows.append(["%s, by %s. Heat %d%%" % [Crime.KINDS[s.kind].name, Crime.where(s.at), roundi(Crimes.heat(s.kind) * 100.0)], go_to.bind(s)])
-	var notes := Regulars.notes()
-	if not notes.is_empty():
-		rows.append(["People you have followed", null, true])
-		for n: String in notes:
-			rows.append([n, null])
-	Hideout.page("Planning wall", "Pick one and it becomes the next thing you do", rows)
+			var hot := Crimes.heat(s.kind)
+			var pay := roundi(Crimes.PAYS[s.kind] * Crimes.worth(s.kind) / 10.0) * 10
+			var e := {"id": "job_%s" % s.kind, "at": s.at, "title": Crime.KINDS[s.kind].name, "right": "$%d" % pay, "place": "", "tint": Crime.KINDS[s.kind].tint, "about": Crime.KINDS[s.kind].about,
+				"facts": [["Pays", "about $%d" % pay], ["Heat", "none. It pays in full" if hot < 0.05 else "%s. It pays %d%% less until things cool down" % ["a little" if hot < 0.35 else "a lot" if hot < 0.7 else "far too much", roundi(65.0 * hot)]]],
+				"steps": ["Follow the blue arrows on the street", "Press %s where they end" % Controls.label("shove")], "act": go_to.bind(s), "go": "Do this next"}
+			_place(e, me)
+			work.append(e)
+	return [{"name": "Tips", "none": "Nothing yet. The people you keep upstairs know things", "rows": tips}, {"name": "Work", "none": "Nothing tonight", "rows": work}, {"name": "People you've followed", "none": "Nobody yet. Follow one of the regulars for a while", "rows": Regulars.cards()}]
+
+
+static func _place(e: Dictionary, me: Vector3) -> void:
+	if e.at == Vector3.INF:
+		return
+	e.place = Crime.where(e.at)
+	e.gap = roundi(Crime.flat(e.at, me) / 10.0) * 10
+	(e.facts as Array).push_front(["Where", "%s, %d m from here" % [e.place, e.gap]])
+	e.right = "%d m" % e.gap if e.right == "" else "%s   %d m" % [e.right, e.gap]
+
+
+static func _nearest(kind: String) -> Dictionary:
+	var best := {}
+	if Hideout.me and Hideout.me.m.crimes:
+		for s: Dictionary in Hideout.me.m.crimes.spots:
+			if s.kind == kind and (best.is_empty() or Crime.flat(s.at, Game.player_pos()) < Crime.flat(best.at, Game.player_pos())):
+				best = s
+	return best
+
+
+## What is on the wall, in short: the wall is put up again when this changes.
+static func mark(groups: Array) -> String:
+	var s := str(next(groups).get("id", ""))
+	for side in 2:
+		for e: Dictionary in groups[side].rows:
+			s += "|%s%s" % [e.id, e.right]
+	return s
+
+
+## The row that was picked: the one the arrows on the street lead to.
+static func next(groups: Array) -> Dictionary:
+	var to: Vector3 = Hideout.me.m.waypoint if Hideout.me else Vector3.INF
+	for g: Dictionary in groups:
+		for e: Dictionary in g.rows:
+			if e.has("at") and (e.id == "tip%d" % int(Hideout.data().plan) or (int(Hideout.data().plan) < 0 and not str(e.id).begins_with("tip") and to != Vector3.INF and e.at != Vector3.INF and Crime.flat(e.at, to) < 1.0)):
+				return e
+	return {}
+
+
+static func wall_page() -> void:
+	var l := entries()
+	if Hideout.me and is_instance_valid(Hideout.me.stuff):
+		Hideout.me.stuff.put("wall")
+	Game.page_opened.emit({"title": "Planning wall", "sub": "", "rows": [], "groups": l, "next": next(l), "clear": forget})
+
+
+## Nothing is planned any more.
+static func forget() -> void:
+	Hideout.data().plan = -1
+	Hideout.me.m.waypoint = Vector3.INF
+	Save.keep()
+	wall_page()
 
 
 static func choose(t: Dictionary) -> void:
 	Hideout.data().plan = int(t.id)
 	Save.keep()
-	Hideout.me.stuff.put("wall")
+	var at: Vector3 = t.at
 	if t.sort == "crime":
-		var best := {}
-		for s: Dictionary in Hideout.me.m.crimes.spots:
-			if s.kind == t.kind and (best.is_empty() or Crime.flat(s.at, Game.player_pos()) < Crime.flat(best.at, Game.player_pos())):
-				best = s
-		if not best.is_empty():
-			Hideout.me.m.waypoint = best.at + Vector3.UP * 1.5
-	else:
-		Hideout.me.m.waypoint = (t.at as Vector3) + Vector3.UP * 1.5
-	Game.notice.emit("It's on the map")
+		var s := _nearest(t.kind)
+		at = s.at if not s.is_empty() else Vector3.INF
+	Hideout.me.m.waypoint = at + Vector3.UP * 1.5 if at != Vector3.INF else Vector3.INF
+	Game.notice.emit("It's on the map" if at != Vector3.INF else "There's none on the map now. The tip counts for the next one")
 	wall_page()
 
 
+## One plan at a time: a tip only stays picked when it is about this kind of work.
 static func go_to(s: Dictionary) -> void:
+	if boost(s.kind).is_empty():
+		Hideout.data().plan = -1
+		Save.keep()
 	Hideout.me.m.waypoint = (s.at as Vector3) + Vector3.UP * 1.5
 	Game.notice.emit("It's on the map")
 	wall_page()
@@ -149,7 +228,7 @@ static func phone_page() -> void:
 		if s.kind in seen or s.kind in ["chop", "scam", "protection"]:
 			continue
 		seen.append(s.kind)
-		rows.append(["%s: about $%d, by %s" % [Crime.KINDS[s.kind].name, roundi(Crimes.PAYS[s.kind] * Crimes.worth(s.kind) / 10.0) * 10, Crime.where(s.at)], go_to.bind(s)])
+		rows.append(["%s: about $%d, by %s" % [Crime.KINDS[s.kind].name, roundi(Crimes.PAYS[s.kind] * Crimes.worth(s.kind) / 10.0) * 10, Crime.where(s.at)], ring_for.bind(s)])
 	rows.append(["Hand somebody back", null, true])
 	if not met.is_empty():
 		rows.append(["They are waiting for %s by %s, with $%d" % [met.g.name, Crime.where(met.at), met.pay], null])
@@ -163,6 +242,11 @@ static func phone_page() -> void:
 			else:
 				rows.append(["Call about %s. Maybe $%d" % [g.name, price(g)], arrange.bind(g)])
 	Hideout.page("The phone", "It still works. Nobody knows who pays the bill", rows)
+
+
+static func ring_for(s: Dictionary) -> void:
+	go_to(s)
+	phone_page()
 
 
 ## What somebody pays to have them back.

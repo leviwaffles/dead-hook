@@ -227,6 +227,9 @@ func _garage_page() -> void:
 func list_page(d: Dictionary) -> void:
 	if Game.mode != Game.Mode.PAUSE:
 		Game.set_mode(Game.Mode.PAUSE)
+	if d.has("groups"):
+		_wall_page(d)
+		return
 	var box := _new_page(d.get("dark", 0.78))
 	back_to = _resume
 	box.add_child(Style.label(d.title, 84, "Oswald"))
@@ -248,6 +251,118 @@ func list_page(d: Dictionary) -> void:
 	_gap(box, 18)
 	box.add_child(Style.button("Close", _resume, 34))
 	_focus(box)
+
+
+## The planning wall: what is next on top, short rows on the left, and everything about the one that is picked on the right.
+func _wall_page(d: Dictionary) -> void:
+	var box := _new_page(0.95)
+	back_to = _resume
+	box.offset_right = 1792
+	box.add_child(Style.label(d.title, 72, "Oswald"))
+	var now: Dictionary = d.next
+	var top := HBoxContainer.new()
+	top.add_theme_constant_override("separation", 28)
+	box.add_child(top)
+	if now.is_empty():
+		top.add_child(Style.label("Nothing planned. Pick something and the arrows on the street lead you there", 30, "BarlowCond", Style.DIM))
+	else:
+		top.add_child(Style.label("Next: %s%s" % [now.title, ", " + now.place if now.place != "" else ""], 36, "BarlowCondBold", Style.SODIUM))
+		var off := Style.button("Take it off", d.clear, 30)
+		off.set_meta("last", true)
+		top.add_child(off)
+	_gap(box, 10)
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 48)
+	box.add_child(both)
+	var left := VBoxContainer.new()
+	left.custom_minimum_size.x = 800
+	both.add_child(left)
+	var list := _scroll(left, 690)
+	var card := PanelContainer.new()
+	var back := StyleBoxFlat.new()
+	back.bg_color = Color(0.05, 0.06, 0.08, 0.85)
+	back.set_content_margin_all(34)
+	card.add_theme_stylebox_override("panel", back)
+	card.custom_minimum_size = Vector2(780, 690)
+	both.add_child(card)
+	var about := VBoxContainer.new()
+	about.add_theme_constant_override("separation", 8)
+	card.add_child(about)
+	var first: Button = null
+	for g: Dictionary in d.groups:
+		var head := Style.label(g.name, 34, "BarlowCondBold", Style.SODIUM)
+		list.add_child(head)
+		if g.rows.is_empty():
+			list.add_child(Style.label(g.none, 28, "BarlowCond", Style.DIM))
+		for e: Dictionary in g.rows:
+			var b := Style.button(e.title, (e.act as Callable) if e.act is Callable else func() -> void: pass, 32)
+			for q: String in ["normal", "hover", "pressed", "focus", "disabled"]:
+				b.get_theme_stylebox(q).content_margin_left = 26
+			b.add_theme_color_override("font_color", Style.PALE)
+			b.custom_minimum_size.x = 780
+			var bar := ColorRect.new()
+			bar.color = e.tint
+			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			b.add_child(bar)
+			bar.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
+			bar.offset_left = 4
+			bar.offset_right = 12
+			bar.offset_top = 7
+			bar.offset_bottom = -7
+			var r := Style.label("next" if e.id == now.get("id", "") else e.right, 28, "BarlowCond", Style.SODIUM if e.id == now.get("id", "") else Style.DIM)
+			r.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			r.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+			b.add_child(r)
+			r.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+			r.offset_right = -30
+			b.focus_entered.connect(_wall_card.bind(about, e, e.id == now.get("id", "")))
+			list.add_child(b)
+			if first == null or e.id == now.get("id", ""):
+				first = b
+		_gap(list, 14)
+	_gap(box, 14)
+	var out := Style.button("Close", _resume, 34)
+	box.add_child(out)
+	if first:
+		first.grab_focus.call_deferred()
+	else:
+		about.add_child(Style.label("There's nothing on it yet", 32, "BarlowCond", Style.DIM))
+		out.grab_focus.call_deferred()
+
+
+## Everything about one row.
+func _wall_card(into: VBoxContainer, e: Dictionary, on: bool) -> void:
+	for c in into.get_children():
+		into.remove_child(c)
+		c.queue_free()
+	var line := func(t: String, size_: int, face: String, c: Color, parent: Container) -> Label:
+		var l := Style.label(t, size_, face, c)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		parent.add_child(l)
+		return l
+	line.call(e.title, 46, "Oswald", Color(e.tint), into)
+	line.call(e.about, 30, "BarlowCond", Style.PALE, into)
+	_gap(into, 12)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 24)
+	into.add_child(grid)
+	for f: Array in e.facts:
+		var k := Style.label(f[0], 30, "BarlowCondBold", Style.DIM)
+		k.custom_minimum_size.x = 150
+		k.vertical_alignment = VERTICAL_ALIGNMENT_TOP
+		k.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+		grid.add_child(k)
+		line.call(f[1], 30, "BarlowCond", Style.PALE, grid)
+	if not e.steps.is_empty():
+		_gap(into, 14)
+		line.call("How", 32, "BarlowCondBold", Style.SODIUM, into)
+		for i: int in e.steps.size():
+			line.call("%d.  %s" % [i + 1, e.steps[i]], 30, "BarlowCond", Style.PALE, into)
+	if e.go != "":
+		_gap(into, 14)
+		line.call("This is what you do next" if on else "Click or press %s: %s" % ["A" if Game.using_pad else "Enter", str(e.go).to_lower()], 30, "BarlowCondBold", Style.SODIUM, into)
 
 
 ## Last night's paper. Whatever comes after it is called when it is put away.

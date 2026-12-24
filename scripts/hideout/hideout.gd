@@ -44,6 +44,7 @@ var w: Warehouse
 var stuff: Furnish
 var near := false
 var tick := 0.0
+var wall_cd := 0.0                         # until the planning wall is looked over again
 var hold := 0.0                            # how long the key has been down
 var hold_at := ""
 var lift_to := 0.0                         # where the elevator goes
@@ -188,6 +189,12 @@ func _physics_process(dt: float) -> void:
 	if stuff.sets.has("count") and near and int(stuff.sets.count.get_meta("n", -1)) != clampi(int((Save.cash + int(data().safe)) / 250.0), 0, 96):
 		stuff.put("count")
 		_floors()
+	wall_cd -= 0.2
+	if wall_cd <= 0.0 and m.roaming() and stuff.sets.has("wall") and at.distance_to(Warehouse.at(PLAN.x, PLAN.y, Warehouse.HIGH)) < 12.0 and Warehouse.upstairs(at):
+		wall_cd = 2.0
+		if str(stuff.sets.wall.get_meta("n", "")) != Tips.mark(Tips.entries()):
+			stuff.put("wall")
+			_floors()
 
 
 func _floors() -> void:

@@ -440,8 +440,8 @@ func _asking() -> void:
 				return
 
 
-## For the planning wall: what the player has seen of each.
-static func notes() -> Array:
+## For the planning wall: what the player has seen of each. Same parts as the rows in Tips.entries().
+static func cards() -> Array:
 	var out := []
 	var k: Dictionary = Hideout.data().known
 	for q: String in k:
@@ -449,20 +449,19 @@ static func notes() -> Array:
 		var c := card(int(q))
 		if float(e.seen) < 8.0:
 			continue
-		var t := "%s %s" % [c.name, c.does]
-		if missing(int(q)):
-			t += ". Upstairs, for now"
-		for l: String in e.legs:
-			var to := l.get_slice(">", 1)
-			for row: Array in c.night:
-				if row[1] == to:
-					t += ". %s to %s%s" % [clock(row[0]), called(to), ", alone" if to in ["alley", "wall", "corner", "home"] else ""]
-					break
+		var gone_ := missing(int(q))
+		var facts := []
+		for row: Array in c.night: # in the order of the night
+			if (e.legs as Array).any(func(l: String) -> bool: return l.get_slice(">", 1) == row[1]):
+				facts.append([clock(row[0]), called(row[1]) + (", alone" if row[1] in ["alley", "wall", "corner", "home"] else "")])
+		var places := facts.size()
 		if float(e.seen) >= 45.0:
 			var m: Array = Folks.KINDS[c.kind].money
-			t += ". Carries about $%d, and %s" % [roundi((float(m[0]) + float(m[1])) * 0.5 / 10.0) * 10, "somebody would miss them" if not c.friends.is_empty() else "nobody would ask"]
-			t += ". Friends: %s" % ", ".join(c.friends.map(func(f: int) -> String: return str(ALL[f][0]).get_slice(" ", 0)))
-		out.append(t)
+			facts.append(["Carries", "about $%d" % (roundi((float(m[0]) + float(m[1])) * 0.5 / 10.0) * 10)])
+			facts.append(["Friends", ", ".join(c.friends.map(func(f: int) -> String: return str(ALL[f][0]))) if not c.friends.is_empty() else "none. Nobody would ask"])
+		else:
+			facts.append(["To learn more", "keep following them"])
+		out.append({"id": "who%s" % q, "title": c.name, "right": "upstairs" if gone_ else "%d place%s" % [places, "" if places == 1 else "s"], "place": "", "tint": Color(0.62, 0.72, 0.80), "about": "%s %s" % [str(c.name).get_slice(" ", 0), c.does], "facts": facts, "steps": [], "act": null, "go": ""})
 	return out
 
 

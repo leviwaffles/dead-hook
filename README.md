@@ -54,7 +54,7 @@ In Free Roam, the rest of the garage's building is for sale for $5,000: at the s
 
 Five places have an inside, each marked on the map: the Blue Comet Diner, The Rookery (a bar), the pawnshop, a clothing store, and the Suds-O-Mat, whose back room sells guns.
 
-Twenty-one regulars live in the city, with homes, jobs, habits and friends. Follow one and the planning wall in the office fills with what you've seen.
+Twenty-one regulars live in the city, with homes, jobs, habits and friends. Follow one and the planning wall in the office fills with what you've seen. The wall also lists tips and work with their pay and distance. Press E at it, pick one, and it tells you where, how much and how, and blue arrows on the street lead you there.
 
 After each night a newspaper reports what you really did.
 

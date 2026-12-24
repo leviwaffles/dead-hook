@@ -355,25 +355,53 @@ func _wall() -> void:
 	var cork := Mat.surf("concrete", 0.6, Color(0.50, 0.33, 0.18), {"expose": 0.0, "grime": 0.3, "desat": 1.0})
 	b(wood(Color(0.24, 0.16, 0.10)), 0.33, 0.75, 0.05, 3.1, 0.85, 1.75)
 	b(cork, 0.36, 0.82, 0.03, 2.96, 0.92, 1.61)
-	# the map in the middle, with streets on it
-	b(paper(), 0.392, 1.50, 0.004, 1.6, 1.12, 1.06)
-	k.quad(photo("citymap"), Warehouse.loc(0.398, 1.54, y + 1.15), Warehouse.loc(0.398, 3.06, y + 1.15), Warehouse.loc(0.398, 3.06, y + 2.15), Warehouse.loc(0.398, 1.54, y + 2.15))
-	var tips: Array = Hideout.data().tips
-	var red := Mat.surf("fabric", 0.4, Color(0.55, 0.03, 0.03), {"expose": 0.0, "grime": 0.0})
-	var last := Vector3.ZERO
-	for i in mini(9, tips.size() + 2):
-		var a := i * 2.4
-		var v := 2.3 + cos(a) * (0.98 + 0.25 * (i % 2)) * 1.05
-		var h := 1.70 + sin(a) * 0.62
-		v = clampf(v, 1.0, 3.5)
-		b(paper(Color(0.70, 0.64, 0.50) if i % 3 else Color(0.25, 0.27, 0.30)), 0.402, v, 0.004, 0.16, h, 0.20)
-		var at_ := Vector3(0.412, v + 0.08, h + 0.17)
-		k.lathe(red, Warehouse.loc(at_.x, at_.y, y + at_.z), PackedVector2Array([Vector2(0.0, -0.012), Vector2(0.012, 0.0), Vector2(0.0, 0.012)]), 6)
-		var pin := Vector3(0.412, 1.75 + 0.16 * (i % 7), 1.3 + 0.21 * ((i * 3) % 5))
-		rod(red, at_, pin, 0.0025, 4)
-		if last != Vector3.ZERO and i % 2:
-			rod(red, last, at_, 0.0025, 4)
-		last = at_
+	# the same as in the menu: what is next on top, tips on the left, the map, work on the right
+	var ink := Color(0.10, 0.09, 0.08)
+	var l := Tips.entries()
+	var now := Tips.next(l)
+	b(paper(Color(0.80, 0.46, 0.16) if not now.is_empty() else Color(0.60, 0.56, 0.46)), 0.392, 0.90, 0.004, 2.80, 2.24, 0.23)
+	_line("NEXT:  %s" % str(now.title).to_upper() if not now.is_empty() else "NOTHING PLANNED", 0.96, 2.385, 0.095, ink, 1.75, "BarlowCondBold")
+	if not now.is_empty() and now.place != "":
+		_line(now.place, 0.96, 2.290, 0.066, ink, 2.6)
+	b(paper(), 0.392, 1.88, 0.004, 0.84, 1.10, 0.84)
+	k.quad(photo("citymap"), Warehouse.loc(0.398, 1.90, y + 1.12), Warehouse.loc(0.398, 2.70, y + 1.12), Warehouse.loc(0.398, 2.70, y + 1.92), Warehouse.loc(0.398, 1.90, y + 1.92))
+	for side in 2:
+		var v := 0.90 if side == 0 else 2.80
+		b(wood(Color(0.12, 0.10, 0.08)), 0.392, v, 0.006, 0.90, 2.03, 0.13)
+		_line("TIPS" if side == 0 else "WORK", v + 0.04, 2.095, 0.095, Color(0.62, 0.59, 0.50), 0.8, "BarlowCondBold")
+		var rows: Array = l[side].rows
+		if rows.is_empty():
+			_line("nothing yet" if side == 0 else "nothing tonight", v + 0.04, 1.93, 0.06, Color(0.62, 0.58, 0.48), 0.8)
+		var most := 6
+		for i in mini(most, rows.size()):
+			var e: Dictionary = rows[i]
+			var h := 1.84 - i * 0.175
+			b(paper(Color(0.80, 0.46, 0.16) if e.id == now.get("id", "") else Color(0.74, 0.70, 0.58)), 0.392, v, 0.004, 0.90, h, 0.155)
+			b(paper(Color(e.tint) * 0.75), 0.394, v, 0.006, 0.035, h, 0.155)
+			if i == most - 1 and rows.size() > most:
+				_line("and %d more" % (rows.size() - i), v + 0.06, h + 0.078, 0.06, ink, 0.8)
+				break
+			_line(e.title, v + 0.06, h + 0.108, 0.070, ink, 0.82, "BarlowCondBold")
+			_line(e.right, v + 0.06, h + 0.040, 0.060, ink, 0.82)
+	root.set_meta("n", Tips.mark(l))
+
+
+## One line of writing on the planning wall, from v to the right, made smaller when it would run over.
+func _line(t: String, v: float, h: float, size_: float, c: Color, wide: float, f := "BarlowCond") -> void:
+	var l := Label3D.new()
+	l.text = t
+	l.font = Style.font(f)
+	l.font_size = 64
+	var long := l.font.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x
+	l.pixel_size = minf(size_ / 64.0, wide / maxf(1.0, long))
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	l.modulate = c
+	l.shaded = true
+	l.double_sided = false
+	l.outline_size = 0
+	l.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Warehouse.loc(0.404, v, y + h))
+	l.visibility_range_end = 14.0
+	root.add_child(l)
 
 
 func _phone() -> void:
