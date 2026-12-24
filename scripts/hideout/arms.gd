@@ -328,7 +328,7 @@ func _land(from: Vector3, way: Vector3, id: String) -> void:
 	var best: Npc = null
 	var at := stop
 	for n in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.guest or n.state in [Npc.S.DOWN, Npc.S.DRIVE]:
+		if not is_instance_valid(n) or n.guest or n.state in [Npc.S.DOWN, Npc.S.DRIVE] or Sidekick.is_him(n):
 			continue
 		var c := n.global_position + Vector3.UP * 1.05
 		var along := clampf((c - from).dot(way), 0.0, stop)
