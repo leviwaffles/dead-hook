@@ -3,7 +3,7 @@ class_name Folks
 ## soft: what makes this one trust you; hard: what only makes them shut up or panic. tell: what they do when they lie.
 const MEN := ["Frank Petrakis", "Eddie Marsh", "Lou Castellane", "Ray Dunleavy", "Marty Fish", "Carl Oduya", "Vincent Pell", "Tommy Reyes", "Walter Birnbaum", "Nestor Vega", "Gus Lindqvist", "Dennis Hurley", "Al Moskowitz", "Terrence Boone", "Phil Gallo", "Oscar Brandt", "Hank Tully", "Milo Kovacs", "Roy Addison", "Sid Greene"]
 const WOMEN := ["Rosa Delgado", "Carol Finch", "Denise Whitlock", "Marta Kowalski", "Gloria Tate", "Yvonne Harper", "Pam Sorrentino", "Linda Cho", "Bev Novak", "Teresa Quinn", "Joan Applebaum", "Sheila Rourke"]
-const SECRETS := ["car", "stash", "crime", "payer"]
+const SECRETS := ["car", "stash", "crime", "payer", "badge"]
 const KINDS := {
 	"clerk": {"about": "an office clerk", "looks": [0, 1, 8], "nerve": [0.15, 0.4], "money": [120, 360], "soft": "food", "hard": "smash", "tell": "straightens a tie that isn't there", "secrets": ["stash", "crime"],
 		"arrive": "I have a meeting at nine. Will this take long?", "stall": ["I just do the filing. I file things.", "Is there a form for this?"], "scared": "I have vacation days. Take my vacation days!", "give": "It's in the ledger. The other ledger.", "lie": "Everything's in the office. All of it. Definitely.", "thanks": "This was still better than quarterly review.", "knock": "Hello? My ride's going to worry. I carpool!"},
@@ -35,6 +35,8 @@ const KINDS := {
 		"arrive": "So who else works here? Just curious.", "stall": ["And you'd be the one in charge? For the record.", "Say that again. Toward my collar."], "scared": "Twenty units! There are twenty units outside! Probably!", "give": "Off the record, there's a truck nobody's watching.", "lie": "No, I'm in plumbing. I love plumbing.", "thanks": "We'll be in touch, Mr... what was it?", "knock": "Testing. Testing. Room is about ten by twelve."},
 	"costa": {"about": "one of Costa's men, by the shoes", "looks": [0, 7], "nerve": [0.65, 0.9], "money": [240, 680], "soft": "bluff", "hard": "talk", "tell": "cracks a knuckle", "secrets": ["stash", "payer"], "costa": true,
 		"arrive": "You know who I work for? You're about to.", "stall": ["Costa's going to ask me what you asked me.", "Write your name down. I'll spell it for him."], "scared": "He'll find out! He finds out what you had for lunch!", "give": "He hasn't paid me since August. So. Listen.", "lie": "Go to the pier. Alone. Around midnight. It's nice there.", "thanks": "I was never here. I mean that more than you do.", "knock": "You're a dead man, tow truck! After dinner's fine!"},
+	"officer": {"about": "a police officer, on the clock", "looks": [], "nerve": [0.55, 0.8], "money": [40, 140], "soft": "food", "hard": "threaten", "tell": "touches a badge that isn't there", "secrets": ["badge"], "cop": true,
+		"arrive": "Do you have any idea how much paperwork this is?", "stall": ["I get eleven days off after this. Keep going.", "Name, rank, and I'd like a coffee."], "scared": "Take the radio! I hate the radio!", "give": "Fine. It's on a chalkboard anyway. Everybody sees it.", "lie": "It's Banana. The word is Banana. Try it.", "thanks": "I'm putting this down as overtime.", "knock": "My partner's going to notice! In a week or two!"},
 	"talker": {"about": "somebody who's talking already", "looks": [4, 5], "nerve": [0.0, 0.1], "money": [20, 100], "soft": "wait", "hard": "talk", "tell": "pauses for once", "secrets": ["crime"], "talker": true,
 		"arrive": "Oh, a chair! I had a chair like this. Well, my cousin did. You'd like him.", "stall": ["Which reminds me of my other cousin.", "Anyway, that's how I lost the first boat."], "scared": "Did I tell you about the dog? I didn't tell you about the dog!", "give": "It's a long story. Get comfortable.", "lie": "And that's the short version.", "thanks": "This was great. Same time next week?", "knock": "And another thing! Are you there? I'll wait!"},
 }
@@ -62,10 +64,14 @@ const ALL := {
 
 
 static func kind_for(n: Npc) -> String:
+	if n.human.key == "cop":
+		return "officer"
 	var woman := n.human.key.begins_with("woman")
 	var list := []
 	for k: String in KINDS:
 		var d: Dictionary = KINDS[k]
+		if d.looks.is_empty():
+			continue
 		if d.has("cop") and randf() < 0.55 or d.has("costa") and randf() < 0.5:
 			continue
 		if d.looks.any(func(i: int) -> bool: return Crowd.LOOKS[i][0] == n.human.key):

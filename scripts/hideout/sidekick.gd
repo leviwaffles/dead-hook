@@ -15,6 +15,7 @@ var still := 0.0
 var chase := 0.0
 var push := 0.0                            # straight on for a moment, whatever he is caught on
 var moving := false
+var ways := Wayfinder.new()              # round fences and whatever else stands about
 var full: Vehicle                          # he has said there is no room in this one
 var no_seat: Vehicle
 
@@ -200,6 +201,8 @@ func _side(s: float) -> float:
 
 func _get_in(v: Vehicle, s: float) -> void:
 	var man := hand.man
+	ways.over = 0.0
+	ways.reset()
 	_stand(false)
 	chase = 0.0
 	still = 0.0
@@ -302,14 +305,33 @@ func _go(man: Npc, to: Vector3, speed: float, dt: float, near := 0.5) -> bool:
 	var flat := (to - man.global_position) * Vector3(1, 0, 1)
 	if flat.length() < near:
 		return true
-	var via := to
-	if is_instance_valid(car) and car.global_position.distance_to(man.global_position) < 20.0:
+	if ways.over > 0.0: # on the fence
+		man.human.position.y = ways.lift(dt)
+		man.march(to, dt, 1.5)
+		man.human.play("idle")
+		var pull := sin(Time.get_ticks_msec() * 0.009) * 0.16 # hand over hand
+		man.human.pose.lean = Vector3(0.35, 0, 0)
+		man.human.arm("L", Vector3(-0.20, 1.62 + pull, -0.42), 1.0, {"fist": 0.9})
+		if lift <= 0.0: # the other one holds whoever is on his shoulder
+			man.human.arm("R", Vector3(0.20, 1.62 - pull, -0.42), 1.0, {"fist": 0.9})
+		if ways.over <= 0.0:
+			man.human.position.y = 0.0
+			man.human.pose.lean = Vector3.ZERO
+			man.human.free_arm("L")
+			if lift <= 0.0:
+				man.human.free_arm("R")
+			ways.reset()
+		return false
+	var via := ways.next(man, to, dt)
+	if via == to and is_instance_valid(car) and car.global_position.distance_to(man.global_position) < 20.0:
 		via = _round(car, man.global_position, to)
 	flat = (via - man.global_position) * Vector3(1, 0, 1)
 	Helper.doors(man, via)
 	if push > 0.0:
 		push -= dt
 		man.march(via, dt, speed)
+		return false
+	if ways.state == "none" and ways.climb(man, to):
 		return false
 	man._move(flat.normalized(), speed, dt)
 	man._gait(speed)
@@ -388,6 +410,7 @@ func _target(p: Player) -> Npc:
 func _begin(n: Npc) -> void:
 	job = {"n": n, "stage": "go", "t": 0.0, "age": 0.0}
 	push = 0.0
+	ways.reset()
 	hand.man.stuck = 0.0
 
 
@@ -440,10 +463,10 @@ func _work(p: Player, man: Npc, dt: float) -> void:
 		return
 	match job.stage:
 		"go":
-			if _go(man, n.lying_at(), 4.8, dt, 0.85 if job.age < 6.0 else 1.6):
+			if _go(man, n.lying_at(), 4.8, dt, 0.35 if not ways.reach(man, man.global_position, n.lying_at()) else 0.85 if job.age < 6.0 else 1.6):
 				job.t = 0.0
 				job.stage = "tie"
-			elif job.age > 25.0:
+			elif job.age > 40.0:
 				n.set_meta("loaded", true)
 				_done()
 		"tie":

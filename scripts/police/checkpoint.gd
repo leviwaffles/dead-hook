@@ -31,6 +31,7 @@ func setup(u: Police, at: Vector3, dir: Vector3, o := {}) -> void:
 	way = dir
 	opts = o
 	position = at
+	process_physics_priority = 2 # after the player, whose prompt starts empty in every step
 
 
 func side() -> Vector3:
@@ -256,10 +257,22 @@ func _physics_process(dt: float) -> void:
 	if state != "go" and from != 0.0 and signf(a) != from and absf(a) > 4.5 and gap < 22.0: # straight through
 		_break_up("ran")
 		return
+	if v.is_police and Badge.here() and state in ["wait", "badge"]:
+		if state == "badge":
+			Badge.me.check_talk(self, v, gap, a, dt)
+			return
+		if Badge.me.at_check(self, v, absf(a)):
+			return
 	match state:
 		"wait":
 			if absf(a) < STOP and v.linear_velocity.length() < 1.2:
 				if v.is_police:
+					if Badge.here(): # the car is right, and the man in it isn't
+						Badge.me.wonder(0.35)
+						Game.shout(men[0], Badge.COP.hat.pick_random(), 2.4, TALK)
+						cleared = true
+						state = "go"
+						return
 					_clear(true)
 					return
 				state = "walk"
@@ -278,7 +291,7 @@ func _physics_process(dt: float) -> void:
 
 
 func _on_foot(p: Player, gap: float) -> void:
-	if gap < 20.0 and Game.wanted == 0 and (p.haul.who != null or p.arms.showing()) and police._sees(men[0].global_position, 20.0):
+	if gap < 20.0 and Game.wanted == 0 and (p.haul.who != null or p.arms.showing() and not (Badge.uniform() and p.weapon == "revolver")) and police._sees(men[0].global_position, 20.0):
 		men[0].say("cop")
 		Game.add_heat(1.5 if p.haul.who else 0.6)
 	if Game.wanted > 0 and gap < 40.0 and police.sees_player:
@@ -318,7 +331,7 @@ func _round(p: Player, v: Vehicle, dt: float) -> void:
 		_break_up(sure)
 		return
 	var why := suspicious(v)
-	if why != "" or opts.get("strict", false):
+	if (why != "" and not (Badge.uniform() and why != "noise")) or opts.get("strict", false):
 		state = "open"
 		timer = 0.0
 		Game.shout(men[0], Npc.LINES.search.pick_random(), 2.4, TALK)
@@ -398,7 +411,9 @@ func _clear(quick := false) -> void:
 	noticed = false
 	if checked and is_instance_valid(checked):
 		checked.visual.doors().shut_all()
-	Game.shout(men[0], "Evening, fellas." if quick else Npc.LINES.clear.pick_random(), 2.0, TALK)
+	if quick and Badge.here():
+		Badge.salute(men[0])
+	Game.shout(men[0], Badge.COP.wave.pick_random() if quick and Badge.here() else "Evening, fellas." if quick else Npc.LINES.clear.pick_random(), 2.0, TALK)
 	_post(men[0])
 	passed.emit()
 
@@ -457,7 +472,7 @@ func _break_up(what: String) -> void:
 	police.known = Game.player().car.get_instance_id() if Game.player().car else 0
 	police.known_plate = Game.player().car.plate if Game.player().car else 0
 	if what != "":
-		Game.notice.emit({"ran": "You ran a checkpoint", "people": "He saw who you have back there", "tied": "He saw the rope", "goods": "He found the goods", "car": "They were looking for that car", "ours": "These two work for Costa"}[what])
+		Game.notice.emit({"ran": "You ran a checkpoint", "people": "He saw who you have back there", "tied": "He saw the rope", "goods": "He found the goods", "car": "They were looking for that car", "ours": "These two work for Costa", "badge": "They have a description of that uniform"}[what])
 	if torch:
 		torch.rotation = Vector3(-0.2, 0, 0)
 	var first := true

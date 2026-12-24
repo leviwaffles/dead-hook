@@ -821,6 +821,11 @@ func _roam() -> void:
 	var dt := get_physics_process_delta_time()
 	if house.leads.run(dt) or events.run(dt) or crimes.run(dt) or jobs.run(dt) or garage.run():
 		return
+	if Badge.here() and p.can_act():
+		if v:
+			Badge.me.drive(p, dt)
+		elif p.prompt == "" and p.state == Player.State.FOOT and Badge.me.cart(p) or Badge.me.foot(p):
+			return
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load
 		var fee := roundi(price(load) * 0.5 / 10.0) * 10

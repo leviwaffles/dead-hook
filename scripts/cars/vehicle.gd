@@ -4,7 +4,7 @@ signal crashed(force: float)
 var spec: Dictionary = CarSpecs.ALL.sedan; var lamp_ok := [true, true] # see CarSpecs for weights and engines
 var color := Color.GRAY; var kind := "sedan"; var visual: CarVisual; var d: Dictionary
 var throttle := 0.; var brake := 0.; var steer := 0.; var handbrake := false; var engine_on := false; var lights_on := false
-var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var police_lights := false
+var steer_now := 0.; var rpm := .12; var speed := 0.; var slip := 0.; var hp := 100.; var wheels := []; var driver: Node = null; var ai: Node = null; var is_player := false; var is_police := false; var hush := false; var police_lights := false
 var wears := 0; var opts := {}; var plate := 0; var body_kit := "" # plate: which set of plates is on it; body_kit: marked, unmarked or ram
 static var stoppers := true # off only to compare in tests
 var locked := true; var has_alarm := false; var alarm := 0.; var owner_npc: Node = null; var stolen := false; var target_car := false; var wet_spray: Array[GPUParticles3D] = []; var smoke: GPUParticles3D
@@ -307,7 +307,7 @@ func _sound(on: bool) -> void:
 	for q: Array in [["idle", 0, 1. - w2, .85], ["low", 1, w2 * (1. - w3), 1.], ["high", 2, w3, 1.05]]:
 		var p: AudioStreamPlayer3D = snd[q[0]]; p.pitch_scale = clampf(rev / e.at[q[1]], .5, 2.4); p.volume_db = linear_to_db(maxf(.0001, a * m * sqrt(q[2]) * q[3] * lerpf(.62, 1., r) * lerpf(1., load_, w2) * 1.9))
 	snd.skid.volume_db = linear_to_db(maxf(.0001, slip * .42)); snd.skid.pitch_scale = .8 + slip * .35; snd.road.volume_db = linear_to_db(maxf(.0001, clampf(absf(speed) / 24., 0, 1) * lerpf(.16, .55, Weather.wet))); snd.road.pitch_scale = .75 + clampf(absf(speed) / 40., 0, .6)
-	if snd.has("siren"): var near := Game.wanted >= 2; snd.siren.volume_db = (-1. if police_lights and not near else -80.); snd.yelp.volume_db = (-1. if police_lights and near else -80.)
+	if snd.has("siren"): var near := Game.wanted >= 2; snd.siren.volume_db = (-1. if police_lights and not hush and not near else -80.); snd.yelp.volume_db = (-1. if police_lights and not hush and near else -80.)
 
 func door_pos(sx := -1.) -> Vector3: return global_transform * Vector3(sx * (d.half_width + .55), 0, d.driver[2] - .1)
 func hold() -> void: throttle = 0.; brake = 1.; steer = 0.; coasting = false

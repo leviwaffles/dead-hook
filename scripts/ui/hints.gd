@@ -22,6 +22,9 @@ const LIST := {
 	"rob": [["weapon", "Keep a weapon out. They do as they're told"], ["interact", "Hold it at the register"], ["interact", "Hold it behind somebody: a hostage"]],
 	"standoff": [["", "The police wait outside while you have a hostage"], ["ask1", "Ask for a clear road"], ["ask2", "Ask for time"], ["shove", "Let them walk out"]],
 	"guests": [["shove", "In front of them: give them back"], ["", "The board by the stairs lists everybody"]],
+	"uniform": [["", "Wear it with a police car, and people believe you"], ["", "Real officers up close start to wonder"]],
+	"pull": [["", "Stop behind them and walk up to the window"], ["", "The numbers pick what you say"], ["lights", "Lights, blue lights, off"]],
+	"badge": [["", "The numbers pick an answer"], ["", "The scanner or their own radio has the right one"]],
 	"cameras": [["left", "The camera before"], ["right", "The next one"], ["interact", "Stop watching"]],
 }
 static var me: Hints

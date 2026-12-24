@@ -299,7 +299,7 @@ func _end() -> void:
 	elif cash > 0:
 		win(cash, "%s paid" % Folks.first(g))
 	elif not got.is_empty():
-		win(0, "It's on the planning wall")
+		win(0, "Good for tonight, if somebody asks" if got.has("badge") else "It's on the planning wall")
 	elif story: # another go, tonight still
 		g.tired = 0
 		start()

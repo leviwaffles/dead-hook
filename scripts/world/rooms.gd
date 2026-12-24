@@ -980,7 +980,7 @@ func _page_house() -> void:
 func _page_clothes() -> void:
 	var d := Hideout.data()
 	var rows := [_more("Shoes, gloves and what goes underneath", _page_wear)]
-	for q: String in Closet.OUTFITS:
+	for q: String in Closet.sold():
 		if q in d.clothes:
 			continue
 		var o: Dictionary = Closet.OUTFITS[q]

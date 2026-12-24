@@ -1,6 +1,6 @@
 class_name TrafficDriver extends Node
 ## Ordinary driver: keeps right, obeys signals, brakes for people and cars, honks, panics when hit.
-var v: Vehicle; var tr: Traffic; var heading: Vector3; var path: Array[Vector3] = []; var done := false; var stuck := 0.; var panic := 0.; var honk_cd := 0.; var cruise := 9.; var stopped_by_player := 0.; var wait_line := {}; var long := false; var planned := Vector3.INF; var turn := Vector3.ZERO; var served := Vector3.INF; var dwell := 0. # city buses pull up once in every block
+var v: Vehicle; var tr: Traffic; var heading: Vector3; var path: Array[Vector3] = []; var done := false; var stuck := 0.; var panic := 0.; var honk_cd := 0.; var cruise := 9.; var stopped_by_player := 0.; var wait_line := {}; var long := false; var planned := Vector3.INF; var turn := Vector3.ZERO; var served := Vector3.INF; var dwell := 0.; var pulled := 0. # city buses pull up once in every block
 func setup(vh: Vehicle, t: Traffic, h: Vector3) -> void: v = vh; tr = t; heading = h; cruise = randf_range(8., 11.5); long = v.d.length > 8.; if v.kind == "citybus": cruise = 8.5
 func _lane(p: Vector3, h: Vector3) -> Vector3: # nearest point on the lane centre for this heading
 	var r := h.cross(Vector3.UP) * 1.8
@@ -36,6 +36,10 @@ func _physics_process(dt: float) -> void:
 			if dist < 16.5 and dist > 10.4 and tr.city.signal_state(absf(heading.z) > .5) != 2 and panic <= 0: want = minf(want, maxf(0., (dist - 13.) * 1.5)) if dist > 12.2 else want
 			elif dist <= 10.4 and dist > -2.: _choose(c)
 		goal = _lane(p + heading * look, heading)
+	if pulled > 0.: # lights behind: over to the right, in the middle of the block
+		var ahead_ := _next_cross(p)
+		if path.is_empty() and (ahead_ - p).dot(heading) > 15.: pulled += dt; goal += heading.cross(Vector3.UP) * .9; want = minf(want, 0. if pulled > 1.6 else 4.5)
+		else: want = minf(want, 6.)
 	want = minf(want, Checkpoint.guide(self))
 	# obstacles ahead
 	var ss := v.get_world_3d().direct_space_state; var reach := 3.5 + absf(v.speed) * .95; var o = p + Vector3(0, .65, 0) + f * (v.d.length * .5 - .1); var blocked := 1e9; var who: Object = null

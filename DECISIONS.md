@@ -274,3 +274,12 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **Gamepad**: bound, but never tried with a real one.
 - **Clocks, chases, mouse sensitivity and difficulty** may need adjusting.
 - **Full screen on your monitor**: tests ran in a hidden window, so the normal start in full screen has not been seen.
+
+## 4.0: The badge
+
+- The uniform comes out of the laundry cart behind the 7th Precinct, or off an officer who is down. It hangs in the closet like any other set of clothes, only it can't be bought.
+- Fifteen kinds of traffic stop. Half of them are nothing at all, on purpose: letting somebody go costs nothing and is what keeps the act up.
+- The uniform and the police car each do half the job. The car alone draws a look; the uniform alone keeps a trunk shut at a checkpoint.
+- Seen through once, the uniform is no use until the player has slept or put new plates on the car.
+- An arrest is steel on the wrists and a seat in the back. In the garage they walk to a room by themselves, like everybody else who comes in through that door.
+- Danny looks for a way round fences, walls and parked cars before he walks (`people/wayfinder.gd`). When there is none he climbs. He never walks through anything unless he has been stuck for a while.

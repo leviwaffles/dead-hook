@@ -122,6 +122,7 @@ func _ready() -> void:
 	leads = Tips.new(self)
 	add_child(leads)
 	add_child(Helper.new(self))
+	add_child(Badge.new())
 	if m.roaming():
 		add_child(Regulars.new())
 	Newspaper.fresh()
@@ -628,6 +629,7 @@ func sleep() -> void:
 	data().night_no = int(data().night_no) + 1
 	data().hour = Regulars.FROM
 	Closet.fade(0.30)
+	Game.world.police.board.clear()
 	for q: String in Save.heat:
 		Save.heat[q] = maxf(0.0, float(Save.heat[q]) - 0.35)
 	Save.known = maxf(0.0, Save.known - 0.25)
