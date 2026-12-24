@@ -8,8 +8,8 @@ const NEAR := 46.0
 ## x0 and x1 are the side walls, back the far one. door is where the way in begins, 1.15 m wide.
 const LIST := {
 	"diner": {"name": "Blue Comet Diner", "x0": -55.55, "x1": -44.45, "back": 19.6, "door": -45.80, "light": Color(1.0, 0.86, 0.66), "wall": Color(0.52, 0.66, 0.68), "floor": Color(0.62, 0.60, 0.55), "energy": 5.0, "who": 6},
-	"clothes": {"name": "Dry Goods & Workwear", "x0": -43.55, "x1": -34.45, "back": 20.4, "door": -43.35, "light": Color(1.0, 0.92, 0.78), "wall": Color(0.62, 0.55, 0.42), "floor": Color(0.40, 0.30, 0.20), "energy": 4.0, "who": 1},
-	"pawn": {"name": "Pawnshop", "x0": -13.55, "x1": -4.45, "back": 20.8, "door": -5.80, "light": Color(0.88, 0.96, 1.0), "wall": Color(0.44, 0.46, 0.40), "floor": Color(0.34, 0.34, 0.33), "energy": 3.4, "who": 1},
+	"clothes": {"name": "Dry Goods & Workwear", "x0": -43.55, "x1": -34.45, "back": 20.4, "door": -43.35, "light": Color(1.0, 0.92, 0.78), "wall": Color(0.62, 0.55, 0.42), "floor": Color(0.40, 0.30, 0.20), "energy": 5.6, "who": 1},
+	"pawn": {"name": "Pawnshop", "x0": -13.55, "x1": -4.45, "back": 20.8, "door": -5.80, "light": Color(0.88, 0.96, 1.0), "wall": Color(0.44, 0.46, 0.40), "floor": Color(0.34, 0.34, 0.33), "energy": 4.8, "who": 1},
 	"bar": {"name": "The Rookery", "x0": 26.45, "x1": 35.55, "back": 24.35, "door": 26.65, "light": Color(1.0, 0.52, 0.26), "wall": Color(0.30, 0.17, 0.12), "floor": Color(0.26, 0.17, 0.11), "energy": 2.6, "who": 6},
 	"guns": {"name": "Suds-O-Mat", "x0": 46.45, "x1": 55.55, "back": 18.6, "door": 46.65, "light": Color(0.82, 0.95, 1.0), "wall": Color(0.66, 0.72, 0.68), "floor": Color(0.52, 0.55, 0.54), "energy": 4.4, "who": 3},
 }
