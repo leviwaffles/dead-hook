@@ -202,6 +202,14 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **Old saves**: cars and goods from across the street go to the matching new spaces and to the shelves.
 - **Rope is free and never runs out**, because running out only stopped the fun. Whoever lies tied up in the garage stays there. Elsewhere somebody finds them once the player is 170 m away.
 
+### 3.1.1
+
+- **No leaks**: drips, buckets and wet floors are gone, and so is the roof repair upgrade.
+- **The wagon** counts as a dumpster without lids, so piling and unloading work through the code that was there. It carries thirteen, one for each room. It follows like a trailer and cannot be pushed. Its corners may brush the frame of the elevator, or it would not get round that corner.
+- **The garage door** opens at 3.2 m on foot (was 7) and at 7 to 8 m in a car (was 10 to 13). The lever keeps it shut in Free Roam only, because the nights need it to open.
+- **Jumping** is about 0.8 m high. It doesn't work with somebody over the shoulder, with the wagon in hand, or in the middle of a punch.
+- **The rain pipe** on the front is placed clear of the garage door by hand. Its place was random, and the lower house moved it in front of the door.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.

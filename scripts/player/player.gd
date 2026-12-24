@@ -5,6 +5,7 @@ signal hurt_taken(amount: float)
 enum State { FOOT, BREAK_IN, CAR, DOWN }
 const EYE := 1.66
 const WALK := 1.75
+const JUMP := 4.0                          # metres a second off the ground, so about 0.8 m high
 const JOG := 3.0
 const SPRINT := 5.6
 const PUNCH_TIME := 0.46
@@ -40,6 +41,7 @@ var stride := 0.0
 var last_step := 0
 var fall := 0.0
 var grounded := true
+var air := 0.0               # 1 while the legs are drawn up in a jump
 var covered := 0.0
 var knock := Vector3.ZERO
 var break_side := -1.0
@@ -221,6 +223,8 @@ func _walk(dt: float) -> void:
 		top = minf(top, 1.5)
 	if grab.stage != "":
 		top = 0.0 if grab.stage == "knot" else 1.1
+	if Wagon.mine and Wagon.mine.held:
+		top = minf(top, Wagon.mine.top())
 	if haul.who:
 		top = minf(top, 4.6 if sprinting else 3.0) # someone over the shoulder costs some speed, not all of it
 	elif haul.thing:
@@ -235,6 +239,7 @@ func _walk(dt: float) -> void:
 	velocity += step_in
 	move_and_slide()
 	velocity -= knock + step_in
+	_jump()
 	_ground(dt)
 	var spd := Vector3(velocity.x, 0, velocity.z).length()
 	stride += spd * dt / (0.78 if spd < 2.2 else (1.05 if spd < 4.0 else 1.45))
@@ -267,13 +272,34 @@ func _long() -> float:
 	return HEAVY_TIME if action == "heavy" else SHOVE_TIME if action != "punch" else BAR_TIME if armed else {"kick": 0.64, "round": 0.70, "knee": 0.56, "over": 0.56, "elbow": 0.50}.get(blow, PUNCH_TIME)
 
 
+## Off the ground: as high as a tired man in work boots gets.
+func _jump() -> void:
+	if not Input.is_action_just_pressed("handbrake") or not grounded or not can_act() or action != "" or blocking or charge > 0.0 or stamina < 0.08:
+		return
+	if haul.who or haul.heave >= 0.0 or grab.stage != "" or (Wagon.mine and Wagon.mine.held):
+		return
+	fall = -JUMP
+	grounded = false
+	stamina = maxf(0.0, stamina - 0.07)
+	Sfx.at(Sfx.rand("step", 6), global_position, -8.0, 0.8, 4.0)
+	if randf() < 0.4:
+		Sfx.voice("effort", VOICE, global_position + Vector3.UP * 1.5, -15.0)
+
+
 func _ground(dt: float) -> void:
 	var from := global_position + Vector3.UP * 0.75
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, 1 | 2, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	var floor_y: float = hit.position.y if hit else -10.0
-	if hit and global_position.y <= floor_y + 0.06:
+	if fall < 0.0: # on the way up, as far as the ceiling lets him
+		fall += 9.8 * dt
+		if move_and_collide(Vector3.UP * maxf(0.0, -fall) * dt):
+			fall = maxf(fall, 0.0)
+		grounded = false
+	elif hit and global_position.y <= floor_y + 0.06:
 		global_position.y = lerpf(global_position.y, floor_y, 1.0 - exp(-dt * 16.0))
+		if not grounded and fall > 2.0:
+			Sfx.at(Sfx.rand("step", 6), global_position, -5.0, 0.85, 4.0)
 		if not grounded and fall > 4.0:
 			cam.shake(0.3)
 		fall = 0.0

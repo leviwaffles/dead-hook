@@ -175,7 +175,7 @@ var garage_door: RollDoor; var warehouse: Warehouse; var side_door: WalkDoor; va
 ## The garage in the yard's south wall: a wide roller door in a steel frame, a lamp and a sign over it.
 func _garage_door() -> void:
 	var k := late; var fr := Mat.surf("paintedMetal", 1.5, Color(.33, .33, .31), {"desat": .7}); var x := Garage.DOOR.x
-	garage_door = RollDoor.new(); garage_door.position = Vector3(x, 0, -3.80); add_child(garage_door); garage_door.setup(4.24, 2.97); _garage_hall()
+	garage_door = RollDoor.new(); garage_door.position = Vector3(x, 0, -3.80); add_child(garage_door); garage_door.setup(4.24, 2.97); garage_door.add_lever(Vector3(Garage.LEVER.x - x, 1.25, .115)); _garage_hall()
 	side_door = WalkDoor.new(); side_door.position = Vector3(Garage.SIDE, .03, -3.86); add_child(side_door); side_door.setup("garage", 1.20, 2.16, Color(.30, .31, .28), true, false); side_door.rotation.y = PI
 	for sx: float in [-2.28, 2.08]: k.rbox(fr, Vector3(x + sx, .02, -4.24), Vector3(.20, 3.1, .22), .015)
 	k.rbox(fr, Vector3(x - 2.28, 2.95, -4.32), Vector3(4.56, .34, .30), .02); k.rbox(Mat.surf("concrete", 1.5, Color(.5, .5, .48)), Vector3(x - 2.4, .02, -4.5), Vector3(4.8, .03, .5), .01)

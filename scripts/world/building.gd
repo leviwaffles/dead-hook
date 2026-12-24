@@ -156,7 +156,9 @@ func _alley(w: float, _sd: int) -> void:
 	if w > 9 and not loft: city.add_fire_escape(kit.xf, w * .5 if gate.is_empty() or _sd != 1 else 8., floors, r.randi() % 2)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1, w - 1), r.randf_range(3, top - 2), 0), kit.xf.basis.z, Vector2(3.5, 5), .9)
 	city.add_decal("graffiti", kit.xf * Vector3(r.randf_range(2, w - 2), 1.6, 0), kit.xf.basis.z, Vector2(2.2, 1.6), .85, r.randi() % 16)
-	var px := r.randf_range(1, w - 1); kit.tube(Mat.surf("rust", 1.2, Color(.4, .36, .33)), PackedVector3Array([Vector3(px, 0, .10), Vector3(px, top, .10)]), .06, 8)
+	var px := r.randf_range(1, w - 1)
+	if not gate.is_empty() and _sd == 1: px = float(gate[1]) + 2.6 # clear of the garage door and the one beside it
+	kit.tube(Mat.surf("rust", 1.2, Color(.4, .36, .33)), PackedVector3Array([Vector3(px, 0, .10), Vector3(px, top, .10)]), .06, 8)
 	var dx := clampf(px + 2.2, 1., w - 1.6); kit.box(Mat.surf("paintedMetal", 1.8, Color(.32, .34, .36), {"desat": .7}), Vector3(dx, .1, -.02), Vector3(1.05, 2.2, .06), Color.WHITE, 16); kit.box(stone, Vector3(dx - .1, 0, 0), Vector3(1.25, .1, .5))
 	city.add_wall_lamp(kit.xf * Transform3D(Basis.IDENTITY, Vector3(dx + .5, 2.75, .02)), r.randf() < .35)
 

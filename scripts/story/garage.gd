@@ -8,6 +8,7 @@ const BENCH := Vector3(12.6, 0.0, -2.2)
 const YARD := [Rect2(4.4, -29.6, 25.2, 25.2), Rect2(29.0, -13.8, 10.6, 9.4)]
 const YARD_ROOM := 14
 const SPACES := 16
+const LEVER := Vector3(23.6, 0.0, -3.0)     # where one stands to lock the big door
 const PASS := Rect2(39.5, -3.47, 0.62, 4.24)      # the way through to the part that can be bought
 const ROOM := SPACES + Warehouse.BAYS     # the ones in that part included
 const BACK := 10                          # spaces along the back wall; three more stand against each side wall
@@ -374,6 +375,14 @@ func _physics_process(dt: float) -> void:
 		Save.keep()
 
 
+## Locked with the lever beside it. Only in Free Roam: the nights need it to open.
+static func barred() -> bool:
+	return Game.world.mission != null and Game.world.mission.roaming() and bool(Hideout.data().get("barred", false))
+
+
+var told_barred := false
+
+
 ## Up when the player comes to it, down again behind them, never on anything.
 func _mind_door() -> void:
 	var d := Game.world.city.garage_door
@@ -381,12 +390,19 @@ func _mind_door() -> void:
 	var at := p.where()
 	var off := Vector2(at.x - DOOR.x, at.z - DOOR.z)
 	var within := inside(at)
-	var want := off.length() < ((10.0 if p.car else 7.5) if within else (13.0 if p.car else 6.5)) and absf(off.x) < (9.0 if within else 8.0) and (within or Game.wanted == 0)
+	var want := off.length() < ((7.0 if within else 8.0) if p.car else 3.2) and absf(off.x) < (9.0 if within else 8.0) and (within or Game.wanted == 0)
+	if barred():
+		if want and not within and not told_barred:
+			told_barred = true
+			Game.notice.emit("The garage door is locked. The lever is inside, by the small door")
+		elif not want:
+			told_barred = false
+		want = false
 	if d.open and not want:
 		for v: Variant in Game.world.traffic.cars:
 			if is_instance_valid(v) and absf(v.global_position.x - DOOR.x) < 4.0 and absf(v.global_position.z - DOOR.z) < v.d.length * 0.5 + 1.0:
 				return
-		if absf(off.x) < 3.0 and absf(off.y) < 1.4:
+		if absf(off.x) < 2.45 and absf(off.y) < 1.4:
 			return
 	d.swing(want)
 

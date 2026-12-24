@@ -6,7 +6,7 @@ A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-3.1.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+Run `DeadHook-Setup-3.1.1.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
 
 ## Two ways to play
 
@@ -44,9 +44,11 @@ In Free Roam, the rest of the garage's building is for sale for $5,000: at the s
 
 - **Take people**: come up behind somebody and hold E, then keep holding to tie them up. There is always rope, so there is no limit. Somebody tied is carried, thrown and loaded like anybody out cold, but is much quieter. A tarp hides whoever is in an open truck bed, until it blows off at high speed. If a witness sees any of it, that's a crime.
 - **Keep them**: five rooms at first, thirteen in the end. The board by the stairs says who is where and what they may still know. Feed them now and then. Nobody escapes from a room.
+- **Lock the garage door** with the lever on the inside, between it and the small door. Locked, it stays shut whoever walks or drives up.
+- **The wagon** stands by the bench downstairs. Pile up to thirteen people on it, press E at the handle to pull it along, and E again to let go. It rides the elevator.
 - **Ask them**: take somebody to the chair and talk, bluff, threaten, wait, break something or offer a deal. Everybody has a nerve, some money, a secret and a tell. Too little and they stall, too much and they lie. Some have friends who pay to have them back, and some of those meetings are a trap.
 - **Mind the noise**: missing people and noise bring patrols, then a raid, with plenty of warning. The roof is the way out, with a ladder down to the yard. The police free everybody, but your weapons, the safe, vehicles and upgrades stay.
-- **Fix it up**: seventeen things to buy, from a roof that keeps the rain out to a freight elevator and a neon sign. Each shows up at once.
+- **Fix it up**: sixteen things to buy, from better light to a freight elevator and a neon sign. Each shows up at once.
 - **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. Guns are loud: every shot that is heard brings two badges. Nick carries 21 shots at most.
 
 Five places have an inside, each marked on the map: the Blue Comet Diner, The Rookery (a bar), the pawnshop, a clothing store, and the Suds-O-Mat, whose back room sells guns.
@@ -82,6 +84,7 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Move / steer | WASD or arrows | Left stick |
 | Look | Mouse | Right stick |
 | Sprint | Shift | Left stick click |
+| Jump | Space | A |
 | Punch; keep clicking for a run of punches, elbows, knees and kicks | Left mouse | RT |
 | Open or shut a car door or trunk: point at its handle, which lights up, and click | Left mouse | RT |
 | Heavy hit, breaks a guard | Hold left mouse, then let go | Hold RT, then let go |

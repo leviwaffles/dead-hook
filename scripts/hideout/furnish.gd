@@ -2,7 +2,6 @@ class_name Furnish extends Node3D
 ## Everything that stands in the new part of the garage and upstairs. Each thing is built by itself, so what has just been paid for is there at once.
 const CHAIR := Vector2(4.2, 23.2)          # the one in the shakedown room
 const SPARE := [Vector2(1.5, 21.5), Vector2(0.2, 21.5), Vector2(-1.1, 21.5), Vector2(-2.4, 21.5)] # chairs downstairs for whoever has no room
-const DRIPS := [Vector3(-1.6, 12.4, 0), Vector3(-4.6, 21.2, 0), Vector3(-2.2, 3.4, 0), Vector3(5.4, 2.6, 1), Vector3(16.8, 3.0, 1), Vector3(17.5, 11.6, 1), Vector3(10.2, 19.0, 1)]
 var house: Warehouse
 var sets := {}                             # name -> the node that holds it
 var k: Kit
@@ -160,7 +159,7 @@ func shade(u: float, v: float, top_: float, e: float, far: float, c := Color(1.0
 # ---------------------------------------------------------------- putting it all up
 
 func all() -> void:
-	for n: String in ["leaks", "lights", "ground", "shelves", "office", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart"]:
+	for n: String in ["lights", "ground", "shelves", "office", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart"]:
 		put(n)
 
 
@@ -171,18 +170,6 @@ func put(n: String) -> void:
 
 func lv(what: String) -> int:
 	return Hideout.fixed(what)
-
-
-func _leaks() -> void:
-	_open("leaks", false)
-	if lv("roof") > 0:
-		return
-	for d: Vector3 in DRIPS:
-		y = Warehouse.HIGH if d.z > 0.5 else Warehouse.LOW
-		k.lathe(iron(Color(0.36, 0.37, 0.38)), Warehouse.loc(d.x, d.y, y), PackedVector2Array([Vector2(0.11, 0.0), Vector2(0.16, 0.28), Vector2(0.17, 0.29), Vector2(0.155, 0.28), Vector2(0.14, 0.20), Vector2(0.0, 0.20)]), 16)
-		var drip := Weather.make_drip([Warehouse.loc(d.x, d.y, y + (3.3 if d.z > 0.5 else 3.8)), Basis.IDENTITY, 0.06])
-		drip.set_meta("up", d.z > 0.5)
-		root.add_child(drip)
 
 
 func _lights() -> void:
@@ -351,8 +338,8 @@ func _phone() -> void:
 
 func _count() -> void:
 	_open("count", true)
-	table(12.2, 3.0, 1.9, 1.0, 0.76, iron(Color(0.20, 0.23, 0.21)))
-	b(iron(Color(0.10, 0.10, 0.11)), 13.7, 3.55, 0.32, 0.34, 0.76, 0.20, false, 0.02)
+	table(12.2, 0.42, 1.9, 1.0, 0.76, iron(Color(0.20, 0.23, 0.21)))
+	b(iron(Color(0.10, 0.10, 0.11)), 13.7, 0.97, 0.32, 0.34, 0.76, 0.20, false, 0.02)
 	var green := Mat.surf("fabric", 0.35, Color(0.22, 0.32, 0.20), {"expose": 0.0, "grime": 0.3})
 	var band := paper(Color(0.70, 0.66, 0.52))
 	var n := clampi(int((Save.cash + int(Hideout.data().safe)) / 250.0), 0, 96)
@@ -360,7 +347,7 @@ func _count() -> void:
 	for i in n: # bundles, eight to a layer
 		var lay := i / 24
 		var u := 12.28 + (i % 8) * 0.17
-		var v := 3.08 + ((i / 8) % 3) * 0.20
+		var v := 0.50 + ((i / 8) % 3) * 0.20
 		b(green, u + 0.01 * (i % 3), v, 0.15, 0.17 if (i * 7) % 5 else 0.16, 0.762 + lay * 0.045, 0.040, false, 0.004)
 		b(band, u + 0.05 + 0.01 * (i % 3), v - 0.001, 0.04, 0.172, 0.762 + lay * 0.045, 0.0405, false, 0.004)
 
@@ -614,11 +601,5 @@ func show_floors(ground: bool, upper: bool) -> void:
 	for n: String in sets:
 		var s: Node3D = sets[n]
 		if s.has_meta("out"):
-			continue
-		if n == "leaks":
-			s.visible = ground or upper
-			for c in s.get_children():
-				if c.has_meta("up"):
-					c.visible = upper if c.get_meta("up") else ground
 			continue
 		s.visible = upper if s.get_meta("up") else ground

@@ -43,7 +43,7 @@ const TALK := {
 	"follow": ["Who's back there?", "Are you following me?", "I've got a whistle!"],
 	"hello": ["Evening.", "Same rain, different night.", "You're the tow guy."],
 	"grudge": ["You! Stay away from me!", "I remember the rope!", "I'm not getting in anything with wheels!"],
-	"kind": ["The eggs weren't bad.", "I didn't tell anybody. Yet.", "Nice place. Fix the drip."],
+	"kind": ["The eggs weren't bad.", "I didn't tell anybody. Yet."],
 	"asking": ["You seen %s? The stool's been empty.", "%s didn't come in tonight. That's not like them.", "Has anybody seen %s?"],
 }
 const COLORS := [Color(0.30, 0.05, 0.05), Color(0.08, 0.12, 0.20), Color(0.36, 0.34, 0.28), Color(0.05, 0.06, 0.06), Color(0.14, 0.20, 0.15)]
