@@ -157,6 +157,7 @@ func _off(e: Dictionary) -> void:
 		var r: float = float(v.d.wheel_radius) * 2.0
 		size_ = Vector3(0.24, r, r)
 		w.visible = false
+		v.set_meta("wheels_off", int(v.get_meta("wheels_off", 0)) + 1)
 		_jack(w.position)
 	else:
 		var k := Kit.new()
@@ -292,6 +293,7 @@ func _putting_back(dt: float, _left: Array) -> void:
 				v.visual.doors().hinges[mine.part].visible = true
 		elif mine.has("wheel"):
 			v.visual.wheels[mine.wheel].visible = true
+			v.set_meta("wheels_off", int(v.get_meta("wheels_off", 1)) - 1)
 			if stands and parts.all(func(e: Dictionary) -> bool: return not (e.has("wheel") and e.off)):
 				stands.queue_free()
 				stands = null

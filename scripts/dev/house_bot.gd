@@ -3688,3 +3688,56 @@ func h_along_look() -> void:
 		if n.lies_in:
 			break
 	check("loaded", n.lies_in == v)
+
+
+## A car without its wheels can't be driven, whether the work on it was stopped or is still going on. With all of them it can.
+func h_nowheels() -> void:
+	await roam_with({"own": true})
+	calm(600.0)
+	Game.quiet = true
+	var tr: Traffic = main.session.traffic
+	var crimes: Crimes = main.session.mission.crimes
+	var v := tr.spawn("sedan", Transform3D(Basis.IDENTITY, Garage.bay(1) + Vector3.UP * 0.07), Color(0.1, 0.1, 0.2), {})
+	v.stolen = true
+	v.locked = false
+	await secs(0.6)
+	var at_door := func(c_: Vehicle) -> void:
+		var to := c_.door_pos(-1.0)
+		p.place(Vector3(to.x - 0.3, c_.global_position.y + 0.05, to.z), 0.0)
+		face(c_.global_position + Vector3.UP)
+		await secs(0.4)
+	await at_door.call(v)
+	check("whole: '%s'" % p.prompt, p.prompt == "Get in")
+	crimes.begin("chop", {"car": v})
+	await secs(0.3)
+	var c: CrimeChop = crimes.active
+	for i in 4:
+		var e: Dictionary = c.parts.filter(func(q: Dictionary) -> bool: return q.kind == "wheel")[i]
+		c._off(e)
+		await secs(0.2)
+		c._shelve(e.piece)
+		await secs(0.2)
+		if i in [0, 3]:
+			await at_door.call(v)
+			print("     %d off: '%s'" % [i + 1, p.prompt])
+			await tap("interact")
+			await secs(0.5)
+			check("%d off while at work: can't get in" % (i + 1), p.car == null and p.state == Player.State.FOOT)
+	c.quit()
+	await secs(0.3)
+	await at_door.call(v)
+	check("work stopped: '%s'" % p.prompt, "no wheels" in p.prompt)
+	Input.action_press("interact")
+	await secs(3.5)
+	Input.action_release("interact")
+	check("holding the key doesn't break in", p.car == null and v.locked)
+	var w := tr.spawn("sedan", Transform3D(Basis.IDENTITY, Garage.bay(3) + Vector3.UP * 0.07), Color(0.2, 0.1, 0.1), {})
+	w.stolen = true
+	w.locked = false
+	await secs(0.6)
+	await at_door.call(w)
+	print("     next: '%s', gap %.2f, state %d" % [p.prompt, w.door_pos(-1.0).distance_to(p.global_position), p.state])
+	check("the stripped one isn't kept: %s" % [Save.garage.map(func(e: Dictionary) -> String: return e.kind)], Save.garage.size() == 1)
+	await tap("interact")
+	await secs(1.0)
+	check("the next car drives as ever", p.car == w)

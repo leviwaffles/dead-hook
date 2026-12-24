@@ -632,6 +632,12 @@ func _look_for_car(dt: float) -> void:
 	if focus == null:
 		progress = 0.0
 		return
+	if int(focus.get_meta("wheels_off", 0)) > 0: # it goes nowhere like that
+		prompt = "No driving that, it has %s" % ("no wheels" if focus.get_meta("wheels_off") == 4 else "wheels missing")
+		prompt_action = ""
+		focus = null
+		progress = 0.0
+		return
 	if focus.driver:
 		prompt = "Hold to drag the driver out"
 	elif focus.locked:

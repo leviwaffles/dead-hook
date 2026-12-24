@@ -22,7 +22,7 @@ Eight kinds of crime and smuggling runs are on the map from the start, each with
 - **Tow scam**: tow legally parked cars, then name a price when the owners turn up.
 - **Protection**: collect from the shops of a block, by talking or by breaking something. Blocks you look after keep paying.
 - **Insurance**: wreck a car for its owner, make it look like an accident, and walk away unseen.
-- **Chop shop**: take a stolen car apart in the garage and sell the pieces.
+- **Chop shop**: take a stolen car apart in the garage and sell the pieces. A car with wheels off can't be driven until they are back on.
 - **Rip and run**: pull a cash machine or a store gate out of the wall with the tow truck. Too hard and the cable snaps.
 - **Getaway**: drive for three men who all shout different directions.
 - **Hijacking**: take a cargo truck. You find out what's in it when you open it.
