@@ -18,7 +18,7 @@ func _physics_process(dt: float) -> void:
 		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0:
 			continue
 		if not n.awake:
-			if not n.pinned:
+			if not n.pinned and (n.tied or n.lies_in is Vehicle or not Garage.holds(n.lying_at())):
 				n.out_for -= dt
 				if n.out_for <= 0.0:
 					wake(n)

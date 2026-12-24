@@ -352,10 +352,10 @@ func h_house() -> void:
 	p.place(up(12.0, 18.9), 0.0)
 	H.guests.fetch(one)
 	await secs(1.0)
-	p.place(up(1.0, 19.0), -PI * 0.5)
+	p.place(up(-7.4, 19.0), -PI * 0.5)
 	await secs(0.5)
 	print("     by the elevator: '%s'" % p.prompt)
-	p.place(up(-0.9, 19.0), -PI * 0.5)
+	p.place(up(-11.0, 18.8), -PI * 0.5)
 	await secs(0.4)
 	print("     on it: '%s'" % p.prompt)
 	await tap("interact")
@@ -1019,10 +1019,10 @@ func _count_house() -> int:
 
 const LOOKS := [ # name, where the camera stands (u, v, y above the street) and what it looks at
 	["yard", [20.0, -19.0, 1.7], [20.0, 0.0, 5.0]], ["yard2", [34.0, -20.0, 1.7], [14.0, 0.0, 5.0]], ["alley", [40.6, -12.0, 1.7], [37.5, 8.0, 5.0]], ["opposite", [22.0, -30.0, 1.7], [30.0, -46.0, 4.0]],
-	["hall", [22.0, 12.0, 1.9], [4.0, 3.0, 1.6]], ["void", [15.0, 9.0, 1.7], [9.5, 7.0, 4.6]], ["pass", [6.5, 3.2, 1.7], [-6.0, 4.6, 1.3]], ["ground", [1.0, 1.0, 1.9], [-9.0, 14.0, 1.0]], ["ground2", [-12.0, 21.0, 2.2], [-1.0, 8.0, 1.2]], ["goods", [-3.6, 11.0, 1.8], [1.6, 17.0, 1.2]], ["spare", [-4.6, 17.0, 1.7], [-0.4, 21.6, 0.8]], ["liftlow", [-2.6, 12.0, 1.7], [-1.8, 18.0, 1.4]], ["stairs", [-1.6, 1.4, 1.7], [1.1, 7.0, 2.0]], ["stairs2", [1.1, 6.2, 1.9], [1.1, 12.0, 5.4]],
+	["hall", [22.0, 12.0, 1.9], [4.0, 3.0, 1.6]], ["void", [15.0, 9.0, 1.7], [9.5, 7.0, 4.6]], ["pass", [6.5, 3.2, 1.7], [-6.0, 4.6, 1.3]], ["ground", [1.0, 1.0, 1.9], [-9.0, 14.0, 1.0]], ["ground2", [-12.0, 21.0, 2.2], [-1.0, 8.0, 1.2]], ["goods", [-3.6, 11.0, 1.8], [1.6, 17.0, 1.2]], ["spare", [-4.6, 17.0, 1.7], [-0.4, 21.6, 0.8]], ["liftlow", [-4.4, 14.0, 1.7], [-10.0, 18.6, 1.4]], ["chairs", [-5.6, 15.6, 1.8], [-0.8, 20.8, 0.7]], ["stairs", [-1.6, 1.4, 1.7], [1.1, 7.0, 2.0]], ["stairs2", [1.1, 6.2, 1.9], [1.1, 12.0, 5.4]],
 	["wagon", [-3.6, 14.0, 1.7], [-0.8, 11.0, 0.6]], ["count", [15.6, 3.6, 6.2], [12.6, 0.6, 5.2]], ["door", [20.6, -9.0, 1.7], [21.4, 0.0, 2.0]],
 	["lever", [17.0, 3.4, 1.7], [18.7, 0.3, 1.3]],
-	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["down", [7.4, 7.6, 6.2], [11.5, 7.8, 1.0]], ["corridor", [22.0, 18.9, 6.2], [1.0, 18.9, 5.8]], ["liftup", [4.6, 18.9, 6.2], [-1.8, 19.0, 5.2]], ["lobby", [1.0, 17.0, 6.2], [3.4, 11.4, 5.4]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]], ["rack", [17.4, 7.5, 6.0], [20.1, 7.5, 5.8]],
+	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["down", [7.4, 7.6, 6.2], [11.5, 7.8, 1.0]], ["corridor", [22.0, 18.9, 6.2], [1.0, 18.9, 5.8]], ["liftup", [3.0, 18.9, 6.2], [-9.0, 19.0, 5.4]], ["bridge", [-11.8, 17.4, 6.2], [0.0, 19.2, 5.6]], ["lobby", [1.0, 17.0, 6.2], [3.4, 11.4, 5.4]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]], ["rack", [17.4, 7.5, 6.0], [20.1, 7.5, 5.8]],
 	["bedroom", [21.0, 5.8, 6.2], [26.6, 1.4, 5.3]], ["kitchen", [17.6, 4.4, 6.2], [14.6, 1.2, 5.4]], ["lounge", [12.8, 4.6, 6.2], [9.0, 1.0, 5.3]], ["wall", [4.4, 4.2, 6.2], [0.6, 1.6, 5.8]], ["roof", [24.0, 3.0, 9.9], [6.0, 16.0, 8.4]], ["roof2", [12.0, 16.0, 9.9], [24.0, 2.0, 8.6]],
 ]
 
@@ -1329,7 +1329,7 @@ func h_real() -> void:
 	var sum := func() -> Array:
 		var kinds := Save.garage.map(func(e: Dictionary) -> String: return e.kind)
 		kinds.sort()
-		return [Save.reached, Save.cash, Save.truck.duplicate(), Save.garage.size(), Save.yard.size(), kinds, Save.house.get("own", false), Save.house.get("guests", []).size(), Save.house.get("goods", []).size(), Save.house.get("arms", []).size(), Save.house.get("safe", 0), Save.house.get("fix", {}).duplicate()]
+		return [Save.reached, Save.cash, Save.truck.duplicate(), Save.garage.size(), Save.yard.size(), kinds, Save.house.get("own", false), Save.house.get("guests", []).size() + Save.house.get("out", []).size(), Save.house.get("goods", []).size(), Save.house.get("arms", []).size(), Save.house.get("safe", 0), Save.house.get("fix", {}).duplicate()]
 	var a: Array = sum.call()
 	print("     %s" % [a])
 	await _free_roam()
@@ -1355,7 +1355,8 @@ func h_real() -> void:
 	if a[6] and int(a[7]) > 0:
 		p.place(up(12.0, 18.9), PI)
 		await secs(1.5)
-		roll_call("everybody upstairs", int(a[7]))
+		var there: int = H.guests.live.size() + Hideout.data().out.filter(func(g: Dictionary) -> bool: return g.has("lay")).size()
+		check("everybody still there: %d of %d" % [there, a[7]], there == int(a[7]))
 
 
 func _cars_in() -> int:
@@ -1431,10 +1432,10 @@ func h_move() -> void:
 	p.place(low(-4.0, 8.0), 0.0)
 	await secs(4.0)
 	var here: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.has_meta("slot"))
-	check("eleven cars, %d in the hall and %d in the new part" % [here.filter(func(v: Vehicle) -> bool: return Garage.inside(v.global_position)).size(), _cars_in()], here.size() == 11 and _cars_in() == 6)
+	check("eleven cars, %d in the hall and %d in the new part" % [here.filter(func(v: Vehicle) -> bool: return Garage.inside(v.global_position)).size(), _cars_in()], here.size() == 11 and _cars_in() == 4)
 	var spaces_: Array = here.map(func(v: Vehicle) -> int: return Garage.bay_of(v.global_position))
 	spaces_.sort()
-	check("each in a space of its own: %s" % [spaces_], spaces_ == [0, 3, 6, 9, 12, 16, 17, 18, 19, 20, 21])
+	check("each in a space of its own: %s" % [spaces_], spaces_ == [0, 1, 2, 3, 6, 9, 12, 16, 17, 18, 19])
 	check("thirty things: %d" % Hideout.data().goods.size(), Hideout.data().goods.size() == 30 and Hideout.data().goods.all(func(q: Dictionary) -> bool: return Warehouse.inside(q.at)))
 	await snap("move")
 
@@ -1544,7 +1545,7 @@ func h_wagon() -> void:
 		check("pulled to %s, the wagon at %s, %.1f behind" % [q, Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1), w.global_position.distance_to(p.global_position)], ok and w.held and w.global_position.distance_to(p.global_position) < 2.6 and w._free(w.global_transform))
 	await snap("pull")
 	H.lift_to = Warehouse.LOW
-	for q: Vector2 in [Vector2(9.0, 4.0), Vector2(1.0, 2.6), Vector2(-4.0, 4.0), Vector2(-3.4, 11.0), Vector2(-1.8, 15.0), Vector2(-1.8, 19.9)]:
+	for q: Vector2 in [Vector2(9.0, 4.0), Vector2(1.0, 2.6), Vector2(-4.0, 4.0), Vector2(-4.5, 11.0), Vector2(-5.0, 18.0), Vector2(-9.0, 18.4), Vector2(-12.2, 17.4)]:
 		await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.5)
 	await secs(0.5)
 	check("both in the elevator: me %s, it %s" % [Warehouse.uv(p.global_position).snapped(Vector2.ONE * 0.1), Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1)], Warehouse.LIFT.has_point(Warehouse.uv(w.global_position)) and Warehouse.LIFT.has_point(Warehouse.uv(p.global_position)))
@@ -1552,7 +1553,7 @@ func h_wagon() -> void:
 	H.lift_to = Warehouse.HIGH
 	await secs(5.5)
 	check("up: %.2f and %.2f" % [p.global_position.y, w.global_position.y], p.global_position.y > 4.3 and w.global_position.y > 4.3)
-	for q: Vector2 in [Vector2(-0.6, 19.0), Vector2(2.0, 19.0), Vector2(8.0, 18.9)]:
+	for q: Vector2 in [Vector2(-9.2, 17.2), Vector2(-8.0, 19.0), Vector2(-3.0, 19.0), Vector2(2.0, 19.0), Vector2(8.0, 18.9)]:
 		await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.5)
 	print("     me at %s, held %s" % [Warehouse.uv(p.global_position), w.held])
 	check("out in the passage at %s" % Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1), w.global_position.y > 4.3 and Warehouse.uv(w.global_position).x > 4.0 and w.load_() == 13)
@@ -1638,4 +1639,96 @@ func h_jump() -> void:
 	await tap("handbrake")
 	await secs(0.2)
 	check("not with somebody over the shoulder", absf(p.global_position.y - deep) < 0.05)
+
+
+## People left lying about in the garage: tied and not, far away for a while, and after the game was closed and opened again.
+func h_stay() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	var spots := [Vector3(18.0, 0.1, 6.0), Vector3(21.0, 0.1, 6.0), low(-5.0, 9.0), low(-5.0, 13.0), up(12.0, 18.9), up(16.0, 2.6)]
+	var who := []
+	for i in spots.size():
+		var n := await bundle(spots[i]) if i % 2 == 0 else somebody(spots[i])
+		if i % 2:
+			n.keep = false
+			n.go_limp(3.0)
+		who.append(n)
+	for i in 3:
+		var n := await bundle(low(-3.0, 11.2))
+		p.haul.pick(n)
+		p.place(low(-2.15, 11.2), PI * 0.5)
+		await secs(0.8)
+		print("     '%s' wagon at %s" % [p.prompt, Warehouse.uv(Wagon.mine.global_position)])
+		await tap("interact")
+		await secs(0.8)
+	print("     on it: %d" % Wagon.mine.load_())
+	Wagon.mine.let_go()
+	await secs(12.0)
+	for q: Variant in main.session.crowd.npcs:
+		if is_instance_valid(q) and q.tied:
+			print("     tied: state %s rising %.1f held %s in %s guest %s age %.1f at %s holds %s" % [q.state, q.rising, q.held, q.lies_in, q.guest, q.down_age, Warehouse.uv(q.lying_at()), Garage.holds(q.lying_at())])
+	check("nobody got up", who.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.state == Npc.S.DOWN and n.rising < 0.0))
+	check("nine written down: %d" % Hideout.data().out.filter(func(g: Dictionary) -> bool: return g.has("lay")).size(), Hideout.data().out.filter(func(g: Dictionary) -> bool: return g.has("lay")).size() == 9)
+	p.place(Vector3(-300, 0.2, 36), 0.0)
+	await secs(8.0)
+	check("still there from 300 m away", who.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.state == Npc.S.DOWN))
+	for go in 2:
+		Save.keep()
+		Save.read = false
+		Save.house = {}
+		Save.fetch()
+		await _free_roam()
+		H = main.session.mission.house
+		p.place(low(-4.0, 6.0), 0.0)
+		main.session.police.set_physics_process(false)
+		await secs(5.0)
+		var back: Array = main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.state == Npc.S.DOWN and n.has_meta("file") and n.get_meta("file").has("lay"))
+		var near_ := spots.filter(func(at: Vector3) -> bool: return back.any(func(n: Npc) -> bool: return n.lying_at().distance_to(at) < 2.2)).size()
+		check("opened again, time %d: %d there, %d of 6 where they were, %d on the wagon, %d tied" % [go + 1, back.size(), near_, Wagon.mine.load_(), back.filter(func(n: Npc) -> bool: return n.tied).size()], back.size() == 9 and near_ == 6 and Wagon.mine.load_() == 3 and back.filter(func(n: Npc) -> bool: return n.tied).size() == 6)
+	# one is carried out and set down in the street: from then on the old rules
+	var n: Npc = main.session.crowd.npcs.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.has_meta("file") and not q.tied and q.state == Npc.S.DOWN)[0]
+	p.haul.pick(n)
+	await secs(1.0)
+	p.place(Vector3(-20, 0.15, 32), 0.0)
+	await secs(0.3)
+	p.haul.drop()
+	await secs(2.0)
+	check("no longer on the books", not n.get_meta("file").has("lay") and n.get_meta("file") not in Hideout.data().out)
+	n.out_for = 0.2
+	await secs(3.0)
+	check("and gets up out there", not is_instance_valid(n) or n.state != Npc.S.DOWN)
+
+
+## The freight elevator where spaces 21 and 22 were: called, ridden with somebody lying on it, and what became of the cars that stood there.
+func h_lift() -> void:
+	Save.garage = []
+	for i in 3:
+		var z: float = -3.45 + ([1, 4, 5][i] + 0.5) * Garage.BAY.x
+		Save.garage.append({"kind": "sedan", "color": Color(0.1, 0.1, 0.2), "opts": {}, "hp": 90.0, "at": Vector3(Warehouse.bay(0).x, 0.0, z), "yaw": PI * 0.5, "hall": 3})
+	await roam_with({"own": true, "fix": all_fixed()})
+	main.session.police.set_physics_process(false)
+	check("it can be called: '%s'" % H._lift_text(false), H._lift_text(false).begins_with("Call"))
+	Hideout.data().fix.lift = 0
+	print("     not bought: '%s'" % H._lift_text(false))
+	Hideout.data().fix.lift = 1
+	var cars: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.has_meta("slot"))
+	check("three cars kept, none where the elevator is: %s" % [Save.garage.map(func(e: Dictionary) -> int: return Garage.bay_of(e.at))], cars.size() == 3 and cars.all(func(v: Vehicle) -> bool: return not Warehouse.LIFT.has_point(Warehouse.uv(v.global_position)) and Garage.bay_of(v.global_position) >= 0))
+	check("twenty spaces: %d" % Garage.spaces(), Garage.spaces() == 20)
+	p.place(low(-7.0, 18.9), -PI * 0.5)
+	await secs(0.5)
+	print("     '%s'" % p.prompt)
+	await tap("interact")
+	await secs(5.0)
+	check("it came down: %.2f" % H.w.platform.position.y, H.w.platform.position.y < 0.1)
+	var n := await bundle(low(-10.6, 17.4))
+	await secs(2.0)
+	check("on the platform", await walk_to(low(-10.4, 18.9), 6.0, 0.6))
+	print("     '%s'" % p.prompt)
+	await tap("interact")
+	await secs(6.0)
+	check("up, both of us: %.2f and %.2f" % [p.global_position.y, n.lying_at().y], p.global_position.y > 4.4 and n.lying_at().y > 4.4)
+	check("over the bridge to the rooms", await walk_to(Warehouse.at(-7.0, 19.0), 6.0, 0.6) and await walk_to(Warehouse.at(3.0, 19.0), 10.0, 0.6) and p.global_position.y > 4.4)
+	p.place(low(-1.7, 16.6), 0.0)
+	for q: Vector2 in [Vector2(-1.7, 20.2), Vector2(-4.6, 20.2), Vector2(-4.6, 17.0)]:
+		check("between the chairs to %s" % q, await walk_to(Warehouse.at(q.x, q.y), 6.0, 0.6))
 

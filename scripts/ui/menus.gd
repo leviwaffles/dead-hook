@@ -178,7 +178,7 @@ func _garage_page() -> void:
 	box.add_child(Style.label("Tow truck and workshop", 32, "BarlowCondBold", Style.SODIUM))
 	var house := Game.world.mission.house
 	if Game.world.mission.roaming() and not Hideout.data().own:
-		var offer := "The rest of the building: six more spaces, shelves for goods, and the whole upstairs. $%s" % Style.money(Hideout.PRICE)
+		var offer := "The rest of the building: four more spaces, shelves for goods, and the whole upstairs. $%s" % Style.money(Hideout.PRICE)
 		if Save.cash < Hideout.PRICE:
 			box.add_child(Style.label(offer, 30, "BarlowCond", Style.DIM))
 		else:

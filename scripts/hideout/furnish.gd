@@ -1,7 +1,9 @@
 class_name Furnish extends Node3D
 ## Everything that stands in the new part of the garage and upstairs. Each thing is built by itself, so what has just been paid for is there at once.
 const CHAIR := Vector2(4.2, 23.2)          # the one in the shakedown room
-const SPARE := [Vector2(1.5, 21.5), Vector2(0.2, 21.5), Vector2(-1.1, 21.5), Vector2(-2.4, 21.5)] # chairs downstairs for whoever has no room
+const CART := Vector2(-12.1, 19.3)         # in the far corner of the elevator
+const SPARE := [Vector2(1.5, 21.5), Vector2(0.2, 21.5), Vector2(-1.1, 21.5), Vector2(-2.4, 21.5),
+	Vector2(0.2, 18.9), Vector2(-1.1, 18.9), Vector2(-2.4, 18.9), Vector2(-3.7, 21.5), Vector2(-3.7, 18.9)] # chairs downstairs for whoever has no room, in two rows
 var house: Warehouse
 var sets := {}                             # name -> the node that holds it
 var k: Kit
@@ -198,10 +200,13 @@ func _lights() -> void:
 			k.lathe(cloth(Color(0.60, 0.42, 0.22)), Warehouse.loc(q.x, q.y, y + 1.25), PackedVector2Array([Vector2(0.20, 0.0), Vector2(0.13, 0.26)]), 16)
 			rod(iron(), Vector3(q.x, q.y, 0.0), Vector3(q.x, q.y, 1.4), 0.014)
 			light(q.x, q.y, 1.45, Color(1.0, 0.70, 0.40), 1.6, 3.6)
+	bulb(-3.6, 19.0, 2.5, 1.3, 6.0)
+	bulb(-10.0, 18.4, 2.95, 1.6, 6.0)
 	_shut()
 	# downstairs
 	_open("lights_low", false)
-	light(-0.4, 20.6, 2.5, Color(1.0, 0.80, 0.55), 3.0, 4.6) # over the chairs of those who wait
+	light(-8.0, 18.4, 3.0, Color(1.0, 0.80, 0.55), 4.2, 7.0) # in front of the elevator
+	light(-1.6, 20.0, 2.7, Color(1.0, 0.80, 0.55), 3.6, 5.6) # over the chairs of those who wait
 	if n == 0:
 		bulb(-4.6, 7.6, 3.86, 4.2, 12.0)
 		bulb(-5.4, 15.0, 3.86, 3.2, 10.0)
@@ -231,7 +236,7 @@ func _ground() -> void:
 		rod(Props.steel(), Vector3(0.10, 7.1 + i * 0.36, 1.45), Vector3(0.10, 7.1 + i * 0.36, 1.85 + 0.05 * (i % 3)), 0.012 + 0.004 * (i % 2))
 	for i in 3:
 		model("old_tyre", -12.4, 21.5, 0.09 + i * 0.165)
-	model("hand_truck", -4.2, 21.8, 0.0, PI)
+	model("hand_truck", -5.6, 21.8, 0.0, PI)
 	b(iron(Color(0.10, 0.16, 0.30)), -11.4, 21.3, 0.58, 0.58, 0.0, 0.88, true, 0.05)
 
 
@@ -245,6 +250,7 @@ func _shelves() -> void:
 		for q: Vector2 in [Vector2(1.25, v), Vector2(2.1, v), Vector2(1.25, v + 2.95), Vector2(2.1, v + 2.95)]:
 			b(st, q.x, q.y, 0.05, 0.05, 0.0, 2.35)
 		block(1.25, v, 0.9, 3.0, 0.0, 0.14)
+	text("FREIGHT ELEVATOR", -13.05, 18.4, 3.05, PI * 0.5, 0.34, Color(0.62, 0.58, 0.46))
 	text("GOODS", 2.15, 15.8, 2.75, -PI * 0.5, 0.34, Color(0.62, 0.58, 0.46))
 
 
@@ -561,7 +567,7 @@ func _cart() -> void:
 	# it stands on the platform and rides with it
 	var n := Node3D.new()
 	var c := Kit.new()
-	var at := Warehouse.loc(-1.8, 18.95, 0.0)
+	var at := Warehouse.loc(CART.x, CART.y, 0.0)
 	c.rbox(st, at + Vector3(-0.72, 0.18, -1.0), Vector3(1.44, 0.07, 2.0), 0.012)
 	for x: float in [-0.66, 0.66]:
 		c.tube(st, PackedVector3Array([at + Vector3(x, 0.22, 0.95), at + Vector3(x, 1.05, 0.95)]), 0.02, 6)

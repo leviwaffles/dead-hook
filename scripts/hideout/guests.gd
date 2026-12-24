@@ -19,6 +19,8 @@ var warned := false
 var raid := 0.0                           # seconds since the police turned up, 0 when they haven't
 var squad: Array = []
 var ups: Array = [true, true]             # which floors are drawn
+var lain: Array = []                       # left lying in the garage last time, and not there yet
+var look_cd := 0.5
 
 
 func _init(house: Hideout) -> void:
@@ -56,7 +58,11 @@ static func quiet() -> float:
 
 
 func _physics_process(dt: float) -> void:
-	if not Game.playing() or not Hideout.owned():
+	if not Game.playing():
+		return
+	if h.m.roaming():
+		_lying(dt)
+	if not Hideout.owned():
 		return
 	if h.near:
 		for g: Dictionary in list():
@@ -99,7 +105,7 @@ static func seat_of(g: Dictionary) -> Vector3:
 	if r >= CART:
 		var i := r - CART
 		var y := Hideout.me.w.platform.position.y if Hideout.me else Warehouse.HIGH
-		return Warehouse.at(-2.15 + 0.7 * (i % 2), 18.5 + 0.95 * (i / 2), y + 0.28)
+		return Warehouse.at(Furnish.CART.x - 0.35 + 0.7 * (i % 2), Furnish.CART.y - 0.45 + 0.95 * (i / 2), y + 0.28)
 	if r >= FLOOR:
 		var c: Vector2 = Furnish.SPARE[clampi(r - FLOOR, 0, Furnish.SPARE.size() - 1)]
 		return Warehouse.at(c.x, c.y, Warehouse.LOW)
@@ -157,6 +163,7 @@ func put(n: Npc, room: int) -> void:
 		p.haul.who = null
 		p.haul.heave = -1.0
 	g.room = room
+	g.erase("lay")
 	Hideout.data().out.erase(g)
 	if by_id(int(g.id)).is_empty():
 		list().append(g)
@@ -217,19 +224,81 @@ static func let_go(g: Dictionary, at: Vector3) -> void:
 	Save.keep()
 
 
-## Whoever was still tied up in a truck when the game was closed: the empty rooms first, and the rest got away.
+## Who lies where in the garage is written down, so they lie there again the next time. Also those who are only out cold.
+func _lying(dt: float) -> void:
+	for g: Dictionary in lain:
+		_lay_down(g)
+	lain.clear()
+	look_cd -= dt
+	if look_cd > 0.0:
+		return
+	look_cd = 0.5
+	var out: Array = Hideout.data().out
+	var changed := false
+	for n: Variant in Game.world.crowd.npcs:
+		if not is_instance_valid(n) or n.guest or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.role == "cop":
+			continue
+		var at: Vector3 = n.lying_at()
+		var stays: bool = not n.lies_in is Vehicle and (not n.held or n.lies_in is Wagon) and n != Game.world.player.haul.who and Garage.holds(at)
+		if not stays:
+			if n.has_meta("file") and n.get_meta("file").has("lay"):
+				var g: Dictionary = n.get_meta("file")
+				g.erase("lay")
+				if not n.tied:
+					out.erase(g)
+				changed = true
+			continue
+		if n.down_age < 1.5 and not n.held:
+			continue
+		var g := Folks.file(n)
+		if g not in out:
+			out.append(g)
+		var on: int = n.lies_no if n.lies_in is Wagon else -1
+		var was: Dictionary = g.get("lay", {})
+		if was.is_empty() or was.tied != n.tied or was.on != on or (on < 0 and (was.at as Vector3).distance_to(at) > 1.2):
+			g.lay = {"at": at.snapped(Vector3.ONE * 0.01), "tied": n.tied, "on": on}
+			changed = true
+	if changed:
+		Save.keep()
+
+
+func _lay_down(g: Dictionary) -> void:
+	var look: Array = g.look.duplicate(true)
+	(look[1] as Dictionary).erase("umbrella")
+	var at: Vector3 = g.lay.at
+	var n := Game.world.crowd.spawn_at(look, "ped", Game.world.sleepers._floor(at + Vector3.UP * 0.3))
+	n.voice = g.voice
+	n.set_meta("file", g)
+	n.tied = g.lay.tied
+	n.human.bind(n.tied)
+	n.go_limp(randf_range(4.0, 40.0))
+	if int(g.lay.on) >= 0 and Wagon.mine:
+		Game.world.player.haul._lay(n, {"node": Wagon.mine, "where": "back"}, int(g.lay.on))
+
+
+## Whoever was still tied up in a truck when the game was closed: the empty rooms first, then the chairs, then the floor by the shelves.
 func bring_in() -> void:
+	var keep: Array = []
 	for g: Dictionary in Hideout.data().out.duplicate():
+		if g.has("lay"):
+			keep.append(g)
+			lain.append(g)
+			continue
 		var room := free_room() if Hideout.owned() else -1
 		if room < 0:
 			room = free_chair() if Hideout.owned() else -1
+		if room < 0 and Hideout.owned():
+			g.lay = {"at": Warehouse.at(-2.6 - 0.85 * (keep.size() % 5), 9.6 + 1.9 * (keep.size() / 5 % 4), Warehouse.LOW), "tied": true, "on": -1}
+			keep.append(g)
+			lain.append(g)
+			continue
 		if room < 0:
 			let_go(g, Vector3(9999, 0, 0))
 			continue
 		g.room = room
 		g.inside = true
 		list().append(g)
-	Hideout.data().out.clear()
+	Hideout.data().out = keep
 
 
 func on_lift() -> Array:
@@ -295,8 +364,10 @@ func _place(p: Player, up: bool, q: Vector2) -> bool:
 			room = CHAIR
 			words = "Sit them on the chair"
 	else:
+		var near_ := 1.3
 		for i in Furnish.SPARE.size():
-			if q.distance_to(Furnish.SPARE[i]) < 1.3 and Hideout.guest_in(FLOOR + i).is_empty():
+			if q.distance_to(Furnish.SPARE[i]) < near_ and Hideout.guest_in(FLOOR + i).is_empty():
+				near_ = q.distance_to(Furnish.SPARE[i])
 				room = FLOOR + i
 				words = "Sit them on the chair. There is a free room upstairs" if free_room() >= 0 else "Sit them on the chair"
 	if Hideout.fixed("lift") > 0 and room < 0 and Warehouse.LIFT.grow(0.5).has_point(q) and absf(h.w.platform.position.y - p.global_position.y) < 0.3:
