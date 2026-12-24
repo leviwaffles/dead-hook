@@ -79,6 +79,9 @@ static func kind_for(n: Npc) -> String:
 static func file(n: Npc, kind := "") -> Dictionary:
 	if n.has_meta("file"):
 		return n.get_meta("file")
+	var reg := Regulars.card(int(n.get_meta("regular"))) if n.has_meta("regular") else {}
+	if not reg.is_empty():
+		kind = reg.kind
 	if kind == "":
 		kind = kind_for(n)
 	var d: Dictionary = KINDS[kind]
@@ -91,6 +94,14 @@ static func file(n: Npc, kind := "") -> Dictionary:
 		"nerve": snappedf(randf_range(d.nerve[0], d.nerve[1]), 0.01), "money": roundi(randf_range(d.money[0], d.money[1]) / 5.0) * 5,
 		"secret": (d.secrets as Array).pick_random(), "liar": randf() < (0.0 if kind == "priest" else 0.75 if kind == "gambler" else 0.28),
 		"mood": 0.5, "trust": 0.0, "told": [], "room": -1, "fed": 1.0, "nights": 0, "tired": 0, "hurt": 0.0, "paid": false, "wear": Hideout.data().wear, "regular": -1}
+	if not reg.is_empty(): # the same person every time
+		g.name = reg.name
+		g.regular = int(reg.id)
+		g.money = int(d.money[0]) + (int(reg.id) * 37) % maxi(1, int(d.money[1]) - int(d.money[0]))
+		g.secret = d.secrets[int(reg.id) % (d.secrets as Array).size()]
+		if float(h.get("grudge", {}).get(str(reg.id), 0.0)) < 0.0:
+			g.nerve = minf(1.0, float(g.nerve) + 0.12)
+			g.mood = 0.3
 	n.set_meta("file", g)
 	return g
 

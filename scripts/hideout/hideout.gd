@@ -111,6 +111,8 @@ func _ready() -> void:
 	add_child(guests)
 	leads = Tips.new(self)
 	add_child(leads)
+	if m.roaming():
+		add_child(Regulars.new())
 	Newspaper.fresh()
 	Closet.dress(Game.world.player, m.roaming())
 	Arms.show_rack()
@@ -495,6 +497,7 @@ func sleep() -> void:
 		return
 	guests.next_night()
 	data().night_no = int(data().night_no) + 1
+	data().hour = Regulars.FROM
 	Closet.fade(0.30)
 	for q: String in Save.heat:
 		Save.heat[q] = maxf(0.0, float(Save.heat[q]) - 0.35)
