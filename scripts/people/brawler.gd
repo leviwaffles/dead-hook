@@ -159,7 +159,7 @@ func _pose(dt: float) -> void:
 	last_k = k
 	if guard:
 		goal.merge(GUARD, true)
-	var held := h.holds if Arms.HOLD.has(h.holds) else ""
+	var held := Arms.form(h.holds) if Arms.HOLD.has(Arms.form(h.holds)) else ""
 	if held != "": # both hands go where the weapon is
 		goal.R = Arms.HOLD[held][1 if guard else 0][0]
 		goal.S = Arms.HOLD[held][1 if guard else 0][1]
@@ -196,11 +196,11 @@ func _blend(a: Dictionary, b: Dictionary, u: float, dt: float) -> void:
 
 func _arms() -> void:
 	var turn := Basis(Vector3.UP, hurt.y * .6)
-	var held := h.holds if Arms.HOLD.has(h.holds) else ""
+	var held := Arms.form(h.holds) if Arms.HOLD.has(Arms.form(h.holds)) else ""
 	for s: String in ["L", "R"]:
 		if s == "R" and h.umbrella:
 			continue
-		if held != "" and s == "L" and Arms.LIST[held].has("two"):
+		if held != "" and s == "L" and Arms.LIST[h.holds].has("two"):
 			continue
 		var o := 1.0 if s == "R" else -1.0
 		var v: Vector3 = now[s]

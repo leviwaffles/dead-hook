@@ -55,6 +55,8 @@ var radio_i := -1
 var wheel_grip := 0.0
 var locked_input := false
 var body_yaw := 0.0
+var breath := 0.0           # something to eat or drink: running tires him less for a while
+var torch: Goods.Torch
 var numb := 0.0             # a drink takes the edge off for a while
 var haul: Haul              # someone over the shoulder
 var plates: Plates
@@ -162,6 +164,8 @@ func _physics_process(dt: float) -> void:
 	if Game.mode == Game.Mode.PAUSE:
 		return
 	since_hurt += dt
+	breath = maxf(0.0, breath - dt)
+	_reach_in(dt)
 	if since_hurt > 7.0 and state != State.DOWN and hp < 60.0:
 		hp = minf(60.0, hp + dt * 4.0)
 	arrest = maxf(0.0, arrest - dt * 0.35)
@@ -218,6 +222,21 @@ func _physics_process(dt: float) -> void:
 
 # ---------------------------------------------------------------- on foot
 
+## What is in the pockets, laid out. And the flashlight.
+var shut_for := 0.0                         # since the last page: the key that closed it does not open it again
+func _reach_in(dt: float) -> void:
+	shut_for = shut_for + dt if Game.playing() else 0.0
+	if not can_act() or state not in [State.FOOT, State.CAR]:
+		return
+	if state == State.FOOT and Input.is_action_just_pressed("lights") and Goods.has("torch"):
+		if torch == null:
+			torch = Goods.Torch.new(self)
+			add_child(torch)
+		torch.flip()
+	if Input.is_action_just_pressed("pocket") and shut_for > 0.2 and not (state == State.CAR and Input.is_action_just_pressed("horn")) and action == "" and not arms.wheel:
+		Goods.page()
+
+
 func _walk(dt: float) -> void:
 	var input := Vector2.ZERO
 	if can_act():
@@ -226,7 +245,7 @@ func _walk(dt: float) -> void:
 	var right := Vector3(-fwd.z, 0, fwd.x)
 	var wish := right * input.x - fwd * input.y
 	var sprinting := can_act() and Input.is_action_pressed("sprint") and input.y < -0.4 and stamina > 0.02 and not blocking and (haul.who == null or haul.lift >= 1.0)
-	stamina = clampf(stamina + dt * (-(0.11 if haul.who == null else 0.15) if sprinting else 0.16), 0.0, 1.0)
+	stamina = clampf(stamina + dt * (-(0.11 if haul.who == null else 0.11 if Goods.has("belt") else 0.15) * (0.8 if Goods.has("shoes") else 1.0) * (0.55 if breath > 0.0 else 1.0) if sprinting else 0.16), 0.0, 1.0)
 	var top := SPRINT if sprinting else (JOG if input.length() > 0.7 else WALK)
 	if blocking or action != "" or charge > 0.0:
 		top = minf(top, 1.5)
@@ -237,7 +256,7 @@ func _walk(dt: float) -> void:
 	if Wagon.mine and Wagon.mine.held:
 		top = minf(top, Wagon.mine.top())
 	if haul.who:
-		top = minf(top, 4.6 if sprinting else 3.0) # someone over the shoulder costs some speed, not all of it
+		top = minf(top, (5.1 if Goods.has("belt") else 4.6) if sprinting else 3.0) # someone over the shoulder costs some speed, not all of it
 	elif haul.thing:
 		top = minf(top, 5.2 if sprinting else 3.4)
 	if input.y > 0.3:
@@ -393,7 +412,8 @@ func _start_action(kind: String) -> void:
 	opening = 0.0
 	if kind != "shove":
 		if weapon != "" and weapon != "crowbar":
-			blow = weapon + "2" if chain > 0.0 and blow == weapon else weapon
+			var way_ := Arms.form(weapon)
+			blow = way_ + "2" if chain > 0.0 and blow == way_ else way_
 			chain = arms.stat("time") + 0.5
 		elif armed:
 			blow = "bar2" if chain > 0.0 and blow == "bar" and kind != "heavy" else "bar"
@@ -404,7 +424,7 @@ func _start_action(kind: String) -> void:
 			blow = _next_blow() if chain > 0.0 else "jab"
 			chain = 1.1
 		action_side = Brawler.HAND.get(blow, "R")
-		stamina = maxf(0.0, stamina - (0.24 if kind == "heavy" else arms.stat("tire") if weapon != "" else 0.05))
+		stamina = maxf(0.0, stamina - (0.24 if kind == "heavy" else arms.stat("tire") * (0.75 if Goods.has("grip") else 1.0) if weapon != "" else 0.05))
 	else:
 		blow = "shove"
 	if mark:
@@ -464,7 +484,7 @@ func _strike() -> void:
 		return
 	var power := 1.0 if stamina > 0.25 else 0.65
 	if action != "shove":
-		var hard := randf_range(15.0, 22.0) * power * (arms.power(action == "heavy") if weapon != "" else 1.0) * (2.3 if action == "heavy" else 1.0) * (2.0 if strong else 1.0)
+		var hard := randf_range(15.0, 22.0) * power * (arms.power(action == "heavy") if weapon != "" else 1.0) * (2.3 if action == "heavy" else 1.0) * (2.0 if strong else 1.0) * (1.0 if weapon != "" else 1.25 if Goods.has("boots") and blow in ["kick", "round", "knee"] else 1.12 if Goods.has("gloves") and blow not in ["kick", "round", "knee"] else 1.0)
 		var hits: Array[Npc] = [target]
 		if weapon == "chain": # everybody in front of him
 			for n in Game.world.crowd.npcs:
@@ -473,7 +493,7 @@ func _strike() -> void:
 					if to.length() < arms.stat("far") and to.normalized().dot(forward()) > 0.25:
 						hits.append(n)
 		for n in hits:
-			n.take_hit(hard, global_position, false, action == "heavy" or strong or weapon == "sledge", armed and weapon != "bat", blow)
+			n.take_hit(hard, global_position, false, action == "heavy" or strong or weapon == "sledge", armed and Arms.form(weapon) != "bat", blow)
 		if weapon != "" and weapon != "crowbar":
 			arms.landed(target.global_position + Vector3.UP * 1.3)
 		cam.shake(0.52 if action == "heavy" or strong else 0.26)
@@ -574,7 +594,7 @@ func take_hit(amount: float, from: Vector3, by: Npc = null) -> bool:
 func hurt(amount: float) -> void:
 	if state == State.DOWN or amount <= 0.0 or Game.mode != Game.Mode.PLAY:
 		return
-	hp -= amount * (0.8 if numb > 0.0 else 1.0)
+	hp -= amount * (0.8 if numb > 0.0 else 1.0) * Goods.soft()
 	since_hurt = 0.0
 	hurt_taken.emit(amount)
 	if hp <= 0.0:
@@ -670,7 +690,7 @@ func _break_in(dt: float) -> void:
 	var occupied := focus.driver != null
 	prompt = "Dragging the driver out" if occupied else "Forcing the lock"
 	var before := progress
-	progress += dt / (1.15 if occupied else (arms.stat("open") if weapon != "" else 2.3)) # the crowbar makes short work of a lock
+	progress += dt / (1.15 if occupied else minf(0.5 if Goods.has("picks") else 9.0, arms.stat("open") if weapon != "" else 2.3)) # the crowbar makes short work of a lock
 	if int(before * 5.0) != int(progress * 5.0):
 		Sfx.at("lock", focus.door_pos(break_side), -9.0, randf_range(0.85, 1.2), 3.0)
 		cam.shake(0.1)
@@ -830,8 +850,13 @@ func _drive(dt: float) -> void:
 	if car.hp <= 0.0 and absf(car.speed) < 2.0:
 		prompt = "The engine is dead. Get out"
 	if Input.is_action_just_pressed("horn"):
-		car.honk()
-		Game.world.crowd.startle(car.global_position, 9.0)
+		if car.kind == "tow" and Goods.has("horn"):
+			Sfx.at("horn", car.global_position, 1.0, 0.46, 16.0)
+			Sfx.at("horn", car.global_position, 0.0, 0.58, 16.0)
+			Game.world.crowd.startle(car.global_position, 20.0)
+		else:
+			car.honk()
+			Game.world.crowd.startle(car.global_position, 9.0)
 	if Input.is_action_just_pressed("camera"):
 		cam.toggle_view()
 	if Input.is_action_just_pressed("radio"):
@@ -984,7 +1009,7 @@ func _hands_on_foot(dt: float) -> void:
 		if weapon == "":
 			body.arm("R", Vector3(0.10, 1.43, -0.40), 1.0, {"fist": 0.45, "dir": Vector3(-0.3, 0.1, -1.0), "palm": Vector3(0, -1, 0), "pole": Vector3(1.0, -0.8, 0.2)})
 			return
-	if cam.outside() and Arms.HOLD.has(weapon) and haul.who == null and haul.thing == null:
+	if cam.outside() and Arms.HOLD.has(Arms.form(weapon)) and haul.who == null and haul.thing == null:
 		arms.carried(body, weapon, 0.0)
 		if not Arms.LIST[weapon].has("two"):
 			body.free_arm("L", dt * 3.0)

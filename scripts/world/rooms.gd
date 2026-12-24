@@ -30,7 +30,6 @@ const SAY := {
 	"dare": ["Say that again.", "You're standing on my night.", "Outside. No. Here. Here's fine."],
 	"cheer": ["Finally. Entertainment.", "Five on the tow guy!", "Mind the jukebox!"],
 }
-const FOOD := [["Coffee", 3, 10.0], ["Pie, today's", 6, 30.0], ["Eggs and hash", 12, 100.0]]
 var here := ""                             # the one that is furnished now
 var body: StaticBody3D
 var k: Kit
@@ -891,33 +890,34 @@ static func price(j: Junk) -> int:
 	return {"old_tyre": 5, "metal_trash_can": 5, "wooden_crate_01": 10, "part": 15}.get(j.id, 0)
 
 
+## Whatever is for sale and has no place of its own on a page opens on another one.
+func _more(words: String, page: Callable) -> Array:
+	return [words, page]
+
+
 func _page_diner() -> void:
-	var p := Game.world.player
-	var rows := []
-	for f: Array in FOOD:
-		rows.append(["%s. $%d" % [f[0], f[1]], (func() -> void:
-			Save.earn(-int(f[1]))
-			p.hp = minf(100.0, p.hp + float(f[2]))
-			p.stamina = 1.0
-			Sfx.ui("ui", -10.0, 0.9)
-			_page_diner()) if Save.cash >= int(f[1]) else null])
+	var rows := Goods.eat(["coffee", "cola", "shake", "soup", "pie", "cheese", "pancakes", "burger", "loaf", "eggs", "blue"], _page_diner)
+	rows.push_front(_more("Something to take along", _page_road))
+	Hideout.page("Blue Comet Diner", "%s. %d%% on your feet" % [Goods.purse(), roundi(Game.world.player.hp)], rows)
+
+
+func _page_road() -> void:
+	var rows := Goods.pocket(["thermos", "sub", "slice", "donuts", "candy", "gum"], _page_road)
 	if Hideout.owned() and Game.world.mission.roaming():
-		rows.append(["Six plates to go, for upstairs. $30", (func() -> void:
-			Save.earn(-30)
-			Hideout.data().food = mini(13, int(Hideout.data().food) + 6)
-			Save.keep()
-			_page_diner()) if Save.cash >= 30 and int(Hideout.data().food) < 13 else null])
-	Hideout.page("Blue Comet Diner", "$%s in your pocket. %d%% on your feet" % [Style.money(Save.cash), roundi(p.hp)], rows)
+		for q: Array in [["Six plates to go, for upstairs. $30", 6, 30], ["Twelve plates to go. $55", 12, 55]]:
+			rows.append([q[0], (func() -> void:
+				Save.earn(-int(q[2]))
+				Hideout.data().food = mini(13, int(Hideout.data().food) + int(q[1]))
+				Save.keep()
+				_page_road()) if Save.cash >= int(q[2]) and int(Hideout.data().food) < 13 else null])
+	rows.append(_more("Back to the counter", _page_diner))
+	Hideout.page("To go", Goods.pockets_sub(), rows)
 
 
 func _page_bar() -> void:
-	var p := Game.world.player
 	var d := Hideout.data()
-	var rows := [["Whiskey. $7", (func() -> void:
-		Save.earn(-7)
-		p.hp = minf(100.0, p.hp + 15.0)
-		p.numb = 40.0
-		_page_bar()) if Save.cash >= 7 else null]]
+	var rows := Goods.eat(["ginger", "beer", "whiskey", "boiler", "nuts", "egg", "chili"], _page_bar)
+	rows.append_array(Goods.pocket(["flask", "jerky"], _page_bar))
 	if Game.world.mission.roaming():
 		rows.append(["Buy the room a round. $40. People forget things", (func() -> void:
 			Save.earn(-40)
@@ -925,6 +925,13 @@ func _page_bar() -> void:
 			Closet.fade(0.15)
 			Save.keep()
 			_page_bar()) if Save.cash >= 40 else null])
+		if Hideout.owned() and not Hideout.lent:
+			rows.append(["Ask what he heard tonight. $60. It goes on the planning wall", (func() -> void:
+				Save.earn(-60)
+				var t := Tips.make({"secret": ["car", "stash", "stash", "crime"].pick_random(), "name": "the bartender"}, false)
+				Tips.pin(t)
+				Game.notice.emit("On the planning wall: %s" % t.text)
+				_page_bar()) if Save.cash >= 60 else null])
 		var seen := []
 		for s: Dictionary in Game.world.mission.crimes.spots:
 			if s.kind not in seen and seen.size() < 4 and Crimes.heat(s.kind) < 0.5:
@@ -943,13 +950,36 @@ func _page_pawn() -> void:
 			Save.keep()
 			_page_pawn()) if Save.cash >= cost and int(d[what]) < most else null])
 	buy.call("tarp", 1, 3, 35, "A blue tarp")
-	rows.append_array(Arms.for_sale(["knuckles", "iron", "bat", "chain", "sledge"], _page_pawn))
-	Hideout.page("Pawnshop", "$%s in your pocket. Carry something in and he'll make an offer" % Style.money(Save.cash), rows)
+	rows.append(_more("Things to swing", _page_swing))
+	rows.append(_more("For the truck", _page_truck))
+	if Hideout.owned() and Game.world.mission.roaming() and not Hideout.lent:
+		rows.append(_more("Furniture, for upstairs", _page_house))
+	rows.append_array(Goods.kit(["torch", "picks", "ties", "grip"], _page_pawn))
+	rows.append_array(Goods.pocket(["aid"], _page_pawn))
+	Hideout.page("Pawnshop", "%s. Carry something in and he'll make an offer" % Goods.purse(), rows)
+
+
+func _page_swing() -> void:
+	var rows := Arms.for_sale(["pan", "knuckles", "club", "hockey", "iron", "bat", "stick", "shovel", "wrench", "chain", "sledge", "metal"], _page_swing)
+	rows.append(_more("Back to the counter", _page_pawn))
+	Hideout.page("Things to swing", "%s. You carry three, and the rest waits in the weapons room" % Goods.purse(), rows)
+
+
+func _page_truck() -> void:
+	var rows := Goods.truck(_page_truck)
+	rows.append(_more("Back to the counter", _page_pawn))
+	Hideout.page("For the truck", "%s. It is on the truck before you are back" % Goods.purse(), rows)
+
+
+func _page_house() -> void:
+	var rows := Goods.house(_page_house)
+	rows.append(_more("Back to the counter", _page_pawn))
+	Hideout.page("Furniture", "%s. Two men carry it up and don't ask about the numbers" % Goods.purse(), rows)
 
 
 func _page_clothes() -> void:
 	var d := Hideout.data()
-	var rows := []
+	var rows := [_more("Shoes, gloves and what goes underneath", _page_wear)]
 	for q: String in Closet.OUTFITS:
 		if q in d.clothes:
 			continue
@@ -961,10 +991,32 @@ func _page_clothes() -> void:
 				Closet.dress(Game.world.player, true)
 			Save.keep()
 			_page_clothes()) if Save.cash >= int(o.price) else null])
-	if rows.is_empty():
+	if rows.size() == 1:
 		rows.append(["You own the store, more or less", null])
 	Hideout.page(LIST.clothes.name, "$%s in your pocket. What you buy, you wear out, and the rest hangs in the closet upstairs" % Style.money(Save.cash), rows)
 
 
+func _page_wear() -> void:
+	var rows := Goods.kit(["shoes", "boots", "gloves", "belt", "scarf", "padding", "pouch"], _page_wear)
+	rows.append(_more("Back to the clothes", _page_clothes))
+	Hideout.page("Shoes and the rest", "%s. Bought once, on you from then on, whatever you wear" % Goods.purse(), rows)
+
+
 func _page_guns() -> void:
-	Hideout.page("Wayne", "$%s in your pocket. Nothing here was ever here" % Style.money(Save.cash), Arms.for_sale(["revolver", "pump", "beanbag"], _page_guns))
+	var rows := [_more("The machine by the dryers", _page_machine)]
+	var dirt := Closet.burnt()
+	if dirt > 0.01 and Game.world.mission.roaming():
+		rows.append(["Wash what you have on. $4. Witnesses remember it half as well", (func() -> void:
+			Save.earn(-4)
+			Hideout.data().seen_in[Closet.wear()] = dirt * 0.5
+			Save.keep()
+			_page_guns()) if Save.cash >= 4 else null])
+	rows.append_array(Arms.for_sale(["revolver", "pump", "beanbag"], _page_guns))
+	rows.append_array(Goods.kit(["vest", "shells", "loader"], _page_guns))
+	Hideout.page("Wayne", "%s. Nothing here was ever here" % Goods.purse(), rows)
+
+
+func _page_machine() -> void:
+	var rows := Goods.pocket(["bandage", "aspirin", "chips", "candy", "soda", "gum"], _page_machine)
+	rows.append(_more("Back to Wayne", _page_guns))
+	Hideout.page("The machine", Goods.pockets_sub(), rows)

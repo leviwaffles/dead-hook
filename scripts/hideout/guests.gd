@@ -260,7 +260,7 @@ func _lying(dt: float) -> void:
 	var out: Array = Hideout.data().out
 	var changed := false
 	for n: Variant in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.guest or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.role == "cop":
+		if not is_instance_valid(n) or n.guest or n.state != Npc.S.DOWN or n.rising >= 0.0 or (n.role == "cop" and not n.tied):
 			continue
 		var at: Vector3 = n.lying_at()
 		var stays: bool = not n.lies_in is Vehicle and (not n.held or n.lies_in is Wagon) and n != Game.world.player.haul.who and Garage.holds(at)
@@ -904,6 +904,8 @@ func _leave() -> void:
 		if is_instance_valid(n):
 			n.keep = false
 			n.led = false
+			if n.state == Npc.S.DOWN: # left behind, for Danny to see to
+				n.mine = true
 			if n.state == Npc.S.WAIT and _stands(n):
 				Game.world.crowd.npcs.erase(n)
 				n.queue_free()

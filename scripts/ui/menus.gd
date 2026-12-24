@@ -75,6 +75,53 @@ func _focus(box: Container) -> void:
 		return
 
 
+## Where somebody is on a list that is about to be written out again: how far down, on which row, and what that row does.
+func _place(what: String) -> Dictionary:
+	if not is_instance_valid(page) or page.is_queued_for_deletion() or page.get_meta("what", "") != what:
+		return {}
+	var list: Container = page.get_meta("list")
+	var on := get_viewport().gui_get_focus_owner()
+	var row: Node = on
+	while row and row.get_parent() != list:
+		row = row.get_parent()
+	var s := list.get_parent() as ScrollContainer
+	return {"down": s.scroll_vertical if s else 0, "row": row.get_index() if row else -1, "word": (on as Button).text.get_slice(",", 0) if on is Button and row != on else ""}
+
+
+## Back to it. Next to what was done stands the next one like it, never something that gives a car away.
+func _return_to(box: Container, list: Container, was: Dictionary) -> void:
+	var best: Button = null
+	var gap := 1 << 20
+	for b: Button in list.find_children("*", "Button", true, false):
+		var row: Node = b
+		while row.get_parent() != list:
+			row = row.get_parent()
+		var fits: bool = b.text.begins_with(was.word) and was.word != "Give it up" if was.word != "" else row == b
+		var off := absi(row.get_index() - int(was.row)) * 2 + (1 if row.get_index() < int(was.row) else 0)
+		if fits and off < gap:
+			gap = off
+			best = b
+	if best == null:
+		var all := box.find_children("*", "Button", true, false)
+		best = all[-1] if not all.is_empty() else null
+	var s := list.get_parent() as ScrollContainer
+	if s:
+		s.follow_focus = false
+		s.modulate.a = 0.0 # not for the one frame in which it stands at the top
+	await get_tree().process_frame
+	if not is_instance_valid(box) or box.is_queued_for_deletion():
+		return
+	if best:
+		best.grab_focus()
+	if s:
+		s.scroll_vertical = int(was.down)
+		s.modulate.a = 1.0
+		await get_tree().process_frame
+		if is_instance_valid(s):
+			s.scroll_vertical = int(was.down)
+			s.follow_focus = true
+
+
 ## A list that may be longer than the screen. The mouse wheel, the keys and a gamepad all move it: it follows what is picked.
 func _scroll(box: Container, h: float) -> VBoxContainer:
 	var s := ScrollContainer.new()
@@ -256,6 +303,7 @@ func garage() -> void:
 
 func _garage_page() -> void:
 	var g := Game.world.mission.garage
+	var was := _place("garage")
 	var box := _new_page(0.78)
 	back_to = _resume
 	box.add_child(Style.label("Garage", 84, "Oswald"))
@@ -263,6 +311,8 @@ func _garage_page() -> void:
 	_gap(box, 14)
 	var outer := box
 	box = _scroll(outer, 720)
+	outer.set_meta("what", "garage")
+	outer.set_meta("list", box)
 	box.add_child(Style.label("Tow truck and workshop", 32, "BarlowCondBold", Style.SODIUM))
 	var house := Game.world.mission.house
 	if Game.world.mission.roaming() and not Hideout.data().own:
@@ -308,7 +358,10 @@ func _garage_page() -> void:
 			_garage_page(), 30))
 	_gap(outer, 18)
 	outer.add_child(Style.button("Close", _resume, 34))
-	_focus(outer)
+	if was.is_empty():
+		_focus(outer)
+	else:
+		_return_to(outer, box, was)
 
 
 ## A plain list of things to do or read, for everything upstairs, the shops and the people. A row without an action is only text.
@@ -318,6 +371,7 @@ func list_page(d: Dictionary) -> void:
 	if d.has("groups"):
 		_wall_page(d)
 		return
+	var was := _place("list " + str(d.title))
 	var box := _new_page(d.get("dark", 0.78))
 	back_to = _resume
 	box.add_child(Style.label(d.title, 84, "Oswald"))
@@ -328,6 +382,8 @@ func list_page(d: Dictionary) -> void:
 	_gap(box, 14)
 	var many: bool = d.rows.size() > 11
 	var list: Container = _scroll(box, 700) if many else box
+	box.set_meta("what", "list " + str(d.title))
+	box.set_meta("list", list)
 	for r: Array in d.rows:
 		if r[1] is Callable:
 			list.add_child(Style.button(r[0], r[1], 30))
@@ -343,7 +399,10 @@ func list_page(d: Dictionary) -> void:
 			if d.at in b.text:
 				_stay_on.call_deferred(b)
 				return
-	_focus(box)
+	if was.is_empty():
+		_focus(box)
+	else:
+		_return_to(box, list, was)
 
 
 ## A list that was rebuilt stays where it was.
@@ -670,7 +729,7 @@ func controls(back: Callable) -> void:
 	grid.add_theme_constant_override("h_separation", 48)
 	grid.add_theme_constant_override("v_separation", 0)
 	box.add_child(grid)
-	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Jump", "Space", "A"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Heavy hit", "Hold left mouse, let go", "Hold right trigger, let go"], ["Counter", "Block just before it lands, then punch", "Same"], ["Crowbar out or away (always on you)", "X", "D-pad down"], ["Use, break in, get in or out", "E", "Y"], ["Pick up people or trash, load, open trunks", "E", "Y"], ["Open or shut a door or trunk (point at its handle)", "Left mouse", "Right trigger"], ["Throw trash or people / close a trunk", "Left mouse / F", "Right trigger / X"], ["Free Roam: take a job, pay, sell a car", "F", "X"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Hard brake (add steering to drift)", "Space", "A"], ["Tow truck: hook a car, or drop it (even on the move)", "F", "X"], ["Headlights on or off", "L", "D-pad left"], ["City map", "M", "D-pad up"], ["Camera views (3 on foot, 6 in a car)", "1 to 6, or C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
+	for row: Array in [["", "Keyboard and mouse", "Gamepad"], ["Walk / steer", "W A S D", "Left stick"], ["Look", "Mouse", "Right stick"], ["Sprint", "Shift", "Left stick press"], ["Jump", "Space", "A"], ["Punch", "Left mouse", "Right trigger"], ["Block", "Right mouse", "Left trigger"], ["Shove", "F", "X"], ["Heavy hit", "Hold left mouse, let go", "Hold right trigger, let go"], ["Counter", "Block just before it lands, then punch", "Same"], ["Crowbar out or away (always on you)", "X", "D-pad down"], ["Use, break in, get in or out", "E", "Y"], ["Pick up people or trash, load, open trunks", "E", "Y"], ["Open or shut a door or trunk (point at its handle)", "Left mouse", "Right trigger"], ["Throw trash or people / close a trunk", "Left mouse / F", "Right trigger / X"], ["Free Roam: take a job, pay, sell a car", "F", "X"], ["Accelerate / brake", "W / S", "Right / left trigger"], ["Hard brake (add steering to drift)", "Space", "A"], ["Tow truck: hook a car, or drop it (even on the move)", "F", "X"], ["Headlights, or flashlight on foot", "L", "D-pad left"], ["Pockets: food, first aid", "G", "B (on foot)"], ["City map", "M", "D-pad up"], ["Camera views (3 on foot, 6 in a car)", "1 to 6, or C", "View"], ["Look behind", "Q", "Right stick press"], ["Horn / radio", "H / R", "B / D-pad right"], ["Pause", "Esc", "Menu"]]:
 		for i in 3:
 			grid.add_child(Style.label(row[i], 28, "BarlowCondBold" if i > 0 and row[0] != "" else "BarlowCond", Style.DIM if i == 0 or row[0] == "" else Style.PALE))
 	_gap(box, 26)

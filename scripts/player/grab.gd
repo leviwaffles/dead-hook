@@ -151,7 +151,7 @@ func _wrestle(dt: float) -> bool:
 			age = 0.0
 		return true
 	var before := part
-	part += dt / TIE
+	part += dt / (TIE * (0.6 if Goods.has("ties") else 1.0))
 	p.prompt = "Tying them up"
 	if int(before * 7.0) != int(part * 7.0):
 		Sfx.at("lock", who.eye() + Vector3.DOWN * 0.6, -13.0, randf_range(0.6, 0.8), 3.0)
@@ -357,7 +357,7 @@ func _knot(dt: float) -> bool:
 			p.haul.pick(n)
 		return true
 	if age > 0.3:
-		part += dt / TIE
+		part += dt / (TIE * (0.6 if Goods.has("ties") else 1.0))
 		p.velocity = Vector3.ZERO
 	if part >= 1.0:
 		var n := who
