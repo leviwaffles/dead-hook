@@ -213,6 +213,13 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **Jumping** is about 0.8 m high. It doesn't work with somebody over the shoulder, with the wagon in hand, or in the middle of a punch.
 - **The rain pipe** on the front is placed clear of the garage door by hand. Its place was random, and the lower house moved it in front of the door.
 
+### 3.1.2
+
+- **Upstairs is one loop**: the far end of the passage with the rooms opens to the hall, the stair to the roof lies open beside it, and the office has a second way out. The eight front rooms are 22 cm narrower to make space for the passage.
+- **Every corner has a use**: a reading chair, a bench and coats by the stairs, a pool table, a punching bag and weights, a cola machine. These are there from the start, for free, and are only to look at.
+- **Walls** are painted, over wood up to about a meter, instead of crumbling plaster and brick. Each paint job now has a color for the paint and one for the wood. Real lamps hang there from the start; the Lights upgrade makes them brighter.
+- **Lifting somebody** no longer stalls next to a door.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.

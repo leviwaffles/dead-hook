@@ -176,6 +176,7 @@ func _physics_process(dt: float) -> void:
 			_walk(dt)
 			if click_used and not Input.is_action_pressed("punch"):
 				click_used = false
+			haul.rise(dt)
 			var clicked := handles.run()
 			if haul.who == null and haul.thing == null and not clicked and grab.stage == "" and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")):
 				_fight(dt)

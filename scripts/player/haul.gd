@@ -29,6 +29,12 @@ func _init(player: Player) -> void:
 	process_priority = 3 # after the player and the camera
 
 
+## Up onto the shoulder, also beside a door that asks to be opened.
+func rise(dt: float) -> void:
+	if is_instance_valid(who):
+		lift = minf(1.0, lift + dt / 0.6)
+
+
 ## Called while on foot. Sets the prompt and acts on the key; true when it has the player's attention instead of a car door.
 func run(dt: float) -> bool:
 	shuts = false
@@ -37,7 +43,6 @@ func run(dt: float) -> bool:
 		if not is_instance_valid(who):
 			who = null
 			return false
-		lift = minf(1.0, lift + dt / 0.6)
 		if not p.can_act():
 			return true
 		var to := _spot()

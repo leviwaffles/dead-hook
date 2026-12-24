@@ -20,7 +20,9 @@ const FIX := {                             # what can be paid for, one level aft
 	"lounge": {"name": "Lounge", "what": "a couch, then a television", "cost": 300, "most": 2},
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 }
-const PAINTS := [[Color(0.44, 0.45, 0.43), Color(0.50, 0.50, 0.45)], [Color(0.30, 0.42, 0.40), Color(0.52, 0.56, 0.48)], [Color(0.46, 0.36, 0.26), Color(0.60, 0.50, 0.36)], [Color(0.44, 0.44, 0.45), Color(0.56, 0.55, 0.53)]]
+const PAINTS := [ # downstairs, the front rooms, the passages, the wood
+	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
+	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
 const FRESH := {"own": false, "barred": false, "wagon": [], "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
 	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0}
 const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
@@ -145,8 +147,10 @@ func _exit_tree() -> void:
 func _look_of_it() -> void:
 	var c: Array = PAINTS[fixed("paint")]
 	for i in w.paint.size():
-		w.paint[i].set_shader_parameter("tint", c[0] if i < 2 else c[1])
-		w.paint[i].set_shader_parameter("grime", 0.9 if fixed("paint") == 0 else 0.35)
+		w.paint[i].set_shader_parameter("tint", c[0] if i < 2 else c[i - 1])
+		w.paint[i].set_shader_parameter("grime", (0.9 if i < 2 else 0.3) if fixed("paint") == 0 else 0.35 if i < 2 else 0.1)
+	for q in w.panels:
+		q.set_shader_parameter("tint", c[3])
 	for f in w.floors:
 		f.set_shader_parameter("expose", 0.0)
 	w.blind(owned() and fixed("lights") > 0)

@@ -101,15 +101,15 @@ static func wood(c := Color(0.36, 0.25, 0.16)) -> Material:
 
 
 static func cloth(c: Color) -> Material:
-	return Mat.surf("fabric", 0.8, c, {"expose": 0.0, "grime": 0.4})
+	return Mat.surf("denim", 1.2, c * 1.8, {"expose": 0.0, "grime": 0.25, "desat": 1.0})
 
 
 static func iron(c := Color(0.20, 0.21, 0.22)) -> Material:
-	return Mat.surf("paintedMetal", 1.2, c, {"expose": 0.0, "desat": 0.6})
+	return Mat.surf("concrete", 2.5, c * 1.25, {"expose": 0.0, "even": 0.85, "metal": 0.2, "normal_power": 0.06, "rough_mul": 0.6, "grime": 0.15, "desat": 1.0})
 
 
 static func paper(c := Color(0.72, 0.68, 0.58)) -> Material:
-	return Mat.surf("plaster", 1.0, c, {"expose": 0.0, "grime": 0.3})
+	return Mat.surf("concrete", 1.5, c, {"expose": 0.0, "even": 0.7, "grime": 0.2, "normal_power": 0.15, "desat": 1.0})
 
 
 func table(u: float, v: float, w: float, d: float, h: float, m: Material) -> void:
@@ -145,6 +145,61 @@ func bed(u: float, v: float, w: float, d: float, blanket: Color, frame := true) 
 	block(u, v, w, d, 0.0, h + 0.18)
 
 
+## A couch or an easy chair. Its back is to the yard, or away from it when turned.
+func sofa(u: float, v: float, w: float, c: Color, turned := false) -> void:
+	var m := Mat.surf("leather", 0.9, c * 1.5, {"expose": 0.0, "grime": 0.2, "desat": 0.8})
+	var d := 0.88
+	b(m, u, v, w, d, 0.06, 0.24, false, 0.04)
+	b(m, u, v + (d - 0.24 if turned else 0.0), w, 0.24, 0.10, 0.76, false, 0.09)
+	for q: float in [u, u + w - 0.18]:
+		b(m, q, v, 0.18, d, 0.06, 0.54, false, 0.07)
+	var n := maxi(1, roundi((w - 0.36) / 0.75))
+	var one := (w - 0.36) / n
+	for i in n:
+		b(m, u + 0.18 + i * one, v + (0.02 if turned else 0.22), one - 0.01, 0.64, 0.28, 0.17, false, 0.06)
+	block(u, v, w, d, 0.0, 0.5)
+
+
+static var photos := {}
+
+
+static func photo(t: String) -> Material:
+	if not photos.has(t):
+		var m := StandardMaterial3D.new()
+		m.albedo_texture = Mat.tex(t + "_c")
+		m.albedo_color = Color(0.55, 0.52, 0.46)
+		m.roughness = 0.8
+		photos[t] = m
+	return photos[t]
+
+
+## A framed picture on a wall. way: 0 is seen from the back of the house, 1 from the yard side, 2 from the west, 3 from the east.
+func pic(t: String, uv: Rect2, u: float, v: float, w: float, h0: float, h: float, way: int, frame := 0.05) -> void:
+	var m := wood(Color(0.20, 0.13, 0.08))
+	if way < 2:
+		var out := 1.0 if way == 0 else -1.0
+		b(m, u - frame, v if way == 0 else v - 0.03, w + frame * 2.0, 0.03, h0 - frame, h + frame * 2.0, false, 0.006)
+		var x0 := u + w if way == 0 else u
+		var x1 := u if way == 0 else u + w
+		var z := v + out * 0.032
+		k.quad(photo(t), Warehouse.loc(x0, z, y + h0), Warehouse.loc(x1, z, y + h0), Warehouse.loc(x1, z, y + h0 + h), Warehouse.loc(x0, z, y + h0 + h), Color.WHITE, uv)
+	else:
+		var out := 1.0 if way == 2 else -1.0
+		b(m, u if way == 2 else u - 0.03, v - frame, 0.03, w + frame * 2.0, h0 - frame, h + frame * 2.0, false, 0.006)
+		var z0 := v if way == 2 else v + w
+		var z1 := v + w if way == 2 else v
+		var x := u + out * 0.032
+		k.quad(photo(t), Warehouse.loc(x, z0, y + h0), Warehouse.loc(x, z1, y + h0), Warehouse.loc(x, z1, y + h0 + h), Warehouse.loc(x, z0, y + h0 + h), Color.WHITE, uv)
+
+
+## A lamp on a stand, for a corner somebody sits in.
+func stand_lamp(u: float, v: float, e := 2.2) -> void:
+	k.lathe(iron(Color(0.10, 0.09, 0.08)), Warehouse.loc(u, v, y), PackedVector2Array([Vector2(0.15, 0.0), Vector2(0.14, 0.025), Vector2(0.0, 0.04)]), 16)
+	rod(iron(Color(0.10, 0.09, 0.08)), Vector3(u, v, 0.0), Vector3(u, v, 1.42), 0.014)
+	k.lathe(Mat.emissive(Color(0.95, 0.62, 0.32), 1.3), Warehouse.loc(u, v, y + 1.32), PackedVector2Array([Vector2(0.21, 0.0), Vector2(0.13, 0.27)]), 18)
+	light(u, v, 1.45, Color(1.0, 0.72, 0.42), e, 4.2)
+
+
 func bulb(u: float, v: float, top_: float, e: float, far := 6.5, c := Color(1.0, 0.72, 0.42)) -> void:
 	rod(iron(Color(0.03, 0.03, 0.03)), Vector3(u, v, top_), Vector3(u, v, top_ - 0.75), 0.008, 5)
 	k.lathe(Mat.emissive(c, 9.0), Warehouse.loc(u, v, y + top_ - 0.88), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.032, 0.02), Vector2(0.038, 0.05), Vector2(0.018, 0.10), Vector2(0.0, 0.13)]), 10)
@@ -161,7 +216,7 @@ func shade(u: float, v: float, top_: float, e: float, far: float, c := Color(1.0
 # ---------------------------------------------------------------- putting it all up
 
 func all() -> void:
-	for n: String in ["lights", "ground", "shelves", "office", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart"]:
+	for n: String in ["lights", "ground", "shelves", "office", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart", "corners"]:
 		put(n)
 
 
@@ -178,28 +233,18 @@ func _lights() -> void:
 	var n := lv("lights")
 	_open("lights", true)
 	var tube := Mat.emissive(Color(1.0, 0.86, 0.66), 5.5)
-	# upstairs
-	if n == 0:
-		bulb(10.0, 2.6, 3.4, 2.6, 8.0)
-		bulb(12.6, 11.8, 3.4, 1.9, 8.0)
-		bulb(6.0, 19.0, 3.4, 1.6, 7.0)
-		bulb(17.0, 19.0, 3.4, 1.9, 8.0)
-		bulb(5.0, 7.4, 3.4, 1.7, 5.5)
-		bulb(3.4, 2.6, 3.4, 1.7, 6.5)
-	else:
-		shade(5.0, 2.4, 3.4, 3.0 + n * 0.5, 7.5)
-		shade(12.0, 2.4, 3.4, 3.0 + n * 0.5, 7.5)
-		shade(17.6, 2.4, 3.4, 2.6 + n * 0.5, 7.0)
-		for u: float in [5.0, 13.6, 22.6]:
-			shade(u, 11.8, 3.4, 2.2 + n * 0.4, 7.0, Color(0.95, 0.90, 0.72))
-		for u: float in [4.6, 12.0, 19.4, 25.6]:
-			shade(u, 19.0, 3.4, 2.0 + n * 0.4, 6.5, Color(0.90, 0.92, 0.76))
-	bulb(24.4, 9.0, 3.4, 1.4, 5.0)
+	# upstairs: the front, the office, the hall behind it, the rooms, Nick's stair
+	var e := 7.0 + n * 0.9
+	var warm := Color(1.0, 0.84, 0.62)
+	for q: Vector3 in [Vector3(3.4, 2.5, 1.0), Vector3(9.8, 2.5, 1.0), Vector3(16.6, 2.5, 1.0), Vector3(4.6, 7.9, 0.85), Vector3(4.6, 11.8, 0.8), Vector3(11.4, 11.8, 0.85), Vector3(24.0, 10.4, 0.9)]:
+		shade(q.x, q.y, 3.4, e * q.z, 7.5, warm)
+	for u: float in [1.3, 8.0, 14.6, 21.2, 26.8]:
+		shade(u, 19.1, 3.4, e * 0.72, 6.5, Color(1.0, 0.88, 0.70))
+	shade(26.8, 14.6, 3.4, e * 0.4, 4.5, warm)
+	shade(1.2, 14.8, 3.4, e * 0.5, 5.0, warm)
 	if n > 1: # small warm lamps where people sit
-		for q: Vector2 in [Vector2(18.9, 0.8), Vector2(2.6, 9.3)]:
-			k.lathe(cloth(Color(0.60, 0.42, 0.22)), Warehouse.loc(q.x, q.y, y + 1.25), PackedVector2Array([Vector2(0.20, 0.0), Vector2(0.13, 0.26)]), 16)
-			rod(iron(), Vector3(q.x, q.y, 0.0), Vector3(q.x, q.y, 1.4), 0.014)
-			light(q.x, q.y, 1.45, Color(1.0, 0.70, 0.40), 1.6, 3.6)
+		stand_lamp(7.75, 0.75, 1.6)
+		stand_lamp(4.85, 13.1, 1.6)
 	bulb(-3.6, 19.0, 2.5, 1.3, 6.0)
 	bulb(-10.0, 18.4, 2.95, 1.6, 6.0)
 	_shut()
@@ -283,34 +328,34 @@ func _office() -> void:
 	b(iron(Color(0.05, 0.06, 0.07)), 2.32, 8.985, 0.61, 0.02, 0.10, 0.76)
 	# newspapers on the desk
 	b(paper(), 4.75, 7.4, 0.38, 0.52, 0.78, 0.012 + 0.006 * mini(10, Hideout.data().papers.size()))
-	if n > 0:
-		b(cloth(Color(0.20, 0.05, 0.05)), 3.1, 6.1, 4.0, 3.0, 0.0, 0.012)
+	pic("citymap", Rect2(0.0, 0.0, 0.5, 0.5), 2.16, 6.75, 1.65, 1.35, 1.0, 2)
+	if true:
 		b(iron(Color(0.13, 0.24, 0.17)), 4.80, 8.05, 0.16, 0.26, 0.78, 0.02)
 		k.lathe(Mat.emissive(Color(0.30, 0.85, 0.45), 1.6), Warehouse.loc(4.9, 8.18, y + 1.05), PackedVector2Array([Vector2(0.14, 0.0), Vector2(0.10, 0.08), Vector2(0.0, 0.10)]), 14)
 		rod(Props.steel(Color(0.6, 0.45, 0.2)), Vector3(4.9, 8.18, 0.80), Vector3(4.9, 8.18, 1.10), 0.012)
 		light(5.0, 8.1, 1.25, Color(1.0, 0.80, 0.48), 1.8, 4.2)
-		b(iron(Color(0.22, 0.26, 0.24)), 2.25, 5.2, 0.5, 1.3, 0.0, 1.32, true)
+		b(iron(Color(0.22, 0.26, 0.24)), 2.17, 5.02, 0.5, 1.3, 0.0, 1.32, true)
 		for i in 3:
-			b(Props.steel(), 2.76, 5.35 + i * 0.42, 0.02, 0.18, 1.08, 0.03)
+			b(Props.steel(), 2.67, 5.15 + i * 0.42, 0.02, 0.18, 1.08, 0.03)
+	if n > 0:
+		b(cloth(Color(0.20, 0.05, 0.05)), 3.1, 6.1, 3.2, 3.2, 0.0, 0.012)
+		b(cloth(Color(0.30, 0.22, 0.12)), 3.2, 6.2, 3.0, 3.0, 0.0, 0.014)
+		b(cloth(Color(0.20, 0.05, 0.05)), 3.3, 6.3, 2.8, 2.8, 0.0, 0.016)
 	if n > 1:
-		b(cloth(Color(0.16, 0.08, 0.05)), 5.4, 5.05, 0.8, 0.8, 0.0, 0.42, true, 0.08)
-		b(cloth(Color(0.16, 0.08, 0.05)), 5.4, 5.05, 0.8, 0.22, 0.40, 0.45, false, 0.08)
-		b(wood(Color(0.24, 0.14, 0.08)), 3.0, 9.5, 1.7, 0.3, 1.25, 0.04)
+		sofa(4.6, 5.0, 1.0, Color(0.16, 0.08, 0.05))
+		b(wood(Color(0.24, 0.14, 0.08)), 3.0, 9.54, 1.7, 0.3, 1.45, 0.04)
 		for i in 9:
-			b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.12, 0.20, 0.10), Color(0.35, 0.28, 0.12)][i % 4]), 3.1 + i * 0.12, 9.55, 0.09, 0.2, 1.29, 0.24 + 0.03 * (i % 3))
+			b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.12, 0.20, 0.10), Color(0.35, 0.28, 0.12)][i % 4]), 3.1 + i * 0.12, 9.58, 0.09, 0.2, 1.49, 0.24 + 0.03 * (i % 3))
 
 
 func _wall() -> void:
 	_open("wall", true)
-	var cork := Mat.surf("fabric", 0.5, Color(0.42, 0.28, 0.16), {"expose": 0.0, "grime": 0.6})
+	var cork := Mat.surf("concrete", 0.6, Color(0.50, 0.33, 0.18), {"expose": 0.0, "grime": 0.3, "desat": 1.0})
 	b(wood(Color(0.24, 0.16, 0.10)), 0.33, 0.75, 0.05, 3.1, 0.85, 1.75)
 	b(cork, 0.36, 0.82, 0.03, 2.96, 0.92, 1.61)
 	# the map in the middle, with streets on it
-	b(paper(Color(0.60, 0.62, 0.56)), 0.392, 1.55, 0.006, 1.5, 1.15, 1.15)
-	var ink := iron(Color(0.22, 0.24, 0.26))
-	for i in 8:
-		b(ink, 0.399, 1.60 + i * 0.19, 0.002, 0.008, 1.18, 1.09, false, 0.0005)
-		b(ink, 0.399, 1.58, 0.002, 1.44, 1.22 + i * 0.13, 0.006, false, 0.0005)
+	b(paper(), 0.392, 1.50, 0.004, 1.6, 1.12, 1.06)
+	k.quad(photo("citymap"), Warehouse.loc(0.398, 1.54, y + 1.15), Warehouse.loc(0.398, 3.06, y + 1.15), Warehouse.loc(0.398, 3.06, y + 2.15), Warehouse.loc(0.398, 1.54, y + 2.15))
 	var tips: Array = Hideout.data().tips
 	var red := Mat.surf("fabric", 0.4, Color(0.55, 0.03, 0.03), {"expose": 0.0, "grime": 0.0})
 	var last := Vector3.ZERO
@@ -346,7 +391,7 @@ func _count() -> void:
 	_open("count", true)
 	table(12.2, 0.42, 1.9, 1.0, 0.76, iron(Color(0.20, 0.23, 0.21)))
 	b(iron(Color(0.10, 0.10, 0.11)), 13.7, 0.97, 0.32, 0.34, 0.76, 0.20, false, 0.02)
-	var green := Mat.surf("fabric", 0.35, Color(0.22, 0.32, 0.20), {"expose": 0.0, "grime": 0.3})
+	var green := paper(Color(0.30, 0.44, 0.28))
 	var band := paper(Color(0.70, 0.66, 0.52))
 	var n := clampi(int((Save.cash + int(Hideout.data().safe)) / 250.0), 0, 96)
 	root.set_meta("n", n)
@@ -361,7 +406,7 @@ func _count() -> void:
 func _kitchen() -> void:
 	_open("kitchen", true)
 	var n := lv("kitchen")
-	var front := iron(Color(0.36, 0.36, 0.30) if n == 0 else Color(0.30, 0.42, 0.38))
+	var front := iron(Color(0.62, 0.58, 0.46) if n == 0 else Color(0.40, 0.56, 0.50))
 	b(front, 14.8, 4.35, 0.8, 0.62, 0.0, 0.88, true)
 	b(Props.steel(), 14.8, 4.35, 0.8, 0.62, 0.88, 0.03)
 	for q: Vector2 in [Vector2(15.0, 4.55), Vector2(15.4, 4.55), Vector2(15.0, 4.80), Vector2(15.4, 4.80)]:
@@ -369,6 +414,11 @@ func _kitchen() -> void:
 	k.lathe(Props.steel(), Warehouse.loc(15.0, 4.55, y + 0.93), PackedVector2Array([Vector2(0.09, 0.0), Vector2(0.10, 0.14), Vector2(0.095, 0.14), Vector2(0.085, 0.02), Vector2(0.0, 0.02)]), 16)
 	b(front, 15.65, 4.35, 0.62, 0.62, 0.0, 1.45 if n == 0 else 1.75, true, 0.04) # the refrigerator
 	b(Props.steel(), 15.72, 4.33, 0.03, 0.03, 0.85, 0.35)
+	if n == 0:
+		b(front, 16.35, 4.35, 1.2, 0.62, 0.0, 0.86, true)
+		b(wood(Color(0.42, 0.30, 0.18)), 16.32, 4.32, 1.26, 0.66, 0.86, 0.04)
+		b(Props.steel(), 16.7, 4.45, 0.5, 0.42, 0.88, 0.03)
+		rod(Props.steel(), Vector3(16.95, 4.85, 0.90), Vector3(16.95, 4.70, 1.18), 0.012)
 	if n > 0:
 		b(front, 16.35, 4.35, 2.2, 0.62, 0.0, 0.86, true)
 		b(wood(Color(0.42, 0.30, 0.18)), 16.32, 4.32, 2.26, 0.66, 0.86, 0.04)
@@ -390,7 +440,7 @@ func _kitchen() -> void:
 func _bedroom() -> void:
 	_open("bedroom", true)
 	var n := lv("bedroom")
-	bed(25.9, 3.9, 1.5 if n > 0 else 1.0, 2.1, Color(0.10, 0.13, 0.20) if n > 0 else Color(0.22, 0.20, 0.15), n > 0)
+	bed(25.9, 3.9, 1.5 if n > 0 else 1.0, 2.1, Color(0.10, 0.13, 0.20) if n > 0 else Color(0.24, 0.28, 0.22))
 	# the closet
 	var wd := wood(Color(0.27, 0.18, 0.11))
 	b(wd, 20.6, 0.45, 0.62, 1.7, 0.0, 2.05, true)
@@ -398,15 +448,15 @@ func _bedroom() -> void:
 		b(wd, 21.22, v, 0.03, 0.78, 0.08, 1.88)
 	b(Props.steel(), 21.25, 1.24, 0.02, 0.02, 0.95, 0.18)
 	b(Props.steel(), 21.25, 1.35, 0.02, 0.02, 0.95, 0.18)
-	bulb(24.0, 3.2, 3.4, 1.7, 6.0)
+	shade(24.0, 2.5, 3.4, 6.5, 7.0, Color(1.0, 0.80, 0.56))
+	pic("prints", Rect2(0.312, 0.44, 0.156, 0.31), 24.0, 6.26, 0.62, 1.25, 1.2, 1)
 	if n > 0:
 		table(25.2, 5.3, 0.5, 0.5, 0.52, wd)
 		k.lathe(cloth(Color(0.56, 0.40, 0.22)), Warehouse.loc(25.45, 5.55, y + 0.78), PackedVector2Array([Vector2(0.15, 0.0), Vector2(0.10, 0.18)]), 14)
 		light(25.45, 5.45, 1.0, Color(1.0, 0.66, 0.36), 1.4, 3.6)
 		b(cloth(Color(0.10, 0.12, 0.16)), 23.2, 2.6, 2.4, 2.6, 0.0, 0.012)
 	if n > 1:
-		b(cloth(Color(0.14, 0.18, 0.15)), 22.4, 5.3, 0.85, 0.8, 0.0, 0.44, true, 0.09)
-		b(cloth(Color(0.14, 0.18, 0.15)), 22.4, 5.9, 0.85, 0.22, 0.4, 0.5, false, 0.09)
+		sofa(22.2, 5.35, 1.0, Color(0.14, 0.18, 0.15), true)
 		b(wd, 26.9, 0.5, 0.7, 1.4, 0.0, 0.72, true)
 		model("boombox", 27.2, 1.2, 0.72, -PI * 0.5)
 
@@ -414,22 +464,91 @@ func _bedroom() -> void:
 func _lounge() -> void:
 	_open("lounge", true)
 	var n := lv("lounge")
-	if n == 0:
-		b(cloth(Color(0.17, 0.14, 0.10)), 4.2, 0.42, 1.9, 0.75, 0.0, 0.36, true, 0.06)
-		model("plastic_crate_01", 5.1, 2.0, 0.0, 0.3)
-		return
-	var c := cloth(Color(0.20, 0.09, 0.05))
-	b(cloth(Color(0.12, 0.10, 0.09)), 3.3, 0.5, 4.0, 2.9, 0.0, 0.012)
-	b(c, 3.9, 0.42, 2.4, 0.9, 0.0, 0.42, true, 0.08)
-	b(c, 3.9, 0.42, 2.4, 0.25, 0.4, 0.48, false, 0.09)
-	for u: float in [3.8, 6.12]:
-		b(c, u, 0.42, 0.24, 0.9, 0.0, 0.62, false, 0.08)
-	table(4.4, 1.9, 1.3, 0.6, 0.42, wood())
+	b(cloth(Color(0.26, 0.10, 0.07) if n > 0 else Color(0.20, 0.17, 0.12)), 3.3, 0.9, 3.8, 2.6, 0.0, 0.012)
+	if n > 0:
+		b(cloth(Color(0.36, 0.27, 0.15)), 3.45, 1.05, 3.5, 2.3, 0.0, 0.014)
+		b(cloth(Color(0.26, 0.10, 0.07)), 3.55, 1.15, 3.3, 2.1, 0.0, 0.016)
+	sofa(3.9 if n > 0 else 4.1, 0.42, 2.6 if n > 0 else 2.0, Color(0.20, 0.09, 0.05) if n > 0 else Color(0.17, 0.20, 0.13))
+	table(4.5, 1.75, 1.3, 0.6, 0.42, wood())
+	b(paper(), 4.8, 1.95, 0.22, 0.28, 0.42, 0.012)
 	if n > 1:
 		b(wood(Color(0.20, 0.13, 0.08)), 4.2, 4.2, 1.7, 0.45, 0.0, 0.55, true)
 		b(iron(Color(0.05, 0.05, 0.055)), 4.6, 4.22, 0.85, 0.42, 0.55, 0.62, false, 0.03)
-		k.quad(Mat.emissive(Color(0.35, 0.48, 0.70), 1.7), Warehouse.loc(5.36, 4.215, y + 0.66), Warehouse.loc(4.68, 4.215, y + 0.66), Warehouse.loc(4.68, 4.215, y + 1.10), Warehouse.loc(5.36, 4.215, y + 1.10))
+		k.quad(Mat.emissive(Color(0.35, 0.48, 0.70), 1.7), Warehouse.loc(4.68, 4.215, y + 0.66), Warehouse.loc(5.36, 4.215, y + 0.66), Warehouse.loc(5.36, 4.215, y + 1.10), Warehouse.loc(4.68, 4.215, y + 1.10))
 		light(5.0, 3.7, 0.95, Color(0.45, 0.58, 0.90), 1.0, 3.4)
+
+
+## What the corners are for: somewhere to read, a bench by the stairs, a pool table in the hall, a place to train, something cold to drink.
+func _corners() -> void:
+	_open("corners", true)
+	var wd := wood(Color(0.32, 0.20, 0.12))
+	# by the last window of the front room
+	b(cloth(Color(0.16, 0.22, 0.24)), 18.3, 0.6, 1.9, 1.9, 0.0, 0.012)
+	sofa(18.6, 0.42, 1.0, Color(0.26, 0.13, 0.07))
+	stand_lamp(20.0, 0.70)
+	b(wd, 20.0, 1.45, 0.34, 1.5, 0.0, 1.05, true)
+	for i in 14:
+		b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.12, 0.20, 0.10), Color(0.35, 0.28, 0.12)][(i * 3 + i / 4) % 4]), 20.05, 1.55 + i * 0.075, 0.22, 0.06, 1.05, 0.20 + 0.025 * (i % 3), false, 0.004)
+	pic("prints", Rect2(0.0, 0.44, 0.156, 0.19), 20.33, 1.85, 0.62, 1.55, 0.75, 3)
+	# where the stairs come up: a bench and coats
+	b(wd, 2.6, 12.90, 1.8, 0.40, 0.42, 0.05)
+	for u: float in [2.7, 4.2]:
+		b(wd, u, 12.94, 0.07, 0.32, 0.0, 0.42)
+	block(2.6, 12.90, 1.8, 0.40, 0.0, 0.47)
+	b(wd, 2.6, 13.35, 1.8, 0.03, 1.62, 0.12)
+	for i in 5:
+		rod(Props.steel(), Vector3(2.8 + i * 0.35, 13.35, 1.68), Vector3(2.8 + i * 0.35, 13.27, 1.70), 0.010, 5)
+	for q: Array in [[2.70, Color(0.10, 0.11, 0.13)], [3.40, Color(0.24, 0.16, 0.08)]]:
+		b(cloth(q[1]), q[0], 13.20, 0.34, 0.14, 0.80, 0.88, false, 0.06)
+	# the pool table
+	var c := Rect2(16.5, 11.05, 2.5, 1.4)
+	b(wd, c.position.x, c.position.y, c.size.x, c.size.y, 0.62, 0.20, false, 0.03)
+	b(cloth(Color(0.05, 0.22, 0.13)), c.position.x + 0.12, c.position.y + 0.12, c.size.x - 0.24, c.size.y - 0.24, 0.79, 0.034, false, 0.002)
+	for q: Vector2 in [Vector2(0.10, 0.10), Vector2(c.size.x - 0.26, 0.10), Vector2(0.10, c.size.y - 0.26), Vector2(c.size.x - 0.26, c.size.y - 0.26)]:
+		b(wd, c.position.x + q.x, c.position.y + q.y, 0.16, 0.16, 0.0, 0.62)
+	for i in 6:
+		k.lathe(iron(Color(0.01, 0.01, 0.01)), Warehouse.loc(c.position.x + 0.13 + (i % 3) * (c.size.x * 0.5 - 0.13), c.position.y + (0.13 if i < 3 else c.size.y - 0.13), y + 0.822), PackedVector2Array([Vector2(0.062, 0.0), Vector2(0.0, 0.004)]), 14)
+	var balls := [Color(0.75, 0.55, 0.05), Color(0.05, 0.12, 0.50), Color(0.60, 0.04, 0.03), Color(0.02, 0.02, 0.02), Color(0.80, 0.78, 0.70), Color(0.03, 0.25, 0.10), Color(0.65, 0.22, 0.02)]
+	for i in balls.size():
+		var at_ := Vector2(c.position.x + 0.45 + fmod(i * 0.67, 1.6), c.position.y + 0.32 + fmod(i * 0.41, 0.78))
+		k.lathe(Mat.surf("tiles", 0.5, balls[i], {"expose": 0.0, "normal_power": 0.0, "grime": 0.0}), Warehouse.loc(at_.x, at_.y, y + 0.824), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.022, 0.006), Vector2(0.030, 0.030), Vector2(0.022, 0.053), Vector2(0.0, 0.060)]), 10)
+	rod(wood(Color(0.55, 0.38, 0.20)), Vector3(17.0, 11.2, 0.845), Vector3(18.35, 11.75, 0.845), 0.010, 6)
+	block(c.position.x, c.position.y, c.size.x, c.size.y, 0.0, 0.84)
+	for u: float in [17.0, 18.5]:
+		rod(iron(Color(0.03, 0.03, 0.03)), Vector3(u, 11.75, 3.5), Vector3(u, 11.75, 1.95), 0.008, 5)
+	b(iron(Color(0.05, 0.16, 0.10)), 16.8, 11.60, 1.9, 0.30, 1.80, 0.16, false, 0.05)
+	k.cbox(Mat.emissive(Color(1.0, 0.86, 0.62), 6.0), Warehouse.loc(17.75, 11.75, y + 1.795), Vector3(1.75, 0.02, 0.20))
+	light(17.75, 11.75, 1.70, Color(1.0, 0.86, 0.62), 3.4, 5.5)
+	b(wd, 17.2, 13.33, 1.1, 0.05, 0.75, 0.06)
+	b(wd, 17.2, 13.33, 1.1, 0.05, 1.55, 0.06)
+	for i in 4:
+		rod(wood(Color(0.55, 0.38, 0.20)), Vector3(17.35 + i * 0.27, 13.29, 0.62), Vector3(17.35 + i * 0.27, 13.29, 2.0), 0.011, 6)
+	pic("prints", Rect2(0.635, 0.3225, 0.171, 0.42), 14.95, 13.37, 0.72, 1.25, 1.3, 1)
+	# beside the stair to the roof: a bag to hit and weights
+	b(iron(Color(0.05, 0.05, 0.055)), 22.9, 7.95, 4.6, 2.1, 0.0, 0.015)
+	var bag := Mat.surf("leather", 0.8, Color(0.34, 0.09, 0.06), {"expose": 0.0})
+	rod(Props.steel(), Vector3(23.8, 9.1, 3.5), Vector3(23.8, 9.1, 2.0), 0.012, 6)
+	k.lathe(bag, Warehouse.loc(23.8, 9.1, y + 0.85), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.16, 0.01), Vector2(0.19, 0.06), Vector2(0.19, 1.08), Vector2(0.15, 1.15), Vector2(0.0, 1.17)]), 20)
+	block(23.62, 8.92, 0.36, 0.36, 0.85, 1.17)
+	b(bag, 26.0, 8.55, 1.25, 0.30, 0.38, 0.10, false, 0.03)
+	for u: float in [26.1, 27.0]:
+		b(iron(Color(0.12, 0.12, 0.13)), u, 8.62, 0.06, 0.16, 0.0, 0.38)
+	for v: float in [8.22, 9.12]:
+		b(iron(Color(0.12, 0.12, 0.13)), 27.0, v, 0.06, 0.06, 0.0, 1.02)
+	rod(Props.steel(), Vector3(27.03, 7.98, 1.05), Vector3(27.03, 9.42, 1.05), 0.014)
+	for v: float in [8.04, 9.30]:
+		rod(iron(Color(0.03, 0.03, 0.03)), Vector3(27.03, v, 1.05), Vector3(27.03, v + 0.06, 1.05), 0.20, 20)
+	block(26.0, 8.2, 1.2, 1.0, 0.0, 1.05)
+	# a machine by the way round to the rooms
+	b(iron(Color(0.40, 0.05, 0.05)), 24.75, 12.62, 0.9, 0.74, 0.0, 1.85, true, 0.03)
+	var face := StandardMaterial3D.new()
+	face.albedo_texture = Mat.tex("prints_c")
+	face.emission_enabled = true
+	face.emission_texture = face.albedo_texture
+	face.emission_energy_multiplier = 0.35
+	k.quad(face, Warehouse.loc(24.79, 12.612, y + 0.10), Warehouse.loc(25.61, 12.612, y + 0.10), Warehouse.loc(25.61, 12.612, y + 1.80), Warehouse.loc(24.79, 12.612, y + 1.80), Color.WHITE, Rect2(0.627, 0.316, 0.246, 0.434))
+	light(25.2, 12.2, 1.2, Color(1.0, 0.60, 0.42), 0.8, 2.6)
+	pic("citymap", Rect2(0.5, 0.25, 0.5, 0.75), 27.67, 18.0, 1.9, 1.3, 1.1, 3)
 
 
 func _armory() -> void:
@@ -484,7 +603,7 @@ func _shake() -> void:
 	lamp.light_volumetric_fog_energy = 1.6
 	lamp.shadow_enabled = true
 	root.add_child(lamp)
-	light(CHAIR.x, CHAIR.y - 0.6, 1.2, Color(1.0, 0.76, 0.48), 0.7, 4.0)
+	light(CHAIR.x, CHAIR.y - 0.6, 2.0, Color(1.0, 0.80, 0.55), 3.0, 6.5)
 	if n > 0:
 		b(iron(Color(0.18, 0.20, 0.19)), 0.5, 21.2, 0.45, 1.6, 0.0, 1.35, true)
 		b(paper(), 6.0, 24.0, 0.30, 0.22, 0.78, 0.03)
@@ -498,6 +617,9 @@ func _cells() -> void:
 	_open("cells", true)
 	var n := lv("cots")
 	var open := Hideout.rooms()
+	for q: Array in [[0, 12.05], [2, 19.85], [5, 5.2], [7, 11.1], [9, 17.0], [11, 22.9]]: # one lamp for two rooms
+		if q[0] < open:
+			light(q[1], 22.9 if q[0] < 5 else 15.4, 2.7, Color(1.0, 0.82, 0.58), 6.0, 5.0)
 	for i in 13:
 		var r := Warehouse.cell(i)
 		if i >= open:
@@ -530,7 +652,7 @@ func _heat() -> void:
 	var st := iron(Color(0.44, 0.42, 0.37))
 	var spots: Array[Vector2] = [Vector2(6.4, 0.42), Vector2(11.0, 0.42), Vector2(23.4, 0.42)]
 	if n > 1:
-		spots.append_array([Vector2(3.5, 11.0), Vector2(16.0, 13.18), Vector2(19.2, 10.1)])
+		spots.append_array([Vector2(6.0, 13.24), Vector2(12.0, 13.24), Vector2(19.2, 10.05)])
 	for q in spots:
 		for i in 9:
 			b(st, q.x + i * 0.085, q.y, 0.06, 0.12, 0.08, 0.62, false, 0.02)
