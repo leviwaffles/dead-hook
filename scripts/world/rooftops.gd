@@ -25,6 +25,7 @@ var climbs: Array = []
 var soft: Array = []                       # what breaks a fall: [place, how far round it]
 var awnings: Array = []
 var body: StaticBody3D
+var more: Array = []                       # ways that have nothing to do with roofs: over the wall of the docks, up the crane
 var climb := {}                            # path, d, long, face, low, high
 var ledge := {}                            # pulling himself up: from, over, to, t, long
 var leap := Vector3.ZERO
@@ -205,9 +206,9 @@ func _physics_process(dt: float) -> void:
 		glow.visible = not far
 		if not far:
 			_light(p.global_position)
+	_move_all(dt)
 	if body == null:
 		return
-	_move_all(dt)
 	_hold_all(p, dt)
 	_lower(dt)
 	_talk(p)
@@ -239,20 +240,25 @@ static func offer_to(p: Player) -> bool:
 
 ## A way up or down within reach. True when it is what the player would use now.
 func offer(p: Player) -> bool:
-	if not on() or not p.can_act() or p.action != "" or p.grab.stage != "" or p.haul.thing or not p.grounded or (Wagon.mine and Wagon.mine.held):
+	if not (on() or Docks.lent) or not p.can_act() or p.action != "" or p.grab.stage != "" or p.haul.thing or not p.grounded or (Wagon.mine and Wagon.mine.held):
 		return false
 	if not rope.is_empty():
 		return false
 	var at := p.global_position
 	var load: bool = p.haul.who != null
-	for c: Dictionary in climbs:
+	for c: Dictionary in climbs + more:
+		if c.path.is_empty():
+			continue
 		for top: bool in [false, true]:
 			var end: Vector3 = c.path[-1] if top else c.path[0]
 			if Vector2(end.x - at.x, end.z - at.z).length() > (1.25 if top else 1.75) or absf(end.y - at.y) > (0.8 if top else 1.5) or p.forward().dot(-c.face if top else c.face) < 0.35:
 				continue
 			asked = Engine.get_physics_frames()
-			p.prompt = ("Climb down" if top else "Climb the fire escape" if c.kind == "escape" else "Climb the ladder") if not load else ("Carry them down" if top else "Carry them up")
-			if Input.is_action_just_pressed("interact"):
+			p.prompt = c.get("back" if top else "name", "Climb") if c.has("name") else ("Climb down" if top else "Climb the fire escape" if c.kind == "escape" else "Climb the ladder") if not load else ("Carry them down" if top else "Carry them up")
+			if load and c.has("name"):
+				p.prompt = "Not with somebody on your shoulder"
+				p.prompt_action = ""
+			elif Input.is_action_just_pressed("interact"):
 				start(p, c, top)
 			return true
 	var i := roof_at(at, -0.02) if high(p) else -1
@@ -332,7 +338,8 @@ func _stairs(p: Player, to: Vector3, out: Vector3) -> void:
 
 
 func start(p: Player, c: Dictionary, top: bool) -> void:
-	_make_solid()
+	if not c.has("name"):
+		_make_solid()
 	climb = c.duplicate()
 	climb.d = c.long - 0.02 if top else 0.02
 	climb.pace = 0.0
@@ -365,7 +372,7 @@ func step(p: Player, dt: float) -> void:
 		_pull_up(p, dt)
 		return
 	var load: bool = p.haul.who != null
-	var want := Input.get_axis("back", "fwd") if p.can_act() else 0.0
+	var want := 1.0 if climb.has("out") else Input.get_axis("back", "fwd") if p.can_act() else 0.0
 	var way: Vector3 = along(climb.path, climb.d)[1]
 	var steep := absf(way.y) > 0.9
 	var fast := Input.is_action_pressed("sprint") and p.stamina > 0.05 and not load
@@ -381,7 +388,7 @@ func step(p: Player, dt: float) -> void:
 		p.global_position = end + Vector3.UP * 0.03
 		p.velocity = Vector3.ZERO
 		_free(p)
-		if up_here:
+		if up_here and end.y > HIGH:
 			Hints.tell("roof")
 		return
 	var now: Array = along(climb.path, climb.d)
@@ -391,7 +398,7 @@ func step(p: Player, dt: float) -> void:
 	if p.global_position.distance_to(climb.last) > (0.42 if steep else 0.7):
 		climb.last = p.global_position
 		Sfx.at("clank" if steep else Sfx.rand("step", 6), p.global_position, -22.0 if steep else -12.0, randf_range(1.3, 1.6) if steep else 1.3, 3.0)
-	if Input.is_action_just_pressed("handbrake") and p.can_act() and not load: # lets go
+	if Input.is_action_just_pressed("handbrake") and p.can_act() and not load and not climb.has("out"): # lets go
 		var off: Vector3 = -climb.face
 		climb = {}
 		p.knock = off * 2.2

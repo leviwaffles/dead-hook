@@ -2721,6 +2721,16 @@ func mapphotos() -> void:
 		await secs(0.5)
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png("%s_%02d.png" % [pre, n])
+	Docks.me.ship.visible = false
+	Crane.me.visible = false
+	w.city.pier.static_root.visible = true
+	cam.size = 143.0
+	sun.light_specular = 0.0 # no glare on the water
+	cam.position = Vector3(0, 90, Waterfront.KERB_Z + 71.5)
+	p.place(Vector3(0, 0.1, Waterfront.PAD_Z), 0.0)
+	await secs(1.0)
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png("%s_pier.png" % pre)
 	print("  photographed ", spot.size(), " blocks: ", spot.keys())
 
 

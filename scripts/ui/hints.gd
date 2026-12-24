@@ -25,6 +25,9 @@ const LIST := {
 	"uniform": [["", "Wear it with a police car, and people believe you"], ["", "Real officers up close start to wonder"]],
 	"pull": [["", "Stop behind them and walk up to the window"], ["", "The numbers pick what you say"], ["lights", "Lights, blue lights, off"]],
 	"roof": [["sprint", "Run and jump: an alley is no problem. A street is"], ["", "Low walls go by themselves. Ladders are where a roof is higher"]],
+	"crane": [["gas", "Out over the water"], ["left", "Along the quay"], ["handbrake", "Down"], ["sprint", "Up"]],
+	"water": [["", "He swims to the nearest ladder by himself"], ["interact", "Climb out"]],
+	"docks": [["", "The pier office rents containers. Ask what the ship wants"], ["", "Drive cars in, close the doors, wait until she sails"]],
 	"badge": [["", "The numbers pick an answer"], ["", "The scanner or their own radio has the right one"]],
 	"cameras": [["left", "The camera before"], ["right", "The next one"], ["interact", "Stop watching"]],
 }
@@ -109,6 +112,8 @@ func _watch(p: Player) -> void:
 		tell("carry")
 	elif Wagon.mine and is_instance_valid(Wagon.mine) and Wagon.mine.held:
 		tell("wagon")
+	elif Docks.me and Docks.me.active and Docks.me.open() and Waterfront.in_yard(p.global_position):
+		tell("docks")
 	elif Arms.gun(p.weapon):
 		tell("gun")
 	elif p.combat > 1.0:

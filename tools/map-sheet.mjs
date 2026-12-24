@@ -5,3 +5,4 @@ for (let n = 0; n < 16; n++) { const f = `.cache/map/m_${String(n).padStart(2, '
   parts.push({ input: await sharp(f).resize(W, H, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().png().toBuffer(), left: (n % 4) * W, top: Math.floor(n / 4) * H }); }
 await sharp({ create: { width: W * 4, height: H * 4, channels: 3, background: '#000' } }).composite(parts).webp({ quality: 88 }).toFile('assets/tex/citymap_c.webp');
 console.log('assets/tex/citymap_c.webp', fs.statSync('assets/tex/citymap_c.webp').size >> 10, 'KB');
+if (fs.existsSync('.cache/map/m_pier.png')) await sharp('.cache/map/m_pier.png').resize(1024, 620, { fit: 'fill', kernel: 'lanczos3' }).removeAlpha().webp({ quality: 88 }).toFile('assets/tex/citymap_pier_c.webp');

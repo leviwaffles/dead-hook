@@ -82,6 +82,8 @@ func _elsewhere(from: Vector3, lo: float, hi: float, kinds := []) -> Dictionary:
 
 
 static func where(at: Vector3) -> String:
+	if at.z > Waterfront.WALL:
+		return "South Pier"
 	var c := City.cell_of(at)
 	return "%s near %s" % [City.street_name(c.y if at.z > c.y * City.PZ else c.y - 1).capitalize(), City.AVENUES[posmod(c.x, City.AVENUES.size())].capitalize()]
 

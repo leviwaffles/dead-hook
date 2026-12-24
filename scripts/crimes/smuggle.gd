@@ -24,7 +24,7 @@ func start() -> void:
 		j.release(Vector3.ZERO, Vector3.ZERO, false)
 		goods.append(j)
 	bits.append_array(goods)
-	to = o.get("to", place_away(o.at, 300.0, 620.0))
+	to = o.get("to", or_pier(place_away(o.at, 300.0, 620.0), 0.35))
 	go("load")
 	Game.say("Loader", "%d pieces to %s. Don't open them, don't lose them, don't show them to a cop." % [s.n, where(to)], 5.0)
 

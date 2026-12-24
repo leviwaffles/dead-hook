@@ -320,5 +320,13 @@ func place_away(from_: Vector3, lo: float, hi: float) -> Vector3:
 	return list.pick_random() if not list.is_empty() else from_ + Vector3(0, 0, -City.PZ * signf(from_.z + 0.1) * 2.0)
 
 
+## Now and then the boat really is a boat: in through the gate, and nobody asks.
+func or_pier(at: Vector3, chance: float) -> Vector3:
+	if Docks.me == null or not Docks.me.open() or randf() > chance:
+		return at
+	Docks.data().entry = Docks.data().no
+	return Waterfront.DROP
+
+
 static func where(at: Vector3) -> String:
 	return Jobs.where(at)

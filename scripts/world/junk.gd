@@ -404,7 +404,7 @@ func _physics_process(dt: float) -> void:
 		return
 	flying -= dt
 	var v := body.linear_velocity
-	if v.length() < 3.0:
+	if v.length() < 3.0 and body.get_contact_count() > 0:
 		flying = minf(flying, 0.2)
 		return
 	for n in Game.world.crowd.npcs:
