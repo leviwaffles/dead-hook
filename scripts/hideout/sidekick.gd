@@ -46,8 +46,9 @@ static func has(n: Npc) -> bool:
 	return along() and me.lift > 0.0 and me.job.get("n") == n
 
 
+## Danny, wherever he is: at his post, out with the player, or in one of the nights. Nothing the player does hurts him.
 static func is_him(n: Npc) -> bool:
-	return along() and me.hand.man == n
+	return n.nick == "danny" or (Helper.me != null and Helper.me.man == n)
 
 
 ## The front seat of the car they are out in is his.

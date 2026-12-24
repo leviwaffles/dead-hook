@@ -408,7 +408,7 @@ func _physics_process(dt: float) -> void:
 		flying = minf(flying, 0.2)
 		return
 	for n in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.state == Npc.S.DOWN or n.state == Npc.S.DRIVE or not n.visible:
+		if not is_instance_valid(n) or n.state == Npc.S.DOWN or n.state == Npc.S.DRIVE or not n.visible or Sidekick.is_him(n):
 			continue
 		var d := body.global_position - n.global_position
 		if Vector2(d.x, d.z).length() < 0.32 + size.x * 0.5 and d.y > -0.2 and d.y < 2.0:

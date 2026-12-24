@@ -3742,3 +3742,73 @@ func h_nowheels() -> void:
 	await tap("interact")
 	await secs(1.0)
 	check("the next car drives as ever", p.car == w)
+
+
+## Nothing the player does hurts Danny: at his post, out in the street, or as he is in the nights. Anybody else goes down as ever.
+func h_safe() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}, "arms": ["crowbar", "chain", "revolver"], "carry": ["chain", "revolver"]})
+	calm(600.0)
+	Game.quiet = true
+	main.session.police.set_physics_process(false)
+	await secs(1.0)
+	var danny: Npc = Helper.me.man
+	if danny == null:
+		p.place(Helper.POST + Vector3(-2.0, 0.1, 2.0), 0.0)
+		await secs(1.5)
+		danny = Helper.me.man
+	var story: Npc = main.session.crowd.spawn_at(["denim", {}], "mate", Vector3(-20.0, 0.1, 33.0))
+	story.nick = "danny"
+	var other: Npc = main.session.crowd.spawn_at(["coat", {}], "mate", Vector3(-24.0, 0.1, 33.0))
+	for n: Npc in [danny, story, other]:
+		n.state = Npc.S.WAIT
+		n.timer = 1e9
+		var full := n.hp
+		var name_: String = ["at his post", "in a night", "somebody else"][[danny, story, other].find(n)]
+		for w: String in ["", "crowbar", "chain", "revolver"]:
+			for go in 3:
+				if n.state == Npc.S.DOWN:
+					break
+				p.place(n.global_position + Vector3(0, 0.05, 1.1), 0.0)
+				face(n.global_position + Vector3.UP * 1.3)
+				p.weapon = w
+				await secs(0.1)
+				if w == "revolver":
+					p.arms._land(n.global_position + Vector3(0, 1.2, 1.1), Vector3.FORWARD, w)
+				p.action = "shove" if go == 2 else "heavy"
+				p._strike()
+				p.action = ""
+				await secs(0.2)
+		p.weapon = ""
+		if n == other:
+			check("%s: hurt, %.0f of %.0f" % [name_, n.hp, full], n.hp < full)
+		else:
+			check("%s: unhurt, %.0f of %.0f, state %d" % [name_, n.hp, full, n.state], n.hp == full and n.state != Npc.S.DOWN)
+	# the car, with the player in it and rolling on its own after he got out
+	if other.state == Npc.S.DOWN:
+		other = main.session.crowd.spawn_at(["coat", {}], "mate", Vector3(-24.0, 0.1, 33.0))
+	for go in 2:
+		for n: Npc in [story, other]:
+			n.global_position = Vector3(-20.0, 0.1, 36.0)
+			n.state = Npc.S.WAIT
+			n.timer = 1e9
+			var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-8.0, 0.08, 36.0)), Color(0.1, 0.1, 0.2), {})
+			v.stolen = true
+			p.place(Vector3(-8.0, 0.1, 39.0), 0.0)
+			if go == 0:
+				p._enter(v)
+			await secs(0.1)
+			v.coast()
+			for i in 90:
+				if v.global_position.x < -24.0:
+					break
+				v.linear_velocity = Vector3(-15.0, 0, 0)
+				await get_tree().physics_frame
+			var who := "Danny" if n == story else "somebody else"
+			check("%s, car %s, state %d, gone %.1f m" % [who, "driven" if go == 0 else "rolling", n.state, v.global_position.x + 8.0], (n.state == Npc.S.DOWN) == (n == other) and v.global_position.x < -21.0)
+			if go == 0:
+				p._exit_car()
+				await secs(0.8)
+			main.session.traffic.remove(v)
+			n.global_position = Vector3(-60.0, 0.1, 33.0)
+			await secs(0.2)
+		other = main.session.crowd.spawn_at(["coat", {}], "mate", Vector3(-24.0, 0.1, 33.0))

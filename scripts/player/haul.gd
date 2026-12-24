@@ -212,7 +212,7 @@ func _physics_process(dt: float) -> void:
 		if v.length() < 2.5:
 			continue
 		for o in Game.world.crowd.npcs:
-			if not is_instance_valid(o) or o == n or o in e.met or o.state in [Npc.S.DOWN, Npc.S.DRIVE] or not o.visible:
+			if not is_instance_valid(o) or o == n or o in e.met or o.state in [Npc.S.DOWN, Npc.S.DRIVE] or not o.visible or Sidekick.is_him(o):
 				continue
 			var d: Vector3 = at - o.global_position
 			if Vector2(d.x, d.z).length() < 0.75 and d.y > -0.2 and d.y < 2.1:

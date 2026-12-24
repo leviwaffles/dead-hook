@@ -647,7 +647,7 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	var dir := global_position - from
 	dir.y = 0.0
 	dir = dir.normalized()
-	if state == S.DRIVE or (by == null and Sidekick.is_him(self)): # not his own partner
+	if state == S.DRIVE or (by == null and Sidekick.is_him(self)): # nobody hits his own partner
 		return
 	if moves == null:
 		moves = Brawler.new(human)

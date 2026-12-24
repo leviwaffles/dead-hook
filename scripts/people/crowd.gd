@@ -209,7 +209,7 @@ func nearest_in_front(from: Vector3, dir: Vector3, reach: float, cone: float) ->
 	var best: Npc = null
 	var bd := reach
 	for n in npcs:
-		if not is_instance_valid(n) or n.state in [Npc.S.DOWN, Npc.S.DRIVE]:
+		if not is_instance_valid(n) or n.state in [Npc.S.DOWN, Npc.S.DRIVE] or Sidekick.is_him(n): # the blow is for whoever stands behind him
 			continue
 		var to := n.global_position - from
 		to.y = 0.0
@@ -289,7 +289,7 @@ func _physics_process(_dt: float) -> void:
 				continue
 			var l := inv * n.global_position
 			if absf(l.x) < hw and absf(l.z) < hl and l.y < 1.0 and Vector2(l.x, l.z).dot(Vector2(lv.x, lv.z)) > 0.0:
-				if n.role == "mate" and (speed < 7.0 or (v.is_player and Sidekick.is_him(n))): # he sees his ride coming, and steps out of its way
+				if (n.role == "mate" and speed < 7.0) or ((v.is_player or v.ai == null) and Sidekick.is_him(n)): # he sees his ride coming, and steps out of its way
 					n._clear_of(v)
 					continue
 				n.hit_by_car(v)
