@@ -47,7 +47,7 @@ static func page() -> void:
 		var o: Dictionary = OUTFITS[q]
 		var hot := float(d.seen_in.get(q, 0.0))
 		rows.append(["%s%s" % [o.name, ". They are looking for this" if hot > 0.5 else ". Somebody remembers it" if hot > 0.15 else ""], null if q == wear() else put_on.bind(q)])
-	Hideout.page("Closet", "You have on: %s. The store on the avenue sells more" % str(OUTFITS[wear()].name).to_lower(), rows)
+	Hideout.page("Closet", "You have on: %s. Dry Goods & Workwear sells more: same block as the garage, on the far side, next to the Blue Comet Diner" % str(OUTFITS[wear()].name).to_lower(), rows)
 
 
 static func put_on(q: String) -> void:

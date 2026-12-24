@@ -15,6 +15,8 @@ const LINES := {
 	"pair": ["You hungry?", "I could eat.", "You hear about Eddie?", "Don't tell me. He's back inside.", "How's your mother?", "Mean as ever. She says hello.", "Is the subway running?", "Define running.", "You still owe me twenty.", "I thought you owed me twenty.", "What's that smell?", "That's the river. You get used to it.", "They're closing the diner.", "They say that every year.", "You going to work like that?", "It's the night shift. Who's looking?"],
 	"trunk": ["Hey! HEY! Let me out!", "I can't breathe in here!", "I know you hear me!", "Somebody! In the trunk!", "You're dead, tow man!", "Open it! Open it up!"],
 	"woke": ["Where... where am I?", "My head. My head.", "You. You're crazy.", "Stay away from me!"],
+	"hostage": ["Okay. Okay! I'm walking.", "Whatever you want. Easy.", "Do what they say! Everybody do what they say!"],
+	"standoff": ["Let them go!", "Easy. Nobody has to get hurt.", "Hold your fire! Hold it!"],
 	"grab": ["Hey! Hey, let go!", "What is this? What do you want?", "Somebody! Help!"],
 	"heard": ["Who's there?", "Back off! I see you!", "Hey! What do you want?"],
 	"check": ["Evening. Engine off.", "License and patience, please.", "Where are we headed tonight?"],
@@ -303,7 +305,23 @@ func _brawl(dt: float) -> void:
 		return
 	if gun != "" and _shoot(p, dt):
 		return
+	if dist_to_player() < 6.0 and p.grab.shields(global_position):
+		_stand_off(p, dist_to_player(), dt)
+		return
 	_close_in(p, dt, 3.9)
+
+
+## Somebody is held in front of the player: hands off, and a few steps of room.
+func _stand_off(p: Player, gap: float, dt: float) -> void:
+	swing = -1.0
+	say("standoff")
+	if gap < 3.6:
+		_move((global_position - p.global_position).normalized() * Vector3(1, 0, 1), 1.6, dt)
+		_gait(1.6)
+	else:
+		_move(Vector3.ZERO, 0.0, dt)
+		human.play("idle", 1.2)
+	_turn_to(p.global_position, dt)
 
 
 ## Runs at the player, keeps a boxer's distance, circles, and swings.
@@ -411,6 +429,9 @@ func _shoot(p: Player, dt: float) -> bool:
 	_turn_to(p.global_position, dt)
 	human.play("idle")
 	gun_t += dt
+	if p.grab.shields(global_position): # not with somebody in the way
+		gun_t = minf(gun_t, 0.9)
+		say("standoff")
 	var up := clampf(gun_t * 2.5, 0.0, 1.0)
 	Arms.hold(human, gun, Vector3(0.20, 1.10, -0.30).lerp(Vector3(0.02, 1.52, -0.56), up), Vector3(0, 1, 0), Vector3(0, -1.0 + up, -1.0), 1.0)
 	if gun_t < 1.5:
@@ -454,6 +475,9 @@ func _pursue(dt: float) -> void:
 			gun = "revolver"
 			human.tool(gun)
 		if gun != "" and Game.wanted >= 3 and _shoot(p, dt):
+			return
+		if gap < 6.0 and p.grab.shields(global_position):
+			_stand_off(p, gap, dt)
 			return
 		_close_in(p, dt, 5.0)
 		var resisting := p.action != "" or p.knock.length() > 2.0

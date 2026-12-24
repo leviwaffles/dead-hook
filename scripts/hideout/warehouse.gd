@@ -33,6 +33,7 @@ const ARMORY := Rect2(14.6, 5.2, 5.6, 4.7)
 const OFFICE := Rect2(2.1, 4.9, 5.8, 5.0)
 const BEDROOM := Rect2(20.5, 0.3, 7.2, 6.0)
 const UP := Rect2(20.5, 6.4, 7.2, 3.5)     # the stair to the roof
+const LANDING := 26.15                     # where it ends in a flat piece, inside the roof door
 const LADDER := 14.0                       # u of the ladder down to the yard
 
 var outer := Place.new()
@@ -110,16 +111,21 @@ static func cell_mid(i: int) -> Vector3:
 	return at(c.x, c.y, HIGH)
 
 
+var faces := {}                             # where every flat face is, so that no two share a place
+
+
 func build() -> void:
 	transform = Transform3D(Basis(Vector3.UP, PI), Vector3(X1, 0.0, FRONT))
 	for p: Place in [outer, low, high, top]:
 		add_child(p)
 		p.open_site(77)
+		p.late.listing = true
 	_shell()
 	_ground_floor()
 	_upper_floor()
 	_roof()
 	for p: Place in [outer, low, high, top]:
+		p.late.apart(faces, str(p.get_instance_id()))
 		p._flush()
 	_doors()
 	show_floors(false, false, false)
@@ -471,8 +477,18 @@ func _upper_floor() -> void:
 	# Nick's room, and the stair to the roof behind it
 	_walls(p, wall, panel, Vector2(BEDROOM.position.x - t, SKIN), BEDROOM.size.y, false, t, [[3.4, 4.6, 0.0, 2.2]])
 	_walls(p, wall, panel, Vector2(BEDROOM.position.x - t, UP.position.y - 0.12), BEDROOM.size.x + t, true, t)
-	_steps(p, _surf("wood", 1.6, Color(0.36, 0.28, 0.21)), UP.position.x + 1.7, UP.position.y + 0.06, 1.3, HIGH, ROOF, 20, 0.262, false)
-	_wall(p, trim, Vector2(UP.position.x + 1.7, UP.position.y + 1.36), UP.size.x - 1.7, true, 0.08, HIGH, HIGH + 1.0)
+	var step := _surf("wood", 1.6, Color(0.44, 0.31, 0.21), {"grime": 0.3})
+	var w0 := UP.position.y - 0.01        # from wall to wall
+	var w1 := UP.position.y + 1.42
+	var foot := UP.position.x + 1.0
+	var run := (LANDING - foot) / 20.0
+	for i in 20:
+		var y := lerpf(HIGH, ROOF, (i + 1) / 20.0)
+		_block(p, step, foot + i * run, w0, run + 0.02, w1 - w0, HIGH if i < 7 else y - 0.24, y)
+	_block(p, step, LANDING, w0, UP.end.x - LANDING, w1 - w0, ROOF - 0.24, ROOF) # flat, with the door on it
+	_walls(p, wall, panel, Vector2(foot + run * 5.0, w1), UP.end.x - foot - run * 5.0, true, 0.10)
+	_rail(p, loc(foot + 0.05, w1 - 0.03, HIGH), loc(foot + run * 5.0, w1 - 0.03, HIGH + 0.75), false)
+	p.add_light(loc(25.6, 7.1, ROOF + 1.7), Color(1.0, 0.84, 0.62), 2.4, 5.5)
 	# rooms along the corridor, seven steps wide each
 	for i in 13:
 		_cell_walls(p, cold, i)

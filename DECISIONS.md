@@ -220,6 +220,15 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **Walls** are painted, over wood up to about a meter, instead of crumbling plaster and brick. Each paint job now has a color for the paint and one for the wood. Real lamps hang there from the start; the Lights upgrade makes them brighter.
 - **Lifting somebody** no longer stalls next to a door.
 
+### 3.2.0
+
+- **The punching bag** swings, thuds and drops dust. It counts blows in a row, shows the best on the board beside it, and knocks you back if you stand in its way. Pushes, weapons and shots move it too.
+- **Falling**: jumping and dropping have a pose of their own, a long drop has flailing arms, and landing bends the knees. A hard landing slows you for a moment.
+- **The stair to the roof** goes from wall to wall and ends on a flat landing, where the door is.
+- **Hostages**: letting go of E while tying somebody keeps them in front of you. Whoever stands on that side holds fire and keeps their distance; from behind you can still be hit and arrested. They try to pull loose every 8 to 15 seconds or so, and E holds on. Letting them go near the police gives 5 seconds in which nobody shoots or grabs. Before, letting go of E while tying meant they got away. Free Roam (and the one night the rooms are lent), as with tying people up.
+- **Flickering surfaces**: about 800 places in the building had two different surfaces in exactly the same plane. `Kit.apart` now lifts the smaller one off by about a millimeter as the building and its furniture are put together, and the `h_clash` playtest finds any that are left.
+- **No crosshair** over the shoulder any more. Guns still show theirs, since they need one to aim.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.

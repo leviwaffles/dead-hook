@@ -6,7 +6,7 @@ A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-3.1.2.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+Run `DeadHook-Setup-3.2.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
 
 ## Two ways to play
 
@@ -43,6 +43,7 @@ Other things to do in Free Roam:
 In Free Roam, the rest of the garage's building is for sale for $5,000: at the shutter inside the hall, or on the garage page. Downstairs that adds four spaces for vehicles and shelves for stolen goods. Upstairs are the holding rooms, a chair under a lamp, and a place for Nick to live.
 
 - **Take people**: come up behind somebody and hold E, then keep holding to tie them up. There is always rope, so there is no limit. Somebody tied is carried, thrown and loaded like anybody out cold, but is much quieter. A tarp hides whoever is in an open truck bed, until it blows off at high speed. If a witness sees any of it, that's a crime.
+- **Take a hostage**: grab somebody, and once you have them, let go of E. They walk in front of you, and nobody on that side shoots, hits or arrests you, but your back is open. Now and then they try to pull loose: press E in time. Letting them go in front of the police gives you a few seconds' head start. Free Roam only, like the rest of it.
 - **Keep them**: five rooms at first, thirteen in the end. The board by the stairs says who is where and what they may still know. Feed them now and then. Nobody escapes from a room.
 - **Lock the garage door** with the lever on the inside, between it and the small door. Locked, it stays shut whoever walks or drives up.
 - **The wagon** stands by the bench downstairs. Pile up to thirteen people on it, press E at the handle to pull it along, and E again to let go. It rides the elevator.
@@ -93,6 +94,8 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Next weapon | Mouse wheel, or hold X | Hold D-pad down |
 | Guns: aim / fire / reload | Right mouse / left mouse / R | LT / RT / D-pad right |
 | Grab somebody from behind, then tie them (keep holding) | Hold E | Hold Y |
+| Take a hostage: grab somebody, and let go of the button once you're tying them | Hold E, let go | Hold Y, let go |
+| With a hostage: tie them / let them go / knock them out | Hold E / F / left mouse | Hold Y / X / RT |
 | Tie somebody who is out cold | Hold E | Hold Y |
 | On the chair: choose what to say | 1 to 6, or W and S, then E | Left stick, then Y |
 | Shove | F | X |
@@ -108,7 +111,7 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | City map | M | D-pad up |
 | Headlights on or off | L | D-pad left |
 | Horn | H | B |
-| Camera on foot: first person, behind, over the shoulder with a crosshair | 1 to 3, or C for the next | View |
+| Camera on foot: first person, behind, over the shoulder | 1 to 3, or C for the next | View |
 | Camera in a car: chase, far chase, driver, hood, bumper, wheel | 1 to 6, or C for the next | View |
 | Radio | R | D-pad right |
 | Look back | Q | Right stick click |
