@@ -2,7 +2,9 @@ class_name Hints extends Control
 ## The first few times something new can be done: the key, and what it does, for a few seconds at the right of the screen.
 ## Each is shown twice at most, a while apart, and never two at once. Counted in the save.
 const TIMES := 2
-const LONG := 7.0
+const LONG := 5.5
+const SMALL := 18
+const FAINT := 0.5
 ## what: [[action, words], …]. An empty action is a line without a key.
 const LIST := {
 	"map": [["map", "Open the map"], ["", "Pick a place on the right and follow the arrows"]],
@@ -50,7 +52,7 @@ static func tell(what: String, now := false) -> bool:
 		return false
 	me.id = what
 	me.left = LONG
-	me.gap = 14.0
+	me.gap = 30.0
 	count()[what] = int(count().get(what, 0)) + 1
 	return true
 
@@ -120,33 +122,27 @@ func _watch(p: Player) -> void:
 		idle = 0.0
 
 
+## Small and faint, no boxes: there for whoever looks, and easy to look past.
 func _draw() -> void:
 	if id == "":
 		return
-	var a := clampf(minf(left, (LONG - left) * 4.0), 0.0, 1.0)
+	var a := smoothstep(0.0, 1.0, minf(left, LONG - left)) * FAINT
 	var f := Style.font("BarlowCond")
 	var b := Style.font("BarlowCondBold")
-	var rows: Array = LIST[id]
-	var w := 0.0
-	for r: Array in rows:
-		w = maxf(w, f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + _key_wide(b, key(r[0])))
-	var at := Vector2(size.x - 64.0 - w, 176.0)
-	for r: Array in rows:
-		var x := at.x
+	var y := 162.0                         # below the police badges
+	for r: Array in LIST[id]:
+		var x := size.x - 48.0 - f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
+		_faint(f, Vector2(x, y), r[1], a)
 		var t := key(r[0])
 		if t != "":
-			var kw := _key_wide(b, t) - 14.0
-			draw_rect(Rect2(x, at.y - 25.0, kw, 34.0), Color(Style.PALE, a))
-			draw_string(b, Vector2(x, at.y + 1.0), t, HORIZONTAL_ALIGNMENT_CENTER, kw, 24, Color(0.03, 0.03, 0.03, a))
-			x += kw + 14.0
-		draw_string_outline(f, Vector2(x, at.y), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, 6, Color(0, 0, 0, 0.7 * a))
-		draw_string(f, Vector2(x, at.y), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color(Style.PALE, a))
-		at.y += 44.0
+			_faint(b, Vector2(x - 9.0 - b.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x, y), t, minf(1.0, a * 1.35))
+		y += 24.0
+
+
+func _faint(f: Font, at: Vector2, t: String, a: float) -> void:
+	draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, 3, Color(0, 0, 0, 0.45 * a))
+	draw_string(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, Color(Style.PALE, a))
 
 
 static func key(action: String) -> String:
 	return Controls.label(action) if Controls.LABELS.has(action) else action
-
-
-static func _key_wide(b: Font, t: String) -> float:
-	return 0.0 if t == "" else maxf(38.0, b.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 18.0) + 14.0
