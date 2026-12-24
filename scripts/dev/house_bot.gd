@@ -3029,74 +3029,74 @@ func h_home() -> void:
 	await secs(1.0)
 	check("paid $%d, and they walk" % (Save.cash - had), Save.cash > had and not m2.tied and Tips.met.is_empty())
 	H.guests.board_page()
-	row.call("Send all 2").call()
-	check("everybody home: %d left" % Guests.list().size(), Guests.list().is_empty() and page.title == "Gone home")
+	row.call("Let people go").call()
+	row.call("All 2").call()
+	check("everybody home: %d left" % Guests.list().size(), Guests.list().is_empty() and page.title == "The rooms")
 	Save.cash = 10
 	main.menus.clear()
 	Game.set_mode(Game.Mode.PLAY)
 	H.guests.put(await bundle(up(6.0, 19.0), "clerk"), 0)
 	H.guests.send_home([Hideout.guest_in(0)])
-	check("no money, no cab", Guests.list().size() == 1 and Save.cash == 10)
+	check("the last $10 will do: %d" % Save.cash, Guests.list().is_empty() and Save.cash == 0)
 
 
-## Every vehicle there is fits through the big door and is kept in a space, the longest ones driven in for real.
-func h_long() -> void:
-	await roam_with({})
+## The board: puts whoever lies about into the empty rooms, says what each is worth, and lets them go one by one.
+func h_board() -> void:
+	await roam_with({"own": true, "fix": all_fixed()})
 	calm(200.0)
-	var no := []
-	Mat.car("paint", "sedan")
-	for kind: String in Mat.car_data:
-		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis.IDENTITY, Vector3(400, 0.2, 400)), Color(0.2, 0.2, 0.2), {})
-		if H.m.garage.refuses(v) != "":
-			no.append(kind)
-		var top := 0.0
-		for c in v.get_children():
-			if c is CollisionShape3D and c.shape is BoxShape3D:
-				top = maxf(top, c.position.y + c.shape.size.y * 0.5)
-		if top > Garage.TALL - 0.04 or v.d.half_width > 1.9:
-			no.append("%s %.2f" % [kind, top])
-		main.session.traffic.remove(v)
-	check("nothing is refused or too tall: %s" % [no], no.is_empty())
-	for kind: String in str(Settings.user_args.get("cars", "citybus,limo")).split(","):
-		var i: int = {"citybus": 4, "freight": 5, "garbage": 4, "limo": 5}[kind]
-		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI), Vector3(Garage.DOOR.x, 0.2, -13.0)), Color(0.35, 0.3, 0.1), {})
-		v.locked = false
-		await _get_in(v)
-		Game.world.city.garage_door.set_open(true)
-		var had := Save.garage.size()
-		var to := Garage.bay(i)
-		var hp := v.hp
-		for go in 900: # drives itself in
-			if v.global_position.z > to.z + 3.3 - v.d.length * 0.5:
-				break
-			var want := clampf((to.x - v.global_position.x) * 0.22, -0.6, 0.6) if v.global_position.z > -2.0 else 0.0
-			var ahead := -v.global_basis.z
-			var turn := Vector3(want, 0, 1).normalized().signed_angle_to(ahead, Vector3.UP)
-			_hold("gas", v.speed < 4.0)
-			_hold("left", turn < -0.03)
-			_hold("right", turn > 0.03)
-			await get_tree().physics_frame
-		for a: String in ["gas", "left", "right"]:
-			_hold(a, false)
-		await press("handbrake", 1.6)
-		print("     %s stands at %s, %.0f of %.0f" % [kind, v.global_position.snapped(Vector3.ONE * 0.1), v.hp, hp])
-		await snap("long_" + kind)
-		await _afoot(Vector3(34.0, 0.1, 13.0) if kind != "limo" else Vector3(12.0, 0.1, 6.0))
-		face(v.global_position)
-		await secs(1.0)
-		check("%s kept in space %d" % [kind, Garage.bay_of(v.global_position, v.d.length) + 1], Save.garage.size() == had + 1 and v.has_meta("slot") and Garage.bay_of(v.global_position, v.d.length) == i)
-		await snap("long_" + kind + "_foot")
-		if kind != "limo":
-			Garage.gone(v)
-			main.session.traffic.remove(v)
-		await secs(0.4)
-
-
-func _hold(a: String, on: bool) -> void:
-	if on:
-		Input.action_press(a)
-	else:
-		Input.action_release(a)
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void: page.clear(); page.merge(d))
+	var row := func(has: String) -> Callable:
+		for r: Array in page.rows:
+			if has in str(r[0]) and r[1] is Callable:
+				return r[1]
+		return Callable()
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis.IDENTITY, Garage.bay(3) + Vector3.UP * 0.1), Color(0.1, 0.2, 0.1), {})
+	v.locked = false
+	v.keep = true
+	await secs(1.0)
+	var who := []
+	for i in 14:
+		var n := await bundle(low(-5.0, 6.0 + i * 0.7) if i < 6 else low(-3.0, 11.2))
+		if i >= 12:
+			p.haul._lay(n, {"node": v, "where": "trunk"}, i - 12)
+		elif i >= 6:
+			p.haul._lay(n, {"node": Wagon.mine, "where": "back"}, i - 6)
+		who.append(n)
+	await secs(2.0)
+	H.guests.put(who[0], Guests.FLOOR)
+	H.guests.board_page()
+	print("     %s | %s" % [page.sub, page.rows[0][0]])
+	check("fourteen without a room, %d rooms" % Hideout.rooms(), "13 of the 14" in str(page.rows[0][0]))
+	await snap("board_before")
+	row.call("Put ").call()
+	check("thirteen in rooms: %s" % page.sub, range(13).all(func(i: int) -> bool: return not Hideout.guest_in(i).is_empty()) and H.guests.loose_ones().size() == 1)
+	check("each with a price", page.rows.filter(func(r: Array) -> bool: return "across town" in str(r[0])).size() == 14)
+	await snap("board_after")
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	p.place(up(12.0, 18.9), PI * 0.5)
+	await secs(2.0)
+	for g: Dictionary in Guests.list():
+		var n: Npc = H.guests.live[int(g.id)]
+		var uv := Warehouse.uv(n.global_position)
+		if not Warehouse.cell(int(g.room)).has_point(uv) or not n.human.visible or n.lies_in != null or n.global_position.y < 4.0:
+			check("room %d: %s %.1f" % [int(g.room) + 1, uv, n.global_position.y], false)
+	var in_ := Hideout.guest_in(6)
+	var c := Warehouse.cell(6).get_center()
+	p.place(up(c.x, c.y + 1.2), PI)
+	face(H.guests.live[int(in_.id)].global_position)
+	await secs(0.5)
+	await snap("board_room")
+	check("nobody left on the wagon: %d, in the trunk: %d" % [Wagon.mine.load_(), p.haul._aboard(v, "trunk").size()], Wagon.mine.load_() + p.haul._aboard(v, "trunk").size() == 1)
+	H.guests.free_page()
+	await snap("board_free")
+	var first: String = Guests.list()[0].name
+	row.call(first).call()
+	check("one home, the page stays: %s" % page.sub, page.title == "Let people go" and Guests.list().size() == 12)
+	H.guests.board_page()
+	row.call("Put the one").call()
+	check("the last one gets that room", Guests.list().size() == 13 and H.guests.loose_ones().is_empty())
 
 
 ## The wagon in the passage upstairs: in, past it and back the way it came, and into a room's door and out.

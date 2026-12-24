@@ -167,7 +167,7 @@ func _sit(n: Npc, yaw: float) -> void:
 		u.arm(s, Vector3(o * 0.09, 0.62, 0.30) - u.position, 1.0, {"fist": 0.5, "dir": Vector3(-o * 0.3, -1, 0.1), "palm": Vector3(0, 0, -1), "pole": Vector3(o * 0.8, 0.2, 0.9)})
 
 
-func put(n: Npc, room: int) -> void:
+func put(n: Npc, room: int, hush := false) -> void:
 	var g := Folks.file(n)
 	var p := Game.world.player
 	if p.haul.who == n:
@@ -180,11 +180,13 @@ func put(n: Npc, room: int) -> void:
 		list().append(g)
 	if not g.get("inside", false):
 		g.inside = true
-		Game.shout(n, Folks.say(g, "arrive"), 3.0)
+		if not hush:
+			Game.shout(n, Folks.say(g, "arrive"), 3.0)
 		Regulars.gone(g)
 	Hideout.data().missing = maxi(int(Hideout.data().missing), list().size())
 	_settle(n, g)
-	Sfx.at(Sfx.rand("bodyfall", 3), n.global_position, -9.0, 1.1, 4.0)
+	if not hush:
+		Sfx.at(Sfx.rand("bodyfall", 3), n.global_position, -9.0, 1.1, 4.0)
 	h.stuff.put("board")
 	h._floors()
 	Save.keep()
@@ -425,7 +427,7 @@ func person_page(g: Dictionary) -> void:
 	var rows := []
 	if h.m.roaming():
 		rows.append(["Give %s back" % Folks.first(g), null, true])
-		if not Tips.met.is_empty() and Tips.met.g == g:
+		if not Tips.met.is_empty() and int(Tips.met.g.id) == int(g.id):
 			rows.append(["%s waits %s with $%d. Take %s there" % ["A man", "in the yard" if Tips.met.get("yard", false) else "by " + Crime.where(Tips.met.at), Tips.met.pay, Folks.first(g)], null])
 			rows.append(["Call it off", func() -> void: Tips.call_off(); person_page(g)])
 		elif bool(g.paid):
@@ -433,49 +435,42 @@ func person_page(g: Dictionary) -> void:
 		else:
 			rows.append(["Somebody picks them up in your yard. $%d, and it's safe" % Tips.price(g, true), func() -> void: Tips.arrange(g, true); person_page(g)])
 			rows.append(["Take them across town. $%d, and it may be a trap" % Tips.price(g), func() -> void: Tips.arrange(g); person_page(g)])
-		rows.append(["Send them home in a cab, blindfolded. Costs $%d, no work" % CAB, send_home.bind([g])])
+		rows.append(["Send them home in a cab, blindfolded. You pay $%d, no work" % CAB, send_home.bind([g])])
 	rows.append(["How they are", null, true])
 	if float(g.fed) < 0.6 and int(Hideout.data().food) > 0:
 		rows.append(["Feed them", func() -> void: feed(g); person_page(g)])
 	rows += told_rows(g)
 	rows.append(["All the rooms", board_page])
-	var place := "Room %d" % (int(g.room) + 1) if int(g.room) < CHAIR else "On a chair"
+	var place := "In the garage" if int(g.room) < 0 else "Room %d" % (int(g.room) + 1) if int(g.room) < CHAIR else "On a chair" if int(g.room) < CART else "On the cart"
 	Hideout.page(g.name, "%s. %s" % [place, _about(g)], rows)
 
 
 const CAB := 40
-## A cab at the yard door, a scarf over their eyes, and forty dollars for the driver to forget it. As good as letting them go far away.
-func send_home(who: Array) -> void:
-	who = who.filter(func(g: Dictionary) -> bool: return list().has(g))
-	if who.is_empty():
-		board_page()
-		return
-	if Save.cash < CAB * who.size():
-		Hideout.page("No cab", "The driver wants $%d and you have $%d" % [CAB * who.size(), Save.cash], [["All the rooms", board_page]])
-		return
-	Save.earn(-CAB * who.size())
+## A cab at the yard door, a scarf over their eyes, and money for the driver to forget it. As good as letting them go far away. Somebody
+## who is broke pays what they have.
+func send_home(who: Array, more := false) -> void:
+	Save.earn(-mini(CAB * who.size(), Save.cash))
 	Sfx.at("phone_pick", Game.player_pos() + Vector3.UP, -4.0)
 	var quiet_ := 0
 	for g: Dictionary in who:
-		var n: Variant = live.get(int(g.id))
-		if is_instance_valid(n):
+		var n := _body(g)
+		if n:
 			Game.world.crowd.npcs.erase(n)
 			n.queue_free()
 		live.erase(int(g.id))
 		ways.erase(int(g.id))
-		if not Tips.met.is_empty() and Tips.met.g == g:
+		if not Tips.met.is_empty() and int(Tips.met.g.id) == int(g.id):
 			Tips.call_off()
 		if let_go(g, Warehouse.at(14, 13) + Vector3(900, 0, 0)):
 			quiet_ += 1
 	h.stuff.put("board")
 	h._floors()
 	Save.keep()
-	var n_ := who.size()
-	var said: String = ("%s won't tell anybody" if quiet_ == 1 else "%s will describe you") % Folks.first(who[0]) if n_ == 1 else "%d of %d won't tell anybody" % [quiet_, n_]
-	if list().is_empty():
-		Hideout.page("Gone home", said, [])
+	var said: String = "Gone home. " + (("%s won't tell anybody" if quiet_ == 1 else "%s will describe you") % Folks.first(who[0]) if who.size() == 1 else "%d of %d won't tell anybody" % [quiet_, who.size()])
+	if more:
+		free_page(said)
 	else:
-		board_page("Gone home. %s" % said)
+		board_page(said)
 
 
 static func _about(g: Dictionary) -> String:
@@ -493,23 +488,98 @@ static func told_rows(g: Dictionary) -> Array:
 	return rows
 
 
+## Tied up somewhere in the building without a room: on the floor, on the wagon, in a car that stands in here.
+func loose_ones() -> Array[Npc]:
+	var out: Array[Npc] = []
+	for n: Variant in Game.world.crowd.npcs:
+		if is_instance_valid(n) and not n.guest and n.tied and n.state == Npc.S.DOWN and n.rising < 0.0 and n != Game.world.player.haul.who and Garage.holds(n.lying_at()):
+			Folks.file(n)
+			out.append(n)
+	return out
+
+
+func _body(g: Dictionary) -> Npc:
+	var n: Variant = live.get(int(g.id))
+	if is_instance_valid(n):
+		return n
+	for w: Npc in loose_ones():
+		if int(w.get_meta("file").id) == int(g.id):
+			return w
+	return null
+
+
+## Those without a room: off the chairs and the cart downstairs first, then whoever lies about.
+func _roomless() -> Array:
+	var who: Array = list().filter(func(g: Dictionary) -> bool: return int(g.room) >= FLOOR)
+	who.append_array(loose_ones().map(func(n: Npc) -> Dictionary: return n.get_meta("file")))
+	return who
+
+
+func _empty_rooms() -> int:
+	return range(Hideout.rooms()).filter(func(i: int) -> bool: return Hideout.guest_in(i).is_empty()).size()
+
+
+## Everybody into a room of their own, as far as there are rooms.
+func fill_rooms() -> void:
+	var done := 0
+	for g: Dictionary in _roomless():
+		var room := free_room()
+		var n := _body(g)
+		if room < 0:
+			break
+		if n == null:
+			continue
+		put(n, room, done > 0)
+		done += 1
+	board_page("%s in a room now" % ("1 person is" if done == 1 else "%d people are" % done))
+
+
+func _worth(g: Dictionary) -> String:
+	if bool(g.paid):
+		return "nobody pays any more"
+	return "$%s across town, $%s in your yard" % [Style.money(Tips.price(g)), Style.money(Tips.price(g, true))]
+
+
 func board_page(news := "") -> void:
 	var rows := []
 	var roam := h.m.roaming()
-	if roam and list().size() > 1:
-		rows.append(["Send all %d home in cabs. Costs $%d" % [list().size(), CAB * list().size()], func() -> void: send_home(list().duplicate())])
-	for i in 13:
-		var g := Hideout.guest_in(i)
-		if g.is_empty():
-			if i < Hideout.rooms():
-				rows.append(["%d   empty" % (i + 1), null])
+	var loose := _roomless() if roam else []
+	var all := list().filter(func(g: Dictionary) -> bool: return g not in loose) + loose
+	var room := _empty_rooms()
+	if not loose.is_empty():
+		if room > 0:
+			rows.append(["Put %s in rooms" % ("the one without a room" if loose.size() == 1 else "%d of the %d without a room" % [room, loose.size()] if loose.size() > room else "all %d without a room" % loose.size()), fill_rooms])
 		else:
-			rows.append(["%d   %s, %s. %s. Told: %s. Still worth: %s" % [i + 1, g.name, Folks.KINDS[g.kind].about, _first_big(Folks.mood_word(g)), ", ".join(g.told) if not g.told.is_empty() else "nothing", Folks.worth_word(g)], person_page.bind(g) if roam else null])
-	for g: Dictionary in list():
-		if int(g.room) >= CHAIR:
-			rows.append(["Chair   %s, %s" % [g.name, Folks.KINDS[g.kind].about], person_page.bind(g) if roam else null])
+			rows.append(["Every room is taken", null])
+	if roam and not all.is_empty():
+		rows.append(["Let people go", free_page])
+	for i in Hideout.rooms():
+		var g := Hideout.guest_in(i)
+		if not g.is_empty():
+			rows.append(["%d   %s: %s" % [i + 1, g.name, _worth(g)], person_page.bind(g) if roam else null])
+	for g: Dictionary in all:
+		if int(g.room) >= CHAIR or int(g.room) < 0:
+			rows.append(["%s   %s: %s" % ["Chair" if int(g.room) >= CHAIR and int(g.room) < CART else "Cart" if int(g.room) >= CART else "Garage", g.name, _worth(g)], person_page.bind(g) if roam else null])
+	var sum := 0
+	for g: Dictionary in all:
+		sum += 0 if bool(g.paid) else Tips.price(g)
 	var t := float(Hideout.data().trouble)
-	Hideout.page("The rooms", "%s%s. %s" % [news + ". " if news != "" else "", "1 person" if list().size() == 1 else "%d people" % list().size(), "Nobody is looking at this place" if t < PATROL else "Patrol cars pass more often than they used to" if t < WARNING else "They are about to come in. Empty the rooms, or be gone"], rows)
+	Hideout.page("The rooms", "%s%s%s%s. %s" % [news + ". " if news != "" else "", "1 person" if all.size() == 1 else "%d people" % all.size(), ", worth up to $%s" % Style.money(sum) if sum > 0 else "", ". %d of %d rooms empty" % [room, Hideout.rooms()], "Nobody is looking at this place" if t < PATROL else "Patrol cars pass more often than they used to" if t < WARNING else "They are about to come in. Empty the rooms, or be gone"], rows)
+
+
+## One press each, and the page stays open for the next one.
+func free_page(news := "") -> void:
+	var all := list() + loose_ones().map(func(n: Npc) -> Dictionary: return n.get_meta("file"))
+	if all.is_empty():
+		board_page(news)
+		return
+	var rows := []
+	if all.size() > 1:
+		rows.append(["All %d of them" % all.size(), send_home.bind(all.duplicate(), true)])
+	for g: Dictionary in all:
+		rows.append(["%s: %s" % [g.name, _worth(g)], send_home.bind([g], true)])
+	rows.append(["Back to the rooms", board_page])
+	Hideout.page("Let people go", "%sA cab takes them home, blindfolded, for $%d each. You give up the money their friends would pay" % [news + ". " if news != "" else "", CAB], rows)
 
 
 # ---------------------------------------------------------------- what they do all night

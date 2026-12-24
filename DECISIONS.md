@@ -242,6 +242,7 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **Garage door**: whoever is on foot gets under it from about a meter, stooping, and a car as soon as it fits.
 - **Everything on wheels fits in the garage**: the big door is 3.7 m high now. A bus is longer than a space, so it sticks out into the aisle. The door to the four extra spaces stays 3 m high, so the tallest trucks belong in the first sixteen.
 - **Giving people back**: a cab for $40 always works, one at a time or all at once, and counts as letting them go far away. A pickup in the yard pays 70% and is never a trap. The full price still means a drive and a risk.
+- **All thirteen rooms** are open from the start, at the player's request. A save that had paid for more rooms gets that money back once.
 - **The wagon** has a grip at both ends. Whoever pulls it can walk past it, and its corners may scrape a wall when it hangs behind a corner.
 - **The elevator** is on F, because E already lets go of the wagon or puts somebody down.
 

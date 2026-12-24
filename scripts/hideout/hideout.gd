@@ -8,7 +8,6 @@ const FIX := {                             # what can be paid for, one level aft
 	"paint": {"name": "Paint", "what": "a color somebody chose on purpose", "cost": 200, "most": 3},
 	"walls": {"name": "Thicker walls", "what": "less noise gets out", "cost": 700, "most": 3},
 	"locks": {"name": "Better locks", "what": "a raid takes longer to get in", "cost": 600, "most": 3},
-	"rooms": {"name": "More holding rooms", "what": "8, then 13", "cost": 1500, "most": 2},
 	"lift": {"name": "Freight elevator", "what": "takes several people up at once, on a cart", "cost": 2400, "most": 1},
 	"coffee": {"name": "Coffee machine", "what": "even they like the coffee", "cost": 300, "most": 1},
 	"cots": {"name": "Beds for the rooms", "what": "instead of a mat", "cost": 450, "most": 2},
@@ -78,7 +77,7 @@ static func fix_cost(what: String) -> int:
 
 
 static func rooms() -> int:
-	return [5, 8, 13][fixed("rooms")]
+	return 13
 
 
 static func guest_in(room: int) -> Dictionary:
@@ -97,6 +96,8 @@ func _ready() -> void:
 	w = Game.world.city.warehouse
 	if w.has_meta("stuff"):
 		w.get_meta("stuff").free()
+	if m.roaming():
+		_rooms_paid()
 	add_child(Cameras.new())
 	stuff = Furnish.new(w)
 	w.set_meta("stuff", stuff)
@@ -128,6 +129,17 @@ func _ready() -> void:
 	w.platform.position.y = Warehouse.HIGH
 	lift_to = Warehouse.HIGH
 	w.shut_fence(fixed("lift") == 0)
+
+
+## All thirteen rooms are open from the start now. Whoever paid for them before gets that back, once.
+func _rooms_paid() -> void:
+	var n := clampi(int(data().fix.get("rooms", 0)), 0, 2)
+	data().fix.erase("rooms")
+	if n > 0:
+		var back: int = [0, 1500, 3900][n]
+		Save.earn(back)
+		Save.keep()
+		Game.notice.emit.call_deferred("All the rooms are free now. You get back the $%s you paid" % Style.money(back))
 
 
 func _photo(level: int) -> void:
@@ -531,7 +543,6 @@ func improve(q: String) -> bool:
 	Save.earn(-c)
 	Sfx.at("winch", Game.player_pos(), -6.0, 1.4)
 	match q:
-		"rooms": stuff.put("cells"); stuff.put("board")
 		"cots": stuff.put("cells")
 		"lift":
 			stuff.put("cart")
