@@ -314,6 +314,30 @@ func _board() -> void:
 		n += 1
 
 
+## Nine old televisions on steel arms, high on the wall across from the door to the hall. What is on them is up to Cameras.
+func _monitors() -> void:
+	var shell := iron(Color(0.055, 0.06, 0.065))
+	var rail := Props.steel(Color(0.30, 0.31, 0.33))
+	for h: float in [1.38, 1.98, 2.58]:
+		b(rail, 2.62, 4.945, 3.10, 0.05, h + 0.26, 0.06)
+	for i in Cameras.VIEWS.size():
+		var u := 2.70 + (2 - i % 3) * 1.02
+		var h := 2.58 - (i / 3) * 0.60
+		b(shell, u, 4.99, 0.94, 0.34, h, 0.58, false, 0.03)
+		b(iron(Color(0.03, 0.032, 0.035)), u + 0.03, 5.32, 0.88, 0.02, h + 0.03, 0.52, false, 0.008)
+		var pane := MeshInstance3D.new()
+		var quad := QuadMesh.new()
+		quad.size = Vector2(0.80, 0.47)
+		pane.mesh = quad
+		pane.material_override = Cameras.me.panes[i]
+		pane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		pane.position = Warehouse.loc(u + 0.47, 5.345, y + h + 0.29)
+		pane.rotation.y = PI
+		root.add_child(pane)
+		k.lathe(Mat.emissive(Color(0.9, 0.12, 0.05), 2.5), Warehouse.loc(u + 0.89, 5.335, y + h + 0.045), PackedVector2Array([Vector2(0.008, 0.0), Vector2(0.0, 0.008)]), 8)
+	light(4.2, 6.1, 1.9, Color(0.62, 0.78, 1.0), 0.55, 3.2)
+
+
 func _office() -> void:
 	_open("office", true)
 	var n := lv("office")
@@ -328,6 +352,7 @@ func _office() -> void:
 	k.lathe(Props.steel(), Warehouse.loc(2.62, 8.97, y + 0.55), PackedVector2Array([Vector2(0.06, 0.0), Vector2(0.06, 0.03), Vector2(0.0, 0.03)]), 14)
 	b(Props.steel(), 2.80, 8.955, 0.035, 0.04, 0.46, 0.20)
 	b(iron(Color(0.05, 0.06, 0.07)), 2.32, 8.985, 0.61, 0.02, 0.10, 0.76)
+	_monitors()
 	# newspapers on the desk
 	b(paper(), 4.75, 7.4, 0.38, 0.52, 0.78, 0.012 + 0.006 * mini(10, Hideout.data().papers.size()))
 	pic("citymap", Rect2(0.0, 0.0, 0.5, 0.5), 2.16, 6.75, 1.65, 1.35, 1.0, 2)

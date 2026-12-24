@@ -23,6 +23,7 @@ var cursor := Vector2.ZERO
 var moved := 0.0
 var feet := {}               # building footprints per block kind: [Rect2, height]
 var hint: Label
+var side: Control            # places to go, at the right: see Places
 var title: Label
 
 
@@ -57,6 +58,8 @@ func setup(c: City) -> void:
 	pins.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pins.draw.connect(_draw_pins)
 	add_child(pins)
+	side = Places.new(self)
+	add_child(side)
 	title = Style.label("", 40, "Oswald")
 	title.position = Vector2(64, 40)
 	add_child(title)
@@ -86,6 +89,8 @@ func open() -> void:
 	centre = Vector2(p.x, p.z)
 	cursor = size * 0.5
 	moved = 0.0
+	side.fill()
+	Hints.done("map")
 	Sfx.ui("ui", -14.0, 1.2)
 	_place()
 
@@ -114,6 +119,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		close()
+	elif side.takes(event):
+		pass
 	elif event is InputEventMouseButton:
 		var b := event as InputEventMouseButton
 		cursor = _local(b.position)
@@ -197,8 +204,8 @@ func _place() -> void:
 	ways.position = sheet.position
 	ways.modulate.a = 1.0 if photo == null else 1.0 - smoothstep(1.4, 4.5, zoom) * 0.9
 	var m := Game.world.mission
-	title.text = "Free Roam   $%s   The garage pays double for a %s" % [Style.money(Save.cash), m.jobs.hot_name() if m.jobs else ""] if m.roaming() else ("Night %d: %s" % [m.night, m.objective] if m.objective != "" else Nights.LIST[m.night - 1].title)
-	hint.text = "Stick: move    Triggers: zoom    A: set a waypoint    X: %s    D-pad up: close" % FILTERS[filter] if Game.using_pad else "Drag: move    Wheel: zoom    Click: set a waypoint    Right click: clear it    F: %s    M: close" % FILTERS[filter]
+	title.text = "Free Roam   $%s   Paid double: %s" % [Style.money(Save.cash), m.jobs.hot_name() if m.jobs else ""] if m.roaming() else ("Night %d: %s" % [m.night, m.objective] if m.objective != "" else Nights.LIST[m.night - 1].title)
+	hint.text = "LB, RB: choose a place    Stick: move    Triggers: zoom    A: arrows to the middle    X: %s    D-pad up: close" % FILTERS[filter] if Game.using_pad else "Click a place, or anywhere on the map: arrows    Right click: no arrows    Drag: move    Wheel: zoom    F: %s    M: close" % FILTERS[filter]
 	pins.queue_redraw()
 
 
@@ -413,25 +420,6 @@ func _draw_pins() -> void:
 				pins.draw_circle(at, 7.0, Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD)
 	pins.draw_rect(Rect2(0, 0, size.x, 104), Color(INK, 0.82))
 	pins.draw_rect(Rect2(0, size.y - 78, size.x, 78), Color(INK, 0.82))
-	if m.roaming() and m.crimes and shows("crimes"): # the same for the crimes, one line higher
-		pins.draw_rect(Rect2(0, size.y - 124, size.x, 46), Color(INK, 0.82))
-		var cx := size.x - 64.0
-		var all: Array = Crime.KINDS.keys().filter(func(q: String) -> bool: return q != "shakedown")
-		all.reverse()
-		for k: String in all:
-			cx -= f.get_string_size(Crime.KINDS[k].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-			pins.draw_string(f, Vector2(cx, size.y - 92), Crime.KINDS[k].name, HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Style.PALE)
-			_crime_icon(Vector2(cx - 16.0, size.y - 99.0), k, 8.0)
-			cx -= 46.0
-	if m.roaming() and m.jobs and shows("jobs"): # what the colours stand for
-		var lx := size.x - 64.0
-		var keys: Array = Jobs.NAMES.keys()
-		keys.reverse()
-		for k: String in keys:
-			lx -= f.get_string_size(Jobs.NAMES[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 22).x
-			pins.draw_string(f, Vector2(lx, size.y - 32), Jobs.NAMES[k], HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Style.PALE)
-			pins.draw_circle(Vector2(lx - 14.0, size.y - 39.0), 6.0, JOB_TINTS[k])
-			lx -= 44.0
 	# the player: an arrow the way they face
 	var yaw := w.player.car.global_rotation.y if w.player.car else w.player.cam.yaw
 	var at := to_screen(me)

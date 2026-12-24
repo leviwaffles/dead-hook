@@ -599,6 +599,7 @@ func settings(back: Callable) -> void:
 	_choice(box, "Motion blur", "motion_blur", [false, true], ["Off", "On"])
 	_choice(box, "Film grain", "grain", [false, true], ["Off", "On"])
 	_choice(box, "Subtitles", "subtitles", [false, true], ["Off", "On"])
+	_choice(box, "Hints for new things", "hints", [false, true], ["Off", "On"])
 	_gap(box, 22)
 	box.add_child(Style.button("Back", back_to))
 	for c in box.get_children():

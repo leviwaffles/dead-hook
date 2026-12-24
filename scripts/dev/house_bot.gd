@@ -2185,3 +2185,342 @@ func h_heap() -> void:
 	measure(false, "thirty at rest")
 	await snap("heap")
 	check("all at rest", who.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.human.still()))
+
+
+# ---------------------------------------------------------------- 3.3: the wheel, the list on the map, the hints
+
+## Pictures of the weapons for the wheel: --out decides nothing, they go to assets/tex/arms.
+func h_icons() -> void:
+	await roam_with({})
+	for id: String in Arms.LIST:
+		var v := SubViewport.new()
+		v.size = Vector2i(768, 512)
+		v.own_world_3d = true
+		v.transparent_bg = true
+		v.msaa_3d = Viewport.MSAA_8X
+		v.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+		add_child(v)
+		var we := WorldEnvironment.new()
+		we.environment = Environment.new()
+		we.environment.background_mode = Environment.BG_CLEAR_COLOR
+		we.environment.sky = Sky.new()
+		var pan := ProceduralSkyMaterial.new()
+		pan.sky_top_color = Color(1.0, 0.97, 0.92)
+		pan.sky_horizon_color = Color(0.35, 0.38, 0.44)
+		pan.ground_horizon_color = Color(0.30, 0.32, 0.36)
+		pan.ground_bottom_color = Color(0.55, 0.60, 0.70)
+		we.environment.sky.sky_material = pan
+		we.environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		we.environment.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+		we.environment.ambient_light_energy = 2.4
+		we.environment.tonemap_mode = Environment.TONE_MAPPER_LINEAR
+		v.add_child(we)
+		for q: Array in [[Vector3(-35, 60, 0), 3.4, Color(1.0, 0.92, 0.8)], [Vector3(-10, 130, 0), 2.2, Color(0.7, 0.8, 1.0)], [Vector3(60, 90, 0), 0.8, Color.WHITE]]:
+			var l := DirectionalLight3D.new()
+			l.rotation_degrees = q[0]
+			l.light_energy = q[1]
+			l.light_color = q[2]
+			v.add_child(l)
+		var pivot := Node3D.new()
+		v.add_child(pivot)
+		var it: Node3D
+		if id == "crowbar":
+			it = load("res://assets/models/crowbar_01/crowbar_01.gltf").instantiate()
+		elif id == "chain":
+			it = Node3D.new()
+			var k := Kit.new()
+			for i in 15:
+				var t := i / 14.0
+				var c := Vector3(0, sin(t * TAU * 0.9) * 0.13, (t - 0.5) * 0.62)
+				var way := Vector3(0, cos(t * TAU * 0.9) * TAU * 0.9 * 0.13, 0.62).normalized()
+				var side := Vector3.RIGHT if i % 2 == 0 else way.cross(Vector3.RIGHT)
+				var ring := PackedVector3Array()
+				for j in 17:
+					var a := TAU * j / 16.0
+					ring.append(c + way.cross(side) * cos(a) * 0.020 + way * (sin(a) * 0.022 + signf(sin(a)) * 0.018))
+				k.tube(Arms.iron_(Color(0.42, 0.40, 0.38)), ring, 0.0075, 6)
+			k.commit(it, "m", false)
+		else:
+			it = Arms.build(id)
+		pivot.add_child(it)
+		if id == "knuckles": # from the front
+			it.rotation.y = PI * 0.5
+		var box := AABB()
+		var first := true
+		for m: MeshInstance3D in it.find_children("*", "MeshInstance3D", true, false):
+			var b := pivot.global_transform.affine_inverse() * m.global_transform * m.get_aabb()
+			box = b if first else box.merge(b)
+			first = false
+		print(id, " ", box)
+		if box.size.x > box.size.z: # lies the other way round
+			it.rotate_y(PI * 0.5)
+			box = Transform3D(Basis(Vector3.UP, PI * 0.5)) * box
+		it.position -= box.get_center()
+		var long := maxf(box.size.y, box.size.z)
+		if box.size.y > box.size.z * 1.4: # lay it down, handle to the left
+			pivot.rotation.x = -deg_to_rad(66.0)
+		elif id in ["pump", "beanbag", "crowbar"]:
+			pivot.rotation.x = -deg_to_rad(20.0)
+		var cam := Camera3D.new()
+		cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+		cam.keep_aspect = Camera3D.KEEP_WIDTH
+		cam.size = long * (1.10 if long > 0.2 else 1.7)
+		cam.near = 0.01
+		v.add_child(cam)
+		cam.position = Vector3(3, 0, 0)
+		cam.look_at(Vector3.ZERO)
+		cam.make_current()
+		for i in 8:
+			await RenderingServer.frame_post_draw
+		var img := v.get_texture().get_image()
+		img.convert(Image.FORMAT_RGBA8)
+		img.adjust_bcs(1.55 if id == "crowbar" else 2.9, 1.0, 1.15)
+		img.resize(384, 256, Image.INTERPOLATE_LANCZOS)
+		img.save_png("assets/tex/arms/%s.png" % id)
+		v.queue_free()
+
+
+## Hold X: the ring, what it says, pointing and letting go. And a tap still does what it did.
+func h_wheel() -> void:
+	await roam_with({"own": true, "arms": ["crowbar", "bat", "revolver", "knuckles"], "carry": ["bat", "revolver", "knuckles"], "shots": {"revolver": 14}, "gear": {"revolver": {"level": 0, "worn": 0, "in": 5}}})
+	main.session.mission.set_physics_process(false)
+	calm()
+	p.place(Vector3(-24.0, 0.15, 33.0), PI)
+	await secs(1.0)
+	check("nothing in the hands", p.weapon == "")
+	await tap("weapon")
+	await secs(0.5)
+	check("a tap brings out the crowbar", p.weapon == "crowbar" and not p.arms.wheel)
+	await tap("weapon")
+	await secs(0.5)
+	check("another puts it away", p.weapon == "")
+	var yaw := p.cam.yaw
+	var all := Arms.slots()
+	check("five to choose from", all == ["crowbar", "bat", "revolver", "knuckles", ""])
+	for i in all.size():
+		Input.action_press("weapon")
+		await secs(0.4)
+		if i == 0:
+			check("the ring opens and time slows", p.arms.wheel and (Engine.time_scale < 0.5))
+		var way := Vector2.from_angle(-PI * 0.5 + TAU * i / all.size())
+		for j in 6:
+			p.cam.turn(Vector2(-way.x, -way.y) * 0.05)
+			await secs(0.02)
+		await secs(0.1)
+		check("pointing at %s" % WeaponWheel.title(all[i]), p.arms.pick == all[i])
+		await secs(0.3)
+		await snap("wheel_%d" % i)
+		Input.action_release("weapon")
+		await secs(0.5)
+		check("and it is in the hand", p.weapon == all[i] and not p.arms.wheel)
+	check("the head stayed still", absf(p.cam.yaw - yaw) < 0.01)
+	check("time runs again", Engine.time_scale > 0.9)
+	check("the shots: '%s'" % WeaponWheel.left_in("revolver"), WeaponWheel.left_in("revolver") == "5 loaded, 9 more")
+	Input.action_press("weapon") # pointing at nothing changes nothing
+	await secs(0.5)
+	Input.action_release("weapon")
+	await secs(0.4)
+	check("let go without pointing: the same", p.weapon == "")
+	p.draw("bat")
+	Input.action_press("weapon")
+	await secs(0.4)
+	var hp := p.stamina
+	await tap("punch")
+	await secs(0.2)
+	check("no blow while the ring is open", p.action == "" and p.stamina >= hp - 0.01)
+	Input.action_release("weapon")
+	await secs(0.3)
+	Arms.own().carry = []
+	Input.action_press("weapon")
+	await secs(0.6)
+	await snap("wheel_bare")
+	check("two without any bought", Arms.slots().size() == 2)
+	Input.action_release("weapon")
+
+
+## The list of places on the map: what is in it, picking with the mouse, the keys and the pad.
+func h_places() -> void:
+	await roam_with({"own": true})
+	calm()
+	p.place(Vector3(-24.0, 0.15, 33.0), PI)
+	await secs(1.0)
+	var map: CityMap = main.map
+	map.open()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var s: Places = map.side
+	var names := s.rows.map(func(r: Dictionary) -> String: return r.get("name", "[%s]" % r.get("head", "")))
+	print("     ", names)
+	for id: String in Rooms.LIST:
+		check("there: %s" % Rooms.LIST[id].name, Rooms.LIST[id].name in names)
+	check("the garage, crimes and work: %d rows" % names.size(), "The garage" in names and "[Work, the nearest of each]" in names and "[Crimes, the nearest of each]" in names)
+	check("it fits on the screen", s._panel().end.y < map.size.y - 124.0)
+	await snap("map")
+	var i := names.find("Pawnshop")
+	var at := Vector2(map.size.x - 200.0, Places.TOP + s._high() * (i + 0.5))
+	var click := func(down: bool) -> void:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = map.get_global_transform_with_canvas() * at
+		map._input(e)
+	click.call(true)
+	click.call(false)
+	var m: Mission = main.session.mission
+	check("a click picks it", m.waypoint != Vector3.INF and s.chosen() == i)
+	check("the arrows end at its door", Vector2(m.waypoint.x + 5.2, m.waypoint.z - 32.1).length() < 1.5)
+	await get_tree().process_frame
+	await snap("picked")
+	click.call(true)
+	click.call(false)
+	check("another click forgets it", m.waypoint == Vector3.INF)
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = true
+	map._input(tab)
+	var a := s.chosen()
+	map._input(tab)
+	check("Tab goes down the list: %d, %d" % [a, s.chosen()], a >= 0 and s.chosen() > a)
+	var pad := InputEventJoypadButton.new()
+	pad.button_index = JOY_BUTTON_LEFT_SHOULDER
+	pad.pressed = true
+	map._input(pad)
+	check("LB goes back up", s.chosen() == a)
+	i = names.find("Suds-O-Mat")
+	s.choose(i)
+	map.close()
+	await secs(2.0)
+	await snap("street")
+	check("the arrows are out there", m.waypoint != Vector3.INF)
+	p.place(m.waypoint * Vector3(1, 0, 1) + Vector3(0, 0.15, 0.5), 0.0)
+	await secs(0.5)
+	# a night of the story has the job at the top
+	m.marker = Vector3(100, 1, 40)
+	s.fill()
+	check("the night's job comes first", s.rows[1].get("name", "") == "The job")
+
+
+## What is new gets a word or two, twice at the most, and never when it is turned off.
+func h_hints() -> void:
+	await roam_with({"own": true, "arms": ["crowbar", "revolver"], "carry": ["revolver"], "shots": {"revolver": 10}})
+	main.session.mission.set_physics_process(false)
+	calm()
+	p.place(Vector3(-24.0, 0.15, 33.0), PI)
+	Hints.me.gap = 0.0
+	p.draw("revolver")
+	await secs(1.0)
+	check("a gun in the hand", Hints.me.id == "gun")
+	await snap("gun")
+	await secs(8.0)
+	check("gone again", Hints.me.id == "")
+	Hints.me.gap = 0.0
+	await secs(1.0)
+	check("a second time", Hints.me.id == "gun")
+	await secs(8.0)
+	Hints.me.gap = 0.0
+	await secs(1.0)
+	check("not a third", Hints.me.id != "gun")
+	Hints.me.id = ""
+	Hints.me.gap = 0.0
+	Game.set_wanted(1)
+	await secs(1.0)
+	check("wanted: %s" % Hints.me.id, Hints.me.id == "wanted")
+	await snap("wanted")
+	Game.set_wanted(0)
+	Hints.me.id = ""
+	Hints.me.gap = 0.0
+	Settings.hints = false
+	p.draw("")
+	p.combat = 4.0
+	await secs(1.0)
+	check("switched off: nothing", Hints.me.id == "")
+	Settings.hints = true
+	p.combat = 4.0
+	await secs(0.6)
+	check("a fight", Hints.me.id == "fight")
+	Hints.me.id = ""
+	Hints.me.gap = 0.0
+	p.combat = 0.0
+	p._enter(main.session.traffic.tow)
+	await secs(1.0)
+	if p.car:
+		check("the truck", Hints.me.id == "truck")
+		await snap("truck")
+	for q: String in Hints.LIST: # none runs off the screen
+		var w := 0.0
+		for r: Array in Hints.LIST[q]:
+			w = maxf(w, Style.font("BarlowCond").get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x)
+		check("%s is short enough: %d" % [q, w], w < 480.0)
+	check("remembered", int(Save.house.hints.get("gun", 0)) == 2)
+
+
+## The televisions in the office: on the wall, over the whole screen, and during a raid.
+func h_cams() -> void:
+	await roam_with({"own": true, "fix": {"lights": 2, "office": 2, "lift": 1}, "trouble": 0.96, "safe": 500})
+	calm()
+	main.weather.enabled_lightning = false
+	for i in 3:
+		var n := await bundle(up(12.0, 18.9))
+		H.guests.put(n, i)
+	var c := Cameras.me
+	check("nine cameras, nine televisions", c.ports.size() == 9 and c.panes.size() == 9)
+	p.place(up(4.2, 7.6), 0.0)
+	face(up(4.2, 5.0), 0.12)
+	await secs(2.0)
+	check("they run while somebody looks", c._looked_at())
+	await snap("wall")
+	p.cam.yaw += PI
+	await secs(0.3)
+	check("and rest when nobody does", not c._looked_at())
+	p.place(up(4.2, 6.4), 0.0)
+	face(up(4.2, 5.0), 0.12)
+	await secs(0.5)
+	check("prompt: '%s'" % p.prompt, p.prompt == "Watch the cameras")
+	await tap("interact")
+	await secs(1.5)
+	check("watching", Cameras.watching and p.locked_input)
+	await snap("all")
+	H.guests.start_raid()
+	await secs(3.0)
+	check("the police are at the door: camera %d, %d of them" % [c._alarm(), H.guests.squad.size()], c._alarm() == 2 and H.guests.squad.size() == 4)
+	await snap("raid_door")
+	for i in 9:
+		await tap("right")
+		await secs(0.4)
+		check("camera %d" % (i + 1), c.one == i)
+		await snap("one_%d" % (i + 1))
+	await tap("right")
+	await secs(0.3)
+	check("all of them again", c.one == -1)
+	var seen := {}
+	var t := 0.0
+	while Cameras.watching and t < 45.0:
+		await secs(0.5)
+		t += 0.5
+		if not seen.has(c._alarm()):
+			seen[c._alarm()] = t
+			await snap("raid_%d" % c._alarm())
+	check("followed through the building: %s" % str(seen), seen.has(2) and seen.has(5) and (seen.has(7) or seen.has(8)))
+	if Cameras.watching:
+		await tap("interact")
+	else:
+		check("the screens go away when they find you, after %.0f s" % t, true)
+	await secs(0.5)
+	check("back in the room", not Cameras.watching and not p.locked_input and not get_viewport().disable_3d)
+	await secs(20.0)
+	check("everybody was freed", Guests.list().is_empty())
+
+
+func h_storm() -> void: # where the officers get to in a raid
+	await roam_with({"own": true, "trouble": 0.96, "safe": 500})
+	calm()
+	p.place(up(4.2, 6.4), 0.0)
+	H.guests.start_raid()
+	for i in 30:
+		await secs(1.5)
+		var s := "%4.1f " % H.guests.raid
+		for n: Variant in H.guests.squad:
+			if is_instance_valid(n):
+				var q := Warehouse.uv(n.global_position)
+				s += "(%.1f %.1f %.1f st%d w%d) " % [q.x, q.y, n.global_position.y, n.state, n.get_meta("way", []).size()]
+		print(s, p.state)

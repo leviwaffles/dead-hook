@@ -67,6 +67,10 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func turn(by: Vector2) -> void:
+	var him := Game.player()
+	if him and him.cam == self and him.arms and him.arms.wheel:
+		him.arms.steer(by)
+		return
 	if Settings.invert_y:
 		by.y = -by.y
 	if car:

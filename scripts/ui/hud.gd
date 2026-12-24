@@ -46,6 +46,9 @@ func _ready() -> void:
 	prompt_key.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	prompt_key.add_theme_constant_override("shadow_outline_size", 0)
 	prompt_key.add_theme_color_override("font_shadow_color", Color.TRANSPARENT)
+	add_child(Hints.new())
+	add_child(WeaponWheel.new())
+	add_child(Cameras.Wall.new())
 	Game.subtitle.connect(_on_subtitle)
 	Game.notice.connect(_on_notice)
 	Game.wanted_changed.connect(func(_l: int) -> void: pulse = 1.0)

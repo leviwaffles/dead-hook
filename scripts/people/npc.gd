@@ -78,6 +78,7 @@ var rising := -1.0           # getting up off the ground, 0 to 1
 var from := {}               # the pose they get up from
 var then := "flee"           # what they do once they stand
 var seat := -1.0             # which seat they ride in: -1 driver, 1 beside him, 2, 3 and 4 in the back
+var led := false              # somebody else moves them, a step at a time
 var guest := false            # kept in the warehouse: Guests moves them
 var tied := false             # hands and feet
 var look: Array = []         # model and clothes, to bring the same person back
@@ -176,7 +177,7 @@ func _physics_process(dt: float) -> void:
 	match state:
 		S.WALK:
 			_walk(dt)
-		S.WAIT:
+		S.WAIT when not led:
 			_move(Vector3.ZERO, 0.0, dt)
 			human.play("idle")
 			if timer <= 0.0:
