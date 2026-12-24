@@ -135,6 +135,9 @@ func h_grab() -> void:
 	await secs(2.6)
 	check("somebody saw it: the clothes are remembered (%.2f), the witness %s" % [Closet.burnt(), w.state], Closet.burnt() > 0.0 and w.state != Npc.S.WAIT)
 	Input.action_release("interact")
+	await secs(0.2)
+	if p.grab.stage == "keep": # let go of E while tying: now a hostage
+		await tap("shove")
 	# out cold already: hold to tie
 	calm()
 	var k := passer(spot + Vector3(24, 0, -1.2), 0.0)
@@ -1022,7 +1025,7 @@ const LOOKS := [ # name, where the camera stands (u, v, y above the street) and 
 	["wagon", [-3.6, 14.0, 1.7], [-0.8, 11.0, 0.6]], ["count", [15.6, 3.6, 6.2], [12.6, 0.6, 5.2]], ["door", [20.6, -9.0, 1.7], [21.4, 0.0, 2.0]],
 	["lever", [17.0, 3.4, 1.7], [18.7, 0.3, 1.3]],
 	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["down", [7.4, 7.6, 6.2], [11.5, 7.8, 1.0]], ["corridor", [22.0, 18.9, 6.2], [1.0, 18.9, 5.8]], ["liftup", [3.0, 18.9, 6.2], [-9.0, 19.0, 5.4]], ["bridge", [-11.8, 17.4, 6.2], [0.0, 19.2, 5.6]], ["lobby", [1.0, 17.0, 6.2], [3.4, 11.4, 5.4]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]], ["rack", [17.4, 7.5, 6.0], [20.1, 7.5, 5.8]],
-	["front", [20.0, 3.6, 6.2], [2.0, 2.0, 5.6]], ["front2", [2.2, 3.4, 6.2], [20.0, 1.6, 5.4]], ["hall_up", [2.6, 10.6, 6.2], [20.0, 12.0, 5.4]], ["hall_up2", [21.4, 12.8, 6.2], [10.0, 10.6, 5.4]], ["pool", [15.0, 10.6, 6.2], [18.4, 12.6, 5.3]], ["gym", [21.6, 11.4, 6.2], [26.4, 8.4, 5.4]], ["round", [21.4, 10.6, 6.2], [27.0, 13.6, 5.4]], ["corner", [16.8, 3.2, 6.2], [20.2, 1.0, 5.4]], ["stairtop", [1.2, 10.4, 6.2], [4.6, 13.2, 5.4]],
+	["front", [20.0, 3.6, 6.2], [2.0, 2.0, 5.6]], ["front2", [2.2, 3.4, 6.2], [20.0, 1.6, 5.4]], ["hall_up", [2.6, 10.6, 6.2], [20.0, 12.0, 5.4]], ["hall_up2", [21.4, 12.8, 6.2], [10.0, 10.6, 5.4]], ["pool", [15.0, 10.6, 6.2], [18.4, 12.6, 5.3]], ["gym", [21.6, 11.4, 6.2], [26.4, 8.4, 5.4]], ["round", [21.4, 10.6, 6.2], [27.0, 13.6, 5.4]], ["roofstair", [21.0, 7.4, 5.9], [26.0, 7.1, 7.0]], ["roofstair2", [22.4, 9.8, 6.2], [26.4, 7.6, 6.0]], ["landing", [24.0, 7.1, 8.9], [27.4, 7.3, 8.5]], ["roofdoor", [25.0, 11.6, 9.8], [27.0, 7.8, 9.0]], ["corner", [16.8, 3.2, 6.2], [20.2, 1.0, 5.4]], ["stairtop", [1.2, 10.4, 6.2], [4.6, 13.2, 5.4]],
 	["bedroom", [21.0, 5.8, 6.2], [26.6, 1.4, 5.3]], ["kitchen", [17.6, 4.4, 6.2], [14.6, 1.2, 5.4]], ["lounge", [12.8, 4.6, 6.2], [9.0, 1.0, 5.3]], ["wall", [4.4, 4.2, 6.2], [0.6, 1.6, 5.8]], ["roof", [24.0, 3.0, 9.9], [6.0, 16.0, 8.4]], ["roof2", [12.0, 16.0, 9.9], [24.0, 2.0, 8.6]],
 ]
 
@@ -1438,6 +1441,270 @@ func h_move() -> void:
 
 
 ## Around the new part on foot and at the wheel: through the hall, up the ladder, over the roof and down the stairs, and into every space and out again.
+## A hostage: kept in front, walked along, the police hold back; they pull loose now and then; let go, tied or knocked out.
+func h_hostage() -> void:
+	await roam_with({"own": true})
+	var spot := Vector3(-24.0, 0.15, 31.6)
+	p.hp = 100.0
+	for turn in 3:
+		calm()
+		p.place(spot, 0.0)
+		await secs(0.2)
+		calm()
+		var n := passer(spot + Vector3(0, 0, -1.0), 0.0)
+		face(n.global_position)
+		await secs(0.3)
+		Input.action_press("interact")
+		for i in 80:
+			if p.grab.stage == "tie":
+				break
+			await secs(0.05)
+		Input.action_release("interact")
+		await secs(0.4)
+		check("kept: '%s' %s" % [p.grab.stage, p.prompt], p.grab.stage == "keep" and p.grab.who == n)
+		if turn == 0:
+			p.grab.calm = 30.0
+			face(p.global_position + Vector3(10, 0, 0))
+			await secs(0.5)
+			await snap("eyes")
+			p.cam.set_foot_shot(3)
+			await secs(0.8)
+			await snap("beside")
+			Input.action_press("fwd")
+			await secs(1.5)
+			Input.action_release("fwd")
+			check("walks along: %.1f m from me" % n.global_position.distance_to(p.global_position), n.global_position.distance_to(p.global_position) < 0.8 and p.global_position.distance_to(spot) > 1.5)
+			# an armed officer in front, then behind
+			Game.wanted = 3
+			var c: Npc = main.session.crowd.spawn_at(["cop", {}], "cop", p.global_position + p.forward() * 9.0)
+			c.state = Npc.S.PURSUE
+			c.gun = "revolver"
+			var hp := p.hp
+			var shots := c.gun_n
+			for i in 14:
+				await secs(0.5)
+				Game.wanted = 3
+				p.grab.calm = 30.0
+			await snap("standoff")
+			check("the officer doesn't shoot: %d shots, hp %.0f, stage %s" % [c.gun_n - shots, p.hp, p.grab.stage], c.gun_n == shots and p.hp >= hp and p.grab.stage == "keep")
+			check("and doesn't arrest: %.2f" % p.arrest, p.arrest < 0.05)
+			await tap("shove")
+			await secs(0.3)
+			check("let go: state %d, a head start of %.1f s" % [n.state, p.grab.truce], p.grab.who == null and n.state == Npc.S.FLEE and n.collision_layer == 4 and p.grab.truce > 3.0)
+			await secs(9.0)
+			Game.wanted = 3
+			check("then it goes on: %d shots" % (c.gun_n - shots), c.gun_n > shots or p.arrest > 0.0 or p.hp < hp)
+			c.queue_free()
+			Game.wanted = 0
+			p.arrest = 0.0
+			p.hp = 100.0
+			p.cam.set_foot_shot(1)
+		elif turn == 1:
+			p.grab.calm = 0.05
+			await secs(0.4)
+			check("they pull: '%s'" % p.prompt, p.grab.tug > 0.0)
+			await tap("interact")
+			await secs(0.2)
+			check("held on", p.grab.stage == "keep" and p.grab.tug <= 0.0)
+			Input.action_press("interact")
+			await secs(3.6)
+			Input.action_release("interact")
+			check("tied", n.tied and n.state == Npc.S.DOWN)
+		else:
+			p.grab.calm = 0.05
+			await secs(2.4)
+			check("not held on to, they are off: state %d" % n.state, p.grab.who == null and n.state != Npc.S.DRIVE and n.collision_layer == 4)
+		if is_instance_valid(n):
+			n.queue_free()
+		await secs(0.3)
+
+
+## Two different surfaces in the same place flicker. This finds every pair, upstairs, downstairs and in the furniture.
+func h_clash() -> void:
+	var h := {"own": true}
+	if Settings.user_args.has("full"):
+		h.fix = all_fixed()
+	await roam_with(h)
+	await secs(1.0)
+	var planes := {}
+	var n := 0
+	var w: Warehouse = H.w
+	var roots: Array[Node] = [w]
+	for root: Node in roots:
+		for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+			if mi.mesh == null or not mi.mesh is ArrayMesh:
+				continue
+			var t := w.global_transform.affine_inverse() * mi.global_transform
+			for si in mi.mesh.get_surface_count():
+				var a := mi.mesh.surface_get_arrays(si)
+				var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+				var ix: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+				var mat := mi.mesh.surface_get_material(si)
+				var i := -3
+				while i + 3 < ix.size() - 5:
+					i += 3
+					if ix[i] != ix[i + 3] and ix[i] != ix[i + 5] and ix[i] != ix[i + 4]:
+						continue
+					var box := AABB(t * v[ix[i]], Vector3.ZERO)
+					for q in range(1, 6):
+						box = box.expand(t * v[ix[i + q]])
+					var ax := box.size.min_axis_index()
+					if box.size[ax] > 0.0006:
+						continue
+					var nn := (t.basis * (v[ix[i + 2]] - v[ix[i]])).cross(t.basis * (v[ix[i + 1]] - v[ix[i]]))
+					var o1 := (ax + 1) % 3
+					var o2 := (ax + 2) % 3
+					if box.size[o1] < 0.03 or box.size[o2] < 0.03:
+						continue
+					n += 1
+					for cell in range(int(floor(box.position[o1] / 4.0)), int(floor(box.end[o1] / 4.0)) + 1):
+						var key := "%d%d_%d_%d" % [ax, int(nn[ax] > 0.0), roundi(box.position[ax] / 0.05), cell]
+						if not planes.has(key):
+							planes[key] = []
+						planes[key].append([box, mat, mi.name, ax, o1, o2])
+	var seen := {}
+	var who := {}
+	for key: String in planes:
+		var l: Array = planes[key]
+		for i in l.size():
+			for j in range(i + 1, l.size()):
+				var x: Array = l[i]
+				var y: Array = l[j]
+				var gap := absf(x[0].position[x[3]] - y[0].position[x[3]])
+				if gap > 0.0008 or x[1] == y[1]:
+					continue
+				var d1 := minf(x[0].end[x[4]], y[0].end[x[4]]) - maxf(x[0].position[x[4]], y[0].position[x[4]])
+				var d2 := minf(x[0].end[x[5]], y[0].end[x[5]]) - maxf(x[0].position[x[5]], y[0].position[x[5]])
+				if d1 < 0.02 or d2 < 0.02:
+					continue
+				var c: Vector3 = (x[0] as AABB).intersection((y[0] as AABB).grow(0.004)).get_center()
+				var id := "%s %.1f %.1f %.1f" % [["x", "y", "z"][x[3]], c.x, c.y, c.z]
+				if seen.has(id):
+					continue
+				seen[id] = true
+				var both := "%s/%s" % [x[2], y[2]]
+				who[both] = int(who.get(both, 0)) + 1
+				print("     CLASH %s-face at uv (%.2f, %.2f) y %.2f, %.2f x %.2f m, %.1f mm apart: %s / %s" % [["u", "y", "v"][x[3]], c.x, -c.z, c.y, d1, d2, gap * 1000.0, _what(x[1]), _what(y[1])])
+	print("     %d flat faces looked at" % n)
+	print("     by place: %s" % [who])
+	check("no two surfaces in one place: %d" % seen.size(), seen.is_empty())
+
+
+func _what(m: Material) -> String:
+	if m is ShaderMaterial and m.get_shader_parameter("t_c"):
+		return "%s %s" % [str(m.get_shader_parameter("t_c").resource_path).get_file().get_basename(), str(m.get_shader_parameter("tint"))]
+	return str(m)
+
+
+## What the punching bag does with everything that hits it.
+func h_bag() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	var bag := PunchBag.me
+	var away := func() -> float: return (bag.middle() - bag.global_position).slide(Vector3.UP).length()
+	var spot := up(23.8, 10.35)
+	var far := {}
+	for how: String in ["punch", "heavy", "shove"]:
+		bag.lean = Vector2.ZERO
+		bag.speed = Vector2.ZERO
+		p.stamina = 1.0
+		p.place(spot, 0.0)
+		face(bag.global_position)
+		await secs(0.3)
+		await tap("shove" if how == "shove" else "punch", 1.4 if how == "heavy" else 0.08)
+		var most := 0.0
+		for i in 30:
+			await secs(0.05)
+			most = maxf(most, away.call())
+			if how == "heavy" and i == 6:
+				await snap("bag")
+		far[how] = most
+	check("it swings: a punch %.2f m, a heavy one %.2f, a push %.2f" % [far.punch, far.heavy, far.shove], far.punch > 0.08 and far.heavy > far.punch and far.shove > 0.05)
+	bag.lean = Vector2.ZERO
+	bag.speed = Vector2.ZERO
+	await secs(2.0)
+	check("the run is over after a pause", bag.run == 0)
+	for i in 9:
+		p.stamina = 1.0
+		if p.global_position.distance_to(spot) > 0.3:
+			p.place(spot, 0.0)
+		face(bag.global_position)
+		await tap("punch")
+		await secs(0.75)
+	check("nine blows in a row count: %d, board '%s'" % [bag.run, bag.tally.text.replace("\n", " ")], bag.run >= 6)
+	var best := int(Hideout.data().bag)
+	await secs(2.2)
+	check("the best stays: %d" % best, best >= 6 and bag.run == 0 and "BEST  %d" % best in bag.tally.text)
+	p.place(up(23.8, 9.9), 0.0)
+	await secs(0.2)
+	bag.speed = Vector2(0, 0)
+	bag.lean = Vector2.ZERO
+	var side := (p.global_position - bag.middle()).slide(Vector3.UP).normalized()
+	bag.push(side * 1.0)
+	var pushed := 0.0
+	for i in 20:
+		await secs(0.05)
+		pushed = maxf(pushed, p.knock.length())
+	check("it hits back: %.2f" % pushed, pushed > 0.5 and p.hp > 99.0)
+	await secs(20.0)
+	check("and hangs still in the end: %.3f" % away.call(), away.call() < 0.06)
+
+
+## Up the stair, onto the flat piece, through the door, and off the roof.
+func h_fall() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	p.place(up(21.0, 9.0), 0.0)
+	await secs(0.3)
+	check("to the foot of the stair", await walk_to(up(20.95, 7.1), 8.0, 0.35))
+	check("up to the flat piece", await walk_to(Warehouse.at(26.9, 7.1, Warehouse.ROOF), 12.0, 0.4))
+	await secs(0.3)
+	check("it is flat: %.2f" % (p.global_position.y - Warehouse.ROOF), absf(p.global_position.y - Warehouse.ROOF) < 0.03)
+	face(Warehouse.at(26.9, 9.0, Warehouse.ROOF))
+	await secs(0.2)
+	print("     '%s'" % p.prompt)
+	await tap("interact")
+	await secs(0.8)
+	check("out on the roof: %s" % Warehouse.uv(p.global_position), await walk_to(Warehouse.at(26.9, 10.0, Warehouse.ROOF), 8.0, 0.6) and Warehouse.on_roof(p.global_position))
+	await walk_to(Warehouse.at(26.9, 8.6, Warehouse.ROOF), 4.0, 0.25)
+	face(Warehouse.at(26.9, 7.0, Warehouse.ROOF))
+	await secs(0.3)
+	print("     from outside: %s, %s" % [p.prompt, Warehouse.uv(p.global_position)])
+	await tap("interact") # it closed behind him
+	await secs(0.6)
+	var in_ := await walk_to(Warehouse.at(26.9, 7.1, Warehouse.ROOF), 8.0, 0.4)
+	print("     in again: %s, at %s, %.2f high" % [in_, Warehouse.uv(p.global_position), p.global_position.y])
+	var down := await walk_to(up(20.95, 7.1), 12.0, 0.4)
+	print("     down: %s, at %s, %.2f high" % [down, Warehouse.uv(p.global_position), p.global_position.y])
+	check("and back down", in_ and down and p.global_position.y < Warehouse.HIGH + 0.3) # the first step is 0.18 high
+	for shot_ in [2, 1]:
+		p.cam.set_foot_shot(shot_)
+		for h: float in [0.0, 7.0]:
+			var spot := Vector3(20.0, 0.1, -14.0)
+			p.place(spot + Vector3.UP * h, PI * 0.8)
+			var name_ := "%s_%s" % ["behind" if shot_ == 2 else "eyes", "drop" if h > 0.0 else "jump"]
+			if h == 0.0:
+				await secs(0.4)
+				Input.action_press("handbrake")
+				await secs(0.05)
+				Input.action_release("handbrake")
+			await secs(0.22)
+			var most := p.loft
+			await snap(name_ + "0")
+			for i in 60:
+				if p.grounded:
+					break
+				if i == 9:
+					await snap(name_ + "1")
+				await secs(0.05)
+				most = maxf(most, p.loft)
+			await secs(0.05)
+			var knees := p.bend
+			await snap(name_ + "2")
+			await secs(1.6)
+			check("%s: in the air %.2f, knees %.2f, then on his feet again" % [name_, most, knees], most > 0.6 and knees > (0.3 if h > 0.0 else 0.05) and p.loft == 0.0 and p.bend == 0.0 and p.hp > 99.0)
+
+
 ## All the way round upstairs, through every opening, past everything that stands in a corner.
 func h_round() -> void:
 	await roam_with({"own": true, "fix": all_fixed()})

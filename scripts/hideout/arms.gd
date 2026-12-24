@@ -280,6 +280,8 @@ func _land(from: Vector3, way: Vector3, id: String) -> void:
 	var g: Dictionary = LIST[id]
 	var space := p.get_world_3d().direct_space_state
 	var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * float(g.gone), 1 | 2, [p.get_rid()]))
+	if h and h.collider.has_meta("bag") and is_instance_valid(PunchBag.me):
+		PunchBag.me.push(way * 0.5, randf_range(-2.0, 2.0))
 	var stop: float = from.distance_to(h.position) if h else float(g.gone)
 	var best: Npc = null
 	var at := stop

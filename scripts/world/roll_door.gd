@@ -15,11 +15,12 @@ func setup(wide: float, tall: float) -> void:
 	high = tall
 	leaf = Node3D.new()
 	add_child(leaf)
-	var k := Kit.new()
+	var k := Kit.new(); k.listing = true
 	var m := Mat.surf("shutter", 1.7, Color(.40, .43, .46), {"grime": .9, "metal": .4})
-	k.box(m, Vector3(-wide * .5, .03, -.03), Vector3(wide, tall, .06), Color.WHITE)
+	k.box(m, Vector3(-wide * .5, .03, -.03), Vector3(wide, tall, .06), Color.WHITE, 4) # rolled up, its lower edge would lie in the rail
 	k.rbox(Props.steel(), Vector3(-wide * .5, .02, -.045), Vector3(wide, .09, .09), .012)
 	k.rbox(Props.steel(), Vector3(-.22, .35, -.08), Vector3(.44, .05, .05), .01)
+	k.apart({})
 	k.commit(leaf, "leaf", false)
 	var b := StaticBody3D.new()
 	b.collision_layer = 1

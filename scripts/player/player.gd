@@ -41,6 +41,10 @@ var stride := 0.0
 var last_step := 0
 var fall := 0.0
 var grounded := true
+var aloft := 0.0                           # seconds off the ground
+var loft := 0.0                            # how far the body is in its falling pose
+var bend := 0.0                            # knees giving way after a landing
+var yelled := false
 var air := 0.0               # 1 while the legs are drawn up in a jump
 var covered := 0.0
 var knock := Vector3.ZERO
@@ -183,7 +187,7 @@ func _physics_process(dt: float) -> void:
 			if clicked:
 				pass
 			elif grab.stage != "":
-				grab.run(dt)
+				grab.run(dt, grab.stage == "keep" and grab.tug <= 0.0 and WalkDoor.run(self))
 				focus = null
 				progress = grab.part
 			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt) or Game.world.city.rooms.run(self, dt):
@@ -222,8 +226,10 @@ func _walk(dt: float) -> void:
 	var top := SPRINT if sprinting else (JOG if input.length() > 0.7 else WALK)
 	if blocking or action != "" or charge > 0.0:
 		top = minf(top, 1.5)
+	if bend > 0.35: # getting up again after a long drop
+		top = minf(top, 1.2)
 	if grab.stage != "":
-		top = 0.0 if grab.stage == "knot" else 1.1
+		top = 0.0 if grab.stage == "knot" else 1.9 if grab.stage == "keep" else 1.1
 	if Wagon.mine and Wagon.mine.held:
 		top = minf(top, Wagon.mine.top())
 	if haul.who:
@@ -302,13 +308,26 @@ func _ground(dt: float) -> void:
 		if not grounded and fall > 2.0:
 			Sfx.at(Sfx.rand("step", 6), global_position, -5.0, 0.85, 4.0)
 		if not grounded and fall > 4.0:
-			cam.shake(0.3)
+			cam.shake(clampf(fall * 0.06, 0.3, 0.8))
+		if not grounded and fall > 2.0:
+			bend = maxf(bend, clampf((fall - 1.0) / 7.0, 0.0, 1.0))
+			cam.kick(Vector3(-0.05 * bend - 0.01, 0.0, randf_range(-0.03, 0.03) * bend))
+		if not grounded and fall > 7.0:
+			Sfx.at(Sfx.rand("bodyfall", 3), global_position, -7.0, 1.1, 5.0)
+			Sfx.voice("effort", VOICE, global_position + Vector3.UP * 1.2, -4.0)
+		aloft = 0.0
+		yelled = false
 		fall = 0.0
 		grounded = true
 	else:
 		fall += 9.8 * dt
 		global_position.y = maxf(floor_y, global_position.y - fall * dt)
 		grounded = false
+	if not grounded:
+		aloft += dt
+		if fall > 6.5 and not yelled:
+			yelled = true
+			Sfx.voice("fall", VOICE, global_position + Vector3.UP * 1.5, -6.0)
 	if global_position.y < -4.0:
 		place(Vector3(5.6, 0.2, -33.0), 0.0)
 	var up := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 9.0, 1, [get_rid()])
@@ -413,6 +432,12 @@ func _strike() -> void:
 	var target := Game.world.crowd.nearest_in_front(global_position, forward(), 1.6 if action == "shove" else (arms.stat("far") if weapon != "" else 1.75), 0.62)
 	if target == null:
 		if action != "shove" and weapon != "" and _smash():
+			return
+		if is_instance_valid(PunchBag.me) and PunchBag.me.struck(global_position, forward(), minf(1.6, arms.stat("far") - 0.2) if weapon != "" else 1.25, action, blow, 1.2 if weapon != "" else 1.0 if stamina > 0.12 else 0.7):
+			cam.shake(0.42 if action == "heavy" else 0.12 if action == "shove" else 0.2)
+			if action != "shove":
+				Game.freeze_frame(0.07 if action == "heavy" else 0.03)
+			charge = 0.0
 			return
 		var bodywork := _car_in_reach() if action != "shove" else {}
 		if not bodywork.is_empty():
@@ -872,6 +897,8 @@ func _process(dt: float) -> void:
 	if not seen:
 		body.pose.lean.x += clampf(-cam.pitch * 0.35, 0.0, 0.35)
 		body.pose.head_look = Vector2.ZERO
+	if _aloft(dt, seen):
+		return
 	if seen and Arms.gun(weapon):
 		arms.carried(body, weapon, clampf(combat * 1.4, 0.0, 1.0))
 		return
@@ -883,6 +910,50 @@ func _process(dt: float) -> void:
 	_hands_on_foot(dt)
 
 
+## Off the ground: knees up after a jump, arms and legs all over the place in a long fall, and down into the knees when it ends.
+## True when it has the hands too.
+func _aloft(dt: float, seen: bool) -> bool:
+	var off := state == State.FOOT and not grounded and (aloft > 0.16 or fall < 0.0)
+	loft = move_toward(loft, 1.0 if off else 0.0, dt * (6.0 if off else 7.0))
+	bend = move_toward(bend, 0.0, dt * lerpf(2.6, 1.1, clampf(bend, 0.0, 1.0)))
+	if loft <= 0.0 and bend <= 0.0:
+		return false
+	var wild := smoothstep(3.6, 7.0, fall) * loft
+	var t := Time.get_ticks_msec() * 0.001 * 9.0
+	var sink := sin(minf(1.0, bend * 1.3) * PI * 0.5)
+	body.pose.stand = maxf(body.pose.stand, 0.001)
+	body.pose.hips += Vector3(0.0, -0.44 * sink, -0.10 * sink)
+	body.pose.lean += Vector3(0.10 * loft - 0.22 * wild + 0.62 * sink, sin(t * 0.5) * 0.12 * wild, sin(t * 0.7) * 0.10 * wild)
+	if seen:
+		body.pose.head_look += Vector2(0.25 * wild - 0.35 * sink, 0.0)
+	if loft > 0.0:
+		for s: String in ["L", "R"]:
+			var o := 1.0 if s == "R" else -1.0
+			var ride := sin(t + (PI if s == "R" else 0.0)) # legs pedal against each other
+			var at := Vector3(-o * 0.12, 0.20 + (0.10 if s == "L" else 0.0), 0.14 if s == "L" else -0.16)
+			at = at.lerp(Vector3(-o * 0.15, 0.24 + 0.12 * cos(t + (PI if s == "R" else 0.0)), 0.30 * ride), wild)
+			body.pose.legs[s] = {"at": at, "w": smoothstep(0.0, 1.0, loft), "turn": -o * 0.10, "heel": 0.55}
+	elif action == "" and moves.w <= 0.0:
+		body.pose.legs.clear()
+	if action != "" or blocking or weapon != "" or armed or haul.who or haul.thing or grab.stage != "" or (Wagon.mine and Wagon.mine.held):
+		return false
+	var w := maxf(smoothstep(0.0, 1.0, loft), smoothstep(0.0, 0.5, bend))
+	if w < 0.02:
+		return false
+	for s: String in ["L", "R"]:
+		var o := 1.0 if s == "R" else -1.0
+		var round_ := t * 1.15 + (1.9 if s == "R" else 0.0)
+		if seen:
+			var up := Vector3(o * 0.42, 1.18, -0.20).lerp(Vector3(o * (0.56 + 0.06 * sin(round_)), 1.56 + 0.20 * sin(round_), -0.08 + 0.24 * cos(round_)), wild)
+			var at := up.lerp(Vector3(o * 0.30, 0.62, -0.42), sink * (1.0 - loft))
+			body.arm(s, at, w, {"fist": 0.12, "dir": Vector3(o * 0.8, lerpf(-0.1, 0.5, wild), -0.5), "palm": Vector3(0, -1, -0.2), "pole": Vector3(o * 0.6, -0.8, 0.5)})
+		else:
+			var at := Vector3(o * 0.33, -0.30, -0.46).lerp(Vector3(o * (0.36 + 0.05 * sin(round_)), -0.10 + 0.13 * sin(round_), -0.48 + 0.10 * cos(round_)), wild)
+			at = at.lerp(Vector3(o * 0.24, -0.40, -0.50), sink * (1.0 - loft))
+			_hand(s, at, w, 0.12)
+	return true
+
+
 func _hands_on_foot(dt: float) -> void:
 	if state == State.BREAK_IN and is_instance_valid(focus):
 		var t := Time.get_ticks_msec() * 0.001
@@ -890,6 +961,11 @@ func _hands_on_foot(dt: float) -> void:
 		_hand("L", Vector3(-0.17, -0.30, -0.52) + jig, 1.0, 0.7)
 		_hand("R", Vector3(0.12, -0.24, -0.56) - jig, 1.0, 0.8)
 		return
+	if grab.who and grab.stage != "knot": # the left arm round them from behind, the right hand on their shoulder
+		body.arm("L", Vector3(0.02, 1.36, -0.60), 1.0, {"fist": 0.6, "dir": Vector3(1.0, 0.15, -0.1), "palm": Vector3(0, 0, 1), "pole": Vector3(-1.0, -0.5, 0.0)})
+		if weapon == "":
+			body.arm("R", Vector3(0.10, 1.43, -0.40), 1.0, {"fist": 0.45, "dir": Vector3(-0.3, 0.1, -1.0), "palm": Vector3(0, -1, 0), "pole": Vector3(1.0, -0.8, 0.2)})
+			return
 	if cam.outside() and Arms.HOLD.has(weapon) and haul.who == null and haul.thing == null:
 		arms.carried(body, weapon, 0.0)
 		if not Arms.LIST[weapon].has("two"):

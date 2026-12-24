@@ -1,15 +1,20 @@
 class_name Grab extends Node
 ## Taking somebody from behind: hold E, hang on while they struggle, keep holding to tie them. Also tying whoever is out cold already.
+## Letting go of E once they are held keeps them there: a hostage, walked along in front. Whoever is armed or in uniform on that side holds back.
 ## Somebody tied is cargo like anybody out cold: Haul carries, throws and stows them. Only what they do when they wake is different (Sleepers).
 const REACH := 1.25
 const TIE := 3.0                          # seconds with the rope, which never runs out
 var p: Player
 var who: Npc                              # in the player's arms now
 var part := 0.0                           # of this stage, 0 to 1
-var stage := ""                           # hold, tie, and knot for somebody who lies there already
+var stage := ""                           # hold, keep (a hostage), tie, and knot for somebody who lies there already
 var need := 1.0
 var age := 0.0
 var shouted := false
+var truce := 0.0                          # after a hostage walks free, nobody shoots or grabs for a moment
+var tug := 0.0                            # they try to pull loose: this long is left to hold on
+var calm := 0.0                           # until they try again
+var watch := 0.0
 var behind := 0.0                         # how long somebody has been run up to
 
 
@@ -22,8 +27,25 @@ static func allowed() -> bool:
 	return Game.world.mission != null and (Game.world.mission.roaming() or Hideout.lent)
 
 
-## True when it has the player's attention.
-func run(dt: float) -> bool:
+func _process(dt: float) -> void:
+	truce = maxf(0.0, truce - dt)
+
+
+## Would somebody standing there hit the hostage first? It covers the front, not the back.
+func shields(from: Vector3) -> bool:
+	if truce > 0.0:
+		return true
+	if stage not in ["keep", "tie"] or not is_instance_valid(who):
+		return false
+	var to := from - p.global_position
+	to.y = 0.0
+	return to.normalized().dot(p.forward()) > 0.1
+
+
+## True when it has the player's attention. busy: E is meant for a door this time.
+func run(dt: float, busy := false) -> bool:
+	if stage == "keep":
+		return _keep(dt, busy)
 	if stage == "hold" or stage == "tie":
 		return _wrestle(dt)
 	if stage == "knot":
@@ -83,9 +105,7 @@ func seize(n: Npc) -> void:
 
 
 func _wrestle(dt: float) -> bool:
-	if not is_instance_valid(who) or p.state != Player.State.FOOT:
-		who = null
-		stage = ""
+	if not _still():
 		return false
 	age += dt
 	var held := p.can_act() and Input.is_action_pressed("interact") and p.knock.length() < 1.5
@@ -101,7 +121,15 @@ func _wrestle(dt: float) -> bool:
 		var o := 1.0 if s == "R" else -1.0
 		who.human.arm(s, Vector3(o * 0.10, 1.42 + sin(age * 17.0 + o) * 0.03, -0.20), 1.0, {"fist": 0.7, "dir": Vector3(-o * 0.4, 0.8, 0.3), "palm": Vector3(0, 0, 1), "pole": Vector3(o, -0.6, -0.2)})
 	if not held:
-		_loose()
+		if stage == "tie" and p.can_act() and p.knock.length() < 1.5: # they stay where they are
+			stage = "keep"
+			part = 0.0
+			if calm <= 0.0:
+				calm = randf_range(8.0, 15.0) * (1.4 - who.courage * 0.7)
+				who.spoke = 0.0
+				who.say("hostage")
+		else:
+			_loose()
 		return true
 	p.stamina = maxf(0.0, p.stamina - dt * 0.10)
 	p.prompt_action = "interact"
@@ -127,17 +155,130 @@ func _wrestle(dt: float) -> bool:
 	if int(before * 7.0) != int(part * 7.0):
 		Sfx.at("lock", who.eye() + Vector3.DOWN * 0.6, -13.0, randf_range(0.6, 0.8), 3.0)
 	if Input.is_action_just_pressed("punch"):
-		p.click_used = true
-		var n := who
-		_drop_hold()
-		n.state = Npc.S.WAIT
-		n.take_hit(200.0, p.global_position, false, true, false, "elbow")
+		_knock_out()
 		return true
 	if part >= 1.0:
 		var n := who
 		_drop_hold()
 		tie(n)
 	return true
+
+
+## The hostage: E held ties them, F lets them walk, a punch puts them out. Now and then they try to pull loose.
+func _keep(dt: float, busy: bool) -> bool:
+	if not _still():
+		return false
+	if not p.can_act():
+		return true
+	if p.knock.length() >= 1.5:
+		_loose()
+		return true
+	age += dt
+	var f := p.forward()
+	var side := Vector3(f.z, 0, -f.x) # a little to the left, so there is something to see past them
+	who.global_position = who.global_position.lerp(p.global_position + f * 0.44 + side * 0.17, 1.0 - exp(-dt * 18.0))
+	who.facing = lerp_angle(who.facing, atan2(-f.x, -f.z), 1.0 - exp(-dt * 12.0))
+	who.rotation.y = who.facing
+	var pace := Vector3(p.velocity.x, 0, p.velocity.z).length()
+	who.human.play("walk" if pace > 0.3 else "idle", 1.0)
+	who.moves.update(dt, false)
+	var jerk := sin(age * 21.0) * 0.05 if tug > 0.0 else sin(age * 3.0) * 0.008
+	who.human.arm("L", Vector3(-0.08, 1.40 + jerk, -0.21), 1.0, {"fist": 0.7, "dir": Vector3(0.4, 0.8, 0.3), "palm": Vector3(0, 0, 1), "pole": Vector3(-1, -0.6, -0.2)})
+	who.human.arm("R", Vector3(0.34, 1.52 + jerk, -0.16), 1.0, {"fist": 0.05, "dir": Vector3(0.1, 1.0, -0.1), "palm": Vector3(0, 0, -1), "pole": Vector3(1, -0.8, 0.1)})
+	_seen(dt)
+	if tug > 0.0:
+		tug -= dt
+		p.stamina = maxf(0.0, p.stamina - dt * 0.12)
+		p.prompt = "They're pulling loose. Hold on"
+		p.prompt_action = "interact"
+		if randf() < dt * 8.0:
+			who.moves.hit(Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized(), 0.4, ["hook", "body"].pick_random())
+		if Input.is_action_just_pressed("interact"):
+			tug = 0.0
+			calm = randf_range(8.0, 15.0) * (1.4 - who.courage * 0.7)
+			Sfx.at(Sfx.rand("block", 3), who.eye(), -10.0, 0.7)
+			p.cam.shake(0.15)
+		elif tug <= 0.0:
+			_loose()
+		return true
+	calm -= dt
+	if calm <= 0.0:
+		tug = 1.6
+		who.spoke = 0.0
+		who.say("grab")
+		Sfx.voice("effort", who.voice, who.eye(), -8.0)
+		return true
+	if Input.is_action_just_pressed("shove"):
+		_walk_free()
+		return true
+	if Input.is_action_just_pressed("punch"):
+		_knock_out()
+		return true
+	if busy:
+		return true
+	p.prompt = "Hold to tie them.  %s: let go" % Controls.label("shove")
+	p.prompt_action = "interact"
+	if Input.is_action_just_pressed("interact"):
+		stage = "tie"
+		part = 0.0
+	return true
+
+
+## Officers who see it come for you, and everybody else gets out of the way.
+func _seen(dt: float) -> void:
+	watch -= dt
+	if watch > 0.0:
+		return
+	watch = 1.0
+	if Game.quiet or Garage.inside(p.global_position):
+		return
+	Game.world.crowd.startle(p.global_position, 11.0)
+	if Game.wanted < 2:
+		for n in Game.world.police.officers():
+			var at := n.car.global_position if n.state == Npc.S.DRIVE and is_instance_valid(n.car) else n.global_position
+			if Game.world.police._sees(at, 24.0):
+				Game.world.mission._alert(2)
+				return
+
+
+## False when there is nobody to hold any more, or no way to: then they are free.
+func _still() -> bool:
+	if not is_instance_valid(who):
+		who = null
+		stage = ""
+		return false
+	if p.state != Player.State.FOOT:
+		_loose()
+		return false
+	return true
+
+
+## Let go on purpose. Whoever was aiming looks at them first, which is a head start.
+func _walk_free() -> void:
+	var n := who
+	_drop_hold()
+	_on_feet(n)
+	n.spoke = 0.0
+	Game.shout(n, Folks.ALL.loose.pick_random(), 2.2)
+	n.panic(0.0)
+	if Game.wanted > 0 and Game.world.police.officers().any(func(q: Npc) -> bool: return q.global_position.distance_to(p.global_position) < 25.0):
+		truce = 5.0
+		Game.notice.emit("They're busy with the hostage. Run")
+
+
+func _knock_out() -> void:
+	p.click_used = true
+	var n := who
+	_drop_hold()
+	n.state = Npc.S.WAIT
+	n.take_hit(200.0, p.global_position, false, true, false, "elbow")
+
+
+func _on_feet(n: Npc) -> void:
+	n.state = Npc.S.WAIT
+	n.timer = 0.2
+	n.collision_layer = 4
+	n.collision_mask = 1 | 2 | 4 | 8
 
 
 func _drop_hold() -> void:
@@ -147,16 +288,15 @@ func _drop_hold() -> void:
 	who = null
 	stage = ""
 	part = 0.0
+	tug = 0.0
+	calm = 0.0
 
 
 ## They tore free, and say so.
 func _loose() -> void:
 	var n := who
 	_drop_hold()
-	n.state = Npc.S.WAIT
-	n.timer = 0.2
-	n.collision_layer = 4
-	n.collision_mask = 1 | 2 | 4 | 8
+	_on_feet(n)
 	n.knock = p.forward() * 3.0
 	n.stun = 0.35
 	n.spoke = 0.0

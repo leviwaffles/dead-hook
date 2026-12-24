@@ -154,8 +154,6 @@ func _draw() -> void:
 	if car_time > 0.0 and p.car:
 		_draw_car(p.car)
 	_draw_prompt(p)
-	if p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT and p.cam.shoulder > 0.5 and not Arms.gun(p.weapon):
-		_draw_crosshair(p)
 	_draw_arms(p)
 	_draw_choices()
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
@@ -211,18 +209,6 @@ func _draw_choices() -> void:
 		draw_string_outline(f, at + Vector2(0, i * 34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, 6, Color(0, 0, 0, 0.6))
 		draw_string(f, at + Vector2(0, i * 34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, col)
 		i += 1
-
-
-## Four ticks and a dot. They close up and turn orange when a punch would land.
-func _draw_crosshair(p: Player) -> void:
-	var c := size * 0.5
-	var near := Game.world.crowd.nearest_in_front(p.global_position, p.forward(), 1.75, 0.62) != null
-	aim_gap = lerpf(aim_gap, 5.0 if near else 9.0 + Vector3(p.velocity.x, 0, p.velocity.z).length() * 1.6, 0.25)
-	var col := Style.SODIUM if near else Color(Style.PALE, 0.85)
-	for w: Array in [[Color(0, 0, 0, 0.45), 4.0, 1.0], [col, 2.0, 0.0]]:
-		for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:
-			draw_line(c + d * (aim_gap - w[2]), c + d * (aim_gap + 9.0 + w[2]), w[0], w[1])
-		draw_circle(c, 1.6 + w[2], w[0])
 
 
 ## What you just got into, and what it's good at.

@@ -33,6 +33,7 @@ func _open(name_: String, upper: bool) -> void:
 	add_child(root)
 	sets[name_] = root
 	k = Kit.new()
+	k.listing = true
 	y = Warehouse.HIGH if upper else Warehouse.LOW
 	body = StaticBody3D.new()
 	body.collision_layer = 1
@@ -41,6 +42,7 @@ func _open(name_: String, upper: bool) -> void:
 
 
 func _shut() -> void:
+	k.apart(house.faces, root.name)
 	k.commit(root, "set", false, 0.0)
 
 
@@ -527,9 +529,11 @@ func _corners() -> void:
 	# beside the stair to the roof: a bag to hit and weights
 	b(iron(Color(0.05, 0.05, 0.055)), 22.9, 7.95, 4.6, 2.1, 0.0, 0.015)
 	var bag := Mat.surf("leather", 0.8, Color(0.34, 0.09, 0.06), {"expose": 0.0})
-	rod(Props.steel(), Vector3(23.8, 9.1, 3.5), Vector3(23.8, 9.1, 2.0), 0.012, 6)
-	k.lathe(bag, Warehouse.loc(23.8, 9.1, y + 0.85), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.16, 0.01), Vector2(0.19, 0.06), Vector2(0.19, 1.08), Vector2(0.15, 1.15), Vector2(0.0, 1.17)]), 20)
-	block(23.62, 8.92, 0.36, 0.36, 0.85, 1.17)
+	var swing := PunchBag.new(Warehouse.loc(23.8, 9.3, y))
+	root.add_child(swing)
+	b(wd, 24.45, 7.92, 1.2, 0.03, 1.22, 0.76)
+	b(paper(Color(0.05, 0.07, 0.06)), 24.50, 7.94, 1.1, 0.02, 1.27, 0.66)
+	swing.board(Transform3D(Basis(Vector3.UP, PI), Warehouse.loc(25.05, 7.965, y + 1.60)))
 	b(bag, 26.0, 8.55, 1.25, 0.30, 0.38, 0.10, false, 0.03)
 	for u: float in [26.1, 27.0]:
 		b(iron(Color(0.12, 0.12, 0.13)), u, 8.62, 0.06, 0.16, 0.0, 0.38)
@@ -566,7 +570,7 @@ func _armory() -> void:
 	b(iron(), 16.9, r.end.y - 0.6, 0.18, 0.22, 0.91, 0.16)
 	# the target, on a post
 	var c := Vector2(14.95, 5.75)
-	rod(wood(), Vector3(c.x, c.y, 0.0), Vector3(c.x, c.y, 1.35), 0.05)
+	rod(wood(), Vector3(c.x, c.y, 0.02), Vector3(c.x, c.y, 1.35), 0.05)
 	k.lathe(Props.rubber(), Warehouse.loc(c.x, c.y, y), PackedVector2Array([Vector2(0.34, 0.0), Vector2(0.30, 0.14), Vector2(0.0, 0.16)]), 18)
 	b(cloth(Color(0.36, 0.30, 0.20)), c.x - 0.22, c.y - 0.13, 0.44, 0.26, 0.85, 0.75, false, 0.09)
 	b(cloth(Color(0.36, 0.30, 0.20)), c.x - 0.11, c.y - 0.11, 0.22, 0.22, 1.60, 0.26, false, 0.08)

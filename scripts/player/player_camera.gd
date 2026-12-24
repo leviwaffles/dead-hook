@@ -7,7 +7,7 @@ var player: Player
 var view := View.FOOT
 var car_view := View.CHASE
 var shot := 1
-var foot_shot := 1           # on foot: 1 through the eyes, 2 behind, 3 over the shoulder with a crosshair
+var foot_shot := 1           # on foot: 1 through the eyes, 2 behind, 3 over the shoulder
 var eye := Transform3D.IDENTITY # where Nick's own eyes are, whatever the view
 var out := 0.0               # 0 at the eyes, 1 fully in third person
 var shoulder := 0.0

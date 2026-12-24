@@ -4,6 +4,7 @@ class Surf:
 	var v := PackedVector3Array(); var n := PackedVector3Array(); var c := PackedColorArray(); var u := PackedVector2Array(); var i := PackedInt32Array()
 var surfs := {}
 var xf := Transform3D.IDENTITY
+var flats: Array = []; var listing := false # when listing, every flat face is remembered as [material, four corners, colour], for apart()
 
 func s(mat: Material) -> Surf:
 	if not surfs.has(mat): surfs[mat] = Surf.new()
@@ -17,6 +18,7 @@ func quad(mat: Material, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col := 
 	for j in 4: q.n.append(n); q.c.append(col)
 	q.u.append(Vector2(uv.position.x, uv.end.y)); q.u.append(uv.end); q.u.append(Vector2(uv.end.x, uv.position.y)); q.u.append(uv.position)
 	q.i.append_array([k, k + 2, k + 1, k, k + 3, k + 2])
+	if listing: flats.append([mat, [k, k + 1, k + 2, k + 3], col])
 
 ## Axis-aligned box in the kit's local frame, from min corner p with size z. skip: bitmask of faces to leave out (1 -x, 2 +x, 4 -y, 8 +y, 16 -z, 32 +z)
 func box(mat: Material, p: Vector3, z: Vector3, col := Color.WHITE, skip := 0) -> void:
@@ -54,6 +56,45 @@ func lathe(mat: Material, o: Vector3, prof: PackedVector2Array, seg := 20, col :
 	for i in n - 1:
 		for j in seg: var p := k + i * (seg + 1) + j; q.i.append_array([p, p + 1, p + seg + 1, p + 1, p + seg + 2, p + seg + 1])
 
+## Two different surfaces in exactly the same place flicker. The smaller one is lifted off the larger by a little over a millimetre.
+## book remembers the faces of kits that were done earlier in the same place, so furniture also keeps off the walls.
+## who: the piece of furniture this is; when it is put up again after a repair, its old faces are out of the way.
+func apart(book: Dictionary, who := "") -> void:
+	if book.has(who):
+		for key: Variant in book:
+			if key is Vector4i: book[key] = book[key].filter(func(r_: Array) -> bool: return r_[7] != who)
+	book[who] = true
+	var l := []
+	for f: Array in flats:
+		var q: Surf = surfs[f[0]]; var box := AABB(q.v[f[1][0]], Vector3.ZERO)
+		for j in range(1, 4): box = box.expand(q.v[f[1][j]])
+		var ax := box.size.min_axis_index(); if box.size[ax] > .0004: continue # aslant
+		l.append([box.size[(ax + 1) % 3] * box.size[(ax + 2) % 3], box, ax, f])
+	l.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for e: Array in l:
+		var box: AABB = e[1]; var ax: int = e[2]; var f: Array = e[3]; var q: Surf = surfs[f[0]]; var out := signf(q.n[f[1][0]][ax])
+		var o1 := (ax + 1) % 3; var o2 := (ax + 2) % 3; var at := box.position[ax]; var mine := []
+		var a1 := box.position[o1]; var z1 := box.end[o1]; var a2 := box.position[o2]; var z2 := box.end[o2]
+		for c in range(floori(a1 / 3.), floori(z1 / 3.) + 1):
+			for d in range(floori(a2 / 3.), floori(z2 / 3.) + 1): mine.append(Vector4i(ax * 2 + int(out > 0.), roundi(at / .05), c, d))
+		var near := []
+		for key: Vector4i in mine:
+			for s_ in [-1, 0, 1]:
+				for w: Array in book.get(Vector4i(key.x, key.y + s_, key.z, key.w), []):
+					if absf(w[0] - at) < .02 and (w[5] != f[0] or w[6] != f[2]) and minf(z1, w[2]) - maxf(a1, w[1]) > .004 and minf(z2, w[4]) - maxf(a2, w[3]) > .004: near.append(w[0])
+		for turn in 12:
+			var hit := false
+			for w: float in near:
+				if absf(w - at) < .0011: at = w + out * .0013; hit = true
+			if not hit: break
+		if at != box.position[ax]:
+			for j: int in f[1]: var v := q.v[j]; v[ax] = at; q.v[j] = v
+		var row := [at, a1, z1, a2, z2, f[0], f[2], who]
+		for key: Vector4i in mine:
+			if not book.has(key): book[key] = []
+			book[key].append(row)
+	flats.clear()
+
 func mesh() -> ArrayMesh:
 	var m := ArrayMesh.new()
 	for mat in surfs:
@@ -82,6 +123,7 @@ func rbox(mat: Material, p: Vector3, z: Vector3, r := .02, col := Color.WHITE) -
 		var b := (a + 1) % 3; var e := (a + 2) % 3; var A := 1 << a; var B := 1 << b; var E := 1 << e
 		for sg in 2:
 			var k := A * sg; var n := q.n[o + k * 3 + a]; var t := [o + k * 3 + a, o + (k | B) * 3 + a, o + (k | B | E) * 3 + a, o + (k | E) * 3 + a]; _tri(q, t[0], t[1], t[2], n); _tri(q, t[0], t[2], t[3], n)
+			if listing: flats.append([mat, t, col])
 		for m in 4: # the four edges that run along a
 			var k := (B if m & 1 else 0) | (E if m & 2 else 0); var t := [o + k * 3 + b, o + (k | A) * 3 + b, o + (k | A) * 3 + e, o + k * 3 + e]; var n: Vector3 = q.n[t[0]] + q.n[t[3]]; _tri(q, t[0], t[1], t[2], n); _tri(q, t[0], t[2], t[3], n)
 	for k in 8: _tri(q, o + k * 3, o + k * 3 + 1, o + k * 3 + 2, q.n[o + k * 3] + q.n[o + k * 3 + 1] + q.n[o + k * 3 + 2])
