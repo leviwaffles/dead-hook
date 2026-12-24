@@ -1172,6 +1172,10 @@ func _play_step(m: Mission, s: Dictionary) -> void:
 				Input.action_release("brake")
 			if m.now() == s and p.car and not s.has("car_at"):
 				await drive_to(at, 12.0, 6.0)
+			if m.now() == s and p.car and s.get("stop", false):
+				Input.action_press("brake")
+				await secs(1.0)
+				Input.action_release("brake")
 			if m.now() == s and p.car and s.get("need", "") != "any":
 				await tap("interact")
 				await secs(0.5)
