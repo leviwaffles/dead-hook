@@ -377,8 +377,8 @@ func _draw_pins() -> void:
 					pins.draw_string(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, Style.PALE)
 	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing and garage", Style.PALE, frame)
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
-	if m.roaming() or Hideout.owned():
-		_place_pin(Vector2(Warehouse.at(20.4, 0).x, Warehouse.at(20.4, 0).z), "The warehouse" if Hideout.owned() else "Warehouse for sale", Style.SODIUM if Hideout.owned() else Style.PALE, frame)
+	if m.roaming() and not Hideout.owned():
+		_place_pin(Vector2(Garage.PASS.get_center().x, Garage.PASS.get_center().y), "Rest of the garage for sale", Style.SODIUM, frame)
 	for id: String in Rooms.LIST:
 		var b := Rooms.box(id)
 		_place_pin(Vector2(b.get_center().x, Rooms.FRONT), Rooms.LIST[id].name, Color(Rooms.LIST[id].light), frame)

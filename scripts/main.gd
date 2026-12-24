@@ -168,7 +168,7 @@ func _sleep() -> void:
 		Game.night = 0
 		await play(0)
 		if Hideout.data().own:
-			session.player.place(Warehouse.at(24.6, 3.4, Warehouse.HIGH + 0.05), PI * 0.5))
+			session.player.place(Warehouse.at(24.6, 3.4, Warehouse.HIGH + 0.05), -PI * 0.5))
 
 
 func _keep_driving() -> void:

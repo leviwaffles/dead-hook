@@ -6,7 +6,7 @@ A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-3.0.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+Run `DeadHook-Setup-3.1.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
 
 ## Two ways to play
 
@@ -38,14 +38,14 @@ Other things to do in Free Roam:
 - At the fight ring you can fight, bet on others, get patched up, drink, ask around, or take on a man with a crowbar.
 - City buses stop on every block, and cargo trucks do their rounds.
 
-## The warehouse
+## The rest of the garage
 
-In Free Roam, the warehouse across from the tow yard is for sale for $5,000. Downstairs it holds vehicles and stolen goods. Upstairs are the holding rooms, a chair under a lamp, and a place for Nick to live.
+In Free Roam, the rest of the garage's building is for sale for $5,000: at the shutter inside the hall, or on the garage page. Downstairs that adds six spaces for vehicles and shelves for stolen goods. Upstairs are the holding rooms, a chair under a lamp, and a place for Nick to live.
 
-- **Take people**: come up behind somebody and hold E, then keep holding to tie them up. Rope and tape come from the pawnshop. Somebody tied is carried, thrown and loaded like anybody out cold, but is much quieter. A tarp hides whoever is in an open truck bed, until it blows off at high speed. If a witness sees any of it, that's a crime.
+- **Take people**: come up behind somebody and hold E, then keep holding to tie them up. There is always rope, so there is no limit. Somebody tied is carried, thrown and loaded like anybody out cold, but is much quieter. A tarp hides whoever is in an open truck bed, until it blows off at high speed. If a witness sees any of it, that's a crime.
 - **Keep them**: five rooms at first, thirteen in the end. The board by the stairs says who is where and what they may still know. Feed them now and then. Nobody escapes from a room.
 - **Ask them**: take somebody to the chair and talk, bluff, threaten, wait, break something or offer a deal. Everybody has a nerve, some money, a secret and a tell. Too little and they stall, too much and they lie. Some have friends who pay to have them back, and some of those meetings are a trap.
-- **Mind the noise**: missing people and noise bring patrols, then a raid, with plenty of warning. The roof is the way out. The police free everybody, but your weapons, the safe, vehicles and upgrades stay.
+- **Mind the noise**: missing people and noise bring patrols, then a raid, with plenty of warning. The roof is the way out, with a ladder down to the yard. The police free everybody, but your weapons, the safe, vehicles and upgrades stay.
 - **Fix it up**: seventeen things to buy, from a roof that keeps the rain out to a freight elevator and a neon sign. Each shows up at once.
 - **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. Guns are loud: every shot that is heard brings two badges. Nick carries 21 shots at most.
 

@@ -144,5 +144,5 @@ Spoken lines in `assets/voice`, the announcers included, are computer speech: [C
 ## Version 3.0.0
 
 - Gunshots, pumping, loading, the empty click and the bat hit are made from noise and sine sweeps by `tools/build-shots.py`. Nothing in them is recorded.
-- The warehouse, its furniture, the five interiors, the weapons and the newspaper are built in code from the textures and models listed above. All shop, paper and product names are made up.
+- The garage and the rooms over it, their furniture, the five interiors, the weapons and the newspaper are built in code from the textures and models listed above. All shop, paper and product names are made up.
 - The new lines are spoken with the same model and the same donated voices as before (`tools/build-voices.py`).

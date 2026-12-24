@@ -2,8 +2,7 @@ class_name Grab extends Node
 ## Taking somebody from behind: hold E, hang on while they struggle, keep holding to tie them. Also tying whoever is out cold already.
 ## Somebody tied is cargo like anybody out cold: Haul carries, throws and stows them. Only what they do when they wake is different (Sleepers).
 const REACH := 1.25
-const TIE := 3.0                          # seconds with the rope
-const MOST := 8                           # rope and tape that can be carried
+const TIE := 3.0                          # seconds with the rope, which never runs out
 var p: Player
 var who: Npc                              # in the player's arms now
 var part := 0.0                           # of this stage, 0 to 1
@@ -18,11 +17,7 @@ func _init(player: Player) -> void:
 	p = player
 
 
-static func rope() -> int:
-	return int(Hideout.data().rope)
-
-
-## Only in Free Roam, and on the one night the warehouse is lent: the other nights stay as they were.
+## Only in Free Roam, and on the one night the rooms are lent: the other nights stay as they were.
 static func allowed() -> bool:
 	return Game.world.mission != null and (Game.world.mission.roaming() or Hideout.lent)
 
@@ -126,15 +121,11 @@ func _wrestle(dt: float) -> bool:
 			part = 0.0
 			age = 0.0
 		return true
-	if rope() <= 0:
-		p.prompt = "No rope. %s to knock them out" % Controls.label("punch")
-		p.prompt_action = ""
-	else:
-		var before := part
-		part += dt / TIE
-		p.prompt = "Tying them up"
-		if int(before * 7.0) != int(part * 7.0):
-			Sfx.at("lock", who.eye() + Vector3.DOWN * 0.6, -13.0, randf_range(0.6, 0.8), 3.0)
+	var before := part
+	part += dt / TIE
+	p.prompt = "Tying them up"
+	if int(before * 7.0) != int(part * 7.0):
+		Sfx.at("lock", who.eye() + Vector3.DOWN * 0.6, -13.0, randf_range(0.6, 0.8), 3.0)
 	if Input.is_action_just_pressed("punch"):
 		p.click_used = true
 		var n := who
@@ -177,10 +168,7 @@ func _loose() -> void:
 
 
 ## The rope is on. From here on they are carried like anybody out cold.
-func tie(n: Npc, spend := true) -> void:
-	if spend:
-		Hideout.data().rope = maxi(0, rope() - 1)
-		Save.keep()
+func tie(n: Npc) -> void:
 	n.tied = true
 	n.human.bind(true)
 	if n.state != Npc.S.DOWN:
@@ -192,6 +180,7 @@ func tie(n: Npc, spend := true) -> void:
 	Game.crime(0.3, p.global_position)
 	Game.stats.taken = int(Game.stats.get("taken", 0)) + 1
 	Newspaper.snap("taken")
+	Save.keep()
 
 
 ## Somebody who lies there: E carries them, holding it ties them first.

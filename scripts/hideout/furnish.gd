@@ -1,8 +1,8 @@
 class_name Furnish extends Node3D
-## Everything that stands in the warehouse. Each thing is built by itself, so what has just been paid for is there at once.
+## Everything that stands in the new part of the garage and upstairs. Each thing is built by itself, so what has just been paid for is there at once.
 const CHAIR := Vector2(4.2, 23.2)          # the one in the shakedown room
-const SPARE := [Vector2(3.6, 0.85), Vector2(5.0, 0.85), Vector2(6.4, 0.85), Vector2(7.8, 0.85)] # chairs downstairs for whoever has no room
-const DRIPS := [Vector3(5.2, 8.6, 0), Vector3(12.0, 14.4, 0), Vector3(25.0, 7.6, 0), Vector3(5.4, 2.6, 1), Vector3(16.8, 3.0, 1), Vector3(17.5, 11.6, 1), Vector3(10.2, 19.0, 1)]
+const SPARE := [Vector2(1.5, 21.5), Vector2(0.2, 21.5), Vector2(-1.1, 21.5), Vector2(-2.4, 21.5)] # chairs downstairs for whoever has no room
+const DRIPS := [Vector3(-1.6, 12.4, 0), Vector3(-4.6, 21.2, 0), Vector3(-2.2, 3.4, 0), Vector3(5.4, 2.6, 1), Vector3(16.8, 3.0, 1), Vector3(17.5, 11.6, 1), Vector3(10.2, 19.0, 1)]
 var house: Warehouse
 var sets := {}                             # name -> the node that holds it
 var k: Kit
@@ -44,7 +44,7 @@ func _shut() -> void:
 
 
 func b(m: Material, u: float, v: float, w: float, d: float, y0: float, h: float, solid := false, r := 0.012) -> void:
-	k.rbox(m, Warehouse.at(u, v + d, y + y0), Vector3(w, h, d), minf(r, minf(w, minf(d, h)) * 0.45))
+	k.rbox(m, Warehouse.loc(u, v + d, y + y0), Vector3(w, h, d), minf(r, minf(w, minf(d, h)) * 0.45))
 	if solid:
 		block(u, v, w, d, y0, h)
 
@@ -54,17 +54,17 @@ func block(u: float, v: float, w: float, d: float, y0: float, h: float) -> void:
 	var s := BoxShape3D.new()
 	s.size = Vector3(w, h, d)
 	cs.shape = s
-	cs.position = Warehouse.at(u + w * 0.5, v + d * 0.5, y + y0 + h * 0.5)
+	cs.position = Warehouse.loc(u + w * 0.5, v + d * 0.5, y + y0 + h * 0.5)
 	body.add_child(cs)
 
 
 func rod(m: Material, a: Vector3, c: Vector3, r := 0.015, seg := 8) -> void:
-	k.tube(m, PackedVector3Array([Warehouse.at(a.x, a.y, y + a.z), Warehouse.at(c.x, c.y, y + c.z)]), r, seg, Color.WHITE, -1.0, true)
+	k.tube(m, PackedVector3Array([Warehouse.loc(a.x, a.y, y + a.z), Warehouse.loc(c.x, c.y, y + c.z)]), r, seg, Color.WHITE, -1.0, true)
 
 
 func light(u: float, v: float, h: float, c: Color, e: float, far: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
-	l.position = Warehouse.at(u, v, y + h)
+	l.position = Warehouse.loc(u, v, y + h)
 	l.light_color = c
 	l.light_energy = e
 	l.omni_range = far
@@ -85,14 +85,14 @@ func text(t: String, u: float, v: float, h: float, yaw: float, size_: float, c: 
 	l.shaded = true
 	l.double_sided = false
 	l.outline_size = 0
-	l.transform = Transform3D(Basis(Vector3.UP, yaw), Warehouse.at(u, v, y + h))
+	l.transform = Transform3D(Basis(Vector3.UP, yaw), Warehouse.loc(u, v, y + h))
 	root.add_child(l)
 
 
 func model(id: String, u: float, v: float, h: float, yaw := 0.0, s := 1.0) -> void:
 	var n: Node3D = load("res://assets/models/%s/%s.gltf" % [id, id]).instantiate()
 	root.add_child(n)
-	n.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Warehouse.at(u, v, y + h))
+	n.transform = Transform3D(Basis(Vector3.UP, yaw).scaled(Vector3.ONE * s), Warehouse.loc(u, v, y + h))
 
 
 static func wood(c := Color(0.36, 0.25, 0.16)) -> Material:
@@ -120,7 +120,7 @@ func table(u: float, v: float, w: float, d: float, h: float, m: Material) -> voi
 
 ## A chair whose seat is at c; whoever sits on it looks along (0, 1) turned by yaw.
 func chair(c: Vector2, yaw: float, m: Material, solid := true) -> void:
-	k.xf = Transform3D(Basis(Vector3.UP, yaw), Warehouse.at(c.x, c.y, y))
+	k.xf = Transform3D(Basis(Vector3.UP, yaw), Warehouse.loc(c.x, c.y, y))
 	k.rbox(m, Vector3(-0.22, 0.42, -0.22), Vector3(0.44, 0.045, 0.44), 0.012)
 	for x: float in [-0.21, 0.17]:
 		k.rbox(m, Vector3(x, 0.0, -0.21), Vector3(0.04, 0.42, 0.04), 0.008)
@@ -146,14 +146,14 @@ func bed(u: float, v: float, w: float, d: float, blanket: Color, frame := true) 
 
 func bulb(u: float, v: float, top_: float, e: float, far := 6.5, c := Color(1.0, 0.72, 0.42)) -> void:
 	rod(iron(Color(0.03, 0.03, 0.03)), Vector3(u, v, top_), Vector3(u, v, top_ - 0.75), 0.008, 5)
-	k.lathe(Mat.emissive(c, 9.0), Warehouse.at(u, v, y + top_ - 0.88), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.032, 0.02), Vector2(0.038, 0.05), Vector2(0.018, 0.10), Vector2(0.0, 0.13)]), 10)
+	k.lathe(Mat.emissive(c, 9.0), Warehouse.loc(u, v, y + top_ - 0.88), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.032, 0.02), Vector2(0.038, 0.05), Vector2(0.018, 0.10), Vector2(0.0, 0.13)]), 10)
 	light(u, v, top_ - 1.05, c, e, far)
 
 
 func shade(u: float, v: float, top_: float, e: float, far: float, c := Color(1.0, 0.80, 0.55)) -> void:
 	rod(iron(Color(0.03, 0.03, 0.03)), Vector3(u, v, top_), Vector3(u, v, top_ - 0.55), 0.010, 5)
-	k.lathe(iron(Color(0.07, 0.13, 0.11)), Warehouse.at(u, v, y + top_ - 0.80), PackedVector2Array([Vector2(0.26, 0.0), Vector2(0.25, 0.03), Vector2(0.10, 0.18), Vector2(0.04, 0.26), Vector2(0.0, 0.27)]), 18)
-	k.cbox(Mat.emissive(c, 7.0), Warehouse.at(u, v, y + top_ - 0.79), Vector3(0.13, 0.03, 0.13))
+	k.lathe(iron(Color(0.07, 0.13, 0.11)), Warehouse.loc(u, v, y + top_ - 0.80), PackedVector2Array([Vector2(0.26, 0.0), Vector2(0.25, 0.03), Vector2(0.10, 0.18), Vector2(0.04, 0.26), Vector2(0.0, 0.27)]), 18)
+	k.cbox(Mat.emissive(c, 7.0), Warehouse.loc(u, v, y + top_ - 0.79), Vector3(0.13, 0.03, 0.13))
 	light(u, v, top_ - 1.0, c, e, far)
 
 
@@ -179,8 +179,8 @@ func _leaks() -> void:
 		return
 	for d: Vector3 in DRIPS:
 		y = Warehouse.HIGH if d.z > 0.5 else Warehouse.LOW
-		k.lathe(iron(Color(0.36, 0.37, 0.38)), Warehouse.at(d.x, d.y, y), PackedVector2Array([Vector2(0.11, 0.0), Vector2(0.16, 0.28), Vector2(0.17, 0.29), Vector2(0.155, 0.28), Vector2(0.14, 0.20), Vector2(0.0, 0.20)]), 16)
-		var drip := Weather.make_drip([Warehouse.at(d.x, d.y, y + (3.3 if d.z > 0.5 else 3.7)), Basis.IDENTITY, 0.06])
+		k.lathe(iron(Color(0.36, 0.37, 0.38)), Warehouse.loc(d.x, d.y, y), PackedVector2Array([Vector2(0.11, 0.0), Vector2(0.16, 0.28), Vector2(0.17, 0.29), Vector2(0.155, 0.28), Vector2(0.14, 0.20), Vector2(0.0, 0.20)]), 16)
+		var drip := Weather.make_drip([Warehouse.loc(d.x, d.y, y + (3.3 if d.z > 0.5 else 3.8)), Basis.IDENTITY, 0.06])
 		drip.set_meta("up", d.z > 0.5)
 		root.add_child(drip)
 
@@ -208,69 +208,69 @@ func _lights() -> void:
 	bulb(24.4, 9.0, 3.4, 1.4, 5.0)
 	if n > 1: # small warm lamps where people sit
 		for q: Vector2 in [Vector2(18.9, 0.8), Vector2(2.6, 9.3)]:
-			k.lathe(cloth(Color(0.60, 0.42, 0.22)), Warehouse.at(q.x, q.y, y + 1.25), PackedVector2Array([Vector2(0.20, 0.0), Vector2(0.13, 0.26)]), 16)
+			k.lathe(cloth(Color(0.60, 0.42, 0.22)), Warehouse.loc(q.x, q.y, y + 1.25), PackedVector2Array([Vector2(0.20, 0.0), Vector2(0.13, 0.26)]), 16)
 			rod(iron(), Vector3(q.x, q.y, 0.0), Vector3(q.x, q.y, 1.4), 0.014)
 			light(q.x, q.y, 1.45, Color(1.0, 0.70, 0.40), 1.6, 3.6)
 	_shut()
 	# downstairs
 	_open("lights_low", false)
-	light(5.6, 1.5, 2.5, Color(1.0, 0.80, 0.55), 3.4, 5.0) # over the chairs of those who wait
+	light(-0.4, 20.6, 2.5, Color(1.0, 0.80, 0.55), 3.0, 4.6) # over the chairs of those who wait
 	if n == 0:
-		bulb(14.0, 8.0, 3.9, 4.2, 12.0)
-		bulb(6.0, 15.0, 3.9, 3.0, 10.0)
-		bulb(5.6, 3.0, 3.9, 2.2, 7.5)
+		bulb(-4.6, 7.6, 3.86, 4.2, 12.0)
+		bulb(-5.4, 15.0, 3.86, 3.2, 10.0)
+		bulb(-0.4, 14.2, 3.86, 2.2, 7.0)
 		return
-	for q: Vector2 in ([Vector2(6, 14.6), Vector2(13.9, 14.6), Vector2(21.8, 14.6), Vector2(16.5, 5.0)] if n < 3 else [Vector2(6, 14.6), Vector2(13.9, 14.6), Vector2(21.8, 14.6), Vector2(16.5, 5.0), Vector2(23.6, 5.0), Vector2(5.6, 5.0)]):
-		b(iron(Color(0.4, 0.4, 0.4)), q.x - 0.75, q.y - 0.09, 1.5, 0.18, 3.52, 0.06)
-		k.cbox(tube, Warehouse.at(q.x, q.y, y + 3.50), Vector3(1.4, 0.04, 0.05))
+	for q: Vector2 in ([Vector2(-4.0, 3.0), Vector2(-4.6, 9.4), Vector2(-5.2, 14.2), Vector2(-0.6, 14.2)] if n < 3 else [Vector2(-4.0, 3.0), Vector2(-4.6, 9.4), Vector2(-5.2, 14.2), Vector2(-0.6, 14.2), Vector2(-9.6, 6.4), Vector2(-9.6, 17.0)]):
+		b(iron(Color(0.4, 0.4, 0.4)), q.x - 0.75, q.y - 0.09, 1.5, 0.18, 3.79, 0.06)
+		k.cbox(tube, Warehouse.loc(q.x, q.y, y + 3.77), Vector3(1.4, 0.04, 0.05))
 		light(q.x, q.y, 3.2, Color(1.0, 0.87, 0.68), 3.4 + 0.5 * n, 9.0)
 
 
 func _ground() -> void:
 	_open("ground", false)
-	# a few chairs along the front wall for whoever has to wait
+	# a few chairs along the back wall for whoever has to wait
 	for q: Vector2 in SPARE:
-		chair(q, 0.0, wood(Color(0.30, 0.20, 0.13)), false)
+		chair(q, PI, wood(Color(0.30, 0.20, 0.13)), false)
 	# a workbench against the stair box, and what collects round one
 	var wd := wood()
-	b(wd, 2.26, 8.3, 0.75, 3.0, 0.84, 0.07)
-	for v: float in [8.35, 11.18]:
-		b(iron(), 2.30, v, 0.66, 0.08, 0.0, 0.84)
-	block(2.26, 8.3, 0.75, 3.0, 0.0, 0.92)
-	b(iron(Color(0.45, 0.08, 0.05)), 2.36, 8.5, 0.42, 0.62, 0.91, 0.24, false, 0.02)
-	b(iron(), 2.5, 10.6, 0.16, 0.30, 0.91, 0.18, false, 0.03)
-	b(Mat.surf("wood", 1.2, Color(0.30, 0.22, 0.15), {"expose": 0.0}), 2.24, 8.3, 0.03, 3.0, 1.25, 0.95)
+	b(wd, -0.62, 6.8, 0.75, 3.0, 0.84, 0.07)
+	for v: float in [6.85, 9.68]:
+		b(iron(), -0.57, v, 0.66, 0.08, 0.0, 0.84)
+	block(-0.62, 6.8, 0.75, 3.0, 0.0, 0.92)
+	b(iron(Color(0.45, 0.08, 0.05)), -0.37, 7.0, 0.42, 0.62, 0.91, 0.24, false, 0.02)
+	b(iron(), -0.52, 9.1, 0.16, 0.30, 0.91, 0.18, false, 0.03)
+	b(Mat.surf("wood", 1.2, Color(0.30, 0.22, 0.15), {"expose": 0.0}), 0.13, 6.8, 0.03, 3.0, 1.25, 0.95)
 	for i in 7:
-		rod(Props.steel(), Vector3(2.29, 8.6 + i * 0.36, 1.45), Vector3(2.29, 8.6 + i * 0.36, 1.85 + 0.05 * (i % 3)), 0.012 + 0.004 * (i % 2))
+		rod(Props.steel(), Vector3(0.10, 7.1 + i * 0.36, 1.45), Vector3(0.10, 7.1 + i * 0.36, 1.85 + 0.05 * (i % 3)), 0.012 + 0.004 * (i % 2))
 	for i in 3:
-		model("old_tyre", 25.9, 15.2, 0.09 + i * 0.165)
-	model("hand_truck", 22.6, 0.8, 0.0, 0.4)
-	b(iron(Color(0.10, 0.16, 0.30)), 26.9, 13.8, 0.58, 0.58, 0.0, 0.88, true, 0.05)
+		model("old_tyre", -12.4, 21.5, 0.09 + i * 0.165)
+	model("hand_truck", -4.2, 21.8, 0.0, PI)
+	b(iron(Color(0.10, 0.16, 0.30)), -11.4, 21.3, 0.58, 0.58, 0.0, 0.88, true, 0.05)
 
 
 func _shelves() -> void:
 	_open("shelves", false)
 	var st := iron(Color(0.24, 0.27, 0.30))
 	for i in 2:
-		var v := 2.0 + i * 3.4
+		var v := 12.7 + i * 3.2
 		for h: float in [0.10, 0.95, 1.80]:
-			b(st, 26.75, v, 0.9, 3.0, h, 0.05)
-		for q: Vector2 in [Vector2(26.75, v), Vector2(27.6, v), Vector2(26.75, v + 2.95), Vector2(27.6, v + 2.95)]:
+			b(st, 1.25, v, 0.9, 3.0, h, 0.05)
+		for q: Vector2 in [Vector2(1.25, v), Vector2(2.1, v), Vector2(1.25, v + 2.95), Vector2(2.1, v + 2.95)]:
 			b(st, q.x, q.y, 0.05, 0.05, 0.0, 2.35)
-		block(26.75, v, 0.9, 3.0, 0.0, 0.14)
-	text("GOODS", 26.70, 5.2, 2.55, -PI * 0.5, 0.34, Color(0.62, 0.58, 0.46))
+		block(1.25, v, 0.9, 3.0, 0.0, 0.14)
+	text("GOODS", 2.15, 15.8, 2.75, -PI * 0.5, 0.34, Color(0.62, 0.58, 0.46))
 
 
 func _board() -> void:
 	_open("board", true)
 	var wd := wood(Color(0.26, 0.18, 0.12))
-	b(wd, 2.24, 12.0, 0.04, 1.3, 0.95, 1.05)
-	k.box(Mat.surf("plaster", 1.0, Color(0.05, 0.07, 0.06), {"expose": 0.0, "grime": 0.2}), Warehouse.at(2.23, 13.25, y + 1.0), Vector3(0.02, 0.95, 1.2))
-	text("ROOMS", 2.215, 12.65, 1.80, -PI * 0.5, 0.13, Color(0.86, 0.84, 0.76))
+	b(wd, 2.15, 14.0, 0.04, 1.3, 0.95, 1.05)
+	k.box(Mat.surf("plaster", 1.0, Color(0.05, 0.07, 0.06), {"expose": 0.0, "grime": 0.2}), Warehouse.loc(2.14, 15.25, y + 1.0), Vector3(0.02, 0.95, 1.2))
+	text("ROOMS", 2.125, 14.65, 1.80, -PI * 0.5, 0.13, Color(0.86, 0.84, 0.76))
 	var n := 0
 	for i in 13:
 		var g: Dictionary = Hideout.guest_in(i)
-		text("%d  %s" % [i + 1, str(g.name).get_slice(" ", 0).to_upper() if not g.is_empty() else "-" if i < Hideout.rooms() else "x"], 2.215, 12.32 + 0.62 * (n / 7), 1.63 - 0.09 * (n % 7), -PI * 0.5, 0.075, Color(0.82, 0.80, 0.72, 0.9 if not g.is_empty() else 0.4), "BarlowCondBold")
+		text("%d  %s" % [i + 1, str(g.name).get_slice(" ", 0).to_upper() if not g.is_empty() else "-" if i < Hideout.rooms() else "x"], 2.125, 14.32 + 0.62 * (n / 7), 1.63 - 0.09 * (n % 7), -PI * 0.5, 0.075, Color(0.82, 0.80, 0.72, 0.9 if not g.is_empty() else 0.4), "BarlowCondBold")
 		n += 1
 
 
@@ -285,7 +285,7 @@ func _office() -> void:
 	chair(Vector2(3.9, 7.7), -PI * 0.5, wood(Color(0.20, 0.13, 0.09)))
 	# the safe
 	b(iron(Color(0.09, 0.11, 0.12)), 2.25, 9.0, 0.75, 0.75, 0.0, 0.95, true, 0.03)
-	k.lathe(Props.steel(), Warehouse.at(2.62, 8.97, y + 0.55), PackedVector2Array([Vector2(0.06, 0.0), Vector2(0.06, 0.03), Vector2(0.0, 0.03)]), 14)
+	k.lathe(Props.steel(), Warehouse.loc(2.62, 8.97, y + 0.55), PackedVector2Array([Vector2(0.06, 0.0), Vector2(0.06, 0.03), Vector2(0.0, 0.03)]), 14)
 	b(Props.steel(), 2.80, 8.955, 0.035, 0.04, 0.46, 0.20)
 	b(iron(Color(0.05, 0.06, 0.07)), 2.32, 8.985, 0.61, 0.02, 0.10, 0.76)
 	# newspapers on the desk
@@ -293,7 +293,7 @@ func _office() -> void:
 	if n > 0:
 		b(cloth(Color(0.20, 0.05, 0.05)), 3.1, 6.1, 4.0, 3.0, 0.0, 0.012)
 		b(iron(Color(0.13, 0.24, 0.17)), 4.80, 8.05, 0.16, 0.26, 0.78, 0.02)
-		k.lathe(Mat.emissive(Color(0.30, 0.85, 0.45), 1.6), Warehouse.at(4.9, 8.18, y + 1.05), PackedVector2Array([Vector2(0.14, 0.0), Vector2(0.10, 0.08), Vector2(0.0, 0.10)]), 14)
+		k.lathe(Mat.emissive(Color(0.30, 0.85, 0.45), 1.6), Warehouse.loc(4.9, 8.18, y + 1.05), PackedVector2Array([Vector2(0.14, 0.0), Vector2(0.10, 0.08), Vector2(0.0, 0.10)]), 14)
 		rod(Props.steel(Color(0.6, 0.45, 0.2)), Vector3(4.9, 8.18, 0.80), Vector3(4.9, 8.18, 1.10), 0.012)
 		light(5.0, 8.1, 1.25, Color(1.0, 0.80, 0.48), 1.8, 4.2)
 		b(iron(Color(0.22, 0.26, 0.24)), 2.25, 5.2, 0.5, 1.3, 0.0, 1.32, true)
@@ -328,7 +328,7 @@ func _wall() -> void:
 		v = clampf(v, 1.0, 3.5)
 		b(paper(Color(0.70, 0.64, 0.50) if i % 3 else Color(0.25, 0.27, 0.30)), 0.402, v, 0.004, 0.16, h, 0.20)
 		var at_ := Vector3(0.412, v + 0.08, h + 0.17)
-		k.lathe(red, Warehouse.at(at_.x, at_.y, y + at_.z), PackedVector2Array([Vector2(0.0, -0.012), Vector2(0.012, 0.0), Vector2(0.0, 0.012)]), 6)
+		k.lathe(red, Warehouse.loc(at_.x, at_.y, y + at_.z), PackedVector2Array([Vector2(0.0, -0.012), Vector2(0.012, 0.0), Vector2(0.0, 0.012)]), 6)
 		var pin := Vector3(0.412, 1.75 + 0.16 * (i % 7), 1.3 + 0.21 * ((i * 3) % 5))
 		rod(red, at_, pin, 0.0025, 4)
 		if last != Vector3.ZERO and i % 2:
@@ -344,7 +344,7 @@ func _phone() -> void:
 	if Garage.level("scanner") > 0:
 		b(iron(Color(0.12, 0.13, 0.13)), 9.45, 0.52, 0.46, 0.28, 0.76, 0.17, false, 0.012)
 		for i in 6:
-			k.cbox(Mat.emissive(Color(1.0, 0.15, 0.08) if i != 2 else Color(0.25, 1.0, 0.35), 3.0), Warehouse.at(9.52 + i * 0.06, 0.805, y + 0.89), Vector3(0.018, 0.012, 0.008))
+			k.cbox(Mat.emissive(Color(1.0, 0.15, 0.08) if i != 2 else Color(0.25, 1.0, 0.35), 3.0), Warehouse.loc(9.52 + i * 0.06, 0.805, y + 0.89), Vector3(0.018, 0.012, 0.008))
 		rod(Props.steel(), Vector3(9.86, 0.58, 0.93), Vector3(9.95, 0.50, 1.40), 0.004, 5)
 	b(paper(), 9.05, 0.60, 0.2, 0.28, 0.76, 0.01)
 
@@ -372,8 +372,8 @@ func _kitchen() -> void:
 	b(front, 14.8, 4.35, 0.8, 0.62, 0.0, 0.88, true)
 	b(Props.steel(), 14.8, 4.35, 0.8, 0.62, 0.88, 0.03)
 	for q: Vector2 in [Vector2(15.0, 4.55), Vector2(15.4, 4.55), Vector2(15.0, 4.80), Vector2(15.4, 4.80)]:
-		k.lathe(iron(Color(0.03, 0.03, 0.03)), Warehouse.at(q.x, q.y, y + 0.91), PackedVector2Array([Vector2(0.08, 0.0), Vector2(0.08, 0.02), Vector2(0.0, 0.02)]), 12)
-	k.lathe(Props.steel(), Warehouse.at(15.0, 4.55, y + 0.93), PackedVector2Array([Vector2(0.09, 0.0), Vector2(0.10, 0.14), Vector2(0.095, 0.14), Vector2(0.085, 0.02), Vector2(0.0, 0.02)]), 16)
+		k.lathe(iron(Color(0.03, 0.03, 0.03)), Warehouse.loc(q.x, q.y, y + 0.91), PackedVector2Array([Vector2(0.08, 0.0), Vector2(0.08, 0.02), Vector2(0.0, 0.02)]), 12)
+	k.lathe(Props.steel(), Warehouse.loc(15.0, 4.55, y + 0.93), PackedVector2Array([Vector2(0.09, 0.0), Vector2(0.10, 0.14), Vector2(0.095, 0.14), Vector2(0.085, 0.02), Vector2(0.0, 0.02)]), 16)
 	b(front, 15.65, 4.35, 0.62, 0.62, 0.0, 1.45 if n == 0 else 1.75, true, 0.04) # the refrigerator
 	b(Props.steel(), 15.72, 4.33, 0.03, 0.03, 0.85, 0.35)
 	if n > 0:
@@ -390,8 +390,8 @@ func _kitchen() -> void:
 		var u := 18.1 if n > 0 else 15.75
 		var h := 0.90 if n > 0 else 1.45
 		b(iron(Color(0.04, 0.04, 0.045)), u, 4.55, 0.24, 0.30, h, 0.34, false, 0.02)
-		k.lathe(Mat.surf("leather", 1.0, Color(0.06, 0.03, 0.02), {"expose": 0.0}), Warehouse.at(u + 0.12, 4.52, y + h + 0.03), PackedVector2Array([Vector2(0.06, 0.0), Vector2(0.075, 0.08), Vector2(0.05, 0.15)]), 14)
-		k.cbox(Mat.emissive(Color(1.0, 0.2, 0.08), 4.0), Warehouse.at(u + 0.20, 4.545, y + h + 0.27), Vector3(0.02, 0.02, 0.01))
+		k.lathe(Mat.surf("leather", 1.0, Color(0.06, 0.03, 0.02), {"expose": 0.0}), Warehouse.loc(u + 0.12, 4.52, y + h + 0.03), PackedVector2Array([Vector2(0.06, 0.0), Vector2(0.075, 0.08), Vector2(0.05, 0.15)]), 14)
+		k.cbox(Mat.emissive(Color(1.0, 0.2, 0.08), 4.0), Warehouse.loc(u + 0.20, 4.545, y + h + 0.27), Vector3(0.02, 0.02, 0.01))
 
 
 func _bedroom() -> void:
@@ -408,7 +408,7 @@ func _bedroom() -> void:
 	bulb(24.0, 3.2, 3.4, 1.7, 6.0)
 	if n > 0:
 		table(25.2, 5.3, 0.5, 0.5, 0.52, wd)
-		k.lathe(cloth(Color(0.56, 0.40, 0.22)), Warehouse.at(25.45, 5.55, y + 0.78), PackedVector2Array([Vector2(0.15, 0.0), Vector2(0.10, 0.18)]), 14)
+		k.lathe(cloth(Color(0.56, 0.40, 0.22)), Warehouse.loc(25.45, 5.55, y + 0.78), PackedVector2Array([Vector2(0.15, 0.0), Vector2(0.10, 0.18)]), 14)
 		light(25.45, 5.45, 1.0, Color(1.0, 0.66, 0.36), 1.4, 3.6)
 		b(cloth(Color(0.10, 0.12, 0.16)), 23.2, 2.6, 2.4, 2.6, 0.0, 0.012)
 	if n > 1:
@@ -435,7 +435,7 @@ func _lounge() -> void:
 	if n > 1:
 		b(wood(Color(0.20, 0.13, 0.08)), 4.2, 4.2, 1.7, 0.45, 0.0, 0.55, true)
 		b(iron(Color(0.05, 0.05, 0.055)), 4.6, 4.22, 0.85, 0.42, 0.55, 0.62, false, 0.03)
-		k.quad(Mat.emissive(Color(0.35, 0.48, 0.70), 1.7), Warehouse.at(5.36, 4.215, y + 0.66), Warehouse.at(4.68, 4.215, y + 0.66), Warehouse.at(4.68, 4.215, y + 1.10), Warehouse.at(5.36, 4.215, y + 1.10))
+		k.quad(Mat.emissive(Color(0.35, 0.48, 0.70), 1.7), Warehouse.loc(5.36, 4.215, y + 0.66), Warehouse.loc(4.68, 4.215, y + 0.66), Warehouse.loc(4.68, 4.215, y + 1.10), Warehouse.loc(5.36, 4.215, y + 1.10))
 		light(5.0, 3.7, 0.95, Color(0.45, 0.58, 0.90), 1.0, 3.4)
 
 
@@ -455,7 +455,7 @@ func _armory() -> void:
 	# the target, on a post
 	var c := Vector2(14.95, 5.75)
 	rod(wood(), Vector3(c.x, c.y, 0.0), Vector3(c.x, c.y, 1.35), 0.05)
-	k.lathe(Props.rubber(), Warehouse.at(c.x, c.y, y), PackedVector2Array([Vector2(0.34, 0.0), Vector2(0.30, 0.14), Vector2(0.0, 0.16)]), 18)
+	k.lathe(Props.rubber(), Warehouse.loc(c.x, c.y, y), PackedVector2Array([Vector2(0.34, 0.0), Vector2(0.30, 0.14), Vector2(0.0, 0.16)]), 18)
 	b(cloth(Color(0.36, 0.30, 0.20)), c.x - 0.22, c.y - 0.13, 0.44, 0.26, 0.85, 0.75, false, 0.09)
 	b(cloth(Color(0.36, 0.30, 0.20)), c.x - 0.11, c.y - 0.11, 0.22, 0.22, 1.60, 0.26, false, 0.08)
 	block(c.x - 0.2, c.y - 0.15, 0.4, 0.3, 0.0, 1.8)
@@ -476,13 +476,13 @@ func _shake() -> void:
 	bottles.clear()
 	for i in 3: # things that break nicely
 		var q := Kit.new()
-		q.lathe(Mat.surf("tiles", 0.5, [Color(0.20, 0.34, 0.24), Color(0.55, 0.50, 0.42), Color(0.30, 0.18, 0.10)][i], {"expose": 0.0}), Warehouse.at(6.15 + i * 0.32, 24.3, y + 0.78), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.045, 0.0), Vector2(0.05, 0.16), Vector2(0.018, 0.22), Vector2(0.018, 0.30), Vector2(0.0, 0.30)]), 10)
+		q.lathe(Mat.surf("tiles", 0.5, [Color(0.20, 0.34, 0.24), Color(0.55, 0.50, 0.42), Color(0.30, 0.18, 0.10)][i], {"expose": 0.0}), Warehouse.loc(6.15 + i * 0.32, 24.3, y + 0.78), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.045, 0.0), Vector2(0.05, 0.16), Vector2(0.018, 0.22), Vector2(0.018, 0.30), Vector2(0.0, 0.30)]), 10)
 		bottles.append(q.commit(root, "bottle", false, 40.0))
 	rod(iron(Color(0.03, 0.03, 0.03)), Vector3(CHAIR.x, CHAIR.y - 0.25, 3.3), Vector3(CHAIR.x, CHAIR.y - 0.25, 2.35), 0.010, 5)
-	k.lathe(iron(Color(0.06, 0.11, 0.10)), Warehouse.at(CHAIR.x, CHAIR.y - 0.25, y + 2.10), PackedVector2Array([Vector2(0.25, 0.0), Vector2(0.24, 0.03), Vector2(0.10, 0.18), Vector2(0.03, 0.26), Vector2(0.0, 0.27)]), 18)
-	k.cbox(Mat.emissive(Color(1.0, 0.82, 0.55), 9.0), Warehouse.at(CHAIR.x, CHAIR.y - 0.25, y + 2.11), Vector3(0.12, 0.03, 0.12))
+	k.lathe(iron(Color(0.06, 0.11, 0.10)), Warehouse.loc(CHAIR.x, CHAIR.y - 0.25, y + 2.10), PackedVector2Array([Vector2(0.25, 0.0), Vector2(0.24, 0.03), Vector2(0.10, 0.18), Vector2(0.03, 0.26), Vector2(0.0, 0.27)]), 18)
+	k.cbox(Mat.emissive(Color(1.0, 0.82, 0.55), 9.0), Warehouse.loc(CHAIR.x, CHAIR.y - 0.25, y + 2.11), Vector3(0.12, 0.03, 0.12))
 	lamp = SpotLight3D.new()
-	lamp.position = Warehouse.at(CHAIR.x, CHAIR.y - 0.25, y + 2.1)
+	lamp.position = Warehouse.loc(CHAIR.x, CHAIR.y - 0.25, y + 2.1)
 	lamp.rotation.x = -PI * 0.5
 	lamp.light_color = Color(1.0, 0.82, 0.55)
 	lamp.light_energy = 9.0
@@ -497,7 +497,7 @@ func _shake() -> void:
 		b(paper(), 6.0, 24.0, 0.30, 0.22, 0.78, 0.03)
 		b(cloth(Color(0.10, 0.10, 0.10)), 2.4, 20.9, 3.6, 3.8, 0.0, 0.012)
 	if n > 1: # a clock that ticks, right where they can see it
-		k.lathe(iron(Color(0.05, 0.05, 0.05)), Warehouse.at(4.2, 20.65, y + 2.15), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.17, 0.06), Vector2(0.0, 0.06)]), 20)
+		k.lathe(iron(Color(0.05, 0.05, 0.05)), Warehouse.loc(4.2, 20.65, y + 2.15), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.17, 0.06), Vector2(0.0, 0.06)]), 20)
 
 
 ## A mat, or a real bed and a table, in every room that has been opened. Rooms still to be opened are boarded up.
@@ -522,8 +522,8 @@ func _cells() -> void:
 		if n > 1:
 			table(r.end.x - 0.60, v + 0.5, 0.5, 0.5, 0.6, wood())
 			b(paper(), r.end.x - 0.52, v + 0.60, 0.2, 0.28, 0.6, 0.03)
-		k.lathe(iron(Color(0.30, 0.32, 0.34)), Warehouse.at(r.end.x - 0.32, r.end.y - 0.35 if i < 5 else r.position.y + 0.35, y), PackedVector2Array([Vector2(0.11, 0.0), Vector2(0.15, 0.27), Vector2(0.0, 0.27)]), 14)
-		k.cbox(Mat.emissive(Color(1.0, 0.72, 0.42), 3.0), Warehouse.at(r.get_center().x, r.get_center().y, y + 3.05), Vector3(0.10, 0.05, 0.10))
+		k.lathe(iron(Color(0.30, 0.32, 0.34)), Warehouse.loc(r.end.x - 0.32, r.end.y - 0.35 if i < 5 else r.position.y + 0.35, y), PackedVector2Array([Vector2(0.11, 0.0), Vector2(0.15, 0.27), Vector2(0.0, 0.27)]), 14)
+		k.cbox(Mat.emissive(Color(1.0, 0.72, 0.42), 3.0), Warehouse.loc(r.get_center().x, r.get_center().y, y + 3.05), Vector3(0.10, 0.05, 0.10))
 		var d2: Array = Warehouse.cell_door(i)
 		var c2: Vector2 = d2[0]
 		text(str(i + 1), c2.x + 0.95, c2.y + d2[1] * 0.02, 1.62, PI if i >= 5 else 0.0, 0.26, Color(0.74, 0.72, 0.64))
@@ -549,7 +549,7 @@ func _sign() -> void:
 	root.set_meta("out", true)
 	if lv("sign") == 0:
 		return
-	house.outer.add_neon(Transform3D(Basis.IDENTITY, Warehouse.at(4.1, -0.10, 2.95)), "HOOK & SON", Color(1.0, 0.32, 0.10), 0.62, 4.6)
+	house.outer.add_neon(Transform3D(Basis.IDENTITY, Warehouse.loc(20.84, -0.10, 8.12)), "HOOK & SON", Color(1.0, 0.32, 0.10), 0.95, 7.0)
 	for i in 2:
 		var n := house.outer.static_root.get_child(house.outer.static_root.get_child_count() - 1)
 		house.outer.static_root.remove_child(n)
@@ -559,10 +559,11 @@ func _sign() -> void:
 
 func _locks() -> void:
 	_open("locks", false)
+	root.set_meta("out", true)
 	var n := lv("locks")
 	for i in n:
-		b(Props.steel(), 19.80, 0.32, 1.10, 0.06, 0.55 + i * 0.55, 0.07)
-		b(iron(Color(0.45, 0.34, 0.08)), 20.28, 0.36, 0.12, 0.08, 0.53 + i * 0.55, 0.11)
+		b(Props.steel(), 16.95, 0.32, 1.10, 0.06, 0.55 + i * 0.55, 0.07)
+		b(iron(Color(0.45, 0.34, 0.08)), 17.44, 0.36, 0.12, 0.08, 0.53 + i * 0.55, 0.11)
 
 
 func _cart() -> void:
@@ -573,7 +574,7 @@ func _cart() -> void:
 	# it stands on the platform and rides with it
 	var n := Node3D.new()
 	var c := Kit.new()
-	var at := Warehouse.at(25.95, 11.65, 0.0)
+	var at := Warehouse.loc(-1.8, 18.95, 0.0)
 	c.rbox(st, at + Vector3(-0.72, 0.18, -1.0), Vector3(1.44, 0.07, 2.0), 0.012)
 	for x: float in [-0.66, 0.66]:
 		c.tube(st, PackedVector3Array([at + Vector3(x, 0.22, 0.95), at + Vector3(x, 1.05, 0.95)]), 0.02, 6)
@@ -598,7 +599,7 @@ func crack(n: int) -> void:
 	var q := Kit.new()
 	var m := Mat.surf("tiles", 0.5, Color(0.22, 0.30, 0.22), {"expose": 0.0})
 	for i in 9:
-		q.rbox(m, Warehouse.at(6.0 + n * 0.3 + randf_range(-0.35, 0.35), 23.6 + randf_range(-0.5, 0.2), Warehouse.HIGH + 0.005), Vector3(randf_range(0.02, 0.06), 0.012, randf_range(0.02, 0.05)), 0.002)
+		q.rbox(m, Warehouse.loc(6.0 + n * 0.3 + randf_range(-0.35, 0.35), 23.6 + randf_range(-0.5, 0.2), Warehouse.HIGH + 0.005), Vector3(randf_range(0.02, 0.06), 0.012, randf_range(0.02, 0.05)), 0.002)
 	q.commit(sets.shake, "bits", false, 30.0)
 
 

@@ -191,6 +191,17 @@ Medium, 1080p, off-screen, average:
 
 Both versions were run one after the other on the same evening. On night 26 the median frame is the same (12.4 and 12.7 ms against 12.1 and 12.7 ms), but the average came out 2 to 3 fps lower both times.
 
+## Version 3.1.0: one garage
+
+- In 3.0.0 the warehouse was a building of its own across W 94 St. It was meant to be an expansion of the garage, so everything moved there, and the houses from 2.0.0 stand across the street again.
+- **Ground floor**: the hall grew to the east, under the two houses beside it. Six spaces (17 to 22), the goods shelves, the bench, the stairs and the elevator are there. The first sixteen spaces did not move.
+- **Upstairs**: the rooms kept their plan and lie over the hall, turned to face the yard. The house over the garage lost two of its three storeys for that. The five rooms at the back and the shakedown room look out on an air shaft, as they would in New York.
+- **Houses with rooms through them** are cut by one list (`Building.rooms_through`): walls, collisions and what hides the street behind them all come from it.
+- **Buying it** opens a shutter in the hall. It can be bought there or on the garage page, still for $5,000. After that the way through stays open.
+- **The way out over the roof** is a ladder that can be used, with E at the top or the foot. In 3.0.0 it was only drawn.
+- **Old saves**: cars and goods from across the street go to the matching new spaces and to the shelves.
+- **Rope is free and never runs out**, because running out only stopped the fun. Whoever lies tied up in the garage stays there. Elsewhere somebody finds them once the player is 170 m away.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.

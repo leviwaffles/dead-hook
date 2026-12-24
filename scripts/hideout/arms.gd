@@ -839,7 +839,7 @@ static func show_rack() -> void:
 		r.add_child(m)
 		var long: bool = LIST[id].size == "big" and id != "chain"
 		m.global_position = Warehouse.at(Warehouse.ARMORY.end.x - 0.13, 5.85 + (i % 4) * 0.98, Warehouse.HIGH + (1.05 if i < 4 else 1.75) + (0.1 if long and not gun(id) else 0.35))
-		m.global_rotation = Vector3(0, 0, 0) if gun(id) else Vector3(0, PI * 0.5, 0)
+		m.global_rotation = Vector3(0, PI, 0) if gun(id) else Vector3(0, -PI * 0.5, 0)
 		i += 1
 	var n := 0
 	for id: String in LIST:

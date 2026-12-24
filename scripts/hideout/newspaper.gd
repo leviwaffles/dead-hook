@@ -77,7 +77,7 @@ const ROAM := [
 	["freed", "MISSING MAN BACK, COMPLAINS ABOUT EGGS", "He won't say where he was. He did say there was no hot sauce."],
 	["freed", "BACK FROM NOWHERE, WITH OPINIONS", "%(freed) people walked home last night and asked what day it was."],
 	["payoff", "REUNION OUTSIDE SHOP, MONEY CHANGES HANDS", "A family is together again. It cost them $%(sum), and they're not sure about it."],
-	["raid", "POLICE RAID WAREHOUSE, FREE EVERYBODY", "All were fed, dry and furious. One asked whether the room was still available."],
+	["raid", "POLICE RAID GARAGE, FREE EVERYBODY", "All were fed, dry and furious. One asked whether the room was still available."],
 	["raid", "THIRTEEN DOORS, NO EXPLANATION", "Detectives found numbered rooms, a clock and a very good coffee machine."],
 	["shots", "LOUD NOISE EXPLAINED BY LOUDER NOISE", "Shots were heard on the avenue. Then a great deal of running was heard."],
 	["shots", "THUNDER, SAYS MAN HOLDING THUNDER", "Residents counted %(shots). The weather service counted none."],
