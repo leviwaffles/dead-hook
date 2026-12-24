@@ -379,6 +379,9 @@ func _draw_pins() -> void:
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
 	if m.roaming() or Hideout.owned():
 		_place_pin(Vector2(Warehouse.at(20.4, 0).x, Warehouse.at(20.4, 0).z), "The warehouse" if Hideout.owned() else "Warehouse for sale", Style.SODIUM if Hideout.owned() else Style.PALE, frame)
+	for id: String in Rooms.LIST:
+		var b := Rooms.box(id)
+		_place_pin(Vector2(b.get_center().x, Rooms.FRONT), Rooms.LIST[id].name, Color(Rooms.LIST[id].light), frame)
 	_place_pin(Vector2(w.city.payphone_pos.x, w.city.payphone_pos.z), "Payphone", Style.PALE, frame)
 	for c in w.police.checks:
 		if is_instance_valid(c) and (c.seen or Garage.level("scanner") > 0) and not c.spent:

@@ -73,7 +73,7 @@ static func fronts(k: Vector2i) -> Array:
 		var at: Vector3 = x * (f.at as Vector3)
 		var o: Vector3 = x.basis * (f.out as Vector3)
 		var l := at - City.cell_pos(k)
-		if f.type == "stoop" or f.w < 3.4 or absf(o.z) < 0.9 or absf(absf(l.z) - 30.0) > 0.6 or absf(l.x) > 58.0 or not City.inside(at, 0.0):
+		if f.type == "stoop" or f.get("inside", false) or f.w < 3.4 or absf(o.z) < 0.9 or absf(absf(l.z) - 30.0) > 0.6 or absf(l.x) > 58.0 or not City.inside(at, 0.0):
 			continue
 		var e := f.duplicate()
 		e.at = Vector3(at.x, City.KERB, at.z)

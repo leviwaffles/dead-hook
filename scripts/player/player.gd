@@ -183,7 +183,7 @@ func _physics_process(dt: float) -> void:
 				grab.run(dt)
 				focus = null
 				progress = grab.part
-			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt):
+			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt) or Game.world.city.rooms.run(self, dt):
 				focus = null
 				progress = maxf(0.0, Game.world.mission.house.hold)
 			elif haul.run(dt) or grab.run(dt):

@@ -327,6 +327,7 @@ static func heard(at: Vector3) -> void:
 	var w := Game.world
 	w.mission._alert(maxi(Game.wanted, 2))
 	Newspaper.note("shots", {})
+	w.city.rooms.shot(at)
 	for n in w.crowd.npcs:
 		if is_instance_valid(n) and not n.guest and n.state in [Npc.S.WALK, Npc.S.WAIT] and n.role not in ["cop", "thug"] and n.global_position.distance_to(at) < 80.0:
 			n.panic(0.0)

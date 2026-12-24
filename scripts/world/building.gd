@@ -29,7 +29,15 @@ func build(kinds: Array, shop := {}) -> void:
 			_: _blank(sd, f[1])
 	kit.xf = Transform3D.IDENTITY; _roof(); if not city.merge: kit.commit(city.static_root, "building")
 	if rect.intersects(Garage.HALL) and city.has_method("_garage_hall"): _hollow(); return
+	if city is City and Rooms.under(rect).has_area(): # a shop with a way in
+		city.solid.append(AABB(Vector3(rect.position.x + .3, GH, rect.position.y + .3), Vector3(rect.size.x - .6, top - GH, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, (3.5 + top) * .5, rect.get_center().y), Vector3(rect.size.x, top - 3.5, rect.size.y)); _around(rect, 3.5); return
 	city.solid.append(AABB(Vector3(rect.position.x + .3, 0, rect.position.y + .3), Vector3(rect.size.x - .6, top, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))
+
+## Walls to run into round a shop that can be entered, and whatever is behind it.
+func _around(g: Rect2, h: float) -> void:
+	var u := Rooms.under(g); var front := g.end.y - .28
+	for q: Rect2 in [Rect2(g.position.x, g.position.y, g.size.x, u.position.y - g.position.y), Rect2(g.position.x, u.position.y, u.position.x - g.position.x, front - u.position.y), Rect2(u.end.x, u.position.y, g.end.x - u.end.x, front - u.position.y)]:
+		if q.size.x > .01 and q.size.y > .01: city.add_box(Vector3(q.get_center().x, h * .5, q.get_center().y), Vector3(q.size.x, h, q.size.y))
 
 ## A plain wall, left out on the ground floor where the garage runs through under the building.
 func _blank(sd: int, w: float) -> void:
@@ -97,6 +105,7 @@ func _hollow() -> void:
 		var x0 := e.x - float(gate[1]); var x1 := e.x - float(gate[0]); round_.append(Rect2(a.x, a.y, x0 - a.x, u.position.y - a.y)); var s0 := e.x - float(gate[4]); var s1 := e.x - float(gate[3]); round_.append(Rect2(x1, a.y, s0 - x1, u.position.y - a.y)); round_.append(Rect2(s1, a.y, e.x - s1, u.position.y - a.y)); city.add_box(Vector3((s0 + s1) * .5, (h + float(gate[5])) * .5, a.y + .15), Vector3(s1 - s0, h - float(gate[5]), .3))
 		city.add_box(Vector3((x0 + x1) * .5, (h + float(gate[2])) * .5, a.y + .15), Vector3(x1 - x0, h - float(gate[2]), .3))
 	for q in round_:
+		if q.size.x > .01 and q.size.y > .01 and Rooms.under(q).has_area(): _around(q, h); continue
 		if q.size.x > .01 and q.size.y > .01: city.add_box(Vector3(q.get_center().x, h * .5, q.get_center().y), Vector3(q.size.x, h, q.size.y))
 
 func _alley(w: float, _sd: int) -> void:
@@ -136,7 +145,7 @@ func _ground(w: float, shop: Dictionary) -> void:
 			kit.tube(iron, PackedVector3Array([Vector3(dx + sx * .95, .75, .1), Vector3(dx + sx * .95, 1.65, .1), Vector3(dx + sx * .95, 1.05, 1.25), Vector3(dx + sx * .95, .15, 1.25)]), .025, 6)
 			for wx in [.28, .68]: var cx := lerpf(dx + sx * .7, (w - pier) if sx > 0 else pier, wx); city.add_window(kit.xf * Transform3D(Basis.IDENTITY, Vector3(cx, 2.1, .03)), r.randf(), .7 if r.randf() < .4 else 0.); _bars(cx, 2.1)
 		city.add_wall_lamp(kit.xf * Transform3D(Basis.IDENTITY, Vector3(dx, 3.5, .04)), false); return
-	var x0 := pier; var x1 := w - pier; var sign_y := 3.05; city.fronts.append({"at": kit.xf * Vector3(w * .5, 0, 0), "out": kit.xf.basis.z, "w": x1 - x0, "type": type, "sign": shop.get("sign", "")})
+	var x0 := pier; var x1 := w - pier; var sign_y := 3.05; city.fronts.append({"at": kit.xf * Vector3(w * .5, 0, 0), "out": kit.xf.basis.z, "w": x1 - x0, "type": type, "sign": shop.get("sign", ""), "inside": shop.has("glass")})
 	kit.box(trim, Vector3(x0, sign_y - .1, -.05), Vector3(x1 - x0, ey - sign_y + .1, .16), Color.WHITE, 16)
 	if type == "shutter":
 		var n := maxi(1, int((x1 - x0) / 3.1)); var pw := (x1 - x0) / n
@@ -149,7 +158,24 @@ func _ground(w: float, shop: Dictionary) -> void:
 		if shop.has("sign"): _sign(w, sign_y, ey, shop)
 		elif r.randf() < .6: _sign(w, sign_y, ey, {"sign": ["VARGAS SHOE REPAIR", "KLINE & SONS FURS", "ORIENT IMPORTS", "GOLDFARB TAILOR", "MONTE'S RECORDS", "ALLIED PLUMBING", "STARLITE BEAUTY", "EMPIRE LOCKSMITH"][r.randi() % 8], "style": "painted", "color": Color(.75, .7, .55)})
 		return
+	if shop.has("glass"): _open_shop(w, x0, x1, sign_y, ey, shop); return
 	_lit_shop(w, x0, x1, sign_y, ey, shop)
+
+## A shop window with a real room behind it, and a gap where the door hangs. glass: where the windows are along this side; door: where the gap begins.
+func _open_shop(w: float, x0: float, x1: float, sy: float, ey: float, shop: Dictionary) -> void:
+	var frame := Mat.surf("greenMetal", 1.2, shop.get("frame", Color(.35, .36, .38)), {"desat": .8, "metal": .6}); var g0: float = shop.glass[0]; var g1: float = shop.glass[1]; var d: float = shop.get("door", -9.); var spans: Array = [[g0, g1]] if d < 0. else [[g0, d], [d + 1.15, g1]]
+	if g0 > x0 + .05: _wall(x0, g0, 0, sy); _solid(Vector3((x0 + g0) * .5, 1.75, -.15), Vector3(g0 - x0, 3.5, .3))
+	if g1 < x1 - .05: _wall(g1, x1, 0, sy); _solid(Vector3((x1 + g1) * .5, 1.75, -.15), Vector3(x1 - g1, 3.5, .3))
+	kit.box(frame, Vector3(g0, sy - .18, -.20), Vector3(g1 - g0, .10, .16))
+	for s: Array in spans:
+		var a: float = s[0]; var b: float = s[1]
+		if b - a < .1: continue
+		_solid(Vector3((a + b) * .5, 1.75, -.15), Vector3(b - a, 3.5, .26)); kit.box(stone, Vector3(a, 0, -.26), Vector3(b - a, .5, .26), Color(.7, .7, .7)); kit.box(frame, Vector3(a, .5, -.20), Vector3(b - a, .08, .14)); var n := maxi(1, int((b - a) / 2.2))
+		for k in n + 1: var x := lerpf(a, b, float(k) / n); kit.box(frame, Vector3(x - .04, .12, -.20), Vector3(.08, sy - .2, .14))
+		if b - a > .3: city.add_glass(kit.xf * Vector3((a + b) * .5, sy * .5 + .2, -.13), kit.xf.basis, Vector2(b - a, sy - .6))
+	for x: float in [x0, x1]: _solid(Vector3(x, 1.75, -.15), Vector3(.1, 3.5, .3))
+	if shop.get("awning", false): _awning(x0, x1, sy - .1, shop.get("color", Color(.35, .06, .05)))
+	_sign(w, sy, ey, shop)
 
 func _bars(cx: float, cy: float) -> void:
 	var iron := Mat.surf("rust", 1., Color(.14, .14, .15))
