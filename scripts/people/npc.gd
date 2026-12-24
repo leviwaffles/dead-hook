@@ -154,7 +154,7 @@ func _physics_process(dt: float) -> void:
 				queue_free()
 			return
 		down_age += dt
-		if down_age > 5.0 and down_age - dt <= 5.0:
+		if down_age > 5.0 and not human.still() and (down_age > 9.0 or human.speed() < 0.25):
 			human.settle()
 		for t: float in [2.2, 6.5]:
 			if down_age > t and down_age - dt <= t and dist_to_player() < 14.0:
@@ -734,6 +734,7 @@ func rise(at: Vector3, after := "flee") -> void:
 		return
 	var parts := human.parts_in(Transform3D.IDENTITY)
 	then = after
+	crowd.unpile(self)
 	awake = false
 	hold(false)
 	lies_in = null
@@ -818,6 +819,8 @@ func ride(v: Vehicle, seat := -1.0) -> void:
 
 ## Picked up or put down. While held, this node moves with each drawn frame, so the body can't lag behind what holds it.
 func hold(on: bool) -> void:
+	if on and not held and state == S.DOWN:
+		crowd.unpile(self)
 	held = on
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF if on else Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 	process_priority = 5 if on else 0

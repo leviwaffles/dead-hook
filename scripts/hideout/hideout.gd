@@ -198,8 +198,8 @@ func _floors() -> void:
 	var ground := (within and not up) or (hall and w.gate.amount > 0.0)
 	if up: # down the stairs and down the shaft
 		ground = uv.x < 4.5 or uv.distance_to(Vector2(1.1, 9.0)) < 9.0
-	# from downstairs: up the stairs, up the shaft, and through the hole under the office
-	var climbs := within and (at.y > 2.4 or (w.doors.stair as WalkDoor).amount > 0.0 or w.platform.position.y < Warehouse.HIGH)
+	# from downstairs: up the stairs when they are close, up the shaft, and through the hole under the office
+	var climbs := within and (at.y > 2.4 or uv.distance_to(Vector2(1.1, 5.0)) < 9.0 or w.platform.position.y < Warehouse.HIGH)
 	var upper := up or climbs or (hall and uv.distance_to(Warehouse.VOID.get_center()) < 12.0) or (Warehouse.on_roof(at) and uv.x > 20.0)
 	w.show_floors(ground, upper, true)
 	stuff.show_floors(ground, upper)

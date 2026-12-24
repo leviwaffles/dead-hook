@@ -999,7 +999,6 @@ func h_fix() -> void:
 	p.haul.pick(n)
 	await secs(1.0)
 	p.place(low(1.1, 4.0), PI)
-	(H.w.doors.stair as WalkDoor).swing(1.0)
 	await secs(0.6)
 	var ok := await walk_to(Warehouse.at(1.1, 13.0), 14.0, 0.8)
 	check("up the stairs with somebody on the shoulder: %s" % p.global_position, p.global_position.y > 4.3)
@@ -1059,9 +1058,6 @@ func h_views() -> void:
 		cam.look_at_from_position(from, Warehouse.at(q[2][0], q[2][1], q[2][2]))
 		p.global_position = Vector3(from.x, maxf(0.05, from.y - 1.7), from.z)
 		p.velocity = Vector3.ZERO
-		if q[0] in ["stairs", "stairs2"]:
-			(H.w.doors.stair as WalkDoor).swing(-1.0)
-			(H.w.doors.stair as WalkDoor).held = q[0] == "stairs"
 		await secs(0.7)
 		await snap("w_%s%s" % [q[0], "_full" if full else "_sale" if Settings.user_args.has("sale") else ""])
 
@@ -1731,4 +1727,90 @@ func h_lift() -> void:
 	p.place(low(-1.7, 16.6), 0.0)
 	for q: Vector2 in [Vector2(-1.7, 20.2), Vector2(-4.6, 20.2), Vector2(-4.6, 17.0)]:
 		check("between the chairs to %s" % q, await walk_to(Warehouse.at(q.x, q.y), 6.0, 0.6))
+
+
+## How far the parts of different people are inside each other: the worst, and how many people are deeper in somebody than a coat is thick.
+func _sunk(who: Array) -> Array:
+	var worst := 0.0
+	var bad := {}
+	for a: Npc in who:
+		for b: Npc in who:
+			if a.get_instance_id() >= b.get_instance_id():
+				continue
+			for r: RigidBody3D in a.human.rag:
+				for q: RigidBody3D in b.human.rag:
+					if r.global_position.distance_to(q.global_position) > 0.9:
+						continue
+					var c: Array = []
+					for x: RigidBody3D in [r, q]:
+						var cs: CollisionShape3D = x.get_child(0)
+						var half: float = maxf(0.0, cs.shape.height * 0.5 - cs.shape.radius)
+						c.append([cs.global_position - cs.global_basis.y * half, cs.global_position + cs.global_basis.y * half, cs.shape.radius])
+					var near_ := Geometry3D.get_closest_points_between_segments(c[0][0], c[0][1], c[1][0], c[1][1])
+					var deep: float = c[0][2] + c[1][2] - near_[0].distance_to(near_[1])
+					worst = maxf(worst, deep)
+					if deep > 0.05:
+						bad[a] = true
+						bad[b] = true
+	return [worst, bad.size()]
+
+
+## Twelve people thrown on one heap.
+func h_pile() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	var spot := low(-3.6, 8.0)
+	var who := []
+	for i in 12:
+		var n := await bundle(low(-3.6, 4.6))
+		p.haul.pick(n)
+		await secs(0.6)
+		p.place(low(-3.6, 5.4), 0.0)
+		face(spot, 0.05)
+		await secs(0.25)
+		await tap("punch")
+		await secs(1.3)
+		who.append(n)
+	await secs(10.0)
+	var tops := who.map(func(n: Npc) -> float: return n.lying_at().y)
+	tops.sort()
+	var s := _sunk(who)
+	print("     hips from %.2f to %.2f m up, deepest %.3f m, %d of 12 deeper than 5 cm" % [tops[0], tops[-1], s[0], s[1]])
+	check("a pile, not a blend", tops[-1] > 0.40 and s[0] < 0.08)
+	check("all of it at rest", who.all(func(n: Npc) -> bool: return n.human.still()))
+	check("nobody through the floor or flung away", who.all(func(n: Npc) -> bool: return n.lying_at().y > 0.02 and n.lying_at().distance_to(spot) < 6.0))
+	p.place(low(-5.6, 5.6), 0.0)
+	face(spot, 0.2)
+	await secs(0.3)
+	await snap("pile")
+	var before := {}
+	await secs(1.0)
+	for g: Dictionary in Hideout.data().out:
+		before[int(g.id)] = g.lay.at
+	Save.keep()
+	Save.read = false
+	Save.house = {}
+	Save.fetch()
+	await _free_roam()
+	H = main.session.mission.house
+	main.session.police.set_physics_process(false)
+	p.place(low(-5.6, 5.6), 0.0)
+	face(spot, 0.2)
+	await secs(3.0)
+	who = main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.state == Npc.S.DOWN and n.has_meta("file") and n.get_meta("file").has("lay"))
+	var off := 0.0
+	for n: Npc in who:
+		off = maxf(off, n.lying_at().distance_to(before.get(int(n.get_meta("file").id), Vector3.INF)))
+	check("the same pile after a restart: %d people, at most %.3f m off" % [who.size(), off], who.size() == 12 and off < 0.03)
+	await snap("again")
+	# the lowest one is pulled out from under it
+	who.sort_custom(func(a: Npc, b: Npc) -> bool: return Vector2(a.lying_at().x - spot.x, a.lying_at().z - spot.z).length() + a.lying_at().y * 2.0 < Vector2(b.lying_at().x - spot.x, b.lying_at().z - spot.z).length() + b.lying_at().y * 2.0)
+	var out: Npc = who.pop_front()
+	p.haul.pick(out)
+	await secs(0.1)
+	print("     %d moving again" % who.filter(func(n: Npc) -> bool: return not n.human.still()).size())
+	await secs(9.5)
+	s = _sunk(who)
+	check("the rest has come down on itself: deepest %.3f m" % s[0], s[0] < 0.08 and who.all(func(n: Npc) -> bool: return n.human.still()))
+	await snap("less")
 

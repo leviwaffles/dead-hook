@@ -336,3 +336,20 @@ func _process(dt: float) -> void:
 		for o: Vehicle in Game.world.traffic.cars:
 			if is_instance_valid(o) and o.freeze and o.global_position.distance_to(v.global_position) < 7.0 + v.linear_velocity.length() * 0.5:
 				o.wake()
+
+
+## Somebody is taken out of a pile: whoever lies against them moves again, and whoever lies on those.
+func unpile(who: Npc) -> void:
+	var from: Array[Vector3] = [who.lying_at()]
+	while not from.is_empty():
+		var at: Vector3 = from.pop_back()
+		for n: Variant in npcs:
+			if not is_instance_valid(n) or n == who or n.state != Npc.S.DOWN or n.held or n.guest or n.rising >= 0.0 or not n.human.still():
+				continue
+			var q: Vector3 = n.lying_at()
+			if Vector2(q.x - at.x, q.z - at.z).length() > 1.3 or q.y < at.y - 0.4 or q.y > at.y + 1.6:
+				continue
+			n.human.loosen()
+			n.down_age = 3.0
+			if q.y > at.y + 0.08:
+				from.append(q)
