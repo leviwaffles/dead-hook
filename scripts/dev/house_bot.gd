@@ -399,7 +399,10 @@ func h_keep() -> void:
 	Save.house = {}
 	Save.fetch()
 	var b := var_to_str(Save.house)
-	check("the file has the same in it (%d and %d signs)" % [a.length(), b.length()], a == b or absi(a.length() - b.length()) < 12)
+	var diff_ := _differs(str_to_var(a), Save.house, "house")
+	check("the file has the same in it (%d and %d signs)" % [a.length(), b.length()], diff_.is_empty())
+	for q: String in diff_:
+		print("     " + q)
 	if a != b:
 		var i := 0
 		while i < mini(a.length(), b.length()) and a[i] == b[i]:
@@ -1346,3 +1349,33 @@ func h_hand() -> void:
 		if id == "chain" and tool:
 			var l := tool.get_child(0)
 			print("     links %s visible %s first %s last %s" % [l, l.mm.is_visible_in_tree(), eye.affine_inverse() * l.at[0], eye.affine_inverse() * l.at[16]])
+
+
+## Where two saved things are not the same. Numbers may differ in the last digits a file keeps.
+func _differs(a: Variant, b: Variant, at: String) -> Array[String]:
+	var out: Array[String] = []
+	if a is Dictionary and b is Dictionary:
+		for q: Variant in a:
+			if not b.has(q):
+				out.append("%s.%s is missing" % [at, q])
+			else:
+				out.append_array(_differs(a[q], b[q], "%s.%s" % [at, q]))
+		for q: Variant in b:
+			if not a.has(q):
+				out.append("%s.%s is new" % [at, q])
+	elif a is Array and b is Array:
+		if a.size() != b.size():
+			out.append("%s: %d and %d" % [at, a.size(), b.size()])
+		for i in mini(a.size(), b.size()):
+			out.append_array(_differs(a[i], b[i], "%s[%d]" % [at, i]))
+	elif (a is float or a is int) and (b is float or b is int):
+		if absf(float(a) - float(b)) > 0.0001:
+			out.append("%s: %s and %s" % [at, a, b])
+	elif typeof(a) != typeof(b) and str(a) != str(b):
+		out.append("%s: %s and %s" % [at, a, b])
+	elif a is Vector3 or a is Color or a is Vector2 or a is Transform3D:
+		if not a.is_equal_approx(b):
+			out.append("%s: %s and %s" % [at, a, b])
+	elif str(a) != str(b):
+		out.append("%s: %s and %s" % [at, a, b])
+	return out
