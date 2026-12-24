@@ -311,6 +311,9 @@ func _goods() -> void:
 func run(p: Player, dt: float) -> bool:
 	if not p.can_act() or p.action != "" or p.blocking:
 		return false
+	var ride := _lift_words(p)
+	if ride != "":
+		return _by_lift(p, ride)
 	if Wagon.mine and Wagon.mine.run(p):
 		return true
 	var at := p.global_position
@@ -329,8 +332,6 @@ func run(p: Player, dt: float) -> bool:
 	if guests.run(p, dt):
 		return true
 	if p.haul.who or p.haul.thing:
-		if _lift_words(p):
-			return true
 		return false
 	var best := {}
 	var score := 0.35
@@ -427,10 +428,6 @@ func buy() -> void:
 func _things() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
 		{"at": BENCH, "up": false, "r": 1.7, "words": func() -> String: return "Fix up the place" if m.roaming() else "", "act": fix_page},
-		{"at": LIFT_UP, "up": false, "words": _lift_text.bind(false), "act": call_lift},
-		{"at": LIFT_UP, "up": true, "words": _lift_text.bind(true), "act": call_lift},
-		{"at": Warehouse.LIFT.get_center(), "up": true, "r": 2.2, "words": _lift_text.bind(true), "act": call_lift},
-		{"at": Warehouse.LIFT.get_center(), "up": false, "r": 2.2, "words": _lift_text.bind(false), "act": call_lift},
 		{"at": BOARD, "up": true, "r": 1.6, "words": func() -> String: return "Read the board", "act": board_page},
 		{"at": PLAN, "up": true, "r": 1.8, "words": func() -> String: return "Planning wall", "act": plan_page},
 		{"at": PHONE, "up": true, "words": func() -> String: return "Use the phone" if m.roaming() else "", "act": phone_page},
@@ -455,17 +452,52 @@ func _lift_text(up: bool) -> String:
 	return ("Send the elevator down" if up else "Send the elevator up") if here else "Call the elevator"
 
 
-func _lift_words(p: Player) -> bool:
+## What the elevator's key would do from here, or "". It is the same key whatever the hands are doing: with the wagon, with somebody over the
+## shoulder, or with nothing.
+func _lift_words(p: Player) -> String:
+	if not owned() or not Warehouse.inside(p.global_position):
+		return ""
 	var q := Warehouse.uv(p.global_position)
 	if not Warehouse.LIFT.grow(0.6).has_point(q):
-		return false
-	var t := _lift_text(Warehouse.upstairs(p.global_position))
-	if t == "":
-		return false
-	p.prompt = t
-	p.prompt_action = "interact"
-	if Input.is_action_just_pressed("interact"):
+		if q.distance_to(LIFT_UP) > 1.5:
+			return ""
+		var to := Warehouse.LIFT.get_center() - q
+		var on := Warehouse.at(q.x + to.x, q.y + to.y) - Warehouse.at(q.x, q.y)
+		if on.normalized().dot(p.forward()) < 0.2:
+			return ""
+	return _lift_text(Warehouse.upstairs(p.global_position))
+
+
+func _by_lift(p: Player, words: String) -> bool:
+	p.haul.shuts = true # the other key belongs to the elevator here
+	var f := ". %s to %s" % [Controls.label("shove"), words.left(1).to_lower() + words.substr(1)]
+	if Input.is_action_just_pressed("shove"):
 		call_lift()
+		return true
+	if Wagon.mine and Wagon.mine.run(p, true):
+		p.prompt += f
+		return true
+	if p.haul.who and guests.run(p, 0.0):
+		p.prompt += f
+		return true
+	p.prompt_action = "interact"
+	if p.haul.who or p.haul.thing:
+		if p.haul.heave >= 0.0 or p.haul.thing or not p.haul._spot().is_empty():
+			return false
+		p.prompt = "Put down" + f
+		if p.haul.lift >= 1.0 and Input.is_action_just_pressed("interact"):
+			p.haul.drop()
+		return true
+	var n := p.haul._nearest()
+	if n:
+		if not n.tied:
+			return false
+		p.prompt = "Pick up" + f
+		if Input.is_action_just_pressed("interact"):
+			p.haul.pick(n)
+		return true
+	p.prompt = words
+	p.prompt_action = "shove"
 	return true
 
 

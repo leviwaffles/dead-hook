@@ -230,6 +230,21 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **The planning wall** was one long list of sentences, and random cards and string on the wall itself. Now both show the same: what is next on top, tips, work (the closest of each kind, with pay and distance) and people you followed. The menu keeps rows short and puts where, pay, risk and steps beside the one that is picked. Only one thing is planned at a time, and it can be taken off again.
 - **No crosshair** over the shoulder any more. Guns still show theirs, since they need one to aim.
 
+## Version 3.3.0
+
+- **Updates**: the game asks GitHub for the newest release, without sending anything about the player. It downloads only when told to, compares the file with the checksum GitHub publishes for it, throws it away if they differ, and then starts the installer, which brings the game back afterwards. For this to work, a release needs a tag like `v3.3.0` and a file called `DeadHook-Setup-3.3.0.exe`. Versions before 3.3.0 can't update themselves.
+- **Not signed**: the installer has no code signing certificate, so Windows may warn about it. A certificate costs money.
+- **Robberies** are Free Roam only and never needed for a night. Nobody can be killed in them. Repeating them pays less and brings the police faster, like the other crimes.
+- **Standoffs**: the police keep their word unless you hurt somebody or fire a shot. Carrying a weapon doesn't break the deal.
+- **Rival tow company**: planned, then dropped at the player's request.
+- **Cars**: same shapes as before. The renderer can only reflect what is on the screen, so paint, glass and chrome had almost nothing to reflect and went black. `street.gdshaderinc` now works out what they would see: lamps, lit windows, signs and the wet road. It isn't an exact picture of the street around the car.
+- **Locks** are part of the door and move with it. The upgrade adds a deadlock, then a second one with a steel plate, then a double bar lock.
+- **Garage door**: whoever is on foot gets under it from about a meter, stooping, and a car as soon as it fits.
+- **Everything on wheels fits in the garage**: the big door is 3.7 m high now. A bus is longer than a space, so it sticks out into the aisle. The door to the four extra spaces stays 3 m high, so the tallest trucks belong in the first sixteen.
+- **Giving people back**: a cab for $40 always works, one at a time or all at once, and counts as letting them go far away. A pickup in the yard pays 70% and is never a trap. The full price still means a drive and a risk.
+- **The wagon** has a grip at both ends. Whoever pulls it can walk past it, and its corners may scrape a wall when it hangs behind a corner.
+- **The elevator** is on F, because E already lets go of the wagon or puts somebody down.
+
 ## Tests
 
 Scripted playtests drive the real game through its normal inputs: opening, fight, chase, arrest and death with restart, ending, running people over and carjacking, witness calls, and full escapes from theft to delivery without cheats. `tools/play.sh` runs them.
@@ -245,6 +260,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **Play these nights first**: 15 (how hard to pull on the cable), 5 and 24 (how close to follow), 28 and 38 (how gentle is gentle), 30 (whether there is time before the garbage truck), 33 (the race), 34 (the armored car), 37 (three badges all night) and 39 (the convoy). These depend most on feel.
 - **Length**: nights are meant to take 5 to 10 minutes. Nobody has timed them.
 
+- **Installing an update from inside the game**: the check, the download and the checksum were tested against a small server on the same PC. The last step, Windows running the installer and starting the game again, can only be seen with a real release.
 - **Sound**: every sound plays from code, but I can't hear, so levels and quality are unchecked.
 - **Gamepad**: bound, but never tried with a real one.
 - **Clocks, chases, mouse sensitivity and difficulty** may need adjusting.

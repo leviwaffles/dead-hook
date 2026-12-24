@@ -15,10 +15,11 @@ const LIST := {
 	"truck": [["shove", "Back up to a car and hook it"], ["shove", "Press it again to drop the car"]],
 	"drive": [["handbrake", "Hard brake. Steer with it to drift"], ["camera", "Another camera"], ["interact", "Get out"]],
 	"wanted": [["lights", "Lights off, off the street, and sit still"], ["", "They stop looking when they can't see you"]],
-	"wagon": [["interact", "Pull the wagon, or let go of it"], ["", "Put people and things in it"]],
+	"wagon": [["interact", "Pull the wagon, or let go of it"], ["", "To go back, walk past it. It has a grip at both ends"]],
 	"shop": [["interact", "Stand at the counter to buy"], ["weapon", "Or show them a weapon, and rob the place"]],
 	"rob": [["weapon", "Keep a weapon out. They do as they're told"], ["interact", "Hold it at the register"], ["interact", "Hold it behind somebody: a hostage"]],
 	"standoff": [["", "The police wait outside while you have a hostage"], ["ask1", "Ask for a clear road"], ["ask2", "Ask for time"], ["shove", "Let them walk out"]],
+	"guests": [["shove", "In front of them: give them back"], ["", "The board by the stairs lists everybody"]],
 	"cameras": [["left", "The camera before"], ["right", "The next one"], ["interact", "Stop watching"]],
 }
 static var me: Hints
@@ -108,6 +109,8 @@ func _watch(p: Player) -> void:
 		tell("fight")
 	elif p.prompt.begins_with("Hold to grab"):
 		tell("grab")
+	elif Game.world.mission.roaming() and Warehouse.upstairs(p.global_position) and not Guests.list().is_empty():
+		tell("guests")
 	elif Game.world.city.rooms.inside(p.global_position) != "" and Game.world.mission.roaming():
 		tell("shop")
 	elif idle > 25.0 and Game.world.mission.roaming() and int(count().get("map", 0)) <= int(count().get("wheel", 0)):

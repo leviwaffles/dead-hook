@@ -4,10 +4,11 @@ class_name Wagon extends Dumpster
 const HALF := Vector2(0.75, 0.86)          # half its width and length; the handle is at -z
 const DECK := 0.44
 const REACH := 1.0                         # from its front edge to whoever pulls
-const SLACK := 0.6                         # how far they can step back before it is pushed
 const AXLE := 0.5                          # the back wheels, behind the middle
 static var mine: Wagon
 var held := false
+var front := -1.0                         # which end the handle is on, along its own z
+var stuck := 0.0                           # how long it has hung behind a corner: then it scrapes past
 var solid := AnimatableBody3D.new()
 var tongue := Node3D.new()
 var wheels: Array[Node3D] = []
@@ -109,11 +110,12 @@ func load_() -> int:
 
 ## How fast somebody can walk with it.
 func top() -> float:
-	return lerpf(4.2, 2.6, clampf(load_() / 13.0, 0.0, 1.0))
+	return lerpf(4.4, 3.2, clampf(load_() / 13.0, 0.0, 1.0))
 
 
 ## The key at the handle. True when it has the player's attention.
-func run(p: Player) -> bool:
+## The other key is the elevator's when that is near.
+func run(p: Player, by_lift := false) -> bool:
 	if held:
 		p.prompt = "Let go of the wagon"
 		p.prompt_action = "interact"
@@ -123,15 +125,34 @@ func run(p: Player) -> bool:
 	if p.haul.who or p.haul.thing:
 		return false
 	var l := to_local(p.global_position)
-	if absf(l.y) > 0.8 or absf(l.x) > 0.75 or l.z > -HALF.y - 0.2 or l.z < -HALF.y - 1.7:
+	if absf(l.y) > 0.8 or absf(l.x) > 0.75 or absf(l.z) < HALF.y + 0.2 or absf(l.z) > HALF.y + 1.7:
 		return false
+	if signf(l.z) != front and not by_lift:
+		var on: Array = p.haul._aboard(self, "back")
+		if not on.is_empty(): # at the back of a full one they come first
+			p.haul.shuts = true
+			p.prompt = "Take them off. %s to pull from this end" % Controls.label("shove")
+			p.prompt_action = "interact"
+			if Input.is_action_just_pressed("interact"):
+				p.haul.pick(on.back())
+			elif Input.is_action_just_pressed("shove"):
+				_take(p)
+			return true
 	p.prompt = "Pull the wagon"
 	p.prompt_action = "interact"
 	if Input.is_action_just_pressed("interact"):
-		held = true
-		p.draw_bar(false)
-		Sfx.at("clank", global_position + Vector3.UP * 0.5, -14.0, 1.3, 4.0)
+		_take(p)
 	return true
+
+
+func _take(p: Player) -> void:
+	front = signf(to_local(p.global_position).z)
+	tongue.position.z = front * HALF.y
+	tongue.rotation.y = 0.0 if front < 0.0 else PI
+	held = true
+	stuck = 0.0
+	p.draw_bar(false)
+	Sfx.at("clank", global_position + Vector3.UP * 0.5, -14.0, 1.3, 4.0)
 
 
 func let_go() -> void:
@@ -145,7 +166,8 @@ func let_go() -> void:
 func _free(t: Transform3D) -> bool:
 	var q := PhysicsShapeQueryParameters3D.new()
 	var b := BoxShape3D.new()
-	var trim := 0.45 if Warehouse.LIFT.grow(1.6).merge(Rect2(-9.0, 17.7, 10.6, 2.6)).has_point(Warehouse.uv(t.origin)) else 0.06 # its corners may brush the walls in and by the elevator
+	var trim := 0.45 if Warehouse.LIFT.grow(1.6).merge(Rect2(-9.0, 17.7, 10.6, 2.6)).has_point(Warehouse.uv(t.origin)) else 0.30 # its corners may brush the walls, in and by the elevator most of all
+	trim = maxf(trim, 0.30 + 0.55 * stuck)
 	b.size = Vector3(HALF.x * 2.0 - trim, 0.50, HALF.y * 2.0 - trim)
 	q.shape = b
 	q.transform = t * Transform3D(Basis.IDENTITY, Vector3(0, 0.55, 0))
@@ -166,14 +188,14 @@ func _physics_process(dt: float) -> void:
 	if away > 45.0:
 		return
 	var was := global_position
-	if (held and Warehouse.LIFT.grow(1.3).has_point(Warehouse.uv(global_position))) != past: # there is no room to walk round it in the elevator
+	if held != past: # there is no room to walk round it in the passage or the elevator
 		past = not past
 		if past:
 			p.add_collision_exception_with(solid)
 		else:
 			p.remove_collision_exception_with(solid)
 	if held:
-		_follow(p)
+		_follow(p, dt)
 	_settle(dt)
 	var along := (global_position - was).dot(-global_basis.z)
 	if absf(along) > 0.0002:
@@ -185,28 +207,42 @@ func _physics_process(dt: float) -> void:
 			Sfx.at("clank", global_position + Vector3.UP * 0.2, -25.0, randf_range(0.5, 0.65), 4.0)
 
 
-func _follow(p: Player) -> void:
+## The end it is pulled by looks this way. There is a grip at both ends: walk past it and it comes along the other way, without turning round.
+func ahead() -> Vector3:
+	return global_basis.z * front
+
+
+func _turn_handle(p: Player) -> void:
+	var z := to_local(p.global_position).z
+	if z * front < -HALF.y * 0.55:
+		front = -front
+		tongue.position.z = front * HALF.y
+
+
+func _follow(p: Player, dt: float) -> void:
+	_turn_handle(p)
 	var me := global_position
 	var to := Vector3(p.global_position.x, me.y, p.global_position.z)
-	var axle := me + global_basis.z * AXLE
+	var axle := me - ahead() * AXLE
 	var line := to - axle
 	var far := line.length()
 	if far < 0.4:
 		return
 	var dir := line / far
 	var most := AXLE + HALF.y + REACH
-	var gap := clampf(far, most - SLACK, most)
-	if far > most or far < most - SLACK:
-		var goal := Transform3D(Basis(Vector3.UP, atan2(-dir.x, -dir.z)), to - dir * (gap - AXLE))
+	if far > most and (to - me).dot(ahead()) > 0.0: # closer than that it stands still, so there is always a way past it
+		var goal := Transform3D(Basis(Vector3.UP, atan2(dir.x * front, dir.z * front)), to - dir * (most - AXLE))
 		if _free(goal) or not _free(global_transform):
 			global_transform = goal.orthonormalized()
+			stuck = maxf(0.0, stuck - dt)
 		else:
-			for i in 2:
+			for i in 3:
 				_edge(goal)
+			stuck = minf(1.0, stuck + dt) if _off(global_transform, goal) > 0.12 else maxf(0.0, stuck - dt)
 	# it holds back whoever pulls when it cannot follow
-	var hook := global_position - global_basis.z * HALF.y
+	var hook := global_position - ahead() * AXLE
 	var pull := Vector3(p.global_position.x - hook.x, 0, p.global_position.z - hook.z)
-	var over := pull.length() - REACH - 0.25
+	var over := pull.length() - most - 0.25
 	if over > 0.0:
 		p.move_and_collide(-pull.normalized() * minf(over, 0.12))
 	var hand := p.global_position + Vector3.UP * 0.82 - p.forward() * 0.12
@@ -233,7 +269,7 @@ func _aboard(dt: float) -> void:
 func _edge(goal: Transform3D) -> void:
 	var best := global_transform
 	var least := _off(best, goal) - 0.0005
-	for turn: float in [0.0, 0.05, -0.05]:
+	for turn: float in [0.0, 0.05, -0.05, 0.12, -0.12]:
 		for i in 9:
 			var by := Vector3.ZERO if i == 8 else Vector3(0.045, 0, 0).rotated(Vector3.UP, i * PI * 0.25)
 			var t := Transform3D(global_basis.rotated(Vector3.UP, turn), global_position + by)
@@ -258,4 +294,4 @@ func _settle(dt: float) -> void:
 		var y: float = hit.position.y
 		global_position.y = move_toward(global_position.y, y, dt * (2.0 if y > global_position.y else 4.0))
 	if not held:
-		tongue.rotation = Vector3(move_toward(tongue.rotation.x, 0.42, dt * 2.0), move_toward(wrapf(tongue.rotation.y, -PI, PI), 0.0, dt * 3.0), 0.0)
+		tongue.rotation = Vector3(move_toward(tongue.rotation.x, 0.42, dt * 2.0), rotate_toward(tongue.rotation.y, 0.0 if front < 0.0 else PI, dt * 3.0), 0.0)

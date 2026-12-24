@@ -2052,16 +2052,40 @@ func h_lift() -> void:
 	p.place(low(-7.0, 18.9), -PI * 0.5)
 	await secs(0.5)
 	print("     '%s'" % p.prompt)
-	await tap("interact")
+	await tap("shove")
 	await secs(5.0)
 	check("it came down: %.2f" % H.w.platform.position.y, H.w.platform.position.y < 0.1)
 	var n := await bundle(low(-10.6, 17.4))
 	await secs(2.0)
 	check("on the platform", await walk_to(low(-10.4, 18.9), 6.0, 0.6))
 	print("     '%s'" % p.prompt)
-	await tap("interact")
+	await tap("shove")
 	await secs(6.0)
 	check("up, both of us: %.2f and %.2f" % [p.global_position.y, n.lying_at().y], p.global_position.y > 4.4 and n.lying_at().y > 4.4)
+	p.haul.pick(n)
+	await secs(1.0)
+	print("     carrying: '%s'" % p.prompt)
+	await tap("shove")
+	await secs(6.0)
+	check("down with somebody over the shoulder", p.global_position.y < 0.3 and p.haul.who == n)
+	await tap("interact")
+	await secs(1.0)
+	check("put down with the other key", p.haul.who == null)
+	var w := Wagon.mine
+	w.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), low(-10.0, 18.9))
+	p.place(low(-11.9, 18.9), 0.0)
+	face(w.global_position)
+	w._take(p)
+	await secs(0.5)
+	print("     with the wagon: '%s'" % p.prompt)
+	await tap("shove")
+	await secs(6.0)
+	check("up with the wagon in hand: %.2f" % w.global_position.y, w.held and p.global_position.y > 4.4 and w.global_position.y > 4.4)
+	await tap("interact")
+	await secs(0.3)
+	check("and let go of", not w.held)
+	p.place(up(-8.0, 19.0), 0.0)
+	await secs(0.3)
 	check("over the bridge to the rooms", await walk_to(Warehouse.at(-7.0, 19.0), 6.0, 0.6) and await walk_to(Warehouse.at(3.0, 19.0), 10.0, 0.6) and p.global_position.y > 4.4)
 	p.place(low(-1.7, 16.6), 0.0)
 	for q: Vector2 in [Vector2(-1.7, 20.2), Vector2(-4.6, 20.2), Vector2(-4.6, 17.0)]:
@@ -2950,3 +2974,172 @@ func h_under() -> void:
 	await secs(1.0)
 	release()
 	check("the car as well, with the door at %.2f: hp %.0f of %.0f" % [at, v.hp, hp], v.global_position.z > -1.2 and v.hp > hp - 3.0)
+
+
+## Giving people back: a cab from their page, all of them from the board, and a buyer in the yard.
+func h_home() -> void:
+	await roam_with({"own": true})
+	calm(200.0)
+	for i in 4:
+		H.guests.put(await bundle(up(6.0, 19.0), "banker"), i)
+	await secs(0.5)
+	var g := Hideout.guest_in(0)
+	g.fed = 1.0
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void: page.clear(); page.merge(d))
+	var row := func(has: String) -> Callable:
+		for r: Array in page.rows:
+			if has in str(r[0]) and r[1] is Callable:
+				return r[1]
+		return Callable()
+	var n: Npc = H.guests.live[int(g.id)]
+	for a: float in [0.0, 1.57, 3.14, 4.71]:
+		p.place(n.global_position + Vector3(sin(a), 0.0, cos(a)) * 1.0, 0.0)
+		face(n.global_position)
+		await secs(0.3)
+		if "give them back" in p.prompt:
+			break
+	check("prompt: '%s'" % p.prompt, "give them back" in p.prompt)
+	await tap("shove")
+	check("their page: %s" % str(page.get("title", "")), page.get("title", "") == g.name and row.call("cab").is_valid() and row.call("in your yard").is_valid() and row.call("across town").is_valid())
+	await snap("home_page")
+	var had := Save.cash
+	row.call("cab").call()
+	check("gone for $%d, %d left, '%s'" % [had - Save.cash, Guests.list().size(), page.sub], had - Save.cash == 40 and Guests.list().size() == 3 and page.title == "The rooms" and Hideout.guest_in(0).is_empty())
+	await snap("home_board")
+	var g2 := Hideout.guest_in(1)
+	H.guests.person_page(g2)
+	row.call("in your yard").call()
+	check("he comes to the yard for $%d instead of $%d" % [int(Tips.met.pay), Tips.price(g2)], int(Tips.met.pay) < Tips.price(g2) and not Tips.met.ambush)
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	var m2: Npc = H.guests.live[int(g2.id)]
+	H.guests.fetch(g2)
+	await secs(1.5)
+	var side := Vector3(Garage.SIDE, 0.1, -5.6)
+	p.place(side, 0.0)
+	await secs(1.2)
+	check("he's there", Tips.met.has("man"))
+	face((Tips.met.at as Vector3))
+	await secs(0.4)
+	check("right outside the door: '%s'" % p.prompt, p.prompt.begins_with("Hand "))
+	await snap("home_yard")
+	had = Save.cash
+	await tap("shove")
+	await secs(1.0)
+	check("paid $%d, and they walk" % (Save.cash - had), Save.cash > had and not m2.tied and Tips.met.is_empty())
+	H.guests.board_page()
+	row.call("Send all 2").call()
+	check("everybody home: %d left" % Guests.list().size(), Guests.list().is_empty() and page.title == "Gone home")
+	Save.cash = 10
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	H.guests.put(await bundle(up(6.0, 19.0), "clerk"), 0)
+	H.guests.send_home([Hideout.guest_in(0)])
+	check("no money, no cab", Guests.list().size() == 1 and Save.cash == 10)
+
+
+## Every vehicle there is fits through the big door and is kept in a space, the longest ones driven in for real.
+func h_long() -> void:
+	await roam_with({})
+	calm(200.0)
+	var no := []
+	Mat.car("paint", "sedan")
+	for kind: String in Mat.car_data:
+		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis.IDENTITY, Vector3(400, 0.2, 400)), Color(0.2, 0.2, 0.2), {})
+		if H.m.garage.refuses(v) != "":
+			no.append(kind)
+		var top := 0.0
+		for c in v.get_children():
+			if c is CollisionShape3D and c.shape is BoxShape3D:
+				top = maxf(top, c.position.y + c.shape.size.y * 0.5)
+		if top > Garage.TALL - 0.04 or v.d.half_width > 1.9:
+			no.append("%s %.2f" % [kind, top])
+		main.session.traffic.remove(v)
+	check("nothing is refused or too tall: %s" % [no], no.is_empty())
+	for kind: String in str(Settings.user_args.get("cars", "citybus,limo")).split(","):
+		var i: int = {"citybus": 4, "freight": 5, "garbage": 4, "limo": 5}[kind]
+		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI), Vector3(Garage.DOOR.x, 0.2, -13.0)), Color(0.35, 0.3, 0.1), {})
+		v.locked = false
+		await _get_in(v)
+		Game.world.city.garage_door.set_open(true)
+		var had := Save.garage.size()
+		var to := Garage.bay(i)
+		var hp := v.hp
+		for go in 900: # drives itself in
+			if v.global_position.z > to.z + 3.3 - v.d.length * 0.5:
+				break
+			var want := clampf((to.x - v.global_position.x) * 0.22, -0.6, 0.6) if v.global_position.z > -2.0 else 0.0
+			var ahead := -v.global_basis.z
+			var turn := Vector3(want, 0, 1).normalized().signed_angle_to(ahead, Vector3.UP)
+			_hold("gas", v.speed < 4.0)
+			_hold("left", turn < -0.03)
+			_hold("right", turn > 0.03)
+			await get_tree().physics_frame
+		for a: String in ["gas", "left", "right"]:
+			_hold(a, false)
+		await press("handbrake", 1.6)
+		print("     %s stands at %s, %.0f of %.0f" % [kind, v.global_position.snapped(Vector3.ONE * 0.1), v.hp, hp])
+		await snap("long_" + kind)
+		await _afoot(Vector3(34.0, 0.1, 13.0) if kind != "limo" else Vector3(12.0, 0.1, 6.0))
+		face(v.global_position)
+		await secs(1.0)
+		check("%s kept in space %d" % [kind, Garage.bay_of(v.global_position, v.d.length) + 1], Save.garage.size() == had + 1 and v.has_meta("slot") and Garage.bay_of(v.global_position, v.d.length) == i)
+		await snap("long_" + kind + "_foot")
+		if kind != "limo":
+			Garage.gone(v)
+			main.session.traffic.remove(v)
+		await secs(0.4)
+
+
+func _hold(a: String, on: bool) -> void:
+	if on:
+		Input.action_press(a)
+	else:
+		Input.action_release(a)
+
+
+## The wagon in the passage upstairs: in, past it and back the way it came, and into a room's door and out.
+func h_narrow() -> void:
+	await roam_with({"own": true, "fix": all_fixed()})
+	main.session.police.set_physics_process(false)
+	var w := Wagon.mine
+	w.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), up(6.0, 18.9))
+	for i in 5:
+		var n := await bundle(up(3.5, 18.9))
+		p.haul._lay(n, {"node": w, "where": "back"}, i)
+		await secs(0.2)
+	print("     %d on it, '%s'" % [w.load_(), p.prompt])
+	for start: float in [7.9, 4.1]:
+		w.held = false
+		w.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), up(6.0, 18.9))
+		w.front = -1.0
+		p.place(up(start, 18.9), 0.0)
+		face(w.global_position)
+		await secs(0.4)
+		print("     at %.1f: '%s'" % [start, p.prompt])
+		await tap("shove" if "from this end" in p.prompt else "interact")
+		await secs(0.2)
+		check("in hand from %.1f" % start, w.held)
+		var t := Time.get_ticks_msec()
+		for q: Vector2 in [Vector2(15.0, 18.9), Vector2(3.0, 18.9), Vector2(20.0, 18.9), Vector2(26.9, 18.6), Vector2(26.9, 14.0), Vector2(26.8, 11.6), Vector2(26.9, 17.5), Vector2(25.5, 18.9), Vector2(10.0, 18.9)]:
+			var ok := await walk_to(Warehouse.at(q.x, q.y), 12.0, 0.7)
+			var gap := w.global_position.distance_to(p.global_position)
+			check("to %s: wagon at %s, %.1f off" % [q, Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1), gap], ok and w.held and gap < 2.5)
+	await snap("narrow")
+
+
+func h_front() -> void:
+	await roam_with({"own": true})
+	calm(60.0)
+	for on: bool in [false, true]:
+		p.place(Vector3(18.5, 0.1, -12.5), 0.0)
+		face(Vector3(21.0, 2.6, -4.0))
+		Game.world.city.garage_door.set_open(on)
+		Game.world.city.garage_door.set_physics_process(false)
+		await secs(0.6)
+		await snap("front_%s" % on)
+	p.place(Vector3(19.0, 0.1, 6.0), 0.0)
+	face(Vector3(21.0, 2.4, -4.0))
+	await secs(0.6)
+	await snap("front_in")
