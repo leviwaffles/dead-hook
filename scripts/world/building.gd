@@ -119,7 +119,7 @@ func _carve() -> void:
 	if not gate.is_empty():
 		for q: Array in [[gate[0], gate[1], gate[2]], [gate[3], gate[4], gate[5]]]: holes.append([Rect2(e.x - float(q[1]), a.y - .1, float(q[1]) - float(q[0]), Garage.HALL.position.y - a.y + .2), 0., q[2]])
 	var shop := Rooms.under(rect)
-	if shop.has_area(): holes.append([shop, 0., 3.5]); holes.append([Rect2(a.x - .1, e.y - .28, rect.size.x + .2, .4), 0., 3.5])
+	if shop.has_area(): holes.append([shop, 0., 3.5]); holes.append([Rect2(a.x - .1, shop.end.y - .01, rect.size.x + .2, e.y - shop.end.y + .11), 0., 3.5])
 	var xs := [a.x, e.x]; var zs := [a.y, e.y]; var ys := [0., up]
 	for h: Array in holes:
 		var u: Rect2 = h[0]
