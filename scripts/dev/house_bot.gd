@@ -4678,3 +4678,445 @@ func h_cop_pics() -> void:
 
 func h_fence_pics() -> void:
 	await h_fences()
+
+
+# ---------------------------------------------------------------- the roofs
+
+var R: Rooftops
+func _roofs(house := {}) -> void:
+	await roam_with(house if not house.is_empty() else {"own": true}, 9000)
+	calm(900.0)
+	main.session.police.set_physics_process(false)
+	R = Rooftops.me
+
+
+func _to_block(k: Vector2i) -> void:
+	p.place(City.cell_pos(k) + Vector3(0, 0.2, 36.0), 0.0)
+	await secs(0.5)
+	R._look_up(p.global_position)
+
+
+## The nearest blocks of each kind.
+func _blocks() -> Dictionary:
+	var out := {}
+	for r in range(1, City.EDGE + 1):
+		for x in range(-r, r + 1):
+			for z in range(-r, r + 1):
+				var k := Vector2i(x, z)
+				if not City.by_hand(k) and not out.has(City.kind_at(k)):
+					out[City.kind_at(k)] = k
+	return out
+
+
+## Up every way there is, in every kind of block, and down again; then stands on every piece of every roof.
+func h_climb() -> void:
+	await _roofs()
+	Engine.time_scale = 1.0
+	var part := int(str(Settings.user_args.get("part", "0")))
+	var all := _blocks()
+	all[99] = Vector2i(0, 0)
+	all[98] = Vector2i(0, 1)
+	var kinds := all.keys()
+	kinds.sort()
+	for no in kinds.size():
+		if no % 4 != part:
+			continue
+		var kind: int = kinds[no]
+		await _to_block(all[kind])
+		var ways := R.climbs.size()
+		var fails: Array = []
+		var i := 0
+		for c: Dictionary in R.climbs.duplicate():
+			i += 1
+			if i % 3 and c.kind == "escape" and ways > 12: # a third of the equal ones
+				continue
+			R._make_solid()
+			p.place(c.path[0] + Vector3.UP * 0.05, atan2(-c.face.x, -c.face.z))
+			await secs(0.12)
+			if not ("Climb" in p.prompt):
+				for o: Vector2 in [Vector2(0.9, 0), Vector2(-0.9, 0), Vector2(0, 1.0), Vector2(0.9, 0.9), Vector2(-0.9, 0.9)]: # something stands right under it
+					if not ("Climb" in p.prompt):
+						var along_: Vector3 = c.face.cross(Vector3.UP)
+						p.place(c.path[0] + along_ * o.x - c.face * o.y + Vector3.UP * 0.2, atan2(-c.face.x, -c.face.z))
+						await secs(0.15)
+			if not ("Climb" in p.prompt):
+				fails.append("%s %d no prompt '%s' at %s, stands %s, act %s" % [c.kind, i, p.prompt, c.path[0], p.global_position, p.can_act()])
+				continue
+			await tap("interact")
+			Input.action_press("fwd")
+			Input.action_press("sprint")
+			for f in 900:
+				await get_tree().physics_frame
+				if R.climb.is_empty():
+					break
+				R.climb.d += 0.35 # the same way, only quicker
+			Input.action_release("fwd")
+			Input.action_release("sprint")
+			await secs(0.12)
+			if absf(p.global_position.y - R.roofs[c.high].top) > 0.35 or R.roof_at(p.global_position) != c.high:
+				fails.append("%s %d ends at %s, roof %.1f" % [c.kind, i, p.global_position, R.roofs[c.high].top])
+				continue
+			p.cam.yaw = atan2(c.face.x, c.face.z)
+			await secs(0.1)
+			if not ("Climb down" in p.prompt):
+				fails.append("%s %d no way back '%s'" % [c.kind, i, p.prompt])
+		check("kind %d at %s: %d ways up, %s" % [kind, all[kind], ways, fails.slice(0, 4)], fails.is_empty() and (ways > 0 or kind in [5, 9]))
+		var doors := R.roofs.filter(func(r: Dictionary) -> bool: return not r.door.is_empty()).size()
+		# every roof can be reached from another, or has a way of its own
+		var alone := range(R.roofs.size()).filter(func(q: int) -> bool: return R.links(q).is_empty() and not R.climbs.any(func(c: Dictionary) -> bool: return c.high == q) and R._service(R.roofs[q]) == Vector3.INF)
+		check("kind %d: %d roofs, %d doors, none out of reach: %s" % [kind, R.roofs.size(), doors, alone.map(func(q: int) -> String: return "%s %.0f" % [R.roofs[q].rect, R.roofs[q].top])], alone.is_empty())
+		# solid everywhere: a grid of rays on each roof
+		var holes := 0
+		var spots := 0
+		for r: Dictionary in R.roofs:
+			var q: Rect2 = (r.rect as Rect2).grow(-0.2)
+			for x in 7:
+				for z in 7:
+					var v := Vector3(lerpf(q.position.x, q.end.x, x / 6.0), r.top + 0.8, lerpf(q.position.y, q.end.y, z / 6.0))
+					var hit := p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(v, v + Vector3.DOWN * 1.3, 1))
+					spots += 1
+					holes += int(hit.is_empty())
+		check("kind %d: solid in %d places, %d holes" % [kind, spots, holes], holes == 0)
+
+
+## Every alley, there and back, at a run. And just too short: he catches the edge.
+func h_leap() -> void:
+	await _roofs()
+	var all := _blocks()
+	var part := int(str(Settings.user_args.get("part", "0")))
+	var no := 0
+	for kind: int in [0, 1, 2, 3, 10, 11, 12]:
+		no += 1
+		if no % 2 != part:
+			continue
+		await _to_block(all[kind])
+		R._make_solid()
+		for i in R.roofs.size():
+			for j in R.roofs.size():
+				var a: Rect2 = R.roofs[i].rect
+				var b: Rect2 = R.roofs[j].rect
+				if i == j or absf(a.position.y - b.position.y) > 0.1 or absf(R.roofs[i].top - R.roofs[j].top) > 0.1:
+					continue
+				var s := 0.0
+				if absf(b.position.x - a.end.x - 8.0) < 0.1:
+					s = 1.0
+				elif absf(a.position.x - b.end.x - 8.0) < 0.1:
+					s = -1.0
+				if s == 0.0:
+					continue
+				for early: float in [0.5, 2.7]:
+					var z := a.get_center().y + 5.6 * (1.0 if a.get_center().y < 1000.0 else 1.0)
+					var y: float = R.roofs[i].top
+					var edge := a.end.x if s > 0.0 else a.position.x
+					p.place(Vector3(edge - s * 6.5, y + 0.05, z), atan2(-s, 0.0))
+					p.stamina = 1.0
+					await secs(0.1)
+					Input.action_press("fwd")
+					Input.action_press("sprint")
+					await until(func() -> bool: return (edge - p.global_position.x) * s < early, 3.0)
+					Input.action_press("handbrake")
+					await get_tree().physics_frame
+					await get_tree().physics_frame
+					Input.action_release("handbrake")
+					var hung := false
+					var t := 0.0
+					while t < 2.6:
+						await get_tree().physics_frame
+						t += 1.0 / 60.0
+						hung = hung or R.ledge.get("hung", false)
+						if p.grounded and R.ledge.is_empty() and t > 0.4:
+							break
+					Input.action_release("fwd")
+					Input.action_release("sprint")
+					await secs(0.15)
+					check("kind %d gap at %.0f going %+.0f, off %.1f early: on roof %d (want %d), caught the edge %s, hp %.0f" % [kind, edge, s, early, R.roof_at(p.global_position), j, hung, p.hp], R.roof_at(p.global_position) == j and absf(p.global_position.y - y) < 0.5 and p.hp > 99.0)
+
+
+## Off the roofs: how much it costs, and what makes it cheaper.
+func h_drop() -> void:
+	await _roofs()
+	await _to_block(_blocks()[1])
+	R._make_solid()
+	var k := City.cell_pos(R.cell)
+	var try_ := func(at: Vector3, h: float) -> Array:
+		p.hp = 100.0
+		p.place(at + Vector3.UP * h, 0.0)
+		p.fall = 0.0
+		p.grounded = false
+		R.daze = 0.0
+		var dazed := false
+		for i in 200:
+			await get_tree().physics_frame
+			dazed = dazed or R.daze > 0.0
+			if p.grounded and i > 6 and R.daze <= 0.0:
+				break
+		return [p.hp, dazed]
+	var open := k + Vector3(0, 0.05, 40.0)
+	for q: Array in [[3.3, 100.0, 100.0, false], [7.0, 50.0, 90.0, false], [13.0, 5.0, 60.0, true], [40.0, 5.0, 30.0, true]]:
+		var got: Array = await try_.call(open, q[0])
+		check("a fall of %.0f m: %.0f left, flat on his face %s" % [q[0], got[0], got[1]], got[0] >= q[1] and got[0] <= q[2] and got[1] == q[3])
+	var bin: Vector3 = R.soft[0][0]
+	var got: Array = await try_.call(bin, 16.0)
+	check("into a dumpster: %.0f left" % got[0], got[0] > 88.0)
+	if not R.awnings.is_empty():
+		var a: AABB = R.awnings[0]
+		got = await try_.call(a.get_center() * Vector3(1, 0, 1) + Vector3.UP * 0.2, 16.0)
+		check("onto an awning: %.0f left" % got[0], got[0] > 90.0)
+	for h: float in [6.0, 15.0]:
+		var n := somebody(open + Vector3(0, 0, 0.2))
+		n.keep = false
+		await secs(0.2)
+		got = await try_.call(open, h)
+		check("onto somebody from %.0f m: out cold %s, %.0f left" % [h, n.state == Npc.S.DOWN, got[0]], n.state == Npc.S.DOWN and n.mine and got[0] > 60.0)
+		main.session.crowd.npcs.erase(n)
+		n.queue_free()
+	# low walls by themselves, and never off the edge
+	var bad_ := 0
+	var over_ := 0
+	for i in mini(8, R.roofs.size()):
+		var r: Dictionary = R.roofs[i]
+		for s in 4:
+			var d := Roofs.SIDES[s]
+			var q: Rect2 = r.rect
+			var c := Vector3(q.get_center().x, r.top + 0.05, q.get_center().y) + Vector3(d.z, 0, d.x).abs() * 3.6
+			var at := c + d * (absf(d.x) * q.size.x + absf(d.z) * q.size.y) * 0.5 - d * 1.4
+			p.place(at, atan2(-d.x, -d.z))
+			await secs(0.05)
+			Input.action_press("fwd")
+			await secs(1.4)
+			Input.action_release("fwd")
+			var now := R.roof_at(p.global_position)
+			if p.global_position.y < float(r.top) - 4.5:
+				if r.kinds[s] != "alley":
+					bad_ += 1
+			elif now != i:
+				over_ += 1
+	check("walked at every edge of 8 roofs: %d times over a high wall into the street, %d times onto a neighbour" % [bad_, over_], bad_ == 0 and over_ > 0)
+
+
+## Somebody carried up, lowered on the rope, to the street and into a truck; Danny loads the next one.
+func h_rope() -> void:
+	await _roofs({"own": true, "fix": {"hand": 1}})
+	var side: Sidekick = Helper.me.side
+	var danny := Helper.me.man
+	side.start()
+	await _to_block(_blocks()[1])
+	var c: Dictionary = R.climbs.filter(func(q: Dictionary) -> bool: return q.kind == "escape" and q.path[0].z > City.cell_pos(R.cell).z + 25.0)[0]
+	var foot: Vector3 = c.path[0]
+	var out: Vector3 = -c.face
+	danny.global_position = foot + out * 2.0
+	danny.floor_y = 0.15
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), foot + out * 5.2 + Vector3(-3.0, 0.05, 0)), Color(0.12, 0.1, 0.2), {})
+	v.hold()
+	side.car = v
+	p.place(foot + out * 1.5, 0.0)
+	var n := somebody(foot + out * 1.2 + Vector3(0.8, 0, 0))
+	await secs(0.1)
+	n.go_limp(300.0)
+	n.mine = true
+	await secs(0.3)
+	p.grab.tie(n)
+	p.place(foot + out * 0.05, atan2(-c.face.x, -c.face.z))
+	p.haul.pick(n)
+	await secs(1.2)
+	check("prompt: '%s'" % p.prompt, "Carry them up" in p.prompt)
+	var t0 := Time.get_ticks_msec()
+	await tap("interact")
+	Input.action_press("fwd")
+	Input.action_press("handbrake")
+	await until(func() -> bool: return R.climb.is_empty(), 60.0)
+	Input.action_release("handbrake")
+	Input.action_release("fwd")
+	check("carried up: at %.1f, still on his shoulder %s" % [p.global_position.y, p.haul.who == n], p.haul.who == n and p.global_position.y > 8.0)
+	check("Danny stays below: %.1f" % danny.global_position.y, danny.global_position.y < 1.0)
+	p.place(c.path[-1] + Vector3(1.9, 0.05, 0) + out * 0.2, atan2(-out.x, -out.z))
+	await secs(0.3)
+	check("prompt: '%s' %s" % [p.prompt, p.prompt_action], "rope" in p.prompt)
+	await tap("shove")
+	await secs(1.6)
+	await snap("rope")
+	check("on the rope at %.1f" % (R.rope.hook.global_position.y if not R.rope.is_empty() else -1.0), not R.rope.is_empty())
+	await until(func() -> bool: return R.rope.is_empty(), 14.0)
+	await secs(0.5)
+	check("on the pavement at %.1f, out cold and tied" % n.lying_at().y, n.lying_at().y < 1.0 and n.state == Npc.S.DOWN and n.tied)
+	await until(func() -> bool: return n.lies_in != null, 26.0)
+	check("Danny has loaded them: %s, he is at %.1f" % [n.lies_in, danny.global_position.y], n.lies_in == v and danny.global_position.y < 1.0)
+	# straight into the bed of the tow truck
+	var tow: Vehicle = main.session.traffic.tow
+	var m := somebody(p.global_position + Vector3(0.6, 0.1, -0.8))
+	m.keep = false
+	m.floor_y = p.global_position.y
+	await secs(0.1)
+	m.go_limp(300.0)
+	await secs(0.4)
+	p.grab.tie(m)
+	p.haul.pick(m)
+	await secs(1.0)
+	p.place(c.path[-1] + Vector3(1.9, 0.05, 0) + out * 0.2, atan2(-out.x, -out.z))
+	await secs(0.2)
+	var under := p.global_position + out * 1.4
+	var at_ := Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(under.x - 1.6, 0.4, under.z + out.z * 0.6))
+	main.session.mission._move_car(tow, at_)
+	await secs(0.8)
+	await tap("shove")
+	await until(func() -> bool: return R.rope.is_empty() and m.lies_in != null, 14.0)
+	check("lowered to the truck: %s" % m.lies_in, m.lies_in == tow or m.lying_at().y < 1.0)
+	# down by the stairs
+	var door := -1
+	for i in R.roofs.size():
+		if not R.roofs[i].door.is_empty():
+			door = i
+	p.place(R.roofs[door].door.at, atan2(R.roofs[door].door.out.x, R.roofs[door].door.out.z))
+	await secs(0.2)
+	check("prompt: '%s'" % p.prompt, "stairs" in p.prompt)
+	await tap("interact")
+	await secs(2.0)
+	check("out in the street at %.1f, free %s" % [p.global_position.y, not p.locked_input], p.global_position.y < 1.0 and not p.locked_input)
+
+
+## The police: they lose him, then come up, reach him, and stay on the roofs.
+func h_hunt() -> void:
+	await _roofs()
+	await _to_block(_blocks()[1])
+	var c: Dictionary = R.climbs.filter(func(q: Dictionary) -> bool: return q.kind == "escape")[0]
+	p.place(c.path[-1], 0.0)
+	p.global_position.y = c.path[-1].y + 0.05
+	R._make_solid()
+	await secs(0.3)
+	check("people up here: %s" % [R.folk.map(func(n: Npc) -> String: return str(n.get_meta("roof")))], R.folk.size() >= 2)
+	main.session.police.set_physics_process(true)
+	Game.set_wanted(1)
+	check("nobody looks up: %.1f" % main.session.police.cover(), main.session.police.cover() > 2.0)
+	var most := 0
+	var low := 99.0
+	var arrested := false
+	var near := 99.0
+	for i in 360:
+		await secs(0.1)
+		Game.set_wanted(maxi(1, Game.wanted))
+		p.hp = 100.0
+		for n: Variant in R.up:
+			if is_instance_valid(n) and n.role == "cop":
+				most = maxi(most, R.up.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.role == "cop").size())
+				low = minf(low, n.global_position.y)
+				near = minf(near, n.global_position.distance_to(p.global_position))
+		if p.arrest > 0.5:
+			arrested = true
+			break
+	check("officers up here: %d, the lowest at %.1f, the nearest came to %.1f m, reached him %s" % [most, low, near, arrested], most >= 2 and low > 6.0 and arrested)
+	p.arrest = 0.0
+	Game.set_wanted(0)
+	p.place(City.cell_pos(R.cell) + Vector3(0, 0.2, 42), 0.0)
+	await secs(3.0)
+	check("they have gone again", R.up.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.role == "cop").is_empty())
+
+
+func h_roof_pics() -> void:
+	await _roofs()
+	var part := str(Settings.user_args.get("part", "0"))
+	var all := _blocks()
+	if part == "0":
+		await _to_block(all[1])
+		var c: Dictionary = R.climbs.filter(func(q: Dictionary) -> bool: return q.kind == "escape" and q.path[0].z > City.cell_pos(R.cell).z + 25.0)[0]
+		p.place(c.path[0], atan2(-c.face.x, -c.face.z))
+		await secs(0.6)
+		await snap("foot")
+		p.cam.set_foot_shot(3)
+		await tap("interact")
+		Input.action_press("fwd")
+		for i in 5:
+			await secs(1.1 if i else 0.7)
+			await snap("climb%d" % i)
+		Input.action_press("sprint")
+		await until(func() -> bool: return R.climb.is_empty(), 20.0)
+		Input.action_release("fwd")
+		Input.action_release("sprint")
+		await secs(0.5)
+		await snap("top")
+		p.cam.yaw = PI * 0.5
+		await secs(0.4)
+		await snap("roof_west")
+	var kinds := [[1, 0, 11], [2, 12], [10, 3, 9], [6, 4, 7]][int(part)] as Array
+	p.cam.set_foot_shot(1)
+	for kind: int in kinds:
+		await _to_block(all[kind])
+		R._make_solid()
+		await secs(0.3)
+		for i in 3:
+			var r: Dictionary = R.roofs[(i * 5 + 1) % R.roofs.size()]
+			var q: Rect2 = r.rect
+			p.place(Vector3(q.position.x + 0.8, r.top + 0.05, q.position.y + 0.8), -PI * 0.75)
+			p.cam.pitch = -0.16
+			await secs(0.6)
+			await snap("k%d_%d" % [kind, i])
+
+
+## What stands where a ladder begins.
+func h_beneath() -> void:
+	await _roofs()
+	for q: Array in [[2, Vector3(180.66, 0, -65.85)], [1, Vector3(-80.78, 0, 145.85)], [3, Vector3(-223.85, 0, 1.7)]]:
+		await _to_block(_blocks()[q[0]])
+		var s := SphereShape3D.new()
+		s.radius = 0.5
+		var u := PhysicsShapeQueryParameters3D.new()
+		u.shape = s
+		u.transform.origin = q[1] + Vector3.UP * 0.8
+		u.collision_mask = 1 | 2
+		for h: Dictionary in p.get_world_3d().direct_space_state.intersect_shape(u, 8):
+			var o: Node = h.collider
+			var cs: Node = o.shape_owner_get_owner(o.shape_find_owner(h.shape)) if o is CollisionObject3D and o.get_shape_owners().size() else null
+			print("UNDER %s %s %s %s size %s at %s" % [q, o, o.get_path(), cs, cs.shape.get("size") if cs is CollisionShape3D else "", (cs as Node3D).global_position if cs is Node3D else ""])
+
+
+## Over the boards and the pipe, both ways; something heavy dropped on somebody; somebody thrown onto somebody.
+func h_planks() -> void:
+	await _roofs()
+	var all := _blocks()
+	for kind: int in [0, 2, 10, 12]:
+		await _to_block(all[kind])
+		R._make_solid()
+		var done := 0
+		for i in R.roofs.size():
+			for j: int in R.roofs[i].next:
+				if not Roofs.meets(R.roofs[i].rect, R.roofs[j].rect).is_empty():
+					continue
+				var way := R.hop(i, j, Vector3(R.roofs[i].rect.get_center().x, 0, R.roofs[i].rect.get_center().y))
+				var d := signf(way[4].x - way[1].x)
+				p.place(way[1] + Vector3.UP * 0.05, atan2(-d, 0.0))
+				await secs(0.1)
+				Input.action_press("fwd")
+				var low := 99.0
+				for f in 420:
+					await get_tree().physics_frame
+					low = minf(low, p.global_position.y)
+					if R.roof_at(p.global_position, -0.5) == j:
+						break
+				Input.action_release("fwd")
+				await secs(0.1)
+				check("kind %d, %d to %d: on %d, lowest %.2f of %.2f" % [kind, i, j, R.roof_at(p.global_position), low, R.roofs[i].top], R.roof_at(p.global_position) == j and low > float(R.roofs[i].top) - 0.3)
+				done += 1
+		check("kind %d has %d ways over" % [kind, done], done >= 2)
+	await _to_block(all[1])
+	R._make_solid()
+	var r: Dictionary = R.roofs.filter(func(q: Dictionary) -> bool: return q.kinds[0] == "street")[0]
+	var edge := Vector3(r.rect.get_center().x, r.top, r.rect.end.y)
+	var n := somebody(Vector3(edge.x, 0.2, edge.z + 1.4))
+	p.place(edge + Vector3(0, 0.05, -1.0), PI)
+	await secs(0.2)
+	var j := Junk.make("wooden_crate_01", edge + Vector3(0, 1.4, 1.4))
+	if j.get_parent() == null:
+		main.session.add_child(j)
+	j.release(Vector3.ZERO, Vector3.ONE, true)
+	await secs(2.6)
+	check("something dropped from %.0f m on their head: %s, it lies at %s, they stand at %s" % [r.top, Npc.S.keys()[n.state], j.global_position, n.global_position], n.state == Npc.S.DOWN)
+	var m := somebody(Vector3(edge.x + 3.0, 0.2, edge.z + 2.0))
+	var k := somebody(edge + Vector3(3.0, 0.1, -0.8))
+	await secs(0.1)
+	k.go_limp(60.0)
+	await secs(0.3)
+	p.place(edge + Vector3(3.0, 0.05, -1.2), PI)
+	p.haul.pick(k)
+	await secs(1.0)
+	p.haul.drop()
+	await secs(3.0)
+	check("nobody worse than out cold: %s %s" % [Npc.S.keys()[k.state], k.lying_at()], k.state == Npc.S.DOWN and m.state != Npc.S.DRIVE)

@@ -283,3 +283,14 @@ For the forty nights, a scripted player finished every night, came back from eve
 - Seen through once, the uniform is no use until the player has slept or put new plates on the car.
 - An arrest is steel on the wrists and a seat in the back. In the garage they walk to a room by themselves, like everybody else who comes in through that door.
 - Danny looks for a way round fences, walls and parked cars before he walks (`people/wayfinder.gd`). When there is none he climbs. He never walks through anything unless he has been stuck for a while.
+
+## 4.0: The rooftops
+
+- What stands on a roof is part of the shared block kinds (`roofs.gd`), so 169 blocks get stair houses, skylights, coops, washing, ladders and planks for the price of thirteen. It is solid only for the block the player is in, and only once somebody climbs there (`rooftops.gd`).
+- Both houses next to an alley have the same number of floors now. An alley can then be jumped from either side: 8 m, with a run. A street is 20 m and can't be.
+- Low walls are stepped over without a key. The wall to the street is never stepped over by itself, so holding W doesn't kill anybody.
+- A jump that falls short catches the edge if his hands get to it. That costs breath, not health.
+- A fall hurts from 4 m up. From higher it hurts a lot and lays him flat for a moment, but always leaves a little health: the street is the punishment, not the fall. Awnings, dumpsters, bags and other people soften it. What lands on somebody's head knocks them out and nothing worse.
+- Only somebody who is tied goes down on the rope. Danny stays below and loads whoever comes down.
+- Police lose sight of him quickly on a roof. After about fifteen seconds two officers come out of a stair house on the same row, and more follow while others wait in the street.
+- Fire escapes that end inside the house behind can't be climbed. They were there before; nobody could see their feet.

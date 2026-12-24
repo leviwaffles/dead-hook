@@ -24,6 +24,7 @@ const LIST := {
 	"guests": [["shove", "In front of them: give them back"], ["", "The board by the stairs lists everybody"]],
 	"uniform": [["", "Wear it with a police car, and people believe you"], ["", "Real officers up close start to wonder"]],
 	"pull": [["", "Stop behind them and walk up to the window"], ["", "The numbers pick what you say"], ["lights", "Lights, blue lights, off"]],
+	"roof": [["sprint", "Run and jump: an alley is no problem. A street is"], ["", "Low walls go by themselves. Ladders are where a roof is higher"]],
 	"badge": [["", "The numbers pick an answer"], ["", "The scanner or their own radio has the right one"]],
 	"cameras": [["left", "The camera before"], ["right", "The next one"], ["interact", "Stop watching"]],
 }

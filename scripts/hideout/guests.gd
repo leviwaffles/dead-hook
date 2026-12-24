@@ -262,6 +262,8 @@ func _lying(dt: float) -> void:
 	for n: Variant in Game.world.crowd.npcs:
 		if not is_instance_valid(n) or n.guest or n.state != Npc.S.DOWN or n.rising >= 0.0 or (n.role == "cop" and not n.tied):
 			continue
+		if not is_instance_valid(n.lies_in): # the car under them is gone
+			n.lies_in = null
 		var at: Vector3 = n.lying_at()
 		var stays: bool = not n.lies_in is Vehicle and (not n.held or n.lies_in is Wagon) and n != Game.world.player.haul.who and Garage.holds(at)
 		if not stays:

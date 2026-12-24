@@ -82,6 +82,8 @@ func fooled() -> bool:
 
 ## How much faster than usual they lose interest.
 func cover() -> float:
+	if Rooftops.high(Game.player()) and not sees_player: # nobody looks up
+		return 2.6
 	return (2.2 if hidden() else 1.0) * (1.9 if fooled() else 1.0)
 
 

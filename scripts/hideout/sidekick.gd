@@ -274,6 +274,10 @@ func _after(man: Npc, goal: Vector3) -> Vector3:
 
 
 func _follow(p: Player, man: Npc, dt: float) -> void:
+	if Rooftops.high(p) and p.global_position.y - man.global_position.y > 2.0:
+		trail.clear()
+		_idle(man)
+		return
 	var gap := man.global_position.distance_to(p.global_position)
 	if gap < (2.1 if moving else 3.4):
 		_idle(man)
@@ -390,7 +394,7 @@ static func _at_home(at: Vector3) -> bool:
 func _target(p: Player) -> Npc:
 	var best: Npc = null
 	var near := 1e9
-	var mid := p.car.global_position if p.car else p.global_position
+	var mid := p.car.global_position if p.car else hand.man.global_position if Rooftops.high(p) else p.global_position # he stays below
 	for n: Variant in Game.world.crowd.npcs:
 		if not is_instance_valid(n) or n.state != Npc.S.DOWN or not (n.mine or n in hand.h.guests.squad) or n.held or n.guest or n.pinned or n.lies_in or n.rising >= 0.0 or n.has_meta("loaded") or n == hand.man or n.down_age < 1.2 or n.human.rag.is_empty():
 			continue
