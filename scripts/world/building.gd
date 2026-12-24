@@ -43,7 +43,7 @@ func _around(g: Rect2, h: float) -> void:
 
 ## The rooms that run through the houses of the story block: x and z, and from which height to which.
 static func rooms_through() -> Array:
-	return [[Garage.HALL, 0., GH - .2], [Garage.PASS, 0., 2.97], [Warehouse.WING, 0., GH - .2], [Warehouse.RECT, GH - .2, Warehouse.ROOF], [Warehouse.SHAFT, GH - .2, 7.75], [Warehouse.AIR, GH, Warehouse.ROOF]]
+	return [[Garage.HALL, 0., Garage.CEIL], [Garage.PASS, 0., 2.97], [Warehouse.WING, 0., GH - .2], [Warehouse.RECT, GH - .2, Warehouse.ROOF], [Warehouse.SHAFT, GH - .2, 7.75], [Warehouse.AIR, GH, Warehouse.ROOF]]
 
 func _carved() -> bool:
 	return city.has_method("_garage_hall") and rooms_through().any(func(q: Array) -> bool: return rect.intersects(q[0]))
@@ -142,7 +142,7 @@ func _carve() -> void:
 					var x0: float = xs[int(from)]; from = -1.
 					city.add_box(Vector3((x0 + xs[i]) * .5, (ys[j] + ys[j + 1]) * .5, (zs[k] + zs[k + 1]) * .5), Vector3(xs[i] - x0, ys[j + 1] - ys[j], zs[k + 1] - zs[k]))
 	# what hides the streets behind it, clear of every room
-	if loft: city.solid.append(AABB(Vector3(a.x + .3, GH, a.y + .3), Vector3(Warehouse.RECT.position.x - a.x - .6, up - GH - .1, rect.size.y - .6))); city.solid.append(AABB(Vector3(20.4, up - .1, a.y + .5), Vector3(e.x - 20.7, .08, rect.size.y - .8))); return
+	if loft: city.solid.append(AABB(Vector3(a.x + .3, Garage.CEIL + .05, a.y + .3), Vector3(Warehouse.RECT.position.x - a.x - .6, up - Garage.CEIL - .15, rect.size.y - .6))); city.solid.append(AABB(Vector3(20.4, up - .1, a.y + .5), Vector3(e.x - 20.7, .08, rect.size.y - .8))); return
 	city.solid.append(AABB(Vector3(a.x + .3, Warehouse.ROOF + .3, a.y + .3), Vector3(rect.size.x - .6, top - Warehouse.ROOF - .3, rect.size.y - .6)))
 	if a.y > 10.: city.solid.append(AABB(Vector3(a.x + .3, GH, 24.6), Vector3(rect.size.x - .6, 4.6, e.y - 24.9)))
 	else: city.solid.append(AABB(Vector3(46., GH, a.y + .3), Vector3(e.x - 46.3, 4.6, rect.size.y - .6)))

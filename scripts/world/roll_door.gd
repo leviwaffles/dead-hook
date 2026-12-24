@@ -134,7 +134,7 @@ func _fit() -> void:
 
 
 func _show() -> void: # it winds up under the lintel, so nothing of it is seen on the floor above
-	var up := smoothstep(0.0, 1.0, amount) * .985
+	var up := smoothstep(0.0, 1.0, amount) * .995
 	leaf.position.y = high * up
 	leaf.scale.y = 1.0 - up
 

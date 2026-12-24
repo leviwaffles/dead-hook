@@ -289,10 +289,10 @@ func _shell() -> void:
 		high.add_light(loc(u, DEEP + 0.7, 7.7), Color(0.55, 0.68, 0.90), 1.6, 5.5)
 	# boards over the hole in the hall's ceiling, and the sign on the shutter
 	var q := Kit.new()
-	q.box(_surf("wood", 1.6, Color(0.30, 0.24, 0.18)), loc(VOID.position.x, VOID.end.y, UNDER + 0.02), Vector3(VOID.size.x, 0.06, VOID.size.y))
+	q.box(_surf("wood", 1.6, Color(0.30, 0.24, 0.18)), loc(VOID.position.x, VOID.end.y, Garage.CEIL + 0.01), Vector3(VOID.size.x, 0.06, VOID.size.y))
 	lid = q.commit(self, "lid", false)
 	for e: Array in [[VOID.position.x - 0.02, VOID.position.y, 0.02, VOID.size.y], [VOID.end.x, VOID.position.y, 0.02, VOID.size.y], [VOID.position.x, VOID.position.y - 0.02, VOID.size.x, 0.02], [VOID.position.x, VOID.end.y, VOID.size.x, 0.02]]:
-		k.box(stone, loc(e[0], e[1] + e[3], UNDER), Vector3(e[2], HIGH - SLAB - UNDER, e[3]))
+		k.box(stone, loc(e[0], e[1] + e[3], Garage.CEIL), Vector3(e[2], HIGH - SLAB - Garage.CEIL, e[3]))
 	sale = Node3D.new()
 	add_child(sale)
 	for e: Array in [["FOR SALE", 1.95, 0.52], ["the rest of the building", 1.55, 0.24]]:

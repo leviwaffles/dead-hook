@@ -183,7 +183,7 @@ func _garage_door() -> void:
 	k.rbox(fr, Vector3(x - .14, 5.24, -4.55), Vector3(.28, .10, .42), .02); k.quad(Mat.emissive(Color(1, .80, .52), 7.), Vector3(x - .1, 5.23, -4.52), Vector3(x + .1, 5.23, -4.52), Vector3(x + .1, 5.23, -4.2), Vector3(x - .1, 5.23, -4.2)); add_light(Vector3(x, 4.9, -5.0), Color(1, .80, .52), 5., 9.)
 ## Behind the door: a concrete hall with sixteen numbered spaces round an open floor, a bench, a lift post or two of clutter, and tube lights.
 func _garage_hall() -> void:
-	var k := late; var r := Garage.HALL; var x0 := r.position.x; var x1 := r.end.x; var z0 := r.position.y; var z1 := r.end.y; var h := Building.GH - .2; var W := Color.WHITE
+	var k := late; var r := Garage.HALL; var x0 := r.position.x; var x1 := r.end.x; var z0 := r.position.y; var z1 := r.end.y; var h := Garage.CEIL; var W := Color.WHITE
 	var br := Mat.surf("brickPainted", 2., Color(.50, .52, .52)); var lowr := Mat.surf("brickPainted", 2., Color(.16, .26, .27)); var fl := Mat.surf("concreteDirty", 3.2, Color(.40, .40, .40)); var con := Mat.surf("concrete", 2.4, Color(.40, .40, .39)); var st := Mat.surf("paintedMetal", 1.4, Color(.30, .32, .33), {"desat": .8}); var gx := [Garage.DOOR.x - 2.1, Garage.DOOR.x + 2.1]
 	k.quad(fl, Vector3(x0, .03, z1), Vector3(x1, .03, z1), Vector3(x1, .03, z0), Vector3(x0, .03, z0)); k.quad(fl, Vector3(gx[0], .031, z0), Vector3(gx[1], .031, z0), Vector3(gx[1], .031, -4.02), Vector3(gx[0], .031, -4.02)); var vo := Warehouse.world(Warehouse.VOID)
 	for q: Rect2 in [Rect2(x0, z0, x1 - x0, vo.position.y - z0), Rect2(x0, vo.end.y, x1 - x0, z1 - vo.end.y), Rect2(x0, vo.position.y, vo.position.x - x0, vo.size.y), Rect2(vo.end.x, vo.position.y, x1 - vo.end.x, vo.size.y)]: k.quad(con, Vector3(q.position.x, h, q.position.y), Vector3(q.end.x, h, q.position.y), Vector3(q.end.x, h, q.end.y), Vector3(q.position.x, h, q.end.y)) # the office looks down through the hole
@@ -194,10 +194,10 @@ func _garage_hall() -> void:
 	k.quad(br, Vector3(Garage.SIDE - .6, 2.2, z0), Vector3(Garage.SIDE + .6, 2.2, z0), Vector3(Garage.SIDE + .6, h, z0), Vector3(Garage.SIDE - .6, h, z0)); k.quad(fl, Vector3(Garage.SIDE - .6, .031, z0), Vector3(Garage.SIDE + .6, .031, z0), Vector3(Garage.SIDE + .6, .031, -4.02), Vector3(Garage.SIDE - .6, .031, -4.02))
 	k.quad(br, Vector3(gx[0], Garage.TALL - .02, z0), Vector3(gx[1], Garage.TALL - .02, z0), Vector3(gx[1], h, z0), Vector3(gx[0], h, z0))
 	for i in 7:
-		for q: Array in ([[z0, vo.position.y], [vo.end.y, z1]] if i == 5 else [[z0, z1]]): k.box(con, Vector3(x0 + 2.4 + i * 5.0, h - .16, q[0]), Vector3(.34, .16, float(q[1]) - float(q[0])), W, 63)
-	k.box(con, Vector3(x0, h - .20, 10.70), Vector3(x1 - x0, .20, .44), W, 63)
+		for q: Array in ([[z0, vo.position.y], [vo.end.y, z1]] if i == 5 else [[z0, z1]]): k.box(con, Vector3(x0 + 2.4 + i * 5.0, h - .08, q[0]), Vector3(.34, .08, float(q[1]) - float(q[0])), W, 63)
+	k.box(con, Vector3(x0, h - .10, 10.70), Vector3(x1 - x0, .10, .44), W, 63)
 	for i in 2: # two pillars carry the girder, striped to bumper height
-		var q := Vector3([15.34, 28.66][i], 0, 10.92); k.rbox(con, q + Vector3(-.24, .03, -.24), Vector3(.48, h - .5, .48), .03); add_box(q + Vector3(0, h * .5, 0), Vector3(.5, h, .5))
+		var q := Vector3([15.34, 28.66][i], 0, 10.92); k.rbox(con, q + Vector3(-.24, .03, -.24), Vector3(.48, h - .10, .48), .03); add_box(q + Vector3(0, h * .5, 0), Vector3(.5, h, .5))
 		k.rbox(Mat.surf("plaster", 3., Color(.62, .46, .08), {"desat": .3, "grime": 1.}), q + Vector3(-.25, .25, -.25), Vector3(.50, .85, .50), .03)
 	for sx: float in [gx[0] - .16, gx[1] + .02]: k.rbox(st, Vector3(sx, .03, z0 + .01), Vector3(.14, Garage.TALL - .02, .10), .012) # guides of the shutter
 	k.rbox(st, Vector3(gx[0] - .2, Garage.TALL - .02, z0 + .01), Vector3(4.6, .22, .46), .04)
@@ -210,7 +210,7 @@ func _garage_hall() -> void:
 		add_text(t * Transform3D(Basis(Vector3.UP, PI) * Basis(Vector3.RIGHT, -PI * .5), Vector3(0, .045, .5 - back)), str(i + 1), Color(.72, .60, .16), .62, 1., "Oswald"); add_text(t * Transform3D(Basis(Vector3.UP, PI), Vector3(0, 2.35, back - .03)), str(i + 1), Color(.78, .76, .70), .55, 1., "Oswald")
 	for i in 6:
 		for q: float in [1.2, 7.6, 14.0, 20.2]:
-			var p := Vector3(x0 + 3.4 + i * 5.7, h - .10, q); k.cbox(st, p + Vector3(0, .05, 0), Vector3(1.8, .06, .26)); k.cbox(Mat.emissive(Color(.86, .95, 1.), 8.), p, Vector3(1.7, .05, .12))
+			var p := Vector3(x0 + 3.4 + i * 5.7, h - .06, q); k.cbox(st, p + Vector3(0, .03, 0), Vector3(1.8, .06, .26)); k.cbox(Mat.emissive(Color(.86, .95, 1.), 8.), p, Vector3(1.7, .05, .12))
 	for i in 3:
 		for q: float in [3.6, 17.0]: add_light(Vector3(x0 + 5.9 + i * 11.7, 3.2, q), Color(.86, .94, 1.), 8.5, 14.5, "flicker" if i == 2 and q > 9. else "")
 	# the bench, with a board of tools over it
@@ -225,7 +225,7 @@ func _garage_hall() -> void:
 	add_box(Vector3(gx[1] + 2.4 + 2.3, .65, z0 + .38), Vector3(2.3, 1.3, .6)); for i in 3: k.lathe(Props.enamel([Color(.04, .12, .30), Color(.40, .05, .03), Color(.05, .24, .12)][i]), Vector3(gx[1] + 2.4 + 4.4 + i * .68, .03, z0 + .45), PackedVector2Array([Vector2(.29, 0), Vector2(.29, .28), Vector2(.305, .30), Vector2(.29, .32), Vector2(.29, .58), Vector2(.305, .60), Vector2(.29, .62), Vector2(.29, .88), Vector2(.27, .88), Vector2(.0, .86)]), 20)
 	add_box(Vector3(gx[1] + 2.4 + 5.1, .45, z0 + .45), Vector3(2.0, .9, .62)); for i in 3: for j in 5 - i: add_model("old_tyre", Transform3D(Basis(Vector3.UP, i + j * 1.3) * Basis(Vector3.RIGHT, PI / 2), Vector3(gx[1] + 2.4 + 7.2 + i * .80, .13 + j * .19, z0 + .5)))
 	add_box(Vector3(gx[1] + 2.4 + 8.0, .5, z0 + .5), Vector3(2.4, 1., .8)); add_model("hand_truck", Transform3D(Basis(Vector3.UP, -PI * .5), Vector3(x0 + .5, .03, -1.4)))
-	var pr := ReflectionProbe.new(); pr.position = Vector3(r.get_center().x, 2., r.get_center().y); pr.size = Vector3(r.size.x + .4, 4.2, r.size.y + .3); pr.interior = true; pr.box_projection = true; pr.max_distance = 40.; pr.ambient_mode = ReflectionProbe.AMBIENT_COLOR; pr.ambient_color = Color(.55, .62, .70); pr.ambient_color_energy = .10; pr.update_mode = ReflectionProbe.UPDATE_ONCE; pr.blend_distance = .3; pr.cull_mask = 1; add_child(pr)
+	var pr := ReflectionProbe.new(); pr.position = Vector3(r.get_center().x, 2.1, r.get_center().y); pr.size = Vector3(r.size.x + .4, 4.5, r.size.y + .3); pr.interior = true; pr.box_projection = true; pr.max_distance = 40.; pr.ambient_mode = ReflectionProbe.AMBIENT_COLOR; pr.ambient_color = Color(.55, .62, .70); pr.ambient_color_energy = .10; pr.update_mode = ReflectionProbe.UPDATE_ONCE; pr.blend_distance = .3; pr.cull_mask = 1; add_child(pr)
 ## East end of the tow yard: a container for parts, racks of salvaged panels, engines on pallets and tyres by the stack.
 func _scrap_corner() -> void:
 	var k := late; k.quad(Mat.ground(), Vector3(30, .02, -4), Vector3(40, .02, -4), Vector3(40, .02, -14), Vector3(30, .02, -14), Color(.1, 1, 0)); var box := Mat.surf("corrugated", 1.6, Color(.36, .13, .08), {"desat": .8, "grime": 1.}); var st := Props.steel(Color(.32, .32, .34)); var rust := Mat.surf("rust", 1.2, Color(.42, .30, .24)); var wood := Mat.surf("wood", 1.4, Color(.50, .40, .30))
