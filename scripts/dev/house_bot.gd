@@ -897,7 +897,7 @@ func h_people() -> void:
 			if s == 6:
 				await snap("follow")
 		check("he walked %.0f m" % (n.global_position.distance_to(from) if is_instance_valid(n) else -1.0), is_instance_valid(n) and n.global_position.distance_to(from) > 25.0)
-		check("and it is on the wall: %s" % [Regulars.notes()], Regulars.notes().size() == 1)
+		check("and it is on the wall: %s" % [Regulars.cards()], Regulars.cards().size() == 1)
 		if is_instance_valid(n):
 			p.place(n.global_position + Vector3(0, 0.05, 1.0), 0.0)
 			n.keep = false
@@ -1441,6 +1441,65 @@ func h_move() -> void:
 
 
 ## Around the new part on foot and at the wheel: through the hall, up the ladder, over the roof and down the stairs, and into every space and out again.
+## The planning wall, empty and full: the menu and the real one say the same, and picking something sets it as next.
+func h_wall() -> void:
+	await roam_with({"own": true})
+	p.place(up(2.6, 2.3), PI * 0.5)
+	face(up(0.4, 2.3))
+	await secs(0.6)
+	check("standing at it: '%s'" % p.prompt, p.prompt == "Planning wall")
+	await tap("interact")
+	await secs(0.4)
+	await snap("menu_empty")
+	main.menus._resume()
+	var rows := func(i: int) -> Array: return Tips.entries()[i].rows
+	seed(4)
+	var id := 0
+	for sort: String in ["car", "stash", "crime", "payer", "crime"]:
+		id += 1
+		var g := {"id": id, "name": ["Eddie Marsh", "Rosa Delgado", "Walter Birnbaum", "Linda Cho", "Al Moskowitz"][id - 1], "secret": sort}
+		Tips.pin(Tips.make(g, id == 5))
+	var d := Hideout.data()
+	d.known = {"0": {"seen": 60.0, "legs": ["home>diner", "diner>checks"]}, "1": {"seen": 20.0, "legs": ["home>guns"]}}
+	await secs(2.4)
+	await snap("wall")
+	check("all of it is there: %d tips, %d kinds of work, %d people" % [rows.call(0).size(), rows.call(1).size(), rows.call(2).size()], rows.call(0).size() == 5 and rows.call(1).size() > 3 and rows.call(2).size() == 2)
+	await tap("interact")
+	await secs(0.4)
+	await snap("menu")
+	for group in 2:
+		for i in rows.call(group).size():
+			var e: Dictionary = rows.call(group)[i]
+			if not e.act is Callable:
+				continue
+			e.act.call()
+			await secs(0.1)
+			var n := Tips.next(Tips.entries())
+			var to: Vector3 = main.session.mission.waypoint
+			check("%s: next is '%s', %.0f m off the mark" % [e.title, n.get("title", "-"), Crime.flat(to, e.at) if to != Vector3.INF and e.at != Vector3.INF else -1.0], n.get("title", "") == e.title)
+			if group == 1 and i == 1:
+				await secs(0.3)
+				await snap("menu_next")
+	main.menus._resume()
+	await secs(0.5)
+	await snap("wall_next")
+	p.cam.set_foot_shot(1)
+	p.place(up(2.0, 2.3), PI * 0.5)
+	face(up(0.4, 2.3))
+	await secs(0.4)
+	await snap("wall_near")
+	Tips.wall_page()
+	await secs(0.3)
+	for b: Button in main.menus.find_children("*", "Button", true, false):
+		if b.text == "Leonard Fitch":
+			b.grab_focus()
+	await secs(0.3)
+	await snap("menu_who")
+	Tips.forget()
+	check("nothing planned any more", Tips.next(Tips.entries()).is_empty() and main.session.mission.waypoint == Vector3.INF)
+	main.menus._resume()
+
+
 ## A hostage: kept in front, walked along, the police hold back; they pull loose now and then; let go, tied or knocked out.
 func h_hostage() -> void:
 	await roam_with({"own": true})

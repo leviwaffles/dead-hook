@@ -227,6 +227,7 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **The stair to the roof** goes from wall to wall and ends on a flat landing, where the door is.
 - **Hostages**: letting go of E while tying somebody keeps them in front of you. Whoever stands on that side holds fire and keeps their distance; from behind you can still be hit and arrested. They try to pull loose every 8 to 15 seconds or so, and E holds on. Letting them go near the police gives 5 seconds in which nobody shoots or grabs. Before, letting go of E while tying meant they got away. Free Roam (and the one night the rooms are lent), as with tying people up.
 - **Flickering surfaces**: about 800 places in the building had two different surfaces in exactly the same plane. `Kit.apart` now lifts the smaller one off by about a millimeter as the building and its furniture are put together, and the `h_clash` playtest finds any that are left.
+- **The planning wall** was one long list of sentences, and random cards and string on the wall itself. Now both show the same: what is next on top, tips, work (the closest of each kind, with pay and distance) and people you followed. The menu keeps rows short and puts where, pay, risk and steps beside the one that is picked. Only one thing is planned at a time, and it can be taken off again.
 - **No crosshair** over the shoulder any more. Guns still show theirs, since they need one to aim.
 
 ## Tests
