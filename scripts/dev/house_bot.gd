@@ -1020,6 +1020,8 @@ func _count_house() -> int:
 const LOOKS := [ # name, where the camera stands (u, v, y above the street) and what it looks at
 	["yard", [20.0, -19.0, 1.7], [20.0, 0.0, 5.0]], ["yard2", [34.0, -20.0, 1.7], [14.0, 0.0, 5.0]], ["alley", [40.6, -12.0, 1.7], [37.5, 8.0, 5.0]], ["opposite", [22.0, -30.0, 1.7], [30.0, -46.0, 4.0]],
 	["hall", [22.0, 12.0, 1.9], [4.0, 3.0, 1.6]], ["void", [15.0, 9.0, 1.7], [9.5, 7.0, 4.6]], ["pass", [6.5, 3.2, 1.7], [-6.0, 4.6, 1.3]], ["ground", [1.0, 1.0, 1.9], [-9.0, 14.0, 1.0]], ["ground2", [-12.0, 21.0, 2.2], [-1.0, 8.0, 1.2]], ["goods", [-3.6, 11.0, 1.8], [1.6, 17.0, 1.2]], ["spare", [-4.6, 17.0, 1.7], [-0.4, 21.6, 0.8]], ["liftlow", [-2.6, 12.0, 1.7], [-1.8, 18.0, 1.4]], ["stairs", [-1.6, 1.4, 1.7], [1.1, 7.0, 2.0]], ["stairs2", [1.1, 6.2, 1.9], [1.1, 12.0, 5.4]],
+	["wagon", [-3.6, 14.0, 1.7], [-0.8, 11.0, 0.6]], ["count", [15.6, 3.6, 6.2], [12.6, 0.6, 5.2]], ["door", [20.6, -9.0, 1.7], [21.4, 0.0, 2.0]],
+	["lever", [17.0, 3.4, 1.7], [18.7, 0.3, 1.3]],
 	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["down", [7.4, 7.6, 6.2], [11.5, 7.8, 1.0]], ["corridor", [22.0, 18.9, 6.2], [1.0, 18.9, 5.8]], ["liftup", [4.6, 18.9, 6.2], [-1.8, 19.0, 5.2]], ["lobby", [1.0, 17.0, 6.2], [3.4, 11.4, 5.4]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]], ["rack", [17.4, 7.5, 6.0], [20.1, 7.5, 5.8]],
 	["bedroom", [21.0, 5.8, 6.2], [26.6, 1.4, 5.3]], ["kitchen", [17.6, 4.4, 6.2], [14.6, 1.2, 5.4]], ["lounge", [12.8, 4.6, 6.2], [9.0, 1.0, 5.3]], ["wall", [4.4, 4.2, 6.2], [0.6, 1.6, 5.8]], ["roof", [24.0, 3.0, 9.9], [6.0, 16.0, 8.4]], ["roof2", [12.0, 16.0, 9.9], [24.0, 2.0, 8.6]],
 ]
@@ -1512,3 +1514,128 @@ func _roll_to(at: Vector3, limit: float) -> bool:
 		t += 1.0 / 60.0
 	release()
 	return false
+
+
+## Thirteen people on the wagon, once round the hall, into the elevator, up, and out into the passage.
+func h_wagon() -> void:
+	await roam_with({"own": true, "fix": all_fixed()})
+	main.session.police.set_physics_process(false)
+	var w := Wagon.mine
+	check("it stands by the bench: %s" % Warehouse.uv(w.global_position), w != null and w._free(w.global_transform))
+	for i in 13:
+		var n := await bundle(low(-3.0, 11.2))
+		p.haul.pick(n)
+		p.place(low(-2.15, 11.2), PI * 0.5)
+		await secs(0.8)
+		if i in [0, 12]:
+			print("     '%s'" % p.prompt)
+		await tap("interact")
+		await secs(0.8)
+	check("thirteen on it: %d" % w.load_(), w.load_() == 13)
+	await snap("full")
+	p.place(low(-0.82, 13.4), 0.0)
+	await secs(0.4)
+	print("     '%s'" % p.prompt)
+	await tap("interact")
+	await secs(0.3)
+	check("in hand", w.held)
+	for q: Vector2 in [Vector2(-3.0, 14.2), Vector2(-5.0, 9.0), Vector2(-4.0, 3.2), Vector2(1.0, 2.6), Vector2(9.0, 4.0), Vector2(16.0, 8.0)]:
+		var ok := await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.7)
+		check("pulled to %s, the wagon at %s, %.1f behind" % [q, Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1), w.global_position.distance_to(p.global_position)], ok and w.held and w.global_position.distance_to(p.global_position) < 2.6 and w._free(w.global_transform))
+	await snap("pull")
+	H.lift_to = Warehouse.LOW
+	for q: Vector2 in [Vector2(9.0, 4.0), Vector2(1.0, 2.6), Vector2(-4.0, 4.0), Vector2(-3.4, 11.0), Vector2(-1.8, 15.0), Vector2(-1.8, 19.9)]:
+		await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.5)
+	await secs(0.5)
+	check("both in the elevator: me %s, it %s" % [Warehouse.uv(p.global_position).snapped(Vector2.ONE * 0.1), Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1)], Warehouse.LIFT.has_point(Warehouse.uv(w.global_position)) and Warehouse.LIFT.has_point(Warehouse.uv(p.global_position)))
+	await snap("lift")
+	H.lift_to = Warehouse.HIGH
+	await secs(5.5)
+	check("up: %.2f and %.2f" % [p.global_position.y, w.global_position.y], p.global_position.y > 4.3 and w.global_position.y > 4.3)
+	for q: Vector2 in [Vector2(-0.6, 19.0), Vector2(2.0, 19.0), Vector2(8.0, 18.9)]:
+		await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.5)
+	print("     me at %s, held %s" % [Warehouse.uv(p.global_position), w.held])
+	check("out in the passage at %s" % Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1), w.global_position.y > 4.3 and Warehouse.uv(w.global_position).x > 4.0 and w.load_() == 13)
+	await snap("passage")
+	for q: Vector2 in [Vector2(20.0, 18.9), Vector2(24.0, 19.0)]:
+		await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.6)
+	check("to the far end: %s" % Warehouse.uv(w.global_position).snapped(Vector2.ONE * 0.1), Warehouse.uv(w.global_position).x > 20.0 and w._free(w.global_transform))
+	await tap("interact")
+	await secs(0.3)
+	check("let go", not w.held)
+	var uv := Warehouse.uv(w.global_position)
+	p.place(up(uv.x, uv.y - 1.05), 0.0)
+	face(w.global_position, -0.4)
+	await secs(0.4)
+	print("     beside it: '%s'" % p.prompt)
+	await tap("interact")
+	await secs(1.0)
+	check("one off again", p.haul.who != null and w.load_() == 12)
+
+
+func h_lever() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	var d: RollDoor = Game.world.city.garage_door
+	p.place(Garage.LEVER, 0.0)
+	await secs(2.5)
+	check("open for somebody beside it: %.1f '%s'" % [d.amount, p.prompt], d.amount == 1.0 and p.prompt.begins_with("Lock"))
+	await tap("interact")
+	await secs(2.5)
+	check("shut and locked: %.1f '%s'" % [d.amount, p.prompt], d.amount == 0.0 and p.prompt.begins_with("Unlock"))
+	for z: float in [-1.5, -6.0]:
+		p.place(Vector3(Garage.DOOR.x, 0.1, z), PI if z < -4.0 else 0.0)
+		await secs(2.5)
+		check("stays shut on foot at %.1f" % z, d.amount == 0.0)
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, PI), Vector3(Garage.DOOR.x, 0.1, -12.0)), Color(0.1, 0.1, 0.2), {})
+	v.locked = false
+	await _get_in(v)
+	await secs(2.5)
+	check("and for a car", p.car == v and d.amount == 0.0)
+	await _afoot(Vector3(Garage.SIDE, 0.1, -5.2))
+	main.session.traffic.remove(v)
+	Save.house = str_to_var(var_to_str(Save.house))
+	check("remembered", Garage.barred())
+	p.place(Garage.LEVER, 0.0)
+	await secs(0.4)
+	await tap("interact")
+	await secs(2.5)
+	check("unlocked, and it opens: %.1f" % d.amount, d.amount == 1.0 and not Garage.barred())
+
+
+## Space on foot: how high, how long, under a ceiling, over a low thing, and not where it would be in the way.
+func h_jump() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	for q: Array in [["the yard", Vector3(18.0, 0.1, -14.0), 0.8], ["the hall", Vector3(20.0, 0.1, 6.0), 0.8]]:
+		p.place(q[1], 0.0)
+		await secs(0.6)
+		var y0 := p.global_position.y
+		var top := 0.0
+		var t := 0.0
+		Input.action_press("handbrake")
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		Input.action_release("handbrake")
+		while t < 2.0 and (t < 0.1 or not p.grounded):
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			top = maxf(top, p.global_position.y - y0)
+			if t > 0.35 and t < 0.37:
+				await snap("jump")
+		check("in %s: %.2f m up, down again after %.2f s" % [q[0], top, t], absf(top - q[2]) < 0.12 and t > 0.6 and t < 1.1 and absf(p.global_position.y - y0) < 0.08)
+	p.place(up(18.0, 3.0), 0.0)
+	await secs(0.6)
+	var deep := p.global_position.y
+	await tap("handbrake")
+	await secs(1.4)
+	check("back on the floor upstairs: %.2f" % (p.global_position.y - deep), absf(p.global_position.y - deep) < 0.08)
+	var n := await bundle(low(-3.0, 11.2))
+	p.haul.pick(n)
+	p.place(low(-3.0, 8.0), 0.0)
+	await secs(1.0)
+	deep = p.global_position.y
+	await tap("handbrake")
+	await secs(0.2)
+	check("not with somebody over the shoulder", absf(p.global_position.y - deep) < 0.05)
+

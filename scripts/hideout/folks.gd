@@ -52,7 +52,7 @@ const ALL := {
 	"broke": ["That's it. That's my whole life. Bus money.", "Turn the pockets out. I'd like to know myself."],
 	"food_in": ["You call this eggs?", "It's cold. It's always cold.", "Is there hot sauce?", "Same as yesterday. And the day before."],
 	"hungry": ["Hey! We eat in here or what?", "I could eat the mat!", "I can smell the coffee, you know!"],
-	"wall": ["Who's in there? What did you do?", "Keep it down in there!", "Does yours leak?", "You play cards?", "What's he like? The tow guy?"],
+	"wall": ["Who's in there? What did you do?", "Keep it down in there!", "You play cards?", "What's he like? The tow guy?"],
 	"loose": ["I never saw you. I never saw anything.", "I'm going. I'm going!"],
 	"angry": ["I know that truck. I'll remember that truck!", "Everybody's going to hear about this!"],
 	"grab": ["Hey! Hey, let go!", "What is this? What do you want?", "Somebody! Help!"],

@@ -3,7 +3,6 @@ class_name Hideout extends Node
 ## Everything lives in Save.house, one dictionary, so an old save simply starts without any of it.
 const PRICE := 5000
 const FIX := {                             # what can be paid for, one level after the other
-	"roof": {"name": "Roof repair", "what": "no more buckets", "cost": 400, "most": 1},
 	"lights": {"name": "Lights", "what": "see what you own", "cost": 250, "most": 3},
 	"heat": {"name": "Heating", "what": "warm people talk sooner", "cost": 500, "most": 2},
 	"paint": {"name": "Paint", "what": "a color somebody chose on purpose", "cost": 200, "most": 3},
@@ -22,7 +21,7 @@ const FIX := {                             # what can be paid for, one level aft
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 }
 const PAINTS := [[Color(0.44, 0.45, 0.43), Color(0.50, 0.50, 0.45)], [Color(0.30, 0.42, 0.40), Color(0.52, 0.56, 0.48)], [Color(0.46, 0.36, 0.26), Color(0.60, 0.50, 0.36)], [Color(0.44, 0.44, 0.45), Color(0.56, 0.55, 0.53)]]
-const FRESH := {"own": false, "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
+const FRESH := {"own": false, "barred": false, "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
 	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0}
 const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
 const BENCH := Vector2(-1.1, 8.3)
@@ -31,7 +30,7 @@ const PHONE := Vector2(9.0, 1.5)
 const DESK := Vector2(5.8, 7.7)
 const SAFE := Vector2(2.7, 8.6)
 const PLAN := Vector2(1.1, 2.3)
-const COUNT := Vector2(13.1, 2.6)
+const COUNT := Vector2(13.1, 1.0)
 const BED := Vector2(25.3, 4.6)
 const CLOSET := Vector2(21.7, 1.3)
 const BOARD := Vector2(1.4, 14.65)
@@ -102,6 +101,8 @@ func _ready() -> void:
 	_look_of_it()
 	w.gate.set_open(owned())
 	_move_goods()
+	_wagon()
+	Game.world.city.garage_door.pull(Garage.barred())
 	for n: String in w.doors:
 		var d: WalkDoor = w.doors[n]
 		d.shut()
@@ -147,7 +148,7 @@ func _look_of_it() -> void:
 		w.paint[i].set_shader_parameter("tint", c[0] if i < 2 else c[1])
 		w.paint[i].set_shader_parameter("grime", 0.9 if fixed("paint") == 0 else 0.35)
 	for f in w.floors:
-		f.set_shader_parameter("expose", 0.5 if fixed("roof") == 0 else 0.0)
+		f.set_shader_parameter("expose", 0.0)
 	w.blind(owned() and fixed("lights") > 0)
 	w.owned_look(owned())
 
@@ -228,6 +229,13 @@ func call_lift() -> void:
 
 # ---------------------------------------------------------------- goods
 
+## The wagon stands by the bench once the place is the player's own.
+func _wagon() -> void:
+	if owned() and m.roaming() and Wagon.mine == null:
+		add_child(Wagon.new())
+		Wagon.mine.go_home()
+
+
 ## What was kept across the street, before that became part of the garage, goes on and in front of the shelves here.
 func _move_goods() -> void:
 	var n := 0
@@ -282,7 +290,11 @@ func _goods() -> void:
 func run(p: Player, dt: float) -> bool:
 	if not p.can_act() or p.action != "" or p.blocking:
 		return false
+	if Wagon.mine and Wagon.mine.run(p):
+		return true
 	var at := p.global_position
+	if _lever(p):
+		return true
 	if at.distance_to(Warehouse.at(14, 8)) > 45.0:
 		return false
 	if not data().own and m.roaming():
@@ -321,6 +333,26 @@ func run(p: Player, dt: float) -> bool:
 	p.prompt_action = "interact"
 	if Input.is_action_just_pressed("interact"):
 		best.act.call()
+	return true
+
+
+## The lever by the garage door: down, and the door stays shut whoever comes.
+func _lever(p: Player) -> bool:
+	if not m.roaming() or p.haul.who or p.haul.thing or not Garage.inside(p.global_position):
+		return false
+	var to := Garage.LEVER + Vector3(0, 0, -0.6) - p.global_position
+	to.y = 0.0
+	if to.length() > 1.5 or to.normalized().dot(p.forward()) < 0.45:
+		return false
+	var on := not Garage.barred()
+	p.prompt = "Lock the garage door" if on else "Unlock the garage door"
+	p.prompt_action = "interact"
+	if Input.is_action_just_pressed("interact"):
+		data().barred = on
+		Save.keep()
+		Game.world.city.garage_door.pull(on)
+		Sfx.at("clank", Garage.LEVER + Vector3.UP * 1.2, -8.0, 0.8, 5.0)
+		Game.notice.emit("The garage door is locked" if on else "The garage door opens again")
 	return true
 
 
@@ -367,7 +399,8 @@ func buy() -> void:
 	Save.earn(-PRICE)
 	Sfx.ui("ui", -6.0, 1.3)
 	_look_of_it()
-	Game.notice.emit("It leaks, it's dark, and it's yours. Six more spaces, and a whole upstairs")
+	_wagon()
+	Game.notice.emit("It's dark, it's dusty, and it's yours. Six more spaces, a wagon, and a whole upstairs")
 
 
 func _things() -> Array[Dictionary]:
@@ -442,7 +475,6 @@ func improve(q: String) -> bool:
 	Save.earn(-c)
 	Sfx.at("winch", Game.player_pos(), -6.0, 1.4)
 	match q:
-		"roof": stuff.put("leaks")
 		"rooms": stuff.put("cells"); stuff.put("board")
 		"cots": stuff.put("cells")
 		"lift":

@@ -7,6 +7,8 @@ var high := 2.95
 var leaf: Node3D
 var block: CollisionShape3D
 var snd: AudioStreamPlayer3D
+var lever: Node3D                          # beside it, on the inside
+var lamp: Array[MeshInstance3D] = []       # red when it is locked, green when not
 
 
 func setup(wide: float, tall: float) -> void:
@@ -29,6 +31,40 @@ func setup(wide: float, tall: float) -> void:
 	block.position.y = tall * .5
 	b.add_child(block)
 	add_child(b)
+
+
+## The lever that locks it: at `at`, seen from +z.
+func add_lever(at: Vector3) -> void:
+	var st := Props.steel(Color(0.30, 0.31, 0.32))
+	var k := Kit.new()
+	k.rbox(Mat.surf("plaster", 3.0, Color(0.62, 0.46, 0.08), {"desat": 0.3, "grime": 0.8}), at + Vector3(-0.17, -0.30, 0.0), Vector3(0.34, 0.60, 0.03), 0.01)
+	k.rbox(st, at + Vector3(-0.09, -0.20, 0.03), Vector3(0.18, 0.40, 0.09), 0.02)
+	k.rbox(st, at + Vector3(-0.012, 0.30, 0.0), Vector3(0.024, 2.2, 0.024), 0.006)
+	k.commit(self, "lever_box", false, 40.0)
+	lever = Node3D.new()
+	lever.position = at + Vector3(0, 0, 0.09)
+	add_child(lever)
+	var h := Kit.new()
+	h.tube(st, PackedVector3Array([Vector3.ZERO, Vector3(0, 0, 0.34)]), 0.014, 8)
+	h.tube(Props.red(), PackedVector3Array([Vector3(0, 0, 0.30), Vector3(0, 0, 0.44)]), 0.024, 10, Color.WHITE, -1.0, true)
+	h.commit(lever, "handle", false, 40.0)
+	for c: Color in [Color(1.0, 0.10, 0.05), Color(0.15, 1.0, 0.30)]:
+		var l := MeshInstance3D.new()
+		var m := SphereMesh.new()
+		m.radius = 0.028
+		m.height = 0.056
+		l.mesh = m
+		l.material_override = Mat.emissive(c, 5.0)
+		l.position = at + Vector3(0, 0.25, 0.045)
+		add_child(l)
+		lamp.append(l)
+	pull(false)
+
+
+func pull(on: bool) -> void:
+	lever.rotation.x = 0.85 if on else -0.85
+	lamp[0].visible = on
+	lamp[1].visible = not on
 
 
 func swing(on: bool) -> void:

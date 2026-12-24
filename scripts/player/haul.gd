@@ -133,7 +133,7 @@ func _carry(dt: float) -> bool:
 	var to := _spot()
 	var room := {} if to.is_empty() else _room_now(to)
 	var also := ". %s to throw it" % Controls.label("punch")
-	p.prompt = "Put down" + also if to.is_empty() else "No room in there" + also if room.is_empty() else {"bed": "Put in the bed", "rear door": "Put on the back seat", "passenger door": "Put on the back seat", "dumpster": "Throw in the dumpster", "back": "Put in the back"}.get(to.name, "Put in the " + str(to.name)) + also
+	p.prompt = "Put down" + also if to.is_empty() else "No room in there" + also if room.is_empty() else {"bed": "Put in the bed", "rear door": "Put on the back seat", "passenger door": "Put on the back seat", "dumpster": "Throw in the dumpster", "wagon": "Put on the wagon", "back": "Put in the back"}.get(to.name, "Put in the " + str(to.name)) + also
 	if lift < 1.0:
 		return true
 	if Input.is_action_just_pressed("punch"):
@@ -372,7 +372,7 @@ func _lid(at: Dictionary) -> bool:
 		if Input.is_action_just_pressed("interact"):
 			_open(at, true)
 		return true
-	shuts = not at.parts.is_empty() or at.node is Dumpster
+	shuts = not at.parts.is_empty() or (at.node is Dumpster and not at.node is Wagon)
 	if inside.is_empty() and things.is_empty():
 		if not shuts:
 			return false
@@ -523,11 +523,14 @@ func _spot() -> Dictionary:
 		if b.global_position.distance_squared_to(me) > 9.0:
 			continue
 		var l := b.to_local(me)
-		var gap := Vector2(maxf(0.0, absf(l.x) - 0.65), maxf(0.0, absf(l.z) - 1.12)).length()
+		if absf(l.y) > 1.4:
+			continue
+		var half := Wagon.HALF if b is Wagon else Vector2(0.65, 1.12)
+		var gap := Vector2(maxf(0.0, absf(l.x) - half.x), maxf(0.0, absf(l.z) - half.y)).length()
 		var to := b.global_position - me
 		if gap < near and Vector3(to.x, 0, to.z).normalized().dot(p.forward()) > 0.25:
 			near = gap
-			best = {"node": b, "where": "back", "parts": [], "name": "dumpster"}
+			best = {"node": b, "where": "back", "parts": [], "name": "wagon" if b is Wagon else "dumpster"}
 	return best
 
 
@@ -571,6 +574,8 @@ static func box_of(v: Node3D, where: String) -> Array[float]:
 		return [0.3, float(v.d.passenger[1]), float(v.d.passenger[2]) - 0.3, float(v.d.passenger[2]) + 0.3, 0.5]
 	if where == "seat":
 		return [0.66, float(v.d.bench[0]), float(v.d.bench[1]) - 0.30, float(v.d.bench[1]) + 0.28, 0.62]
+	if v is Wagon:
+		return [Wagon.HALF.x - 0.03, Wagon.DECK, -Wagon.HALF.y + 0.02, Wagon.HALF.y - 0.02, 1.2]
 	if v is Dumpster:
 		return [0.50, 0.82, -1.0, 1.0, 0.55]
 	if where == "bed":
@@ -651,6 +656,7 @@ func _load_words(at: Dictionary) -> String:
 		"rear door": return "Put on the back seat"
 		"passenger door": return "Put in the front seat" if at.where == "front" else "Put on the back seat"
 		"dumpster": return "Throw in the dumpster"
+		"wagon": return "Pile them on the wagon"
 		"back": return "Put in the back"
 	return "Put in the trunk"
 
@@ -818,6 +824,8 @@ func _lay(n: Npc, at: Dictionary, no: int) -> void:
 ## The walls a body has to stay inside of: where they are at the belt line and, with a t in front, under the roof.
 static func room_of(v: Node3D, where: String) -> Dictionary:
 	var b := box_of(v, where)
+	if v is Wagon:
+		return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1], "y1": 9.0}
 	if v is Dumpster:
 		return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1] - 0.02, "y1": 1.42}
 	var d: Dictionary = v.d

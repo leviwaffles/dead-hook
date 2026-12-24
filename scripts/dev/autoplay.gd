@@ -3390,7 +3390,7 @@ func garage() -> void:
 	check("door shut from afar", not d.open and d.amount == 0.0)
 	await snap("shut")
 	var stock := tr.tow.spec.duplicate()
-	var v := tr.spawn("muscle", Transform3D(Basis(Vector3.UP, PI), Garage.DOOR + Vector3(0, 0.06, -11.5)), Color(0.3, 0.02, 0.02), {"age": 0.2})
+	var v := tr.spawn("muscle", Transform3D(Basis(Vector3.UP, PI), Garage.DOOR + Vector3(0, 0.06, -7.2)), Color(0.3, 0.02, 0.02), {"age": 0.2})
 	v.locked = false
 	v.hp = 71.0
 	v.stolen = true
@@ -3490,8 +3490,11 @@ func garage() -> void:
 		print("  next time: %s at %s, %.0f%%" % [o.kind, o.global_position.snappedf(0.1), o.hp])
 	check("the towed one still stands by the wall", kept.any(func(o: Vehicle) -> bool: return o.kind == "van" and o.global_position.distance_to(wall) < 0.4 and o.has_meta("paid")))
 	check("they stand where they were", kept.size() == 3 and kept.any(func(o: Vehicle) -> bool: return o.kind == "muscle" and Garage.bay_of(o.global_position) == 3) and kept.any(func(o: Vehicle) -> bool: return o.kind == "sedan" and o.global_position.distance_to(Vector3(14, 0, -23)) < 1.0))
-	p.place(Garage.DOOR + Vector3(0, 0.1, -4.0), PI)
+	p.place(Garage.DOOR + Vector3(0, 0.1, -4.5), PI)
 	p.cam.yaw = PI
+	await secs(2.0)
+	check("shut for somebody 4.5 m away", main.session.city.garage_door.amount == 0.0)
+	p.place(Garage.DOOR + Vector3(0, 0.1, -2.6), PI)
 	await secs(2.6)
 	check("opens for someone on foot", d.amount > 0.0 or main.session.city.garage_door.amount > 0.9)
 	await snap("next_time")

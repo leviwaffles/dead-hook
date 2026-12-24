@@ -151,7 +151,7 @@ func _exposed(dt: float) -> void:
 	for n: Variant in Game.world.crowd.npcs:
 		if not is_instance_valid(n) or not n.tied or n.guest or n.state != Npc.S.DOWN or Warehouse.inside(n.lying_at()) or Garage.inside(n.lying_at()):
 			continue
-		if n.lies_in and (n.lies_at == "back" or (n.lies_in is Vehicle and Tarp.on(n.lies_in)) or (n.lies_in is Vehicle and Haul.pace(n.lies_in) > 9.0)):
+		if n.lies_in and ((n.lies_at == "back" and not n.lies_in is Wagon) or (n.lies_in is Vehicle and Tarp.on(n.lies_in)) or (n.lies_in is Vehicle and Haul.pace(n.lies_in) > 9.0)):
 			continue
 		var at: Vector3 = n.lying_at()
 		for o in Game.world.crowd.npcs:
