@@ -255,8 +255,11 @@ func _lying(dt: float) -> void:
 			out.append(g)
 		var on: int = n.lies_no if n.lies_in is Wagon else -1
 		var was: Dictionary = g.get("lay", {})
-		if was.is_empty() or was.tied != n.tied or was.on != on or (on < 0 and (was.at as Vector3).distance_to(at) > 1.2):
+		var rests: bool = on < 0 and n.human.still()
+		if was.is_empty() or was.tied != n.tied or was.on != on or (on < 0 and (was.at as Vector3).distance_to(at) > 1.2) or (rests and (not was.has("as") or (was.at as Vector3).distance_to(at) > 0.04)):
 			g.lay = {"at": at.snapped(Vector3.ONE * 0.01), "tied": n.tied, "on": on}
+			if rests:
+				g.lay["as"] = n.human.lying()
 			changed = true
 	if changed:
 		Save.keep()
@@ -272,6 +275,8 @@ func _lay_down(g: Dictionary) -> void:
 	n.tied = g.lay.tied
 	n.human.bind(n.tied)
 	n.go_limp(randf_range(4.0, 40.0))
+	if g.lay.has("as"): # exactly as they lay, piles and all
+		n.human.lie_as(g.lay["as"])
 	if int(g.lay.on) >= 0 and Wagon.mine:
 		Game.world.player.haul._lay(n, {"node": Wagon.mine, "where": "back"}, int(g.lay.on))
 
@@ -691,10 +696,6 @@ func _storm(n: Npc) -> void:
 		return
 	var q: Vector3 = way[0]
 	var at := Warehouse.at(q.x, q.y, n.global_position.y)
-	for name_: String in ["stair"]:
-		var d: WalkDoor = h.w.doors[name_]
-		if not d.open and d.global_position.distance_to(n.global_position) < 1.6:
-			d.swing(1.0)
 	n.state = Npc.S.WALK
 	n.goal = at
 	if Vector2(at.x - n.global_position.x, at.z - n.global_position.z).length() < 0.95:

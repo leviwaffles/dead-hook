@@ -370,7 +370,7 @@ func _ground_floor() -> void:
 		p.add_box(loc(o.x + 0.56, v, 0.08), Vector3(0.16, 0.12, 1.7))
 		p.add_text(Transform3D(Basis(Vector3.UP, PI * 0.5), loc(o.x + 0.04, v, 2.35)), str(Garage.SPACES + i + 1), Color(0.78, 0.76, 0.70), 0.55, 1.0, "Oswald")
 		p.add_text(Transform3D(Basis(Vector3.UP, PI * 0.5) * Basis(Vector3.RIGHT, -PI * 0.5), loc(o.x + 6.3, v, 0.045)), str(Garage.SPACES + i + 1), Color(0.72, 0.60, 0.16), 0.62, 1.0, "Oswald")
-	# the stair, boxed in, with a door at its foot
+	# the stair, boxed in, and open at its foot
 	var step := _surf("concrete", 2.0, Color(0.46, 0.45, 0.43))
 	var board := _surf("brickPainted", 2.0, Color(0.36, 0.38, 0.37))
 	paint.append(board)
@@ -555,7 +555,6 @@ func _doors() -> void:
 	add_child(gate)
 	gate.setup(4.24, 2.97)
 	var steel := Color(0.20, 0.24, 0.25)
-	_door("stair", Vector2(1.10, STAIR.position.y - 0.06), LOW, PI, 1.20, 2.16, Color(0.24, 0.16, 0.12), false)
 	_door("armory", Vector2(ARMORY.position.x - 0.07, ARMORY.position.y + 2.6), HIGH, PI * 0.5, 1.16, 2.16, Color(0.13, 0.15, 0.17), false)
 	_door("shake", Vector2(6.6, CORRIDOR.y + 0.05), HIGH, PI, 1.16, 2.16, Color(0.20, 0.22, 0.21), false)
 	_door("roof", Vector2(UP.position.x + 1.7 - 0.2 + 4.9, UP.position.y + 1.52), ROOF, 0.0, 1.16, 2.1, steel, false)

@@ -187,13 +187,15 @@ func ragdoll(vel: Vector3, impulse := Vector3.ZERO, at_bone := "Spine2") -> void
 	if not rag.is_empty(): return
 	ap.pause(); pose.ik.clear(); pose.sit = 0.; var by := {}; if umbrella: var u := umbrella; umbrella = null; u.reparent(get_tree().current_scene); var tw := u.create_tween(); tw.tween_property(u, "position", u.position + vel * .12 + Vector3(.6, -1.4, .2), .8).set_ease(Tween.EASE_IN); tw.parallel().tween_property(u, "rotation", Vector3(2.4, .5, .9), .8); tw.tween_interval(20); tw.tween_callback(u.queue_free)
 	for r in RAG:
-		var b := sk.find_bone("Bip01 " + r[0]); var rb := RigidBody3D.new(); rb.mass = r[4]; rb.collision_layer = 16; rb.collision_mask = 1 | 2; rb.linear_damp = .25; rb.angular_damp = 2.2; var pm := PhysicsMaterial.new(); pm.friction = .9; rb.physics_material_override = pm; var cs := CollisionShape3D.new(); var cp := CapsuleShape3D.new(); cp.radius = r[2]; cp.height = maxf(r[3], r[2] * 2.02); cs.shape = cp; cs.rotation.z = PI / 2; cs.position.x = r[3] * .45 if r[0] not in ["Pelvis"] else 0.; rb.add_child(cs)
+		var b := sk.find_bone("Bip01 " + r[0]); var rb := RigidBody3D.new(); rb.mass = r[4]; rb.collision_layer = 16; rb.collision_mask = 1 | 2 | 16; rb.linear_damp = .25; rb.angular_damp = 2.2; var pm := PhysicsMaterial.new(); pm.friction = .9; rb.physics_material_override = pm; var cs := CollisionShape3D.new(); var cp := CapsuleShape3D.new(); cp.radius = r[2]; cp.height = maxf(r[3], r[2] * 2.02); cs.shape = cp; cs.rotation.z = PI / 2; cs.position.x = r[3] * .45 if r[0] not in ["Pelvis"] else 0.; rb.add_child(cs)
 		get_tree().current_scene.add_child(rb); rb.global_transform = (sk.global_transform * sk.get_bone_global_pose(b)).orthonormalized(); rb.reset_physics_interpolation(); rb.linear_velocity = vel; by[r[0]] = rb; rag.append(rb); pose.bodies[b] = rb
 		if r[1] != "":
 			var j: Joint3D
 			if r[0].contains("Calf") or r[0].contains("Forearm"): var h := HingeJoint3D.new(); h.set_flag(HingeJoint3D.FLAG_USE_LIMIT, true); h.set_param(HingeJoint3D.PARAM_LIMIT_LOWER, -.05); h.set_param(HingeJoint3D.PARAM_LIMIT_UPPER, 2.1); j = h
 			else: var c := ConeTwistJoint3D.new(); c.swing_span = .8 if r[0] in ["Head", "Spine2"] else 1.15; c.twist_span = .5; j = c
 			rb.add_child(j); j.node_a = j.get_path_to(by[r[1]]); j.node_b = j.get_path_to(rb)
+	for i in rag.size(): # it meets other people, but not itself
+		for k in i: rag[i].add_collision_exception_with(rag[k])
 	if by.has(at_bone): by[at_bone].apply_central_impulse(impulse)
 ## Sits this person in a car's driver seat (sx = 1 for the passenger side).
 func sit_in(v: Vehicle, sx := -1.) -> void:
@@ -249,7 +251,7 @@ func parts_in(t: Transform3D) -> Dictionary:
 ## Let go: an ordinary limp body again, from where it is seen.
 func release(vel: Vector3) -> void:
 	var at := parts_in(Transform3D.IDENTITY); pose.frame = null; pose.in_frame = {}
-	for b in at: var r: RigidBody3D = pose.bodies[b]; r.global_transform = at[b]; r.reset_physics_interpolation(); r.collision_layer = 16; r.collision_mask = 1 | 2; r.freeze = false; r.sleeping = false; r.linear_velocity = vel; r.angular_velocity = Vector3.ZERO
+	for b in at: var r: RigidBody3D = pose.bodies[b]; r.global_transform = at[b]; r.reset_physics_interpolation(); r.collision_layer = 16; r.collision_mask = 1 | 2 | 16; r.freeze = false; r.sleeping = false; r.linear_velocity = vel; r.angular_velocity = Vector3.ZERO
 ## Where the hips are now, limp or held.
 func lying_or(at: Vector3) -> Vector3: return pose.where_frame() * (pose.in_frame.values()[0] as Transform3D).origin if is_instance_valid(pose.frame) and not pose.in_frame.is_empty() else (rag[0].global_position if not rag.is_empty() else at)
 ## Awake again: the limp parts go and the animations take over.
@@ -257,4 +259,22 @@ func on_feet() -> void:
 	for r in rag: if is_instance_valid(r): r.queue_free()
 	rag.clear(); pose.bodies.clear(); pose.frame = null; pose.in_frame = {}; pose.ik.clear(); pose.sit = 0.; pose.lean = Vector3.ZERO; cur = ""; ap.play("idle")
 func settle() -> void: for r in rag: if is_instance_valid(r): r.freeze = true
+## Moving again after having come to rest.
+func loosen() -> void:
+	for r in rag: if is_instance_valid(r): r.freeze = false; r.sleeping = false
+func still() -> bool: return not rag.is_empty() and is_instance_valid(rag[0]) and rag[0].freeze
+func speed() -> float: return rag.reduce(func(m: float, r: RigidBody3D) -> float: return maxf(m, r.linear_velocity.length()), 0.)
+## How somebody lies, in numbers: seven for each part. And back into exactly that, at rest.
+func lying() -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	for r in rag:
+		var o := r.global_position; var q := r.global_basis.get_rotation_quaternion()
+		for f: float in [o.x, o.y, o.z, q.x, q.y, q.z, q.w]: out.append(snappedf(f, .001))
+	return out
+func lie_as(n: PackedFloat32Array) -> void:
+	if n.size() != rag.size() * 7: return
+	for i in rag.size():
+		var k := i * 7
+		rag[i].global_transform = Transform3D(Basis(Quaternion(n[k + 3], n[k + 4], n[k + 5], n[k + 6]).normalized()), Vector3(n[k], n[k + 1], n[k + 2])); rag[i].linear_velocity = Vector3.ZERO; rag[i].reset_physics_interpolation()
+	settle()
 func _exit_tree() -> void: for r in rag: if is_instance_valid(r): r.queue_free()
