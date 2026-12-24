@@ -27,6 +27,17 @@ func _init(house: Hideout) -> void:
 	h = house
 
 
+func _ready() -> void:
+	Game.mode_changed.connect(_caught)
+
+
+## Taken away while they were in the building: they look behind the doors either way.
+func _caught(mode: int) -> void:
+	if mode == Game.Mode.BUSTED and raid > 0.0:
+		raid = 0.0
+		_free_all()
+
+
 static func list() -> Array:
 	return Hideout.data().guests
 
@@ -638,6 +649,49 @@ func _police(dt: float) -> void:
 		start_raid()
 
 
+## In at the side door, through the hall to the stairs, and up. Then two go round to the rooms, and two through the hall to the office.
+const WAY_IN := [Vector2(16.0, 2.0), Vector2(12.0, 2.9), Vector2(3.4, 2.65), Vector2(1.1, 2.9), Vector2(1.1, 5.0), Vector2(1.1, 12.4)]
+const WAY_ON := [[Vector2(1.1, 19.0), Vector2(9.0, 19.0), Vector2(19.0, 19.0)], [Vector2(6.9, 11.7), Vector2(6.9, 8.6), Vector2(6.2, 7.4)]]
+var cars_out: Array[Vehicle] = []
+
+
+## Four of them at the yard door, and two cars across the yard with their lights going.
+func _gather() -> void:
+	for i in 4:
+		var n := Game.world.crowd.spawn_at(Crowd.COP, "cop", Vector3(Garage.SIDE + (i % 2) * 0.8 - 0.4, 0.08, -4.75 - i * 0.62))
+		n.keep = true
+		n.state = Npc.S.WAIT
+		n.timer = 1e9
+		n.facing = PI
+		n.rotation.y = PI
+		n.pace = 3.6
+		squad.append(n)
+	for q: Array in RAID_CARS:
+		if Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o.global_position.distance_to(q[0]) < 5.0):
+			continue
+		var v := Game.world.police.make_unit("marked", Transform3D(Basis(Vector3.UP, q[1]), q[0]))
+		v.keep = true
+		v.police_lights = true
+		v.lights_on = true
+		v.locked = true
+		v.hold()
+		cars_out.append(v)
+
+
+const RAID_CARS := [[Vector3(17.0, 0.05, -36.2), PI * 0.5 + 0.25], [Vector3(27.0, 0.05, -36.0), PI * 0.5 - 0.2]]
+
+
+## Whoever is in front throws himself at the door.
+func _ram() -> void:
+	if squad.is_empty() or not is_instance_valid(squad[0]) or squad[0].state != Npc.S.WAIT:
+		return
+	var body: Node3D = squad[0].human
+	var t := body.create_tween()
+	t.tween_property(body, "position:z", 0.16, 0.18).set_ease(Tween.EASE_OUT)
+	t.tween_property(body, "position:z", -0.34, 0.09).set_ease(Tween.EASE_IN)
+	t.tween_property(body, "position:z", 0.0, 0.45)
+
+
 ## They come in at the bottom. There is as much time as the locks give.
 func start_raid() -> void:
 	raid = 0.001
@@ -646,7 +700,9 @@ func start_raid() -> void:
 		Game.notice.emit("The police went through the garage. The rooms are empty" if Game.player_pos().distance_to(Warehouse.at(14, 13)) > 90.0 else "The police are going into the garage")
 	else:
 		Game.say("RADIO", "Units at the tow yard on Mercer. Going in.", 3.4)
-		Game.notice.emit("A raid. They are at the yard door. Get out over the roof")
+		Game.notice.emit("A raid. They are at the yard door. Get out over the roof, or watch them on the cameras in the office")
+	if h.near:
+		_gather()
 	for i in 3:
 		Sfx.at("siren_wail", Vector3(18, 1, -27), -2.0, 0.95, 18.0, i * 1.7)
 
@@ -657,22 +713,26 @@ func _raid(dt: float) -> void:
 	var in_ := 16.0 + 11.0 * Hideout.fixed("locks")
 	if int(before / 1.6) != int(raid / 1.6) and raid < in_:
 		Sfx.at("crash_%d" % (randi() % 4), Vector3(Garage.SIDE, 1.2, -3.9), -7.0, 0.6, 8.0)
+		_ram()
 	if before < in_ and raid >= in_:
 		Game.world.city.side_door.swing(1.0)
 		Game.world.city.side_door.held = true
 		if h.near:
-			for i in 4:
-				var n := Game.world.crowd.spawn_at(Crowd.COP, "cop", Vector3(Garage.SIDE + (i % 2) * 0.6 - 0.3, 0.08, -2.9 + i * 0.7))
-				n.keep = true
-				n.set_meta("way", [Vector3(12.0, 2.9, 0), Vector3(3.4, 2.65, 0), Vector3(1.1, 2.9, 0), Vector3(1.1, 4.4, 0), Vector3(1.1, 12.7, 1), Vector3(9.0, 11.8, 1), Vector3(13.7, 10.0, 1), Vector3(13.7, 3.0, 1)])
-				n.state = Npc.S.WALK
-				n.pace = 3.6
-				squad.append(n)
+			if squad.is_empty():
+				_gather()
+			for i in squad.size(): # in, one behind the other
+				var n: Variant = squad[i]
+				if is_instance_valid(n) and n.state == Npc.S.WAIT:
+					n.global_position = Vector3(Garage.SIDE + (i % 2) * 0.6 - 0.3, 0.08, -2.9 + i * 0.7)
+					n.reset_physics_interpolation()
+					n.set_meta("way", WAY_IN + WAY_ON[i % 2])
+					n.set_meta("late", i * 0.45)
+					n.led = true
 			if Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos()):
 				Game.set_wanted(maxi(2, Game.wanted))
 	for n: Variant in squad:
-		if is_instance_valid(n) and n.state in [Npc.S.WALK, Npc.S.WAIT]:
-			_storm(n)
+		if is_instance_valid(n) and n.led and n.state == Npc.S.WAIT:
+			_storm(n, dt)
 	if raid > in_ + 14.0 and before <= in_ + 14.0:
 		_free_all()
 	if raid > in_ + 40.0 or (raid > in_ + 15.0 and squad.is_empty()):
@@ -680,26 +740,50 @@ func _raid(dt: float) -> void:
 		for n: Variant in squad:
 			if is_instance_valid(n):
 				n.keep = false
+				n.led = false
+				if n.state == Npc.S.WAIT:
+					Game.world.crowd.npcs.erase(n)
+					n.queue_free()
 		squad.clear()
+		for v: Variant in cars_out: # off again, once nobody looks
+			if is_instance_valid(v):
+				v.keep = false
+				v.police_lights = false
+		cars_out.clear()
 		Game.world.city.side_door.shut()
 
 
 ## Up the stairs, one after the other; whoever sees the player goes for them.
-func _storm(n: Npc) -> void:
+func _storm(n: Npc, dt: float) -> void:
 	var way: Array = n.get_meta("way")
-	if n.dist_to_player() < 9.0 and absf(n.global_position.y - Game.player_pos().y) < 1.0 and Game.wanted > 0:
+	var late := float(n.get_meta("late", 0.0))
+	if late > 0.0:
+		n.set_meta("late", late - dt)
+		n.human.play("idle")
+		return
+	var gap := n.global_position.distance_to(Game.player_pos())
+	if gap < 9.0 and absf(n.global_position.y - Game.player_pos().y) < 1.0 and Game.wanted > 0 and (gap < 2.0 or Game.world.police._open(n.global_position, Game.player_pos())):
+		n.led = false
 		n.state = Npc.S.PURSUE
 		return
 	if way.is_empty():
-		n.state = Npc.S.WAIT
-		n.timer = 1.0
+		n.human.play("look")
 		return
-	var q: Vector3 = way[0]
-	var at := Warehouse.at(q.x, q.y, n.global_position.y)
-	n.state = Npc.S.WALK
-	n.goal = at
-	if Vector2(at.x - n.global_position.x, at.z - n.global_position.z).length() < 0.95:
+	var at := Warehouse.at(way[0].x, way[0].y, n.global_position.y)
+	var to := at - n.global_position
+	var step := n.pace * dt
+	if to.length() < step:
 		way.pop_front()
+	else:
+		n.global_position += to.normalized() * step
+		n.facing = lerp_angle(n.facing, atan2(-to.x, -to.z), 1.0 - exp(-dt * 9.0))
+		n.rotation.y = n.facing
+	n._gait(n.pace)
+	var from := n.global_position + Vector3.UP * 0.8
+	var hit := n.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.5, 1))
+	if hit:
+		n.floor_y = hit.position.y
+	n.global_position.y = lerpf(n.global_position.y, n.floor_y, 1.0 - exp(-dt * 14.0))
 
 
 func _free_all() -> void:

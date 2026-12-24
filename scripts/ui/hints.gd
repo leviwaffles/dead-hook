@@ -1,0 +1,150 @@
+class_name Hints extends Control
+## The first few times something new can be done: the key, and what it does, for a few seconds at the right of the screen.
+## Each is shown twice at most, a while apart, and never two at once. Counted in the save.
+const TIMES := 2
+const LONG := 7.0
+## what: [[action, words], …]. An empty action is a line without a key.
+const LIST := {
+	"map": [["map", "Open the map"], ["", "Pick a place on the right and follow the arrows"]],
+	"wheel": [["weapon", "Tap: weapon out or away"], ["weapon", "Hold: choose another one"]],
+	"fight": [["punch", "Hit. Hold it for a heavy blow"], ["block", "Block, just before it lands"], ["shove", "Shove them back"]],
+	"gun": [["block", "Aim"], ["punch", "Fire"], ["reload", "Load it again"]],
+	"grab": [["interact", "Hold it behind somebody to grab them"], ["", "Let go while tying and they're your hostage"]],
+	"hostage": [["", "The police won't shoot while you hold them"], ["interact", "Hold it to tie them up"], ["shove", "Let them go"]],
+	"carry": [["interact", "Put them down, or into a trunk"], ["punch", "Throw them"]],
+	"truck": [["shove", "Back up to a car and hook it"], ["shove", "Press it again to drop the car"]],
+	"drive": [["handbrake", "Hard brake. Steer with it to drift"], ["camera", "Another camera"], ["interact", "Get out"]],
+	"wanted": [["lights", "Lights off, off the street, and sit still"], ["", "They stop looking when they can't see you"]],
+	"wagon": [["interact", "Pull the wagon, or let go of it"], ["", "Put people and things in it"]],
+	"shop": [["interact", "Stand at the counter to buy"], ["weapon", "Or show them a weapon, and rob the place"]],
+	"rob": [["weapon", "Keep a weapon out. They do as they're told"], ["interact", "Hold it at the register"], ["interact", "Hold it behind somebody: a hostage"]],
+	"standoff": [["", "The police wait outside while you have a hostage"], ["1", "Ask for a clear road"], ["2", "Ask for time"], ["3", "Send the hostage out"]],
+	"cameras": [["left", "The camera before"], ["right", "The next one"], ["interact", "Stop watching"]],
+	"rival": [["", "Harbor Hook takes your jobs"], ["interact", "Pull their driver out and the truck is yours"], ["map", "Their yard is on the map"]],
+}
+static var me: Hints
+var id := ""
+var left := 0.0
+var gap := 6.0                             # until the next one may come
+var tick := 0.0
+var idle := 0.0
+
+
+func _ready() -> void:
+	me = self
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+
+static func count() -> Dictionary:
+	if not Save.house.has("hints"):
+		Save.house["hints"] = {}
+	return Save.house.hints
+
+
+## Shows it unless it has been shown often enough, or something else is being said.
+static func tell(what: String, now := false) -> bool:
+	if me == null or not Settings.hints or not LIST.has(what) or int(count().get(what, 0)) >= TIMES or me.id == what:
+		return false
+	if not now and (me.id != "" or me.gap > 0.0):
+		return false
+	me.id = what
+	me.left = LONG
+	me.gap = 14.0
+	count()[what] = int(count().get(what, 0)) + 1
+	return true
+
+
+## Found out without being told.
+static func done(what: String) -> void:
+	if int(count().get(what, 0)) < TIMES:
+		count()[what] = TIMES
+
+
+func _process(dt: float) -> void:
+	var p := Game.player()
+	if p == null or Game.mode != Game.Mode.PLAY or (p.arms and p.arms.wheel) or Cameras.watching:
+		visible = false
+		return
+	visible = true
+	gap = maxf(0.0, gap - dt)
+	if id != "":
+		left -= dt
+		if left <= 0.0:
+			id = ""
+		queue_redraw()
+	tick -= dt
+	if tick <= 0.0:
+		tick = 0.4
+		_watch(p)
+
+
+## What is going on, and which of them that calls for.
+func _watch(p: Player) -> void:
+	idle += 0.4
+	if id != "" or gap > 0.0:
+		return
+	var said := false
+	if Game.wanted > 0:
+		said = tell("wanted")
+	if said:
+		return
+	if p.car:
+		if p.car == Game.world.traffic.tow:
+			tell("truck")
+		elif absf(p.car.speed) > 6.0:
+			tell("drive")
+		return
+	if p.state != Player.State.FOOT:
+		return
+	if p.grab.stage == "keep":
+		tell("hostage")
+	elif p.haul.who:
+		tell("carry")
+	elif Wagon.mine and is_instance_valid(Wagon.mine) and Wagon.mine.held:
+		tell("wagon")
+	elif Arms.gun(p.weapon):
+		tell("gun")
+	elif p.combat > 1.0:
+		tell("fight")
+	elif p.prompt.begins_with("Hold to grab"):
+		tell("grab")
+	elif Game.world.city.rooms.inside(p.global_position) != "" and Game.world.mission.roaming():
+		tell("shop")
+	elif idle > 25.0 and Game.world.mission.roaming() and int(count().get("map", 0)) <= int(count().get("wheel", 0)):
+		if tell("map"):
+			idle = 0.0
+	elif idle > 40.0 and not Arms.own().carry.is_empty() and tell("wheel"):
+		idle = 0.0
+
+
+func _draw() -> void:
+	if id == "":
+		return
+	var a := clampf(minf(left, (LONG - left) * 4.0), 0.0, 1.0)
+	var f := Style.font("BarlowCond")
+	var b := Style.font("BarlowCondBold")
+	var rows: Array = LIST[id]
+	var w := 0.0
+	for r: Array in rows:
+		w = maxf(w, f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 25).x + _key_wide(b, key(r[0])))
+	var at := Vector2(size.x - 64.0 - w, 176.0)
+	for r: Array in rows:
+		var x := at.x
+		var t := key(r[0])
+		if t != "":
+			var kw := _key_wide(b, t) - 14.0
+			draw_rect(Rect2(x, at.y - 25.0, kw, 34.0), Color(Style.PALE, a))
+			draw_string(b, Vector2(x, at.y + 1.0), t, HORIZONTAL_ALIGNMENT_CENTER, kw, 24, Color(0.03, 0.03, 0.03, a))
+			x += kw + 14.0
+		draw_string_outline(f, Vector2(x, at.y), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, 6, Color(0, 0, 0, 0.7 * a))
+		draw_string(f, Vector2(x, at.y), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color(Style.PALE, a))
+		at.y += 44.0
+
+
+static func key(action: String) -> String:
+	return Controls.label(action) if Controls.LABELS.has(action) else action
+
+
+static func _key_wide(b: Font, t: String) -> float:
+	return 0.0 if t == "" else maxf(38.0, b.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 18.0) + 14.0

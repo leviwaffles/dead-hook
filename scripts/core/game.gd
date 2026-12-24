@@ -53,6 +53,7 @@ func _input(event: InputEvent) -> void:
 
 
 func reset() -> void:
+	slow_hand = false
 	heat = 0.0
 	wanted = 0
 	unseen = 0.0
@@ -155,6 +156,7 @@ func car_rammed(v: Vehicle, force: float) -> void:
 
 
 var slow_mo := 0.0
+var slow_hand := false         # time crawls while a weapon is being chosen
 
 
 func slow_down(seconds: float) -> void:
@@ -173,7 +175,7 @@ func _process(_dt: float) -> void:
 	hit_stop = maxf(0.0, hit_stop - real)
 	slow_mo = maxf(0.0, slow_mo - real)
 	var ease_out := lerpf(1.0, 0.32, smoothstep(0.0, 0.2, slow_mo)) # a knock-out, slowed for a moment
-	Engine.time_scale = (0.12 if hit_stop > 0.0 else ease_out) if playing() else 1.0
+	Engine.time_scale = (0.12 if hit_stop > 0.0 else 0.22 if slow_hand else ease_out) if playing() else 1.0
 
 
 func _physics_process(dt: float) -> void:

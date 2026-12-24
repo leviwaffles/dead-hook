@@ -97,6 +97,7 @@ func _ready() -> void:
 	w = Game.world.city.warehouse
 	if w.has_meta("stuff"):
 		w.get_meta("stuff").free()
+	add_child(Cameras.new())
 	stuff = Furnish.new(w)
 	w.set_meta("stuff", stuff)
 	w.add_child(stuff)
@@ -434,6 +435,7 @@ func _things() -> Array[Dictionary]:
 		{"at": PLAN, "up": true, "r": 1.8, "words": func() -> String: return "Planning wall", "act": plan_page},
 		{"at": PHONE, "up": true, "words": func() -> String: return "Use the phone" if m.roaming() else "", "act": phone_page},
 		{"at": SAFE, "up": true, "words": func() -> String: return "Open the safe" if m.roaming() else "", "act": safe_page},
+		{"at": Cameras.STAND, "up": true, "r": 1.7, "words": func() -> String: return "Watch the cameras", "act": func() -> void: Cameras.me.watch()},
 		{"at": DESK, "up": true, "words": func() -> String: return "Read old papers" if not data().papers.is_empty() else "", "act": papers_page},
 		{"at": COOK, "up": true, "words": func() -> String: return "Cook something", "act": cook},
 		{"at": BED, "up": true, "r": 1.6, "words": func() -> String: return "Sleep" if m.roaming() else "", "act": sleep},

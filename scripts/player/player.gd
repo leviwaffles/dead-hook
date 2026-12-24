@@ -336,6 +336,11 @@ func _ground(dt: float) -> void:
 
 func _fight(dt: float) -> void:
 	arms.choose(dt)
+	if arms.wheel:
+		blocking = false
+		charge = 0.0
+		held_for = 0.0
+		return
 	if arms.run(dt):
 		return
 	blocking = can_act() and Input.is_action_pressed("block") and action == ""

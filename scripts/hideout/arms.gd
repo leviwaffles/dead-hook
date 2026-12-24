@@ -53,7 +53,9 @@ var cool := 0.0
 var loading := 0.0
 var kick := 0.0
 var held := 0.0                            # the key that changes weapons
-var was_out := false
+var wheel := false                         # everything on the player is laid out in a ring: see WeaponWheel
+var pick := ""                             # what is pointed at there
+var point := Vector2.ZERO
 var turn := 0                              # the mouse wheel, since the last frame
 var seen := 0.0
 var glance := 0.0
@@ -138,8 +140,14 @@ static func take_shots(id: String, n: int) -> int:
 
 # ---------------------------------------------------------------- in the hand
 
+## What there is to choose from, nothing at all included.
+static func slots() -> Array:
+	return ["crowbar"] + own().carry.filter(func(q: String) -> bool: return LIST.has(q)) + [""]
+
+
 func _next(way: int) -> void:
-	var all: Array = ["crowbar"] + own().carry.filter(func(q: String) -> bool: return LIST.has(q))
+	var all := slots()
+	all.erase("")
 	var i := all.find(p.weapon if p.weapon != "" else last)
 	p.draw(all[posmod(i + (way if p.weapon != "" else 0), all.size())])
 
@@ -164,30 +172,64 @@ func changed(id: String) -> void:
 		show_for = 2.4
 
 
-## One tap brings out the last one or puts it away; held down, or with the mouse wheel, the next.
+func _open_wheel(on: bool) -> void:
+	if wheel == on:
+		return
+	wheel = on
+	Game.slow_hand = on
+	point = Vector2.ZERO
+	pick = p.weapon
+	Sfx.ui("ui", -16.0, 1.3 if on else 1.1)
+	if on:
+		Hints.done("wheel")
+
+
+## The mouse moves what is pointed at while the wheel is open, not the head.
+func steer(by: Vector2) -> void:
+	point = (point + Vector2(-by.x, -by.y) * 5.5).limit_length(1.0)
+
+
+func _aim_wheel() -> void:
+	var pad := Input.get_vector("look_l", "look_r", "look_u", "look_d")
+	if pad.length() > 0.5:
+		point = pad.limit_length(1.0)
+	if point.length() < 0.4:
+		return
+	var all := slots()
+	var to: String = all[posmod(roundi((point.angle() + PI * 0.5) / (TAU / all.size())), all.size())]
+	if to != pick:
+		pick = to
+		Sfx.ui("ui", -20.0, 1.6)
+
+
+## One tap brings out the last one or puts it away. Held down, everything he has is laid out to choose from. The mouse wheel takes the next.
 func choose(dt: float) -> void:
 	show_for = maxf(0.0, show_for - dt)
 	if not p.can_act() or p.action != "" or p.haul.who or p.haul.thing or p.grab.stage != "":
 		turn = 0
 		held = 0.0
+		_open_wheel(false)
 		return
 	if turn != 0:
 		_next(turn)
 		turn = 0
 	if Input.is_action_just_pressed("weapon"):
-		was_out = p.weapon != ""
 		held = 0.001
-		if not was_out:
-			p.draw(last if last == "crowbar" or last in own().carry else "crowbar")
-			held = 0.0
 	elif held > 0.0:
-		held += dt
-		if not Input.is_action_pressed("weapon"):
-			p.draw("")
-			held = 0.0
-		elif held > 0.32:
-			_next(1)
-			held = 0.0
+		held += dt / maxf(0.05, Engine.time_scale)
+		if Input.is_action_pressed("weapon"):
+			if held > 0.22:
+				_open_wheel(true)
+				_aim_wheel()
+			return
+		if wheel:
+			var to := pick
+			_open_wheel(false)
+			if to != p.weapon:
+				p.draw(to)
+		else:
+			p.draw("" if p.weapon != "" else last if last == "crowbar" or last in own().carry else "crowbar")
+		held = 0.0
 
 
 ## The gun, once a frame. True while one is in the hand, so nothing else is thrown.
@@ -600,7 +642,7 @@ static func build(id: String) -> Node3D:
 				var ring := PackedVector3Array()
 				for j in 13:
 					var t := TAU * j / 12.0
-					ring.append(Vector3(cos(t) * 0.013 - 0.006, 0.034 - i * 0.0225, sin(t) * 0.013 - 0.012))
+					ring.append(Vector3(cos(t) * 0.0135 - 0.002, 0.034 - i * 0.0228 + sin(t) * 0.0118, -0.012)) # around the finger, not along it
 				k.tube(brass, ring, 0.0048, 6)
 			k.tube(brass, PackedVector3Array([Vector3(0.022, 0.036, 0.004), Vector3(0.030, 0.0, 0.010), Vector3(0.022, -0.036, 0.004)]), 0.006, 6)
 		"iron":
@@ -614,8 +656,14 @@ static func build(id: String) -> Node3D:
 			k.lathe(wood, Vector3.ZERO, PackedVector2Array([Vector2(0, -0.44), Vector2(0.020, -0.435), Vector2(0.018, -0.2), Vector2(0.0165, 0.3), Vector2(0.018, 0.44), Vector2(0, 0.445)]), 12)
 			k.rbox(steel, Vector3(-0.036, 0.35, -0.095), Vector3(0.072, 0.075, 0.19), 0.008)
 		"revolver":
-			k.rbox(wood, Vector3(-0.014, -0.075, -0.010), Vector3(0.028, 0.095, 0.038), 0.007)
-			k.rbox(steel, Vector3(-0.011, 0.018, -0.098), Vector3(0.022, 0.045, 0.110), 0.004)
+			k.tube(wood, PackedVector3Array([Vector3(0, 0.040, 0.004), Vector3(0, 0.012, 0.010), Vector3(0, -0.020, 0.016), Vector3(0, -0.052, 0.028), Vector3(0, -0.076, 0.040)]), 0.0165, 12, Color.WHITE, -1.0, true)
+			k.rbox(steel, Vector3(-0.011, 0.018, -0.032), Vector3(0.022, 0.045, 0.042), 0.004)
+			k.rbox(steel, Vector3(-0.010, 0.008, -0.092), Vector3(0.020, 0.012, 0.070), 0.003)
+			k.rbox(steel, Vector3(-0.008, 0.058, -0.092), Vector3(0.016, 0.008, 0.070), 0.002)
+			k.rbox(steel, Vector3(-0.011, 0.018, -0.098), Vector3(0.022, 0.045, 0.018), 0.003)
+			for i in 6: # the flutes of the drum
+				var turned := Vector2.from_angle(TAU * i / 6.0) * 0.0195
+				k.tube(iron_(Color(0.055, 0.055, 0.06)), PackedVector3Array([Vector3(turned.x, 0.038 + turned.y, -0.050), Vector3(turned.x, 0.038 + turned.y, -0.0785)]), 0.0050, 8, Color.WHITE, -1.0, true)
 			_pipe(k, steel, 0.050, -0.06, -0.235, 0.0085)
 			_pipe(k, steel, 0.033, -0.09, -0.215, 0.0050)
 			_pipe(k, iron_(Color(0.20, 0.20, 0.21)), 0.038, -0.032, -0.078, 0.0215)
