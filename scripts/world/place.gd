@@ -6,6 +6,7 @@ var loose: Array[Dictionary] = [] # rubbish that can be picked up
 var bins: Array[Transform3D] = [] # where the dumpsters stand
 var fronts: Array[Dictionary] = [] # shops along the streets: at, out (away from the wall), w, type, sign
 var windows := {}; var panes := {}; var models := {}; var lights: Array[Dictionary] = []; var parking: Array[Transform3D] = []; var street_lamps: Array[SpotLight3D] = []; var drips: Array[Array] = []; var steam_spots: Array[Vector3] = []
+var roofs: Array[Dictionary] = []; var escapes: Array[Dictionary] = []; var climbs: Array[Dictionary] = []; var awnings: Array[AABB] = [] # see Roofs
 var decal_n := 0; var merge: Kit = null; var solid: Array[AABB] = [] # merge: buildings share this kit; solid: boxes that hide what is behind them
 static var win_meshes := []; static var fonts := {}
 
@@ -92,7 +93,7 @@ func add_fire_escape(t: Transform3D, x: float, floors: int, flip: int) -> void:
 		_fe.wall_neg = a < b
 		for n in ["railing_middle", "platform_middle", "stairs", "ladder_bottom"]: var m: MeshInstance3D = s.get_node("modular_fire_escape_" + n); _fe[n] = m.mesh.get_aabb()
 		s.free()
-	var rot := Basis.IDENTITY if _fe.wall_neg else Basis(Vector3.UP, PI)
+	var rot := Basis.IDENTITY if _fe.wall_neg else Basis(Vector3.UP, PI); var y1 := Building.GH + .12; var path := PackedVector3Array([t * Vector3(x + 1.7, 0, 1.85)]); if floors > 1: path.append_array([t * Vector3(x + 1.7, y1 + .05, 1.72), t * Vector3(x + 1.7, y1, .8)])
 	for f in range(1, floors):
 		var y := Building.GH + Building.FH * (f - 1) + .12
 		for n in ["platform_middle", "railing_middle", "stairs"]:
@@ -104,6 +105,8 @@ func add_fire_escape(t: Transform3D, x: float, floors: int, flip: int) -> void:
 			var tt := t * Transform3D(Basis.IDENTITY, Vector3(x, yy, .03)) * Transform3D(rot, Vector3.ZERO) * Transform3D(Basis.IDENTITY.scaled(Vector3(1, sy, 1)), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(o.x, 0, o.z))
 			if sx < 0: tt = t * Transform3D(Basis.IDENTITY, Vector3(x, yy, .03 + ab.size.z)) * Transform3D(Basis(Vector3.UP, PI) * rot, Vector3.ZERO) * Transform3D(Basis.IDENTITY.scaled(Vector3(1, sy, 1)), Vector3.ZERO) * Transform3D(Basis.IDENTITY, Vector3(o.x, 0, o.z))
 			add_model("modular_fire_escape", tt, "modular_fire_escape_" + n)
+			if n == "stairs": path.append_array([tt * Vector3(-1.62, -2.40, -.15), tt * Vector3(.62, .62, -.15)])
+	escapes.append({"xf": t, "x": x, "floors": floors, "path": path, "at": x + (1.7 if floors < 2 else -1.5), "from": 0. if floors < 2 else Building.GH + Building.FH * (floors - 2) + .12})
 	var lb: AABB = _fe.ladder_bottom; add_model("modular_fire_escape", t * Transform3D(Basis.IDENTITY, Vector3(x + 1.7, Building.GH - 1.9, 1.35)) * Transform3D(Basis.IDENTITY.scaled(Vector3(1, .62, 1)), -lb.get_center() * Vector3(1, .62, 1) + Vector3(0, lb.size.y * .31, 0)), "modular_fire_escape_ladder_bottom")
 func add_water_tower(p: Vector3, s: float) -> void:
 	var k := late; var iron := Mat.surf("rust", 1.4, Color(.30, .28, .27)); var wd := Mat.surf("wood", 1.6, Color(.42, .36, .32)); k.xf = Transform3D(Basis.IDENTITY.scaled(Vector3.ONE * s), p)
@@ -222,6 +225,8 @@ func _mm(mesh: Mesh, xs: Array, custom := false, shadow := true, vis := 0.) -> M
 	var mi := MultiMeshInstance3D.new(); mi.multimesh = mm; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; static_root.add_child(mi); if vis > 0: mi.visibility_range_end = vis
 	return mi
 func _flush() -> void:
+	if merge: Roofs.finish(self, merge)
+	elif not roofs.is_empty(): var k := Kit.new(); Roofs.finish(self, k); k.commit(static_root, "roofs")
 	for d in [windows, panes]: for c in d: _mm(win_meshes[1], d[c], true, false); _mm(win_meshes[0], d[c].map(func(e): return e[0]), false, false)
 	_occluder(); if merge: merge.commit(static_root, "buildings")
 	late.commit(static_root, "details"); var seen := {}

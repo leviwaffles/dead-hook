@@ -19,7 +19,9 @@ func face_xf(side: int) -> Array:
 		2: return [Transform3D(Basis(Vector3(0, 0, -1), Vector3.UP, Vector3(1, 0, 0)), Vector3(e.x, 0, e.y)), rect.size.y]
 		_: return [Transform3D(Basis(Vector3(0, 0, 1), Vector3.UP, Vector3(-1, 0, 0)), Vector3(p.x, 0, p.y)), rect.size.y]
 
+var sides: Array
 func build(kinds: Array, shop := {}) -> void:
+	sides = kinds
 	gate = shop.get("gate", []); loft = shop.has("loft")
 	if loft: city.set_meta("loft_brick", brick) # the storey over it goes on in the same brick
 	for sd in 4:
@@ -152,7 +154,7 @@ func _alley(w: float, _sd: int) -> void:
 	if gate.is_empty() or _sd != 1: _wall(0, w, 0, GH)
 	else: _wall(0, gate[3], 0, GH); _wall(gate[4], gate[0], 0, GH); _wall(gate[3], gate[4], gate[5], GH); _opening(gate[3], 0, float(gate[4]) - float(gate[3]), gate[5], .32); _wall(gate[1], w, 0, GH); _wall(gate[0], gate[1], gate[2], GH); _opening(gate[0], 0, float(gate[1]) - float(gate[0]), gate[2], .32)
 	for f in range(1, floors): _floor_band(w, GH + FH * (f - 1), xs, 1.1, 1.75, .78, .16, false)
-	if not loft: _wall(0, w, top, top + .9); kit.box(stone, Vector3(0, top + .8, -.3), Vector3(w, .14, .36))
+	if not loft: _wall(0, w, top, top + Roofs.LOW + .05)
 	if w > 9 and not loft: city.add_fire_escape(kit.xf, w * .5 if gate.is_empty() or _sd != 1 else 8., floors, r.randi() % 2)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1, w - 1), r.randf_range(3, top - 2), 0), kit.xf.basis.z, Vector2(3.5, 5), .9)
 	city.add_decal("graffiti", kit.xf * Vector3(r.randf_range(2, w - 2), 1.6, 0), kit.xf.basis.z, Vector2(2.2, 1.6), .85, r.randi() % 16)
@@ -165,9 +167,10 @@ func _alley(w: float, _sd: int) -> void:
 func _roof() -> void:
 	var p := rect.position; var e := rect.end; var rm := Mat.surf("roof", 3.0, Color(.6, .6, .62)); kit.quad(rm, Vector3(p.x, top, e.y), Vector3(e.x, top, e.y), Vector3(e.x, top, p.y), Vector3(p.x, top, p.y))
 	var c := rect.get_center()
-	if r.randf() < .42 and floors >= 4: city.add_water_tower(Vector3(c.x + r.randf_range(-2, 2), top, c.y + r.randf_range(-2, 2)), r.randf_range(.85, 1.15))
+	var e_ := {"rect": rect, "top": top, "floors": floors, "kinds": sides, "brick": brick, "stone": stone, "seed": r.seed % 9973, "tower": Vector3.INF, "vents": [], "solid": [], "lit": [], "skylights": [], "folk": [], "next": [], "door": {}}; city.roofs.append(e_)
+	if r.randf() < .42 and floors >= 4 and floors < 13: var tp := Vector3(c.x + r.randf_range(-2, 2), top, c.y + r.randf_range(-2, 2)); e_.tower = tp; city.add_water_tower(tp, r.randf_range(.85, 1.15))
 	else: kit.box(brick, Vector3(c.x - 1.6, top, c.y - 1.4), Vector3(3.2, 2.4, 2.8))
-	for i in 3: var q := Vector3(r.randf_range(p.x + 1, e.x - 1), top, r.randf_range(p.y + 1, e.y - 1)); kit.tube(Mat.surf("rust", 1., Color(.4, .38, .36)), PackedVector3Array([q, q + Vector3(0, r.randf_range(.8, 1.8), 0)]), .09, 8, Color.WHITE, -1, true)
+	for i in 3: var q := Vector3(r.randf_range(p.x + 1, e.x - 1), top, r.randf_range(p.y + 1, e.y - 1)); e_.vents.append(q); kit.tube(Mat.surf("rust", 1., Color(.4, .38, .36)), PackedVector3Array([q, q + Vector3(0, r.randf_range(.8, 1.8), 0)]), .09, 8, Color.WHITE, -1, true)
 
 ## A collision box given in the frame of the facade being built.
 func _solid(c: Vector3, s: Vector3) -> void: city.add_box(kit.xf * c, s, kit.xf.basis.get_euler().y)
@@ -266,7 +269,7 @@ func _awning(x0: float, x1: float, y: float, c: Color) -> void:
 		var a := lerpf(x0, x1, float(i) / n); var b := lerpf(x0, x1, float(i + 1) / n); var col := c * 1.6 if i % 2 == 0 else Color(1.0, .95, .82) * .9; var yf := y - .55
 		kit.quad(m, Vector3(a, yf, d), Vector3(b, yf, d), Vector3(b, y + .35, .1), Vector3(a, y + .35, .1), col); kit.quad(m, Vector3(b, yf - .01, d), Vector3(a, yf - .01, d), Vector3(a, y + .34, .1), Vector3(b, y + .34, .1), col * .5)
 		kit.quad(m, Vector3(a, yf - .22, d), Vector3(b, yf - .22, d), Vector3(b, yf, d), Vector3(a, yf, d), col)
-	city.add_drips(kit.xf * Vector3((x0 + x1) * .5, y - .75, d), kit.xf.basis, x1 - x0)
+	city.add_drips(kit.xf * Vector3((x0 + x1) * .5, y - .75, d), kit.xf.basis, x1 - x0); city.awnings.append(AABB(kit.xf * Vector3(x0, y - .6, 0), Vector3.ZERO).expand(kit.xf * Vector3(x1, y + .35, d + .3)))
 
 func _sign(w: float, sy: float, ey: float, shop: Dictionary) -> void:
 	if not shop.has("sign"): return

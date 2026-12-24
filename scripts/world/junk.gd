@@ -413,6 +413,8 @@ func _physics_process(dt: float) -> void:
 		var d := body.global_position - n.global_position
 		if Vector2(d.x, d.z).length() < 0.32 + size.x * 0.5 and d.y > -0.2 and d.y < 2.0:
 			var hurt: float = KINDS[id].hurt * clampf(v.length() / 11.0, 0.5, 1.2)
+			if v.y < -9.0: # from a roof
+				hurt = 300.0
 			n.take_hit(hurt, n.global_position - Vector3(v.x, 0, v.z), hurt < 12.0, hurt > 17.0, false, "heavy")
 			var s: Array = KINDS[id].snd
 			Sfx.at(s[0], global_position, s[1], s[2], 5.0)

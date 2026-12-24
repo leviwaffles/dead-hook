@@ -175,6 +175,10 @@ func _physics_process(dt: float) -> void:
 	prompt = ""
 	prompt_action = "interact"
 	match state:
+		State.FOOT when Rooftops.busy():
+			if can_act() and Input.is_action_just_pressed("camera"):
+				cam.set_foot_shot(cam.foot_shot % 3 + 1)
+			Rooftops.me.step(self, dt)
 		State.FOOT:
 			if can_act():
 				for i in 3:
@@ -202,6 +206,9 @@ func _physics_process(dt: float) -> void:
 			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt) or Game.world.city.rooms.run(self, dt):
 				focus = null
 				progress = maxf(0.0, Game.world.mission.house.hold)
+			elif Rooftops.offer_to(self):
+				focus = null
+				progress = 0.0
 			elif haul.run(dt) or grab.run(dt):
 				focus = null
 				progress = 0.0
@@ -266,6 +273,8 @@ func _walk(dt: float) -> void:
 		top = minf(top, 1.9)
 	var flat := Vector3(velocity.x, 0, velocity.z).move_toward(wish * top, dt * (9.0 if wish != Vector3.ZERO else 12.0))
 	knock = knock.move_toward(Vector3.ZERO, dt * 11.0)
+	if Rooftops.me and Rooftops.me.leap != Vector3.ZERO:
+		flat = Rooftops.me.flying(self) if not grounded else flat
 	velocity = flat + knock
 	velocity.y = 0.0
 	var step_in := _step_in()
@@ -274,6 +283,10 @@ func _walk(dt: float) -> void:
 	velocity -= knock + step_in
 	_jump()
 	_ground(dt)
+	if Rooftops.me:
+		if grounded:
+			Rooftops.me.leap = Vector3.ZERO
+		Rooftops.me.feel(self, wish)
 	var spd := Vector3(velocity.x, 0, velocity.z).length()
 	stride += spd * dt / (0.78 if spd < 2.2 else (1.05 if spd < 4.0 else 1.45))
 	if int(stride) != last_step and grounded:
@@ -312,6 +325,8 @@ func _jump() -> void:
 	if haul.who or haul.heave >= 0.0 or grab.stage != "" or (Wagon.mine and Wagon.mine.held):
 		return
 	fall = -JUMP
+	if Rooftops.me:
+		Rooftops.me.jumped(self, Input.is_action_pressed("sprint") and Vector3(velocity.x, 0, velocity.z).length() > 3.6)
 	grounded = false
 	stamina = maxf(0.0, stamina - 0.07)
 	Sfx.at(Sfx.rand("step", 6), global_position, -8.0, 0.8, 4.0)
@@ -341,12 +356,17 @@ func _ground(dt: float) -> void:
 		if not grounded and fall > 7.0:
 			Sfx.at(Sfx.rand("bodyfall", 3), global_position, -7.0, 1.1, 5.0)
 			Sfx.voice("effort", VOICE, global_position + Vector3.UP * 1.2, -4.0)
+		var how := fall if not grounded else 0.0
 		aloft = 0.0
 		yelled = false
 		fall = 0.0
 		grounded = true
+		if how > 5.0 and Rooftops.me:
+			Rooftops.me.landed(self, how)
 	else:
 		fall += 9.8 * dt
+		if Rooftops.me:
+			fall = Rooftops.me.slowed(self, fall)
 		global_position.y = maxf(floor_y, global_position.y - fall * dt)
 		grounded = false
 	if not grounded:
@@ -953,6 +973,8 @@ func _process(dt: float) -> void:
 		body.pose.lean.x += clampf(-cam.pitch * 0.35, 0.0, 0.35)
 		body.pose.head_look = Vector2.ZERO
 	body.pose.lean.x += cam.stoop * 1.2
+	if Rooftops.me and Rooftops.me.hands(self):
+		return
 	if _aloft(dt, seen):
 		return
 	if seen and Arms.gun(weapon):

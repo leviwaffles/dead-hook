@@ -52,7 +52,9 @@ func _line(a: float, b: float, wide: float, put: Callable) -> void:
 ## A row of houses, with the alley left out of it.
 func _split(gap: float, wide: float, put: Callable) -> void:
 	if gap == INF: _line(-56, 56, wide, put); return
-	_line(-56, gap - 4., wide, put); _line(gap + 4., 56, wide, put)
+	var last := [0]; var right := [true] # both sides of the alley are the same height, so it can be jumped either way
+	_line(-56, gap - 4., wide, func(a, b, f): last[0] = f; put.call(a, b, f))
+	_line(gap + 4., 56, wide, func(a, b, f): put.call(a, b, last[0] if right[0] else f); right[0] = false)
 func _end(x: float, gap: float, side: float) -> String: return S if x * side > 55. else ("alley" if absf(x - gap + side * 4.) < .1 else N)
 func _south(wide := 0.) -> void: _split(gap_s, wide, func(a, b, f): _b(a, 16, b, 30, f, [S, N if gap_s == INF else "alley", _end(b, gap_s, 1.), _end(a, gap_s, -1.)], {0: pick(), 2: {"type": "shutter"}, 3: {"type": "shutter"}}))
 func _north(wide := 0.) -> void: _split(gap_n, wide, func(a, b, f): _b(a, -30, b, -16, f, ["alley" if gap_n != INF or kind in [4, 6, 7, 8] else N, S, _end(b, gap_n, 1.), _end(a, gap_n, -1.)], {1: pick(), 2: {"type": "shutter"}, 3: {"type": "shutter"}}))

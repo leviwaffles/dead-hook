@@ -207,6 +207,8 @@ func _tell(text: String) -> bool:
 
 
 func _offer(me: Player, s: Dictionary) -> bool:
+	if Rooftops.high(me) or (Rooftops.me and Rooftops.me.asked > Engine.get_physics_frames() - 3):
+		return false
 	var kind: String = s.kind
 	if kind == "chop":
 		return _offer_chop(me, s)

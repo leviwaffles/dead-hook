@@ -390,7 +390,7 @@ func _watch(dt: float) -> void:
 		if not is_instance_valid(n) or n.state not in [Npc.S.WALK, Npc.S.DRIVE] or n.tied:
 			continue
 		var gap: float = n.global_position.distance_to(p.where()) if n.state == Npc.S.WALK else (n.car.global_position.distance_to(p.where()) if is_instance_valid(n.car) else 999.0)
-		if gap > (28.0 if n.state == Npc.S.WALK else 60.0) or not Game.world.crowd._visible(n.global_position if n.state == Npc.S.WALK else n.car.global_position):
+		if gap > ((40.0 if Rooftops.high(p) else 28.0) if n.state == Npc.S.WALK else 60.0) or not Game.world.crowd._visible(n.global_position if n.state == Npc.S.WALK else n.car.global_position):
 			continue
 		var k := _known(i)
 		var was := float(k.seen)
@@ -409,7 +409,7 @@ func _watch(dt: float) -> void:
 			Save.keep()
 		if n.state != Npc.S.WALK:
 			continue
-		if gap < 6.0 and p.car == null:
+		if gap < 6.0 and p.car == null and not Rooftops.high(p): # nobody looks up
 			wary[i] = float(wary.get(i, 0.0)) + dt
 			if float(Hideout.data().get("grudge", {}).get(str(i), 0.0)) < 0.0 and wary[i] > 1.0:
 				Game.shout(n, TALK.grudge.pick_random(), 2.2)

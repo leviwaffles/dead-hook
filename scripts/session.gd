@@ -35,6 +35,7 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	player.setup()
 	sleepers = Sleepers.new()
 	add_child(sleepers)
+	add_child(Rooftops.new())
 	mission = Mission.new()
 	add_child(mission)
 	mission.begin(checkpoint)
