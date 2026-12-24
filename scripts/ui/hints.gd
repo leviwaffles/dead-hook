@@ -18,7 +18,7 @@ const LIST := {
 	"wagon": [["interact", "Pull the wagon, or let go of it"], ["", "Put people and things in it"]],
 	"shop": [["interact", "Stand at the counter to buy"], ["weapon", "Or show them a weapon, and rob the place"]],
 	"rob": [["weapon", "Keep a weapon out. They do as they're told"], ["interact", "Hold it at the register"], ["interact", "Hold it behind somebody: a hostage"]],
-	"standoff": [["", "The police wait outside while you have a hostage"], ["1", "Ask for a clear road"], ["2", "Ask for time"], ["3", "Send the hostage out"]],
+	"standoff": [["", "The police wait outside while you have a hostage"], ["ask1", "Ask for a clear road"], ["ask2", "Ask for time"], ["shove", "Let them walk out"]],
 	"cameras": [["left", "The camera before"], ["right", "The next one"], ["interact", "Stop watching"]],
 	"rival": [["", "Harbor Hook takes your jobs"], ["interact", "Pull their driver out and the truck is yours"], ["map", "Their yard is on the map"]],
 }
@@ -85,7 +85,7 @@ func _watch(p: Player) -> void:
 	if id != "" or gap > 0.0:
 		return
 	var said := false
-	if Game.wanted > 0:
+	if Game.wanted > 0 and not is_instance_valid(Standoff.me):
 		said = tell("wanted")
 	if said:
 		return

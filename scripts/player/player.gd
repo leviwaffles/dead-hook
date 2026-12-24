@@ -166,14 +166,14 @@ func _physics_process(dt: float) -> void:
 	arrest = maxf(0.0, arrest - dt * 0.35)
 	combat = maxf(0.0, combat - dt)
 	opening = maxf(0.0, opening - dt)
-	had_f = (prompt != "" and prompt_action == "shove") or haul.shuts
+	had_f = (prompt != "" and prompt_action == "shove") or haul.shuts or Game.world.city.rooms.wants_f()
 	prompt = ""
 	prompt_action = "interact"
 	match state:
 		State.FOOT:
 			if can_act():
 				for i in 3:
-					if Input.is_action_just_pressed("view%d" % (i + 1)):
+					if Input.is_action_just_pressed("view%d" % (i + 1)) and not (is_instance_valid(Standoff.me) and Standoff.me.asking()):
 						cam.set_foot_shot(i + 1)
 				if Input.is_action_just_pressed("camera"):
 					cam.set_foot_shot(cam.foot_shot % 3 + 1)
@@ -187,9 +187,10 @@ func _physics_process(dt: float) -> void:
 			if clicked:
 				pass
 			elif grab.stage != "":
-				grab.run(dt, grab.stage == "keep" and grab.tug <= 0.0 and WalkDoor.run(self))
+				var busy := grab.stage == "keep" and grab.tug <= 0.0 and (WalkDoor.run(self) or Game.world.city.rooms.run_held(self, dt))
+				grab.run(dt, busy)
 				focus = null
-				progress = grab.part
+				progress = progress if busy else grab.part
 			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt) or Game.world.city.rooms.run(self, dt):
 				focus = null
 				progress = maxf(0.0, Game.world.mission.house.hold)

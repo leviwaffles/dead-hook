@@ -2524,3 +2524,258 @@ func h_storm() -> void: # where the officers get to in a raid
 				var q := Warehouse.uv(n.global_position)
 				s += "(%.1f %.1f %.1f st%d w%d) " % [q.x, q.y, n.global_position.y, n.state, n.get_meta("way", []).size()]
 		print(s, p.state)
+
+
+# ---------------------------------------------------------------- robberies and standoffs
+
+func _hold_up(id: String, weapon := "crowbar") -> Rooms:
+	await roam_with({"own": true, "arms": ["crowbar", "revolver"], "carry": ["revolver"], "shots": {"revolver": 10}})
+	calm()
+	var ro: Rooms = main.city.rooms
+	var b := Rooms.box(id)
+	p.place(Vector3(b.get_center().x, 0.2, Rooms.FRONT - 1.8), 0.0)
+	await secs(1.0)
+	calm(4.0)
+	if weapon == "revolver":
+		Arms.own().gear["revolver"] = {"level": 0, "worn": 0, "in": 5}
+	var c := ro.counter()
+	p.place(ro.at(c.x, c.y - 0.3), 0.0)
+	face(ro.people[0].global_position)
+	p.draw(weapon)
+	var t := 0.0
+	while ro.job == null and t < 5.0:
+		await secs(0.1)
+		t += 0.1
+	return ro
+
+
+func _empty(ro: Rooms, most := 15.0) -> void:
+	Input.action_press("interact")
+	var t := 0.0
+	while ro.job and not ro.job.loot.is_empty() and t < most and p.state == Player.State.FOOT:
+		p.hp = 100.0
+		await secs(0.25)
+		t += 0.25
+	Input.action_release("interact")
+	await secs(0.1)
+
+
+func h_rob() -> void:
+	var id: String = Settings.user_args.get("store", "diner")
+	var ro := await _hold_up(id, "revolver" if id == "guns" else "crowbar")
+	check("%s: a weapon in their face, and it's a robbery" % id, ro.job != null)
+	if ro.job == null:
+		return
+	var job := ro.job
+	var had := Save.cash
+	check("prompt: '%s'" % p.prompt, p.prompt.begins_with("Empty"))
+	await secs(0.5)
+	await snap("rob_%s" % id)
+	await _empty(ro)
+	check("everything taken: $%d" % (Save.cash - had), job.loot.is_empty() and Save.cash - had == job.sum and job.sum > 100)
+	match id:
+		"diner":
+			await secs(1.0)
+			for n: Variant in ro.people.slice(1):
+				if is_instance_valid(n) and n.guest:
+					p.place(n.global_position + Vector3(0, 0, -1.0) if n.get_meta("seat").stool == false else n.global_position + Vector3(0, 0, 1.1), 0.0)
+					face(n.global_position)
+					await secs(0.2)
+					Input.action_press("interact")
+					await secs(1.3)
+					Input.action_release("interact")
+					break
+			check("a wallet", job.took.size() == 1)
+			await secs(9.0)
+			check("the cook has something to say", job.trouble)
+		"clothes":
+			p.place(ro.at(2.0, 6.6), 0.0)
+			await secs(0.2)
+			var was := Closet.wear()
+			check("prompt: '%s'" % p.prompt, p.prompt == "Put on something else")
+			await press("interact", 3.0)
+			check("other clothes: %s" % Closet.wear(), Closet.wear() != was)
+		"pawn":
+			check("he locked the door", job.locked)
+			p.place(ro.at(8.3, 1.0), PI)
+			await secs(0.3)
+			check("prompt: '%s'" % p.prompt, p.prompt == "Force the door")
+			await press("interact", 7.0)
+			check("forced", not job.locked)
+		"bar":
+			check("the regulars object", job.trouble)
+			await secs(1.0)
+			check("nobody calls the police", Game.wanted == 0)
+			check("Costa's people are on their way", main.session.mission.word.crew_cd < 20.0)
+		"guns":
+			check("Wayne kept still with a gun on him", not job.trouble)
+			p.cam.yaw += PI
+			await secs(1.6)
+			check("and not when nobody watches", job.trouble)
+	p.hp = 100.0
+	Game.set_wanted(0)
+	for q in main.session.crowd.npcs:
+		if is_instance_valid(q) and q.role in ["thug", "cop"]:
+			q.global_position += Vector3(0, 0, 60)
+	p.place(Vector3(Rooms.box(id).get_center().x, 0.2, 34.0), 0.0)
+	await secs(0.5)
+	check("over when outside, and remembered", ro.job == null and Robbery.robbed(id) and Crimes.heat("robbery") > 0.2)
+	calm()
+	p.draw("")
+	Game.set_wanted(0)
+	p.place(Vector3(0, 0.2, -80.0), 0.0) # far off and back
+	await secs(1.0)
+	var c := Vector3(Rooms.box(id).get_center().x, 0.2, Rooms.FRONT - 2.0)
+	p.place(c, 0.0)
+	await secs(1.0)
+	p.place(ro.at(ro.counter().x, ro.counter().y - 0.3), 0.0)
+	await secs(0.4)
+	check("not served tonight: '%s'" % p.prompt, p.prompt.begins_with("They won't serve you"))
+
+
+## The clerk as a hostage, the police outside, time, a clear road, and out.
+func h_siege() -> void:
+	var id: String = Settings.user_args.get("store", "clothes")
+	var how: String = Settings.user_args.get("how", "road")
+	var ro := await _hold_up(id)
+	var job := ro.job
+	check("a robbery", job != null)
+	await tap("shove")
+	check("coming round", not job.way.is_empty())
+	var t := 0.0
+	while not job.out_here and t < 12.0:
+		await secs(0.2)
+		t += 0.2
+	check("out here after %.0f s" % t, job.out_here)
+	await secs(0.5)
+	var n: Npc = job.clerk
+	p.place(Vector3(n.global_position.x, 0.2, n.global_position.z - 1.0), PI)
+	face(n.global_position)
+	await secs(0.3)
+	check("prompt: '%s'" % p.prompt, p.prompt == "Hold to grab them")
+	Input.action_press("interact")
+	t = 0.0
+	while p.grab.stage != "tie" and t < 5.0:
+		await secs(0.1)
+		t += 0.1
+	Input.action_release("interact")
+	await secs(0.3)
+	check("a hostage", p.grab.stage == "keep")
+	job.call_in = 0.1
+	await secs(0.5)
+	check("the call: a standoff, %d wanted" % Game.wanted, is_instance_valid(Standoff.me) and Game.wanted == 2)
+	var s := Standoff.me
+	t = 0.0
+	var hold := func() -> void: # they don't get loose in this test
+		p.grab.calm = 9.0
+		p.grab.tug = 0.0
+		p.stamina = 1.0
+	while not is_instance_valid(s.man) and t < 40.0:
+		hold.call()
+		await secs(0.25)
+		t += 0.25
+	check("a man with a megaphone after %.0f s" % t, is_instance_valid(s.man))
+	for i in 24:
+		hold.call()
+		await secs(0.25)
+	var cops: Array = main.session.police.officers()
+	for q: Npc in cops:
+		print("      officer ", q.global_position, " state ", q.state)
+	check("%d officers, none inside, hp %.0f" % [cops.size(), p.hp], cops.size() >= 2 and cops.all(func(q: Npc) -> bool: return ro.inside(q.global_position) == "") and p.hp > 95.0)
+	face(ro.at(5.0, -3.0), 0.0)
+	p.cam.yaw = PI
+	await secs(0.4)
+	await snap("siege_inside")
+	var c := ro.counter()
+	p.place(ro.at(c.x, c.y - 0.3), 0.0)
+	await secs(0.5)
+	hold.call()
+	check("the register with a hostage in the arm: '%s'" % p.prompt, p.prompt.begins_with("Empty"))
+	var had := Save.cash
+	Input.action_press("interact")
+	for i in 16:
+		hold.call()
+		await secs(0.25)
+	Input.action_release("interact")
+	check("$%d" % (Save.cash - had), Save.cash > had)
+	var clock := s.clock
+	await tap("ask2")
+	await secs(0.2)
+	check("time: %.0f -> %.0f s" % [clock, s.clock], s.clock > clock + 30.0)
+	if how == "storm":
+		await tap("shove")
+		await secs(1.0)
+		check("let go: they leave", p.grab.stage == "" and (not is_instance_valid(n) or n.led or n.state != Npc.S.DRIVE))
+		s.clock = 2.0
+		t = 0.0
+		while t < 14.0 and not main.session.police.officers().any(func(q: Npc) -> bool: return ro.inside(q.global_position) != ""):
+			await secs(0.25)
+			t += 0.25
+		check("they come in after %.0f s" % t, s.storm and t < 14.0)
+		return
+	await tap("ask1")
+	for i in 44:
+		hold.call()
+		await secs(0.25)
+	check("the road is clear: '%s', %d wanted" % [s.deal, Game.wanted], s.deal == "road" and Game.wanted == 0)
+	var door := Vector3(float(ro.r.door) + 0.57, 0.2, Rooms.FRONT + 2.2)
+	p.place(door, PI)
+	for i in 12:
+		hold.call()
+		await secs(0.25)
+		print("      ", p.global_position, " hp ", p.hp, " knock ", p.knock, " st ", p.grab.stage, " near ", main.session.crowd.npcs.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.dist_to_player() < 3.0).map(func(q: Npc) -> String: return "%s%d" % [q.role, q.state]))
+	check("out in front of all of them: hp %.0f, stage %s" % [p.hp, p.grab.stage], p.hp > 95.0 and p.grab.stage == "keep" and Game.wanted == 0)
+	await snap("siege_out")
+	p.cam.set_foot_shot(2)
+	await secs(0.4)
+	await snap("siege_out2")
+	await tap("shove")
+	await secs(3.0)
+	check("a head start: %.0f s, hp %.0f, arrest %.1f" % [s.wait, p.hp, p.arrest], p.grab.stage == "" and p.hp > 95.0 and p.arrest < 0.1 and Game.wanted == 0)
+	for i in 80:
+		await secs(0.25)
+	check("and then they remember: %d wanted" % Game.wanted, not is_instance_valid(Standoff.me) and Game.wanted > 0)
+
+
+## The same in the street, with somebody who only walked by.
+func h_street() -> void:
+	await roam_with({"own": true})
+	calm()
+	var spot := Vector3(-24.0, 0.15, 31.6)
+	p.place(spot, 0.0)
+	var n := passer(spot + Vector3(0, 0, -1.0), 0.0)
+	face(n.global_position)
+	await secs(0.3)
+	Input.action_press("interact")
+	var t := 0.0
+	while p.grab.stage != "tie" and t < 5.0:
+		await secs(0.1)
+		t += 0.1
+	Input.action_release("interact")
+	await secs(0.2)
+	Game.set_wanted(2)
+	for i in 2:
+		var c: Npc = main.session.crowd.spawn_at(Crowd.COP, "cop", spot + Vector3(-9.0 + i * 2.0, 0, 3.0))
+		c.state = Npc.S.PURSUE
+	p.cam.yaw = PI * 0.5
+	t = 0.0
+	while not is_instance_valid(Standoff.me) and t < 10.0:
+		p.grab.calm = 9.0
+		await secs(0.25)
+		t += 0.25
+	check("they stop and start talking after %.0f s" % t, is_instance_valid(Standoff.me))
+	for i in 16:
+		p.grab.calm = 9.0
+		await secs(0.25)
+	check("nobody hurt: hp %.0f" % p.hp, p.hp > 95.0 and is_instance_valid(Standoff.me.man))
+	p.cam.set_foot_shot(2)
+	await secs(0.3)
+	await snap("street")
+	await tap("ask1")
+	for i in 44:
+		p.grab.calm = 9.0
+		await secs(0.25)
+	check("the road", is_instance_valid(Standoff.me) and Standoff.me.deal == "road" and Game.wanted == 0)
+	await tap("shove")
+	await secs(1.0)
+	check("a head start", is_instance_valid(Standoff.me) and Standoff.me.wait > 15.0)

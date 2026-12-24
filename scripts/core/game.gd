@@ -88,7 +88,7 @@ func player_pos() -> Vector3:
 
 ## Shows a line and speaks it. Sal, and whoever is on the radio, come over the line unless they are there in person.
 func say(who: String, text: String, seconds := 3.6, there := false) -> void:
-	var long := Sfx.speak(who.to_upper(), text, who in ["SAL", "RADIO", "BUYER", "COSTA"] and not there)
+	var long := Sfx.speak(who.to_upper(), text, who in ["SAL", "RADIO", "BUYER", "COSTA", "NEGOTIATOR"] and not there)
 	subtitle.emit(who, text, maxf(seconds, long + 0.3) if text != "" else seconds)
 
 

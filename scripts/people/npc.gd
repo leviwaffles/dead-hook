@@ -465,6 +465,8 @@ func _pursue(dt: float) -> void:
 		_move(Vector3.ZERO, 0.0, dt)
 		human.play("idle")
 		return
+	if is_instance_valid(Standoff.me) and Standoff.me.holds(self, dt):
+		return
 	if Game.wanted == 0:
 		_calm()
 		return
@@ -514,6 +516,23 @@ func _gait(speed: float) -> void:
 		human.play("run_f" if f else "run", speed / 3.1)
 	else:
 		human.play("sprint", speed / 5.0)
+
+
+## A step along a way somebody else has laid out, through doors and up stairs, whatever is in between. True once they are there.
+func march(to_: Vector3, dt: float, speed: float) -> bool:
+	var to := (to_ - global_position) * Vector3(1, 0, 1)
+	_gait(speed)
+	var from := global_position + Vector3.UP * 0.8
+	var hit := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.5, 1, [get_rid()]))
+	if hit:
+		floor_y = hit.position.y
+	global_position.y = lerpf(global_position.y, floor_y, 1.0 - exp(-dt * 14.0))
+	if to.length() < speed * dt:
+		return true
+	global_position += to.normalized() * speed * dt
+	facing = lerp_angle(facing, atan2(-to.x, -to.z), 1.0 - exp(-dt * 9.0))
+	rotation.y = facing
+	return false
 
 
 func _turn_to(p: Vector3, dt: float) -> void:

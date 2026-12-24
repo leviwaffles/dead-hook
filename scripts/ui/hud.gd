@@ -159,6 +159,7 @@ func _draw() -> void:
 	_draw_prompt(p)
 	_draw_arms(p)
 	_draw_choices()
+	_draw_standoff()
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
 		Game.world.mission.waypoint = Vector3.INF
 	_draw_marker(p, Game.world.mission.waypoint, Style.COP_BLUE)
@@ -212,6 +213,48 @@ func _draw_choices() -> void:
 		draw_string_outline(f, at + Vector2(0, i * 34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, 6, Color(0, 0, 0, 0.6))
 		draw_string(f, at + Vector2(0, i * 34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, col)
 		i += 1
+
+
+## The police outside: how long they wait, and what can be asked for.
+func _draw_standoff() -> void:
+	if not is_instance_valid(Standoff.me):
+		return
+	var s := Standoff.me
+	var b := Style.font("BarlowCondBold")
+	var x := size.x * 0.5
+	if s.deal == "road":
+		var t := "The road is clear. %d s to let them go" % ceili(s.wait) if s.hostage() else "Head start: %d s" % ceili(s.wait)
+		draw_string_outline(b, Vector2(0, 152), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, 6, Color(0, 0, 0, 0.6))
+		draw_string(b, Vector2(0, 152), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Style.SODIUM)
+		return
+	if s.in_store() and is_instance_valid(s.man) and not s.storm:
+		var low := s.clock < 15.0
+		var t := "The police come in: %d s" % ceili(s.clock)
+		draw_string_outline(b, Vector2(0, 152), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, 6, Color(0, 0, 0, 0.6))
+		draw_string(b, Vector2(0, 152), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Style.BLOOD.lightened(0.35) if low else Style.PALE)
+		draw_rect(Rect2(x - 130, 166, 260, 5), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(x - 130, 166, 260.0 * clampf(s.clock / 60.0, 0.0, 1.0), 5), Style.BLOOD if low else Style.PALE)
+	if not s.hostage() or not is_instance_valid(s.man) or s.storm:
+		return
+	var rows := [["shove", "Let them walk out"]]
+	if s.deal == "ask":
+		rows.push_front(["", "He's asking for the road"])
+	else:
+		if s.given < Standoff.TIMES:
+			rows.push_front(["ask2", "Ask for time"])
+		rows.push_front(["ask1", "Ask for a clear road"])
+	var at := Vector2(size.x - 380.0, size.y * 0.5 - 40.0)
+	for r: Array in rows:
+		var key := Hints.key(r[0])
+		var gap := 0.0
+		if key != "":
+			gap = maxf(38.0, b.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, 24).x + 18.0)
+			draw_rect(Rect2(at.x, at.y - 25.0, gap, 34.0), Style.PALE)
+			draw_string(b, Vector2(at.x, at.y + 1.0), key, HORIZONTAL_ALIGNMENT_CENTER, gap, 24, Color(0.03, 0.03, 0.03))
+			gap += 14.0
+		draw_string_outline(b, Vector2(at.x + gap, at.y), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, 6, Color(0, 0, 0, 0.65))
+		draw_string(b, Vector2(at.x + gap, at.y), r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 26, Style.PALE)
+		at.y += 44.0
 
 
 ## What you just got into, and what it's good at.
