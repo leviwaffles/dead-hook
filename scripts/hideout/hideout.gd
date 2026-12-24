@@ -1,5 +1,5 @@
 class_name Hideout extends Node
-## The warehouse as something that belongs to the player: buying it, its doors, what can be used in it, and what is kept there.
+## The rest of the garage as something that belongs to the player: buying it, its doors, what can be used in it, and what is kept there.
 ## Everything lives in Save.house, one dictionary, so an old save simply starts without any of it.
 const PRICE := 5000
 const FIX := {                             # what can be paid for, one level after the other
@@ -19,13 +19,13 @@ const FIX := {                             # what can be paid for, one level aft
 	"bedroom": {"name": "Nick's room", "what": "a real bed", "cost": 350, "most": 2},
 	"kitchen": {"name": "Kitchen", "what": "counters, then a table", "cost": 350, "most": 2},
 	"lounge": {"name": "Lounge", "what": "a couch, then a television", "cost": 300, "most": 2},
-	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the street", "cost": 800, "most": 1},
+	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 }
 const PAINTS := [[Color(0.44, 0.45, 0.43), Color(0.50, 0.50, 0.45)], [Color(0.30, 0.42, 0.40), Color(0.52, 0.56, 0.48)], [Color(0.46, 0.36, 0.26), Color(0.60, 0.50, 0.36)], [Color(0.44, 0.44, 0.45), Color(0.56, 0.55, 0.53)]]
-const FRESH := {"own": false, "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "rope": 4, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
+const FRESH := {"own": false, "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
 	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0}
-const FRONT_LOT := Vector2(18.6, -1.4)     # where one stands to buy the place
-const BENCH := Vector2(3.4, 9.6)
+const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
+const BENCH := Vector2(-1.1, 8.3)
 const COOK := Vector2(15.3, 3.9)
 const PHONE := Vector2(9.0, 1.5)
 const DESK := Vector2(5.8, 7.7)
@@ -34,8 +34,8 @@ const PLAN := Vector2(1.1, 2.3)
 const COUNT := Vector2(13.1, 2.6)
 const BED := Vector2(25.3, 4.6)
 const CLOSET := Vector2(21.7, 1.3)
-const BOARD := Vector2(1.5, 12.7)
-const LIFT_UP := Vector2(24.0, 11.7)
+const BOARD := Vector2(1.4, 14.65)
+const LIFT_UP := Vector2(1.0, 19.0)
 static var lent := false                   # for one night of the story
 static var me: Hideout                     # the one running now
 var m: Mission
@@ -100,7 +100,8 @@ func _ready() -> void:
 	w.add_child(stuff)
 	stuff.all()
 	_look_of_it()
-	w.gate.swing(false)
+	w.gate.set_open(owned())
+	_move_goods()
 	for n: String in w.doors:
 		var d: WalkDoor = w.doors[n]
 		d.shut()
@@ -121,6 +122,7 @@ func _ready() -> void:
 		guests.bring_in()
 	w.platform.position.y = Warehouse.HIGH
 	lift_to = Warehouse.HIGH
+	w.shut_fence(fixed("lift") == 0)
 
 
 func _photo(level: int) -> void:
@@ -147,13 +149,12 @@ func _look_of_it() -> void:
 	for f in w.floors:
 		f.set_shader_parameter("expose", 0.5 if fixed("roof") == 0 else 0.0)
 	w.blind(owned() and fixed("lights") > 0)
+	w.owned_look(owned())
 
 
 func _why_shut(n: String) -> String:
 	if not owned():
-		return "Locked. The sign says it's for sale" if n == "front" and m.roaming() else "-" if n != "front" else "Locked"
-	if n == "front" and Game.wanted > 0 and not Warehouse.inside(Game.player_pos()):
-		return "Not with the police behind you"
+		return "-"
 	if n.begins_with("cell"):
 		var i := int(n.trim_prefix("cell"))
 		if i >= rooms():
@@ -172,7 +173,7 @@ func _physics_process(dt: float) -> void:
 	if tick > 0.0:
 		return
 	tick = 0.2
-	_gate()
+	w.gate.swing(owned()) # part of the garage once it is bought
 	var at := Game.player_pos()
 	near = at.distance_to(Warehouse.at(14, 13)) < 70.0
 	if Game.stats.time > 45.0:
@@ -191,37 +192,18 @@ func _floors() -> void:
 	var at := cam.global_position
 	var within := Warehouse.inside(at)
 	var up := Warehouse.upstairs(at)
-	var flat := Vector2(at.x, at.z)
-	var by_door := w.gate.amount > 0.0 or (w.doors.front as WalkDoor).amount > 0.0
-	var ground := (within and not up) or (by_door and flat.distance_to(Vector2(Warehouse.X0 + 18, Warehouse.FRONT)) < 60.0)
 	var uv := Warehouse.uv(at)
-	if up: # down the stairs, down the shaft, and through the hole beside the office
-		ground = ground or (uv.y < 11.9 and uv.x < 14.5) or uv.x > 20.0
-	var upper := up or (within and (uv.x < 14.0 or uv.x > 22.0)) or (Warehouse.on_roof(at) and uv.x > 20.0)
+	var hall := owned() and Garage.inside(at)
+	var ground := (within and not up) or (hall and w.gate.amount > 0.0)
+	if up: # down the stairs and down the shaft
+		ground = uv.x < 4.5 or uv.distance_to(Vector2(1.1, 9.0)) < 9.0
+	# from downstairs: up the stairs, up the shaft, and through the hole under the office
+	var climbs := within and (at.y > 2.4 or (w.doors.stair as WalkDoor).amount > 0.0 or w.platform.position.y < Warehouse.HIGH)
+	var upper := up or climbs or (hall and uv.distance_to(Warehouse.VOID.get_center()) < 12.0) or (Warehouse.on_roof(at) and uv.x > 20.0)
 	w.show_floors(ground, upper, true)
 	stuff.show_floors(ground, upper)
 	if guests:
 		guests.show_floors(ground, upper)
-
-
-## The big door: up when the player drives or walks up to it, down behind them, never on anything.
-func _gate() -> void:
-	var d := w.gate
-	var p := Game.world.player
-	var at := p.where()
-	var c := d.global_position
-	var off := Vector2(at.x - c.x, at.z - c.z)
-	var within := Warehouse.inside(at) and not Warehouse.upstairs(at)
-	var want := owned() and p.car != null and off.length() < (13.0 if within else 15.0) and absf(off.x) < 9.0 and (within or Game.wanted == 0)
-	if owned() and p.car == null and within and d.open and off.length() < 4.0:
-		want = true
-	if d.open and not want:
-		for v: Variant in Game.world.traffic.cars:
-			if is_instance_valid(v) and absf(v.global_position.x - c.x) < 4.0 and absf(v.global_position.z - c.z) < v.d.length * 0.5 + 1.0:
-				return
-		if absf(off.x) < 3.0 and absf(off.y) < 1.4:
-			return
-	d.swing(want)
 
 
 func _elevator(dt: float) -> void:
@@ -229,23 +211,33 @@ func _elevator(dt: float) -> void:
 	if y == lift_to:
 		return
 	w.platform.position.y = move_toward(y, lift_to, dt * 1.1)
+	w.shut_fence(w.platform.position.y < Warehouse.HIGH - 0.02)
 	var by := w.platform.position.y - y
 	for n: Node3D in [Game.world.player] + guests.on_lift():
 		var q := Warehouse.uv(n.global_position)
 		if Warehouse.LIFT.has_point(q) and absf(n.global_position.y - y) < 0.7:
 			n.global_position.y += by
 	if w.platform.position.y == lift_to:
-		Sfx.at("clank", Warehouse.at(26, 11.7, lift_to), -6.0, 0.6)
+		Sfx.at("clank", Warehouse.at(-1.8, 19.0, lift_to), -6.0, 0.6)
 
 
 func call_lift() -> void:
 	lift_to = Warehouse.LOW if lift_to > Warehouse.LOW + 0.1 else Warehouse.HIGH
-	Sfx.at("winch", Warehouse.at(26, 11.7, w.platform.position.y), -3.0, 0.7)
+	Sfx.at("winch", Warehouse.at(-1.8, 19.0, w.platform.position.y), -3.0, 0.7)
 
 
 # ---------------------------------------------------------------- goods
 
-## Whatever is left on the ground floor stays there: what lies where is written down, and put back the next time.
+## What was kept across the street, before that became part of the garage, goes on and in front of the shelves here.
+func _move_goods() -> void:
+	var n := 0
+	for e: Dictionary in Save.house.get("goods", []):
+		if (e.at as Vector3).z < -49.0:
+			e.at = Warehouse.at(0.6 - 0.75 * (n % 3), 13.0 + 0.8 * (n / 3 % 9), Warehouse.LOW + 0.02 + 0.6 * (n / 27))
+			n += 1
+
+
+## Whatever is left on the new ground floor stays there: what lies where is written down, and put back the next time.
 func _goods() -> void:
 	if not m.roaming():
 		return
@@ -295,7 +287,11 @@ func run(p: Player, dt: float) -> bool:
 		return false
 	if not data().own and m.roaming():
 		return _for_sale(p)
-	if not owned() or not Warehouse.inside(at):
+	if not owned():
+		return false
+	if _ladder(p):
+		return true
+	if not Warehouse.inside(at):
 		return false
 	if guests.run(p, dt):
 		return true
@@ -328,15 +324,36 @@ func run(p: Player, dt: float) -> bool:
 	return true
 
 
+## The way out over the roof, and back in.
+func _ladder(p: Player) -> bool:
+	if p.haul.who or p.haul.thing:
+		return false
+	var top := Warehouse.at(Warehouse.LADDER, 1.0, Warehouse.ROOF + 0.05)
+	var foot := Warehouse.at(Warehouse.LADDER, -1.0, 0.05)
+	var up := p.global_position.distance_to(foot) < 1.3
+	if not up and p.global_position.distance_to(top) > 1.4:
+		return false
+	if up and Game.wanted > 0:
+		return false
+	p.prompt = "Climb up to the roof" if up else "Climb down to the yard"
+	p.prompt_action = "interact"
+	if Input.is_action_just_pressed("interact"):
+		for i in 4:
+			Sfx.at("clank", foot + Vector3.UP * 2.0, -14.0, 1.5 + 0.1 * (i % 2), 5.0, i * 0.16)
+		p.velocity = Vector3.ZERO
+		p.place(top if up else foot, PI if up else 0.0)
+	return true
+
+
 func _for_sale(p: Player) -> bool:
-	var q := Warehouse.at(FRONT_LOT.x + 1.0, FRONT_LOT.y, 0.0)
-	if Vector2(p.global_position.x - q.x, p.global_position.z - q.z).length() > 3.2 or p.haul.who or p.haul.thing:
+	var q := Warehouse.at(FRONT_LOT.x, FRONT_LOT.y, 0.0)
+	if Vector2(p.global_position.x - q.x, p.global_position.z - q.z).length() > 2.8 or p.global_position.y > 2.0 or p.haul.who or p.haul.thing:
 		return false
 	if Save.cash < PRICE:
-		p.prompt = "For sale. $%s for the warehouse" % Style.money(PRICE)
+		p.prompt = "For sale. $%s for the rest of the building" % Style.money(PRICE)
 		p.prompt_action = ""
 		return true
-	p.prompt = "Buy the warehouse for $%s" % Style.money(PRICE)
+	p.prompt = "Buy the rest of the building for $%s" % Style.money(PRICE)
 	p.prompt_action = "interact"
 	if Input.is_action_just_pressed("interact"):
 		buy()
@@ -350,16 +367,16 @@ func buy() -> void:
 	Save.earn(-PRICE)
 	Sfx.ui("ui", -6.0, 1.3)
 	_look_of_it()
-	Game.notice.emit("It leaks, it's dark, and it's yours. The door opens now")
+	Game.notice.emit("It leaks, it's dark, and it's yours. Six more spaces, and a whole upstairs")
 
 
 func _things() -> Array[Dictionary]:
 	var out: Array[Dictionary] = [
-		{"at": BENCH, "up": false, "r": 1.7, "words": func() -> String: return "Fix up the warehouse" if m.roaming() else "", "act": fix_page},
-		{"at": Vector2(24.0, 11.7), "up": false, "words": _lift_text.bind(false), "act": call_lift},
+		{"at": BENCH, "up": false, "r": 1.7, "words": func() -> String: return "Fix up the place" if m.roaming() else "", "act": fix_page},
+		{"at": Vector2(-1.8, 16.6), "up": false, "words": _lift_text.bind(false), "act": call_lift},
 		{"at": LIFT_UP, "up": true, "words": _lift_text.bind(true), "act": call_lift},
-		{"at": Vector2(26.1, 11.7), "up": true, "r": 1.4, "words": _lift_text.bind(true), "act": call_lift},
-		{"at": Vector2(26.1, 11.7), "up": false, "r": 1.4, "words": _lift_text.bind(false), "act": call_lift},
+		{"at": Vector2(-1.8, 19.0), "up": true, "r": 1.4, "words": _lift_text.bind(true), "act": call_lift},
+		{"at": Vector2(-1.8, 19.0), "up": false, "r": 1.4, "words": _lift_text.bind(false), "act": call_lift},
 		{"at": BOARD, "up": true, "r": 1.6, "words": func() -> String: return "Read the board", "act": board_page},
 		{"at": PLAN, "up": true, "r": 1.8, "words": func() -> String: return "Planning wall", "act": plan_page},
 		{"at": PHONE, "up": true, "words": func() -> String: return "Use the phone" if m.roaming() else "", "act": phone_page},
@@ -414,7 +431,7 @@ func fix_page() -> void:
 		rows.append(["%s: %s. $%s" % [name_, f.what, Style.money(c)], (func() -> void:
 			improve(q)
 			fix_page()) if Save.cash >= c else null])
-	page("The warehouse", "$%s in your pocket" % Style.money(Save.cash), rows)
+	page("The rest of the garage", "$%s in your pocket" % Style.money(Save.cash), rows)
 
 
 func improve(q: String) -> bool:
@@ -428,7 +445,9 @@ func improve(q: String) -> bool:
 		"roof": stuff.put("leaks")
 		"rooms": stuff.put("cells"); stuff.put("board")
 		"cots": stuff.put("cells")
-		"lift": stuff.put("cart")
+		"lift":
+			stuff.put("cart")
+			w.shut_fence(false)
 		"coffee": stuff.put("kitchen")
 		"paint", "walls": pass
 		"armory": stuff.put(q); Arms.show_rack()

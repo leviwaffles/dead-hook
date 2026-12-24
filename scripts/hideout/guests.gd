@@ -99,7 +99,7 @@ static func seat_of(g: Dictionary) -> Vector3:
 	if r >= CART:
 		var i := r - CART
 		var y := Hideout.me.w.platform.position.y if Hideout.me else Warehouse.HIGH
-		return Warehouse.at(25.6 + 0.7 * (i % 2), 11.2 + 0.95 * (i / 2), y + 0.28)
+		return Warehouse.at(-2.15 + 0.7 * (i % 2), 18.5 + 0.95 * (i / 2), y + 0.28)
 	if r >= FLOOR:
 		var c: Vector2 = Furnish.SPARE[clampi(r - FLOOR, 0, Furnish.SPARE.size() - 1)]
 		return Warehouse.at(c.x, c.y, Warehouse.LOW)
@@ -130,7 +130,7 @@ func _settle(n: Npc, g: Dictionary) -> void:
 	live[int(g.id)] = n
 	ways[int(g.id)] = {"do": "", "t": 0.0, "to": n.global_position}
 	if int(g.room) >= CHAIR:
-		_sit(n, PI if int(g.room) == CHAIR else PI)
+		_sit(n, 0.0)
 
 
 ## In a chair, hands behind the back of it.
@@ -202,7 +202,7 @@ static func let_go(g: Dictionary, at: Vector3) -> void:
 	var d := Hideout.data()
 	list().erase(g)
 	d.out.erase(g)
-	var far := Vector2(at.x - Warehouse.X0 - 14.0, at.z - Warehouse.FRONT + 13.0).length() > 380.0
+	var far := at.distance_to(Warehouse.at(14, 13)) > 380.0
 	var quiet_ := 0.20 + (0.35 if far else 0.0) + float(g.mood) * 0.35 + (0.15 if float(g.fed) > 0.5 else -0.15) - (0.35 if g.kind in ["undercover", "costa"] else 0.0)
 	Regulars.back(g, quiet_ > 0.5)
 	if randf() < quiet_:
@@ -212,7 +212,7 @@ static func let_go(g: Dictionary, at: Vector3) -> void:
 		Save.known = minf(1.0, Save.known + 0.10)
 		if int(g.nights) > 0 or bool(g.get("inside", false)):
 			d.trouble = minf(1.0, float(d.trouble) + (0.06 if far else 0.16))
-		Game.notice.emit("%s will describe you: %s%s" % [Folks.first(g), Closet.OUTFITS[g.wear].seen, ", and the warehouse" if not far else ""])
+		Game.notice.emit("%s will describe you: %s%s" % [Folks.first(g), Closet.OUTFITS[g.wear].seen, ", and the garage" if not far else ""])
 	Game.stats.freed = int(Game.stats.get("freed", 0)) + 1
 	Save.keep()
 
@@ -429,13 +429,12 @@ func _next(g: Dictionary, n: Npc, w: Dictionary, r: Rect2) -> void:
 			var q := Warehouse.cell(room)
 			var v := q.end.y - 1.10 if room < 5 else q.position.y + 1.05
 			n.global_position = Warehouse.at(q.position.x + 0.52, v, Warehouse.HIGH)
-			n.rotation.y = 0.0
+			n.rotation.y = PI
 			n.human.lie(n, Limp.build(n.human.sk, Limp.sided(n.human.sk, Limp.flat(Vector3(0, 0.24 if Hideout.fixed("cots") == 0 else 0.57, 0.02), room % 3, false))))
 		"knock":
 			w.t = randf_range(3.0, 6.0)
 			n.global_position = Warehouse.at(c.x + 0.1, c.y - float(door[1]) * 0.55, Warehouse.HIGH)
-			n.facing = 0.0 if room >= 5 else PI
-			n.facing += PI if room >= 5 else 0.0
+			n.facing = 0.0
 			n.rotation.y = n.facing
 			n.human.play("angry")
 			_speak(g, n, true)
@@ -515,19 +514,19 @@ func _visitors(dt: float) -> void:
 	if visit_cd > 0.0 or list().is_empty() or not h.m.roaming() or Game.wanted > 0:
 		return
 	visit_cd = randf_range(170.0, 300.0)
-	if Game.player_pos().distance_to(Warehouse.at(18, 0)) > 70.0:
+	if Game.player_pos().distance_to(Garage.DOOR) > 70.0:
 		return
 	asking = list().pick_random()
-	visitor = Game.world.crowd.spawn_at(Crowd.LOOKS.pick_random(), "mate", Warehouse.at(Warehouse.SIDE + 1.6, -1.6, 0.15))
+	visitor = Game.world.crowd.spawn_at(Crowd.LOOKS.pick_random(), "mate", Vector3(Garage.SIDE + 1.1, 0.05, -5.6))
 	visitor.keep = true
 	visitor.state = Npc.S.WAIT
 	visitor.timer = 1e9
 	visitor.set_meta("t", 45.0)
 	visitor.facing = PI
 	visitor.rotation.y = PI
-	Sfx.at("block_1", Warehouse.at(Warehouse.SIDE, 0, 1.4), 0.0, 0.7, 9.0)
+	Sfx.at("block_1", Vector3(Garage.SIDE, 1.4, -3.9), 0.0, 0.7, 9.0)
 	Game.shout(visitor, (Folks.ALL.asking.pick_random() as String) % Folks.first(asking), 3.4)
-	Game.notice.emit("Somebody is knocking at the front door")
+	Game.notice.emit("Somebody is knocking at the garage door")
 
 
 func _send_off() -> void:
@@ -548,7 +547,7 @@ func _police(dt: float) -> void:
 		warned = false
 	elif t >= WARNING and not warned:
 		warned = true
-		Game.notice.emit("They are watching the warehouse. Let some people go, or the police will come in")
+		Game.notice.emit("They are watching the garage. Let some people go, or the police will come in")
 	if list().is_empty() or not h.m.roaming():
 		return
 	patrol_cd -= dt
@@ -558,7 +557,7 @@ func _police(dt: float) -> void:
 		if u:
 			(u.ai as PoliceDriver).curious = 24.0
 			u.police_lights = false
-			Game.notice.emit("A patrol car is passing the warehouse, slowly")
+			Game.notice.emit("A patrol car is passing the yard, slowly")
 	if t >= 1.0:
 		start_raid()
 
@@ -567,13 +566,13 @@ func _police(dt: float) -> void:
 func start_raid() -> void:
 	raid = 0.001
 	squad.clear()
-	if not Warehouse.inside(Game.player_pos()):
-		Game.notice.emit("The police went through the warehouse. The rooms are empty" if Game.player_pos().distance_to(Warehouse.at(14, 13)) > 90.0 else "The police are going into the warehouse")
+	if not (Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos())):
+		Game.notice.emit("The police went through the garage. The rooms are empty" if Game.player_pos().distance_to(Warehouse.at(14, 13)) > 90.0 else "The police are going into the garage")
 	else:
-		Game.say("RADIO", "Units at the old cold storage on Mercer. Going in.", 3.4)
-		Game.notice.emit("A raid. They are at the front door. Get out over the roof")
+		Game.say("RADIO", "Units at the tow yard on Mercer. Going in.", 3.4)
+		Game.notice.emit("A raid. They are at the yard door. Get out over the roof")
 	for i in 3:
-		Sfx.at("siren_wail", Warehouse.at(16, -9, 1), -2.0, 0.95, 18.0, i * 1.7)
+		Sfx.at("siren_wail", Vector3(18, 1, -27), -2.0, 0.95, 18.0, i * 1.7)
 
 
 func _raid(dt: float) -> void:
@@ -581,19 +580,19 @@ func _raid(dt: float) -> void:
 	raid += dt
 	var in_ := 16.0 + 11.0 * Hideout.fixed("locks")
 	if int(before / 1.6) != int(raid / 1.6) and raid < in_:
-		Sfx.at("crash_%d" % (randi() % 4), Warehouse.at(Warehouse.SIDE, 0, 1.2), -7.0, 0.6, 8.0)
+		Sfx.at("crash_%d" % (randi() % 4), Vector3(Garage.SIDE, 1.2, -3.9), -7.0, 0.6, 8.0)
 	if before < in_ and raid >= in_:
-		(h.w.doors.front as WalkDoor).swing(-1.0)
-		(h.w.doors.front as WalkDoor).held = true
+		Game.world.city.side_door.swing(1.0)
+		Game.world.city.side_door.held = true
 		if h.near:
 			for i in 4:
-				var n := Game.world.crowd.spawn_at(Crowd.COP, "cop", Warehouse.at(Warehouse.SIDE + (i % 2) * 0.6 - 0.3, 0.9 + i * 0.7, Warehouse.LOW + 0.05))
+				var n := Game.world.crowd.spawn_at(Crowd.COP, "cop", Vector3(Garage.SIDE + (i % 2) * 0.6 - 0.3, 0.08, -2.9 + i * 0.7))
 				n.keep = true
-				n.set_meta("way", [Vector3(20.3, 3.0, 0), Vector3(3.0, 2.4, 0), Vector3(1.1, 3.4, 0), Vector3(1.1, 12.3, 1), Vector3(9.0, 11.8, 1), Vector3(13.7, 10.0, 1), Vector3(13.7, 3.0, 1)])
+				n.set_meta("way", [Vector3(12.0, 2.9, 0), Vector3(3.4, 2.65, 0), Vector3(1.1, 2.9, 0), Vector3(1.1, 4.4, 0), Vector3(1.1, 12.7, 1), Vector3(9.0, 11.8, 1), Vector3(13.7, 10.0, 1), Vector3(13.7, 3.0, 1)])
 				n.state = Npc.S.WALK
 				n.pace = 3.6
 				squad.append(n)
-			if Warehouse.inside(Game.player_pos()):
+			if Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos()):
 				Game.set_wanted(maxi(2, Game.wanted))
 	for n: Variant in squad:
 		if is_instance_valid(n) and n.state in [Npc.S.WALK, Npc.S.WAIT]:
@@ -606,7 +605,7 @@ func _raid(dt: float) -> void:
 			if is_instance_valid(n):
 				n.keep = false
 		squad.clear()
-		(h.w.doors.front as WalkDoor).shut()
+		Game.world.city.side_door.shut()
 
 
 ## Up the stairs, one after the other; whoever sees the player goes for them.

@@ -176,6 +176,15 @@ func _garage_page() -> void:
 	var outer := box
 	box = _scroll(outer, 720)
 	box.add_child(Style.label("Tow truck and workshop", 32, "BarlowCondBold", Style.SODIUM))
+	var house := Game.world.mission.house
+	if Game.world.mission.roaming() and not Hideout.data().own:
+		var offer := "The rest of the building: six more spaces, shelves for goods, and the whole upstairs. $%s" % Style.money(Hideout.PRICE)
+		if Save.cash < Hideout.PRICE:
+			box.add_child(Style.label(offer, 30, "BarlowCond", Style.DIM))
+		else:
+			box.add_child(Style.button(offer, func() -> void:
+				house.buy()
+				_garage_page(), 30))
 	for k: String in Garage.UPGRADES:
 		var u: Dictionary = Garage.UPGRADES[k]
 		var n := Garage.level(k)
@@ -214,7 +223,7 @@ func _garage_page() -> void:
 	_focus(outer)
 
 
-## A plain list of things to do or read, for everything in the warehouse, the shops and the people. A row without an action is only text.
+## A plain list of things to do or read, for everything upstairs, the shops and the people. A row without an action is only text.
 func list_page(d: Dictionary) -> void:
 	if Game.mode != Game.Mode.PAUSE:
 		Game.set_mode(Game.Mode.PAUSE)

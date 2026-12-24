@@ -33,7 +33,7 @@ func begin(night: int) -> void:
 	goods_specs = Nights.goods(night)
 	Garage.lent = night > 0 and Nights.LIST[night - 1].get("lend", false)
 	Hideout.lent = night > 0 and Nights.LIST[night - 1].get("house", false)
-	Hideout.loan = {"fix": {"lights": 2, "roof": 1, "shake": 1}, "rope": 0} if Hideout.lent else {}
+	Hideout.loan = {"fix": {"lights": 2, "roof": 1, "shake": 1}} if Hideout.lent else {}
 	for c: Array in Nights.checks(night):
 		Game.world.police.place_check(Police.street_spot(City.cell_pos(Vector2i(c[0], c[1])) + Vector3(0, 0, 0) + (c[2] as Vector3), absf((c[3] as Vector3).x) > 0.5), c[3], (c[4] as Dictionary).merged({"fixed": true}) if c.size() > 4 else {"fixed": true})
 	Game.world.player.haul.spilled.connect(_spilled)

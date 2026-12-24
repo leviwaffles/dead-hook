@@ -34,7 +34,7 @@ var chat_t := 0.0
 var last_checkpoint := 0
 var jobs: Jobs               # Free Roam only
 var garage: Garage
-var house: Hideout           # the warehouse across the street
+var house: Hideout           # the rest of the garage: the rooms upstairs and everybody in them
 var events: Events           # Free Roam only
 var word: Word               # who has it in for you
 var tasks: Tasks             # the steps with trunks, seats, plates and passengers

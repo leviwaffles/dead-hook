@@ -12,7 +12,7 @@ DROP = float(re.search(r'return 1\.0 - ([\d.]+) \* heat', crimes)[1])
 REST = float(re.search(r'\trest = ([\d.]+)', crimes)[1])
 COST = {k: [int(x) for x in v.split(',')] for k, v in re.findall(r'"(\w+)": \{"name": "[^"]*", "what": "[^"]*", "cost": \[([^\]]*)\]', garage)}
 CARS = sorted(int(p) for p in re.findall(r'"pay": (\d+)', specs) if 0 < int(p) < 3500)
-# the warehouse: what it costs, and what one person brings from the street to the last handshake
+# the rest of the garage: what it costs, and what one person brings from the street to the last handshake
 hide, folks, tips, armsf = (text(f'scripts/hideout/{q}.gd') for q in ('hideout', 'folks', 'tips', 'arms'))
 HOUSE = int(re.search(r'const PRICE := (\d+)', hide)[1])
 FIX = {k: (int(c), int(m)) for k, c, m in re.findall(r'"(\w+)": \{"name": "[^"]*", "what": "[^"]*", "cost": (\d+), "most": (\d+)\}', hide)}
@@ -55,7 +55,7 @@ if __name__ == '__main__':
         low = min(play(truck, random.Random(i), luck) for i in range(300)); bad |= low < 120
         print(f'{name:18} twelve upgrades {a / 60:.1f} h (quickest {low / 60:.1f} h), everything {b / 60:.1f} h')
     home = statistics.mean(play(HOUSE, random.Random(i), 0.8) for i in range(300))
-    print(f'the warehouse ${HOUSE} after {home:.0f} minutes; fixing all of it ${FIXALL}, every weapon ${sum(ARMS)}')
+    print(f'the rest of the garage ${HOUSE} after {home:.0f} minutes; fixing all of it ${FIXALL}, every weapon ${sum(ARMS)}')
     rate = {k: 60 / MINUTES[k] * (statistics.mean(CARS[-22:]) * ALLEY * (1.25 if k == 'cars' else 1.6) if k in ('cars', 'chop') else PEOPLE + TOLD + PAYOFF if k == 'shakedown' else PAYS[k] * (2.4 if k == 'scam' else 1.0)) for k in MINUTES}
     for k, v in sorted(rate.items(), key=lambda q: -q[1]): print(f'  {k:12} ${v:5.0f} an hour while nobody is wise to it')
     print(f'  one person: ${PEOPLE:.0f} on them, ${TOLD:.0f} in what they know, ${PAYOFF:.0f} to have them back')

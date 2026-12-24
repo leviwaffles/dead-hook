@@ -8,7 +8,8 @@ const BENCH := Vector3(12.6, 0.0, -2.2)
 const YARD := [Rect2(4.4, -29.6, 25.2, 25.2), Rect2(29.0, -13.8, 10.6, 9.4)]
 const YARD_ROOM := 14
 const SPACES := 16
-const ROOM := SPACES + Warehouse.BAYS     # the ones across the street included
+const PASS := Rect2(39.5, -3.47, 0.62, 4.24)      # the way through to the part that can be bought
+const ROOM := SPACES + Warehouse.BAYS     # the ones in that part included
 const BACK := 10                          # spaces along the back wall; three more stand against each side wall
 const SIDE_Z := 1.0                       # where the side rows begin
 const UPGRADES := {
@@ -30,7 +31,11 @@ func _ready() -> void:
 		e.out = false
 		if e.has("at") and not e.has("hall") and e.at.z > 5.0: # kept before the back wall was moved
 			e.at.z += 10.4
-		e.hall = 2
+		if e.has("at") and int(e.get("hall", 0)) < 3 and Rect2(0.6, -76.0, 28.0, 26.0).has_point(Vector2(e.at.x, e.at.z)): # kept across the street, before that became part of the garage
+			var k := SPACES + clampi(int((e.at.x - 4.15) / 3.5), 0, Warehouse.BAYS - 1)
+			e.at = bay(k)
+			e.yaw = bay_yaw(k)
+		e.hall = 3
 		if not e.has("at") or e.at in used:
 			for i in spaces():
 				if not Save.garage.any(func(o: Dictionary) -> bool: return o != e and o.has("at") and bay_of(o.at) == i):
@@ -60,7 +65,7 @@ static func bay(i: int) -> Vector3:
 
 ## The way a car faces to drive straight out of a space.
 static func bay_yaw(i: int) -> float:
-	return PI if i >= SPACES else 0.0 if i < BACK else (-PI * 0.5 if i < BACK + 3 else PI * 0.5)
+	return 0.0 if i < BACK else (-PI * 0.5 if i < BACK + 3 else PI * 0.5)
 
 
 ## Which space a place lies in, or -1.
@@ -82,7 +87,7 @@ static func inside(at: Vector3) -> bool:
 	return HALL.has_point(Vector2(at.x, at.z)) and at.y < 3.5
 
 
-## On the floor of the warehouse, once that is the player's.
+## On the floor of the new part, once that is the player's.
 static func over_there(at: Vector3) -> bool:
 	return Hideout.owned() and Warehouse.inside(at) and not Warehouse.upstairs(at)
 
@@ -460,8 +465,8 @@ static func _write(e: Dictionary, v: Vehicle) -> void:
 	e.opts = v.opts.duplicate()
 	e.opts.age = v.visual.body.get_instance_shader_parameter("age")
 	e.hp = v.hp
-	e.hall = 2
-	e.at = Vector3(v.global_position.x, Warehouse.LOW if over_there(v.global_position) else 0.0, v.global_position.z)
+	e.hall = 3
+	e.at = Vector3(v.global_position.x, 0.0, v.global_position.z)
 	e.yaw = v.global_rotation.y
 
 

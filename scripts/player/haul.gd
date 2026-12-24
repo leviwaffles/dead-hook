@@ -79,7 +79,7 @@ func run(dt: float) -> bool:
 		return true
 	var cover: bool = bed and Tarp.wanted(at.node)
 	if n:
-		var knot: bool = not n.tied and Grab.allowed() and Grab.rope() > 0
+		var knot: bool = not n.tied and Grab.allowed()
 		p.prompt = "Pick up" + (". Hold to tie" if knot else "")
 		shuts = (n.tied or cover) and not deal
 		if cover:

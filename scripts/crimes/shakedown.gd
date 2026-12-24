@@ -40,7 +40,7 @@ func start() -> void:
 	me.locked_input = true
 	was_view = me.cam.foot_shot
 	me.cam.set_foot_shot(1)
-	me.place(Warehouse.at(Furnish.CHAIR.x + 0.05, Furnish.CHAIR.y - 1.32, Warehouse.HIGH), PI + PI)
+	me.place(Warehouse.at(Furnish.CHAIR.x + 0.05, Furnish.CHAIR.y - 1.32, Warehouse.HIGH), PI)
 	me.cam.pitch = -0.16
 	g.inside = true
 	if int(g.tired) > 0 or float(g.fed) < 0.2:
@@ -73,7 +73,13 @@ func _ready_him() -> void:
 	o.tip = {"sort": "secret", "text": o.text}
 	home = Vector3.INF
 	go("walk")
-	goal("Go upstairs. He's on the chair", Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y - 1.3, Warehouse.HIGH))
+	_show_way()
+
+
+## First the stairs at the back of the garage, then the chair.
+func _show_way() -> void:
+	var up := Warehouse.upstairs(p().global_position)
+	goal("He's on the chair" if up else "Go upstairs. The stairs are through the back of the garage", Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y - 1.3, Warehouse.HIGH) if up else Warehouse.at(1.1, 4.2))
 
 
 ## How far past the nerve they are.
@@ -85,6 +91,7 @@ func over_nerve() -> float:
 func work(dt: float) -> void:
 	var me := p()
 	if stage == "walk":
+		_show_way()
 		var at := Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y, Warehouse.HIGH)
 		if me.car == null and me.can_act() and me.global_position.distance_to(at) < 2.8:
 			prompted = true

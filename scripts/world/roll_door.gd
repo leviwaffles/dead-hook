@@ -38,12 +38,26 @@ func swing(on: bool) -> void:
 	Sfx.at("winch", global_position + Vector3.UP * 2.0, -5.0, 1.15)
 
 
+## Up or down at once, without a sound.
+func set_open(on: bool) -> void:
+	open = on
+	amount = 1.0 if on else 0.0
+	_show()
+	block.disabled = on
+
+
+func _show() -> void: # it winds up under the lintel, so nothing of it is seen on the floor above
+	var up := smoothstep(0.0, 1.0, amount) * .985
+	leaf.position.y = high * up
+	leaf.scale.y = 1.0 - up
+
+
 func _physics_process(dt: float) -> void:
 	var goal := 1.0 if open else 0.0
 	if amount == goal:
 		return
 	amount = move_toward(amount, goal, dt / TIME)
-	leaf.position.y = high * smoothstep(0.0, 1.0, amount) * .985
+	_show()
 	block.disabled = amount > .82
 	if amount == goal:
 		Sfx.at("clank", global_position, -8.0, .5)

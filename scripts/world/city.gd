@@ -156,7 +156,7 @@ func _inner() -> void:
 	_b(4, 14, 16, 30, 5, [S, N, N, A], {0: {"type": "deli", "sign": "ORLO'S DELI GROCERY", "style": "box", "color": Color(.92, .90, .78), "awning": true, "light": Color(.86, .96, 1.), "energy": 6.}}); _b(16, 14, 26, 30, 6, [S, N, N, N], {0: {"type": "shutter"}}); _b(26, 14, 36, 30, 5, [S, N, N, N], {0: {"type": "bar", "glass": [.45, 9.55], "door": .65, "sign": "THE ROOKERY", "color": Color(1, .10, .32), "font": "Monoton", "light": Color(1, .45, .22), "energy": 3., "wall": Color(.4, .25, .18)}}); _b(36, 14, 46, 30, 6, [S, N, N, N], {0: {"type": "shutter"}}); _b(46, 14, 56, 30, 5, [S, N, S, N], {0: {"type": "laundry", "glass": [.45, 9.55], "door": .65, "sign": "SUDS-O-MAT 24 HR", "color": Color(.25, 1, .75), "light": Color(.8, .95, 1.), "energy": 6.}, 2: {"type": "shutter"}})
 	_b(-56, -30, -44, -14, 5, [N, S, N, S]); _b(-44, -30, -32, -14, 6, [N, S, N, N], {1: {"type": "laundry", "sign": "CHECKS CASHED", "style": "box", "color": Color(.95, .85, .2), "flicker": true, "energy": 3.}}); _b(-32, -30, -20, -14, 4, [N, S, N, N]); _b(-20, -30, -4, -14, 5, [N, S, A, N]); _b(30, -30, 42, -14, 5, [N, S, N, A]); _b(42, -30, 56, -14, 6, [N, S, S, N], {1: {"type": "deli", "sign": "NIGHT OWL NEWS", "color": Color(1, .6, .1), "light": Color(1, .88, .7)}})
 	_b(-56, -14, -40, 0, 5, [N, N, N, S]); _b(-56, 0, -40, 14, 4, [N, N, N, S], {3: {"type": "shutter"}}); _b(40, -14, 56, 0, 4, [N, N, S, N]); _b(40, 0, 56, 14, 5, [N, N, S, N], {2: {"type": "stoop"}})
-	_b(-40, -14, -4, 14, 3, [N, N, A, N]); _b(4, -4, 40, 14, 3, [N, A, N, A], {"gate": [40. - Garage.DOOR.x - 2.1, 40. - Garage.DOOR.x + 2.1, 2.95, 40. - Garage.SIDE - .6, 40. - Garage.SIDE + .6, 2.2]})
+	_b(-40, -14, -4, 14, 3, [N, N, A, N]); _b(4, -4, 40, 14, 1, [N, A, N, A], {"loft": true, "gate": [40. - Garage.DOOR.x - 2.1, 40. - Garage.DOOR.x + 2.1, 2.95, 40. - Garage.SIDE - .6, 40. - Garage.SIDE + .6, 2.2]})
 	# vertical hotel sign and the chop-shop door in the alley
 	_blade(Vector3(-24.4, 9.5, 30.1), "HOTEL", Color(1, .18, .10)); spots.chop = Vector3(-2.4, 0, 2.); var gm := Mat.surf("shutterRust", 1.8, Color(.40, .36, .33), {"metal": .4, "grime": 1.}); late.box(gm, Vector3(-4, 0, -.2), Vector3(.10, 3.2, 4.4), Color.WHITE, 1); var fr := Mat.surf("paintedMetal", 1.5, Color(.35, .33, .3), {"desat": .6}); late.box(fr, Vector3(-4, 0, -.4), Vector3(.22, 3.4, .2)); late.box(fr, Vector3(-4, 0, 4.2), Vector3(.22, 3.4, .2)); late.box(fr, Vector3(-4, 3.2, -.4), Vector3(.22, .25, 4.8)); add_text(Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-3.78, 3.85, 2.)), "DELANCEY AUTO GLASS", Color(.62, .60, .52), .34, 4.4, "Oswald"); add_light(Vector3(-2.9, 3.6, 2.), Color(1, .55, .22), 3.5, 9., "")
 	# tow yard
@@ -185,13 +185,16 @@ func _garage_door() -> void:
 func _garage_hall() -> void:
 	var k := late; var r := Garage.HALL; var x0 := r.position.x; var x1 := r.end.x; var z0 := r.position.y; var z1 := r.end.y; var h := Building.GH - .2; var W := Color.WHITE
 	var br := Mat.surf("brickPainted", 2., Color(.50, .52, .52)); var lowr := Mat.surf("brickPainted", 2., Color(.16, .26, .27)); var fl := Mat.surf("concreteDirty", 3.2, Color(.40, .40, .40)); var con := Mat.surf("concrete", 2.4, Color(.40, .40, .39)); var st := Mat.surf("paintedMetal", 1.4, Color(.30, .32, .33), {"desat": .8}); var gx := [Garage.DOOR.x - 2.1, Garage.DOOR.x + 2.1]
-	k.quad(fl, Vector3(x0, .03, z1), Vector3(x1, .03, z1), Vector3(x1, .03, z0), Vector3(x0, .03, z0)); k.quad(fl, Vector3(gx[0], .031, z0), Vector3(gx[1], .031, z0), Vector3(gx[1], .031, -4.02), Vector3(gx[0], .031, -4.02)); k.quad(con, Vector3(x0, h, z0), Vector3(x1, h, z0), Vector3(x1, h, z1), Vector3(x0, h, z1))
+	k.quad(fl, Vector3(x0, .03, z1), Vector3(x1, .03, z1), Vector3(x1, .03, z0), Vector3(x0, .03, z0)); k.quad(fl, Vector3(gx[0], .031, z0), Vector3(gx[1], .031, z0), Vector3(gx[1], .031, -4.02), Vector3(gx[0], .031, -4.02)); var vo := Warehouse.world(Warehouse.VOID)
+	for q: Rect2 in [Rect2(x0, z0, x1 - x0, vo.position.y - z0), Rect2(x0, vo.end.y, x1 - x0, z1 - vo.end.y), Rect2(x0, vo.position.y, vo.position.x - x0, vo.size.y), Rect2(vo.end.x, vo.position.y, x1 - vo.end.x, vo.size.y)]: k.quad(con, Vector3(q.position.x, h, q.position.y), Vector3(q.end.x, h, q.position.y), Vector3(q.end.x, h, q.end.y), Vector3(q.position.x, h, q.end.y)) # the office looks down through the hole
 	for b: Array in [[lowr, 0., 1.25], [br, 1.25, h]]: # dark paint to the hip, light above
-		k.quad(b[0], Vector3(x1, b[1], z1), Vector3(x0, b[1], z1), Vector3(x0, b[2], z1), Vector3(x1, b[2], z1)); k.quad(b[0], Vector3(x0, b[1], z1), Vector3(x0, b[1], z0), Vector3(x0, b[2], z0), Vector3(x0, b[2], z1)); k.quad(b[0], Vector3(x1, b[1], z0), Vector3(x1, b[1], z1), Vector3(x1, b[2], z1), Vector3(x1, b[2], z0))
+		k.quad(b[0], Vector3(x1, b[1], z1), Vector3(x0, b[1], z1), Vector3(x0, b[2], z1), Vector3(x1, b[2], z1)); k.quad(b[0], Vector3(x0, b[1], z1), Vector3(x0, b[1], z0), Vector3(x0, b[2], z0), Vector3(x0, b[2], z1));
+		for q: Array in [[z0, Garage.PASS.position.y, 0.], [Garage.PASS.end.y, z1, 0.], [Garage.PASS.position.y, Garage.PASS.end.y, 2.97]]: if b[2] > q[2]: k.quad(b[0], Vector3(x1, maxf(b[1], q[2]), q[0]), Vector3(x1, maxf(b[1], q[2]), q[1]), Vector3(x1, b[2], q[1]), Vector3(x1, b[2], q[0]))
 		for s: Array in [[x0, gx[0]], [gx[1], Garage.SIDE - .6], [Garage.SIDE + .6, x1]]: k.quad(b[0], Vector3(s[0], b[1], z0), Vector3(s[1], b[1], z0), Vector3(s[1], b[2], z0), Vector3(s[0], b[2], z0))
 	k.quad(br, Vector3(Garage.SIDE - .6, 2.2, z0), Vector3(Garage.SIDE + .6, 2.2, z0), Vector3(Garage.SIDE + .6, h, z0), Vector3(Garage.SIDE - .6, h, z0)); k.quad(fl, Vector3(Garage.SIDE - .6, .031, z0), Vector3(Garage.SIDE + .6, .031, z0), Vector3(Garage.SIDE + .6, .031, -4.02), Vector3(Garage.SIDE - .6, .031, -4.02))
 	k.quad(br, Vector3(gx[0], 2.95, z0), Vector3(gx[1], 2.95, z0), Vector3(gx[1], h, z0), Vector3(gx[0], h, z0))
-	for i in 7: k.box(con, Vector3(x0 + 2.4 + i * 5.0, h - .34, z0), Vector3(.34, .34, z1 - z0), W, 63)
+	for i in 7:
+		for q: Array in ([[z0, vo.position.y], [vo.end.y, z1]] if i == 5 else [[z0, z1]]): k.box(con, Vector3(x0 + 2.4 + i * 5.0, h - .34, q[0]), Vector3(.34, .34, float(q[1]) - float(q[0])), W, 63)
 	k.box(con, Vector3(x0, h - .52, 10.70), Vector3(x1 - x0, .52, .44), W, 63)
 	for i in 2: # two pillars carry the girder, striped to bumper height
 		var q := Vector3([15.34, 28.66][i], 0, 10.92); k.rbox(con, q + Vector3(-.24, .03, -.24), Vector3(.48, h - .5, .48), .03); add_box(q + Vector3(0, h * .5, 0), Vector3(.5, h, .5))
@@ -280,12 +283,7 @@ func _outer() -> void:
 	var S := "street"; var N := ""; var sh := [{"type": "stoop"}, {"type": "shutter"}, {"type": "deli", "sign": "SAIGON PALACE", "color": Color(1, .75, .1), "light": Color(1, .8, .55), "font": "Limelight"}, {"type": "shutter"}, {"type": "stoop"}, {"type": "bar", "sign": "COCKTAILS", "color": Color(.2, .85, 1.), "light": Color(1, .5, .3), "font": "Tilt", "energy": 3.}, {"type": "shutter"}, {"type": "deli", "sign": "MIDNIGHT NOODLES", "color": Color(1, .35, .12), "light": Color(1, .8, .5), "flicker": true, "energy": 4.}, {"type": "shutter"}]
 	var i := [0]; var pick := func() -> Dictionary: i[0] += 1; return sh[i[0] % sh.size()] if i[0] < 30 else sh[[0, 1, 3, 4, 6][i[0] % 5]]
 	_row(-56, 56, func(a, b, f): _b(a, 50, b, 64, f, [N, S, S if b > 55 else N, S if a < -55 else N], {1: pick.call()}))
-	_row(-56, 56, func(a, b, f):
-		var what: Dictionary = pick.call(); var r := Warehouse.RECT
-		if a < r.end.x and b > r.position.x: # the warehouse stands here; the next house along keeps what is left of its lot
-			if b <= r.end.x: bseed += 1; return
-			a = r.end.x + .02
-		_b(a, -64, b, -50, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: what}))
+	_row(-56, 56, func(a, b, f): _b(a, -64, b, -50, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: pick.call()}))
 	for s: float in [-1., 1.]:
 		if s > 0: _row(-56, 56, func(a, b, f): _b(a, 96, b, 110, f, [S, N, S if b > 55 else N, S if a < -55 else N], {0: pick.call()}))
 		else: _row(-56, 56, func(a, b, f): _b(a, -110, b, -96, f, [N, S, S if b > 55 else N, S if a < -55 else N], {1: pick.call()}))
@@ -420,7 +418,7 @@ func _process(dt: float) -> void:
 	var on := fmod(t, 1.1) < .5; closure_mat.emission_energy_multiplier = 9. if on else .2
 	if absf(p.x) > EX - 140. or absf(p.z) > EZ - 140.: for l in closure_lights: l.light_energy = 5. if on else .3
 	if p.length() < 260.: for e in lights: if e.fx != "": flicker(e, t)
-	if p.distance_to(Vector3(14, 0, -63)) < 120.: for w: Place in [warehouse.outer, warehouse.low, warehouse.high]: for e in w.lights: if e.fx != "": flicker(e, t)
+	if p.distance_to(Vector3(28, 0, 8)) < 120.: for w: Place in [warehouse.outer, warehouse.low, warehouse.high]: for e in w.lights: if e.fx != "": flicker(e, t)
 	for k: Vector2i in cells: if absi(k.x - here.x) <= 1 and absi(k.y - here.y) <= 1: for e in cells[k].fx: flicker(e, t)
 
 func _notification(what: int) -> void: # the originals sit outside the scene, so they have to be freed by hand

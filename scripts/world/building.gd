@@ -3,7 +3,7 @@ class_name Building extends RefCounted
 const FH := 3.25  # storey height
 const GH := 4.1   # ground floor height
 var city: Node3D; var kit: Kit; var r: RandomNumberGenerator
-var brick: Material; var stone: Material; var trim: Material; var tint: Color; var rect: Rect2; var floors: int; var top: float; var gate := [] # a way in through the north wall: from, to, height
+var brick: Material; var stone: Material; var trim: Material; var tint: Color; var rect: Rect2; var floors: int; var top: float; var loft := false; var gate := [] # a way in through the north wall: from, to, height
 static var BRICKS := [["brickRed", 2.2, Color(.62, .50, .46)], ["brickFactory", 2.4, Color(.66, .56, .52)], ["brickRed", 2.2, Color(.42, .30, .27)], ["brickDark", 2.0, Color(.78, .74, .72)], ["brickYellow", 2.6, Color(.60, .54, .47)], ["brickFactory", 2.2, Color(.44, .39, .38)], ["brickPainted", 2.0, Color(.46, .46, .44), {"desat": .92}], ["brickPainted", 2.0, Color(.40, .30, .27), {"desat": 1.}]]
 
 func _init(c: Node3D, rc: Rect2, fl: int, seed_: int) -> void:
@@ -20,15 +20,17 @@ func face_xf(side: int) -> Array:
 		_: return [Transform3D(Basis(Vector3(0, 0, 1), Vector3.UP, Vector3(-1, 0, 0)), Vector3(p.x, 0, p.y)), rect.size.y]
 
 func build(kinds: Array, shop := {}) -> void:
-	gate = shop.get("gate", [])
+	gate = shop.get("gate", []); loft = shop.has("loft")
+	if loft: city.set_meta("loft_brick", brick) # the storey over it goes on in the same brick
 	for sd in 4:
 		var f := face_xf(sd); kit.xf = f[0]
 		match kinds[sd]:
 			"street": _street(f[1], shop.get(sd, {}))
 			"alley": _alley(f[1], sd)
 			_: _blank(sd, f[1])
-	kit.xf = Transform3D.IDENTITY; _roof(); if not city.merge: kit.commit(city.static_root, "building")
-	if rect.intersects(Garage.HALL) and city.has_method("_garage_hall"): _hollow(); return
+	kit.xf = Transform3D.IDENTITY; if not loft: _roof()
+	if not city.merge: kit.commit(city.static_root, "building")
+	if _carved(): _carve(); return
 	if city is City and Rooms.under(rect).has_area(): # a shop with a way in
 		city.solid.append(AABB(Vector3(rect.position.x + .3, GH, rect.position.y + .3), Vector3(rect.size.x - .6, top - GH, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, (3.5 + top) * .5, rect.get_center().y), Vector3(rect.size.x, top - 3.5, rect.size.y)); _around(rect, 3.5); return
 	city.solid.append(AABB(Vector3(rect.position.x + .3, 0, rect.position.y + .3), Vector3(rect.size.x - .6, top, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))
@@ -39,17 +41,33 @@ func _around(g: Rect2, h: float) -> void:
 	for q: Rect2 in [Rect2(g.position.x, g.position.y, g.size.x, u.position.y - g.position.y), Rect2(g.position.x, u.position.y, u.position.x - g.position.x, front - u.position.y), Rect2(u.end.x, u.position.y, g.end.x - u.end.x, front - u.position.y)]:
 		if q.size.x > .01 and q.size.y > .01: city.add_box(Vector3(q.get_center().x, h * .5, q.get_center().y), Vector3(q.size.x, h, q.size.y))
 
-## A plain wall, left out on the ground floor where the garage runs through under the building.
+## The rooms that run through the houses of the story block: x and z, and from which height to which.
+static func rooms_through() -> Array:
+	return [[Garage.HALL, 0., GH - .2], [Garage.PASS, 0., 2.97], [Warehouse.WING, 0., GH - .2], [Warehouse.RECT, GH - .2, Warehouse.ROOF], [Warehouse.SHAFT, GH - .2, 7.75], [Warehouse.AIR, GH, Warehouse.ROOF]]
+
+func _carved() -> bool:
+	return city.has_method("_garage_hall") and rooms_through().any(func(q: Array) -> bool: return rect.intersects(q[0]))
+
+## A plain wall, left out where one of those rooms goes through it.
 func _blank(sd: int, w: float) -> void:
-	var y := top + .9
-	if not (rect.intersects(Garage.HALL) and city.has_method("_garage_hall")): _wall(0, w, 0, y); return
-	var u := Garage.HALL.intersection(rect); var a := 0.; var b := w
-	match sd:
-		0: if u.end.y < rect.end.y: _wall(0, w, 0, y); return
-		1: if u.position.y > rect.position.y: _wall(0, w, 0, y); return
-		2: a = rect.end.y - u.end.y; b = rect.end.y - u.position.y
-		_: a = u.position.y - rect.position.y; b = u.end.y - rect.position.y
-	_wall(0, a, 0, GH); _wall(b, w, 0, GH); _wall(0, w, GH, y)
+	if loft: return # stands wall to wall with its neighbours
+	var y := top + .9; var holes := []; var p := rect.position; var e := rect.end
+	if _carved():
+		for q: Array in rooms_through():
+			var u: Rect2 = q[0]; var o := u.position; var n := u.end
+			match sd:
+				0: if o.y < e.y - .01 and n.y > e.y + .01: holes.append([o.x - p.x, n.x - p.x, q[1], q[2]])
+				1: if o.y < p.y - .01 and n.y > p.y + .01: holes.append([e.x - n.x, e.x - o.x, q[1], q[2]])
+				2: if o.x < e.x - .01 and n.x > e.x + .01: holes.append([e.y - n.y, e.y - o.y, q[1], q[2]])
+				_: if o.x < p.x - .01 and n.x > p.x + .01: holes.append([o.y - p.y, n.y - p.y, q[1], q[2]])
+	if holes.is_empty(): _wall(0, w, 0, y); return
+	var xs := [0., w]; var ys := [0., y]
+	for h: Array in holes: xs.append_array([clampf(h[0], 0., w), clampf(h[1], 0., w)]); ys.append_array([h[2], h[3]])
+	xs.sort(); ys.sort()
+	for i in xs.size() - 1:
+		for k in ys.size() - 1:
+			var c := Vector2((xs[i] + xs[i + 1]) * .5, (ys[k] + ys[k + 1]) * .5)
+			if not holes.any(func(h: Array) -> bool: return c.x > h[0] and c.x < h[1] and c.y > h[2] and c.y < h[3]): _wall(xs[i], xs[i + 1], ys[k], ys[k + 1])
 
 func _wall(x0: float, x1: float, y0: float, y1: float, mat: Material = null, col := Color.WHITE) -> void:
 	if x1 - x0 < .001 or y1 - y0 < .001: return
@@ -95,26 +113,47 @@ func _street(w: float, shop: Dictionary) -> void:
 	kit.tube(trim, PackedVector3Array([Vector3(w - .16, .1, .09), Vector3(w - .16, top, .09)]), .05, 8)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1.5, w - 1.5), r.randf_range(4, top - 1.5), 0), kit.xf.basis.z, Vector2(3, r.randf_range(3, 5)), .75)
 
-## The garage takes up part of the ground floor: walls round it to run into, and the storeys above as one block.
-func _hollow() -> void:
-	var a := rect.position; var e := rect.end; var c := rect.get_center(); var h := GH - .2; var u := Garage.HALL.intersection(rect)
-	city.solid.append(AABB(Vector3(a.x + .3, GH, a.y + .3), Vector3(rect.size.x - .6, top - GH, rect.size.y - .6))); city.add_box(Vector3(c.x, (h + top) * .5, c.y), Vector3(rect.size.x, top - h, rect.size.y))
-	var round_: Array[Rect2] = [Rect2(a.x, a.y, u.position.x - a.x, rect.size.y), Rect2(u.end.x, a.y, e.x - u.end.x, rect.size.y), Rect2(a.x, u.end.y, rect.size.x, e.y - u.end.y)]
-	if gate.is_empty(): round_.append(Rect2(a.x, a.y, rect.size.x, u.position.y - a.y))
-	else:
-		var x0 := e.x - float(gate[1]); var x1 := e.x - float(gate[0]); round_.append(Rect2(a.x, a.y, x0 - a.x, u.position.y - a.y)); var s0 := e.x - float(gate[4]); var s1 := e.x - float(gate[3]); round_.append(Rect2(x1, a.y, s0 - x1, u.position.y - a.y)); round_.append(Rect2(s1, a.y, e.x - s1, u.position.y - a.y)); city.add_box(Vector3((s0 + s1) * .5, (h + float(gate[5])) * .5, a.y + .15), Vector3(s1 - s0, h - float(gate[5]), .3))
-		city.add_box(Vector3((x0 + x1) * .5, (h + float(gate[2])) * .5, a.y + .15), Vector3(x1 - x0, h - float(gate[2]), .3))
-	for q in round_:
-		if q.size.x > .01 and q.size.y > .01 and Rooms.under(q).has_area(): _around(q, h); continue
-		if q.size.x > .01 and q.size.y > .01: city.add_box(Vector3(q.get_center().x, h * .5, q.get_center().y), Vector3(q.size.x, h, q.size.y))
+## What is solid of a house with rooms running through it: the whole of it, less those rooms and the ways in.
+func _carve() -> void:
+	var a := rect.position; var e := rect.end; var up := Warehouse.ROOF if loft else top; var holes := rooms_through().duplicate()
+	if not gate.is_empty():
+		for q: Array in [[gate[0], gate[1], gate[2]], [gate[3], gate[4], gate[5]]]: holes.append([Rect2(e.x - float(q[1]), a.y - .1, float(q[1]) - float(q[0]), Garage.HALL.position.y - a.y + .2), 0., q[2]])
+	var shop := Rooms.under(rect)
+	if shop.has_area(): holes.append([shop, 0., 3.5]); holes.append([Rect2(a.x - .1, e.y - .28, rect.size.x + .2, .4), 0., 3.5])
+	var xs := [a.x, e.x]; var zs := [a.y, e.y]; var ys := [0., up]
+	for h: Array in holes:
+		var u: Rect2 = h[0]
+		if not u.intersects(rect): continue
+		xs.append_array([clampf(u.position.x, a.x, e.x), clampf(u.end.x, a.x, e.x)]); zs.append_array([clampf(u.position.y, a.y, e.y), clampf(u.end.y, a.y, e.y)]); ys.append_array([minf(h[1], up), minf(h[2], up)])
+	xs.sort(); zs.sort(); ys.sort()
+	for k in zs.size() - 1:
+		if zs[k + 1] - zs[k] < .01: continue
+		for j in ys.size() - 1:
+			if ys[j + 1] - ys[j] < .01: continue
+			var from := -1.
+			for i in xs.size():
+				var full := false
+				if i < xs.size() - 1:
+					if xs[i + 1] - xs[i] < .01: continue
+					var c := Vector3((xs[i] + xs[i + 1]) * .5, (ys[j] + ys[j + 1]) * .5, (zs[k] + zs[k + 1]) * .5)
+					full = not holes.any(func(h: Array) -> bool: return (h[0] as Rect2).has_point(Vector2(c.x, c.z)) and c.y > h[1] and c.y < h[2])
+				if full and from < -.5: from = float(i)
+				elif not full and from > -.5:
+					var x0: float = xs[int(from)]; from = -1.
+					city.add_box(Vector3((x0 + xs[i]) * .5, (ys[j] + ys[j + 1]) * .5, (zs[k] + zs[k + 1]) * .5), Vector3(xs[i] - x0, ys[j + 1] - ys[j], zs[k + 1] - zs[k]))
+	# what hides the streets behind it, clear of every room
+	if loft: city.solid.append(AABB(Vector3(a.x + .3, GH, a.y + .3), Vector3(Warehouse.RECT.position.x - a.x - .6, up - GH - .1, rect.size.y - .6))); city.solid.append(AABB(Vector3(20.4, up - .1, a.y + .5), Vector3(e.x - 20.7, .08, rect.size.y - .8))); return
+	city.solid.append(AABB(Vector3(a.x + .3, Warehouse.ROOF + .3, a.y + .3), Vector3(rect.size.x - .6, top - Warehouse.ROOF - .3, rect.size.y - .6)))
+	if a.y > 10.: city.solid.append(AABB(Vector3(a.x + .3, GH, 24.6), Vector3(rect.size.x - .6, 4.6, e.y - 24.9)))
+	else: city.solid.append(AABB(Vector3(46., GH, a.y + .3), Vector3(e.x - 46.3, 4.6, rect.size.y - .6)))
 
 func _alley(w: float, _sd: int) -> void:
 	var xs := _bays(w, 4.4)
 	if gate.is_empty() or _sd != 1: _wall(0, w, 0, GH)
 	else: _wall(0, gate[3], 0, GH); _wall(gate[4], gate[0], 0, GH); _wall(gate[3], gate[4], gate[5], GH); _opening(gate[3], 0, float(gate[4]) - float(gate[3]), gate[5], .32); _wall(gate[1], w, 0, GH); _wall(gate[0], gate[1], gate[2], GH); _opening(gate[0], 0, float(gate[1]) - float(gate[0]), gate[2], .32)
 	for f in range(1, floors): _floor_band(w, GH + FH * (f - 1), xs, 1.1, 1.75, .78, .16, false)
-	_wall(0, w, top, top + .9); kit.box(stone, Vector3(0, top + .8, -.3), Vector3(w, .14, .36))
-	if w > 9: city.add_fire_escape(kit.xf, w * .5 if gate.is_empty() or _sd != 1 else 8., floors, r.randi() % 2)
+	if not loft: _wall(0, w, top, top + .9); kit.box(stone, Vector3(0, top + .8, -.3), Vector3(w, .14, .36))
+	if w > 9 and not loft: city.add_fire_escape(kit.xf, w * .5 if gate.is_empty() or _sd != 1 else 8., floors, r.randi() % 2)
 	for i in 2: city.add_decal("leak_%d" % (r.randi() % 4), kit.xf * Vector3(r.randf_range(1, w - 1), r.randf_range(3, top - 2), 0), kit.xf.basis.z, Vector2(3.5, 5), .9)
 	city.add_decal("graffiti", kit.xf * Vector3(r.randf_range(2, w - 2), 1.6, 0), kit.xf.basis.z, Vector2(2.2, 1.6), .85, r.randi() % 16)
 	var px := r.randf_range(1, w - 1); kit.tube(Mat.surf("rust", 1.2, Color(.4, .36, .33)), PackedVector3Array([Vector3(px, 0, .10), Vector3(px, top, .10)]), .06, 8)

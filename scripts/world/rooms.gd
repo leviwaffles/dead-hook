@@ -860,8 +860,6 @@ func _page_pawn() -> void:
 			d[what] = mini(most, int(d[what]) + n)
 			Save.keep()
 			_page_pawn()) if Save.cash >= cost and int(d[what]) < most else null])
-	buy.call("rope", 2, Grab.MOST, 10, "Clothesline, two lengths")
-	buy.call("rope", 4, Grab.MOST, 18, "A roll of tape, good for four")
 	buy.call("tarp", 1, 3, 35, "A blue tarp")
 	rows.append_array(Arms.for_sale(["knuckles", "iron", "bat", "chain", "sledge"], _page_pawn))
 	Hideout.page("Pawnshop", "$%s in your pocket. Carry something in and he'll make an offer" % Style.money(Save.cash), rows)
