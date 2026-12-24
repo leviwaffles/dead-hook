@@ -2568,7 +2568,7 @@ func _spoil(m: Mission, how: String, whom: String, go: int) -> void:
 				_sit(tow)
 			_jump(tow, v.global_position + Vector3(40, 0.3, 0), Vector3.FORWARD)
 		"drop":
-			for j: Node3D in k.goods.get(whom, []):
+			for j: Node3D in k.cargo(whom):
 				if is_instance_valid(j):
 					j.lies_in = null
 					j.global_position = Vector3(-30, 0.3, 30)
@@ -2611,6 +2611,10 @@ func _spoil(m: Mission, how: String, whom: String, go: int) -> void:
 				if p.car:
 					p._exit_car()
 				c.seen = 6.0
+				if go % 4 == 0:
+					var n: Npc = main.session.crowd.spawn_at(["denim", {}], "ped", p.global_position + Vector3(3.0, 0, 0))
+					n.state = Npc.S.WAIT
+					n.timer = 20.0
 		"hurt":
 			v.hp = 40.0
 		"idle": # and what he waits for is brought nearer, to save minutes
@@ -2637,7 +2641,9 @@ func _spoil(m: Mission, how: String, whom: String, go: int) -> void:
 				"gang":
 					c.gang[0]._knock_out(Vector3.UP, Vector3.UP, "Spine")
 				"roll":
-					_jump(c.v, c.v.global_position + Vector3(8.0 if go % 2 else -8.0, 0, 0), Vector3.RIGHT)
+					c.t = maxf(c.t, 30.0) # half of the waiting is enough
+					if c.gang.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.global_position.distance_to(c.v.global_position) < 25.0):
+						_jump(c.v, c.v.global_position + Vector3(55.0 if c.gang[0].global_position.x < c.v.global_position.x + 1.0 else -55.0, 0, 0), Vector3.RIGHT)
 				"waste":
 					c.v.hp = 0.0
 				"bump":
