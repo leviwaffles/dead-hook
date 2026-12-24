@@ -106,10 +106,12 @@ func _physics_process(dt: float) -> void:
 	var gap := NEAR if here == "" else NEAR + 8.0
 	for id: String in LIST:
 		var b := box(id)
-		var d := Vector2(at.x, at.z).distance_to(Vector2(b.get_center().x, FRONT)) - (6.0 if id == here else 0.0)
+		var d := Vector2(at.x, at.z).distance_to(Vector2(b.get_center().x, FRONT)) - (2.0 if id == here else 0.0)
 		if d < gap:
 			gap = d
 			best = id
+	if inside(at) != "": # whatever stands nearest, the one he is in counts
+		best = inside(at)
 	if best != here:
 		_clear()
 		if best != "":

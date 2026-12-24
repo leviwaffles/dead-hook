@@ -194,7 +194,9 @@ func _lights() -> void:
 		bulb(10.0, 2.6, 3.4, 2.6, 8.0)
 		bulb(12.6, 11.8, 3.4, 1.9, 8.0)
 		bulb(6.0, 19.0, 3.4, 1.6, 7.0)
-		bulb(17.0, 19.0, 3.4, 1.6, 7.5)
+		bulb(17.0, 19.0, 3.4, 1.9, 8.0)
+		bulb(5.0, 7.4, 3.4, 1.7, 5.5)
+		bulb(3.4, 2.6, 3.4, 1.7, 6.5)
 	else:
 		shade(5.0, 2.4, 3.4, 3.0 + n * 0.5, 7.5)
 		shade(12.0, 2.4, 3.4, 3.0 + n * 0.5, 7.5)
@@ -213,8 +215,9 @@ func _lights() -> void:
 	# downstairs
 	_open("lights_low", false)
 	if n == 0:
-		bulb(14.0, 8.0, 3.9, 3.0, 10.0)
-		bulb(6.0, 15.0, 3.9, 2.0, 8.0)
+		bulb(14.0, 8.0, 3.9, 4.2, 12.0)
+		bulb(6.0, 15.0, 3.9, 3.0, 10.0)
+		bulb(5.6, 3.0, 3.9, 2.2, 7.5)
 		return
 	for q: Vector2 in ([Vector2(6, 14.6), Vector2(13.9, 14.6), Vector2(21.8, 14.6), Vector2(16.5, 5.0)] if n < 3 else [Vector2(6, 14.6), Vector2(13.9, 14.6), Vector2(21.8, 14.6), Vector2(16.5, 5.0), Vector2(23.6, 5.0), Vector2(5.6, 5.0)]):
 		b(iron(Color(0.4, 0.4, 0.4)), q.x - 0.75, q.y - 0.09, 1.5, 0.18, 3.52, 0.06)
@@ -439,7 +442,8 @@ func _armory() -> void:
 	_open("armory", true)
 	var r := Warehouse.ARMORY
 	var wd := Mat.surf("wood", 1.2, Color(0.34, 0.25, 0.17), {"expose": 0.0})
-	shade(17.4, 7.5, 3.4, 2.6, 5.5, Color(1.0, 0.90, 0.74))
+	shade(17.4, 7.5, 3.4, 3.6, 6.0, Color(1.0, 0.90, 0.74))
+	light(18.9, 7.4, 1.9, Color(1.0, 0.86, 0.66), 1.3, 3.2)
 	b(wd, r.end.x - 0.05, r.position.y + 0.3, 0.04, 4.0, 0.85, 1.35) # what hangs on it is Arms' business
 	var n := lv("armory")
 	b(iron(Color(0.26, 0.28, 0.28)), 15.0, r.end.y - 0.95, 2.6, 0.75, 0.84, 0.07)
@@ -545,7 +549,7 @@ func _sign() -> void:
 	root.set_meta("out", true)
 	if lv("sign") == 0:
 		return
-	house.outer.add_neon(Transform3D(Basis.IDENTITY, Warehouse.at(7.4, -0.10, 3.35)), "HOOK & SON", Color(1.0, 0.32, 0.10), 0.55, 4.6)
+	house.outer.add_neon(Transform3D(Basis.IDENTITY, Warehouse.at(6.4, -0.10, 2.75)), "HOOK & SON", Color(1.0, 0.32, 0.10), 0.62, 4.6)
 	for i in 2:
 		var n := house.outer.static_root.get_child(house.outer.static_root.get_child_count() - 1)
 		house.outer.static_root.remove_child(n)
@@ -566,12 +570,23 @@ func _cart() -> void:
 	if lv("lift") == 0:
 		return
 	var st := iron(Color(0.46, 0.34, 0.07))
-	b(st, 23.0, 11.0, 1.3, 2.4, 0.20, 0.07)
-	rod(st, Vector3(23.1, 11.05, 0.25), Vector3(23.1, 11.05, 1.05), 0.02)
-	rod(st, Vector3(24.2, 11.05, 0.25), Vector3(24.2, 11.05, 1.05), 0.02)
-	rod(st, Vector3(23.1, 11.05, 1.05), Vector3(24.2, 11.05, 1.05), 0.02)
-	for q: Vector2 in [Vector2(23.15, 11.25), Vector2(24.15, 11.25), Vector2(23.15, 13.15), Vector2(24.15, 13.15)]:
-		k.lathe(Props.rubber(), Warehouse.at(q.x, q.y, y), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.08, 0.02), Vector2(0.10, 0.10), Vector2(0.08, 0.18), Vector2(0.0, 0.20)]), 10)
+	# it stands on the platform and rides with it
+	var n := Node3D.new()
+	var c := Kit.new()
+	var at := Warehouse.at(25.95, 11.65, 0.0)
+	c.rbox(st, at + Vector3(-0.72, 0.18, -1.0), Vector3(1.44, 0.07, 2.0), 0.012)
+	for x: float in [-0.66, 0.66]:
+		c.tube(st, PackedVector3Array([at + Vector3(x, 0.22, 0.95), at + Vector3(x, 1.05, 0.95)]), 0.02, 6)
+		for z: float in [-0.8, 0.8]:
+			c.cbox(Props.rubber(), at + Vector3(x * 0.92, 0.09, z), Vector3(0.06, 0.18, 0.18))
+	c.tube(st, PackedVector3Array([at + Vector3(-0.66, 1.05, 0.95), at + Vector3(0.66, 1.05, 0.95)]), 0.02, 6)
+	c.commit(n, "cart", false, 40.0)
+	var old := house.platform.get_node_or_null("Cart")
+	if old:
+		old.free()
+	n.name = "Cart"
+	house.platform.add_child(n)
+	n.position = -house.platform.position * Vector3(1, 0, 1)
 
 
 var bottles: Array = []

@@ -115,7 +115,7 @@ func _is_crossing(a: Vector3i, b: Vector3i) -> bool:
 
 
 func next_goal(n: Npc) -> void:
-	if n.has_meta("way"): # somebody with somewhere to be
+	if n.has_meta("route"): # somebody with somewhere to be
 		Regulars.step(n)
 		return
 	var here := n.node_to
@@ -135,7 +135,7 @@ func next_goal(n: Npc) -> void:
 
 
 func turn_back(n: Npc) -> void:
-	if n.has_meta("way"):
+	if n.has_meta("route"):
 		n.dodge = -n.dodge
 		return
 	var a := n.node_from
@@ -145,8 +145,8 @@ func turn_back(n: Npc) -> void:
 
 
 func nearest_goal(n: Npc) -> void:
-	if n.has_meta("way") and not n.get_meta("way").is_empty():
-		n.goal = n.get_meta("way")[0]
+	if n.has_meta("route") and not n.get_meta("route").is_empty():
+		n.goal = n.get_meta("route")[0]
 		return
 	var c := City.cell_of(n.global_position)
 	var best := Vector3i(c.x, c.y, 0)

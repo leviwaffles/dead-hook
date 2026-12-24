@@ -1834,6 +1834,15 @@ func play_crime(c: Crime) -> void:
 		set_meta("said", c.stage)
 		print("     %s: %s | %s" % [c.kind, c.stage, main.session.mission.objective])
 	match c.kind:
+		"shakedown":
+			if c.stage == "walk":
+				await _afoot(Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y - 1.4, Warehouse.HIGH))
+				face(Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y, Warehouse.HIGH))
+				await secs(0.2)
+				await tap("interact")
+			elif not c.choices().is_empty():
+				await tap("view%d" % ([6, 2, 3, 4][c.turn % 4]))
+			await secs(0.3)
 		"rip":
 			match c.stage:
 				"hook":

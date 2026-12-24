@@ -113,12 +113,14 @@ func _wrestle(dt: float) -> bool:
 	if stage == "hold":
 		part = minf(1.0, part + dt / need)
 		p.prompt = "Hold on"
-		if not shouted and age > 1.3:
+		if not shouted and age > minf(1.3, need * 0.8):
 			shouted = true
 			who.spoke = 0.0
 			who.say("grab")
 			Game.crime(0.6, p.global_position)
 			Game.world.crowd.startle(p.global_position, 16.0)
+			if Game.world.crowd.npcs.any(func(q: Npc) -> bool: return is_instance_valid(q) and q != who and q.role == "ped" and q.state != Npc.S.DOWN and q.dist_to_player() < 22.0):
+				Closet.seen(0.15)
 		if part >= 1.0:
 			stage = "tie"
 			part = 0.0

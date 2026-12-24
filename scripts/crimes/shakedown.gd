@@ -2,7 +2,7 @@ class_name CrimeShakedown extends Crime
 ## A bluffing game across a small table. Everybody has a nerve nobody can see, money, and something they aren't saying. Push to just past the
 ## nerve and they talk; push further and they say whatever ends it. What gives a lie away is in how they say it.
 const MOVES := [["talk", "Talk"], ["bluff", "Bluff"], ["threaten", "Threaten"], ["wait", "Say nothing"], ["smash", "Smash something"], ["food", "Offer food and a deal"], ["stop", "Stop for tonight"]]
-const TURNS := 9
+const TURNS := 10
 var g := {}
 var who: Npc
 var pressure := 0.0
@@ -16,10 +16,15 @@ var cash := 0
 var got: Array = []
 var last := ""
 var bluffed := 0
+var scared := 0                            # how often they have been threatened
 var was_view := 1
+var busy := false                          # said something, and waiting to see what it does
 
 
 func start() -> void:
+	if story and not o.has("guest"):
+		_ready_him()
+		return
 	g = o.get("guest", {})
 	home = Vector3.INF
 	m.house.stuff.mend()
@@ -54,15 +59,41 @@ func _answer(what: String, tail := "") -> void:
 	talking = 1.1
 
 
+## A night of the story: he sits upstairs already, and the player walks up to him.
+func _ready_him() -> void:
+	Game.set_wanted(0)
+	var n := m.tasks.who(o.who, true)
+	if n == null:
+		fail("HE GOT AWAY")
+		return
+	var f := Folks.file(n, "costa")
+	f.merge({"money": 0, "told": ["cash"], "nerve": 0.5, "liar": false}, true)
+	m.house.guests.put(n, Guests.CHAIR)
+	o.guest = f
+	o.tip = {"sort": "secret", "text": o.text}
+	home = Vector3.INF
+	go("walk")
+	goal("Go upstairs. He's on the chair", Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y - 1.3, Warehouse.HIGH))
+
+
 ## How far past the nerve they are.
 func over_nerve() -> float:
-	var nerve := float(g.nerve) * (1.0 - 0.22 * trust) - 0.05 * Hideout.fixed("coffee") - 0.035 * Hideout.fixed("heat") + 0.05
+	var nerve := float(g.nerve) * (1.0 - 0.34 * trust) - 0.05 * Hideout.fixed("coffee") - 0.035 * Hideout.fixed("heat") + 0.05
 	return pressure - nerve
 
 
 func work(dt: float) -> void:
-	prompted = true
 	var me := p()
+	if stage == "walk":
+		var at := Warehouse.at(Furnish.CHAIR.x, Furnish.CHAIR.y, Warehouse.HIGH)
+		if me.car == null and me.can_act() and me.global_position.distance_to(at) < 2.8:
+			prompted = true
+			me.prompt = "Sit down across from him"
+			me.prompt_action = "interact"
+			if Input.is_action_just_pressed("interact"):
+				start()
+		return
+	prompted = true
 	me.prompt = ""
 	me.velocity = Vector3.ZERO
 	if not is_instance_valid(who):
@@ -75,6 +106,8 @@ func work(dt: float) -> void:
 	who.human.pose.lean = Vector3(-0.04 + near * 0.16, 0, sin(t0 * 11.0) * 0.012 * near)
 	talking -= dt
 	if talking > 0.0:
+		return
+	if busy:
 		return
 	if not next_line.is_empty():
 		Game.subtitle.emit("", next_line.pop_front(), 3.0)
@@ -103,7 +136,7 @@ func _menu(_me: Player) -> void:
 
 ## What the screen shows: [name, whether it can be done, whether it is picked].
 func choices() -> Array:
-	if stage != "play" or talking > 0.0 or not next_line.is_empty():
+	if stage != "play" or talking > 0.0 or busy or not next_line.is_empty():
 		return []
 	var out := []
 	for i in MOVES.size():
@@ -116,13 +149,28 @@ func can(what: String) -> bool:
 
 
 func choose(what: String) -> void:
-	if stage != "play" or not can(what):
+	if stage != "play" or busy or talking > 0.0 or not can(what):
 		return
 	if what == "stop":
 		g.tired = 1
 		_answer("shut")
 		go("out")
 		return
+	busy = true
+	_apply(what)
+	if Folks.ALL.has(what) and what != "wait":
+		Game.say("NICK", Folks.ALL[what].pick_random(), 1.8, true)
+	else:
+		Game.subtitle.emit("", "You look at them. The rain does the rest" if what == "wait" else "", 1.8)
+	await m.get_tree().create_timer(1.2, false, true).timeout
+	busy = false
+	if over or done or failed != "" or not is_instance_valid(who):
+		return
+	_react()
+
+
+## What it does to them.
+func _apply(what: String) -> void:
 	turn += 1
 	last = what
 	var soft: bool = Folks.KINDS[g.kind].soft == what
@@ -140,7 +188,8 @@ func choose(what: String) -> void:
 				trust -= 0.10
 				Game.subtitle.emit("", "They don't buy it", 1.6)
 		"threaten":
-			pressure += 0.23
+			pressure += maxf(0.05, 0.23 - 0.06 * scared) # it's only frightening the first time
+			scared += 1
 			trust -= 0.09
 		"wait":
 			pressure += clampf(-over_nerve() * 0.35, 0.05, 0.14)
@@ -165,14 +214,6 @@ func choose(what: String) -> void:
 	trust = clampf(trust, 0.0, 1.0)
 	pressure = maxf(0.0, pressure)
 	g.trust = trust
-	if Folks.ALL.has(what) and what != "wait":
-		Game.say("NICK", Folks.ALL[what].pick_random(), 1.8, true)
-	else:
-		Game.subtitle.emit("", "You look at them. The rain does the rest" if what == "wait" else "", 1.8)
-	await m.get_tree().create_timer(1.2).timeout
-	if over or done or failed != "" or not is_instance_valid(who):
-		return
-	_react()
 
 
 func _react() -> void:

@@ -92,6 +92,12 @@ const ROAM := [
 	["crime:chop", "ONE CAR FOUND IN NINE PLACES", "Its owner has identified the doors."],
 	["rich", "SOMEBODY IS DOING WELL", "Banks report a quiet night. A man in a wet coat reports a heavy pocket."],
 	["", "MAN DESCRIBES SUSPECT AS 'MAN'", "Police have thanked him. A drawing has been made. It's a man."],
+	["", "STREET LAMP ON HARLAN FIXED, RESIDENTS MISS THE DARK", "It shows the street, they say. Nobody had asked to see the street."],
+	["", "PARKING SIGN CONTRADICTS PARKING SIGN", "A third sign has been put up to settle it. It says 'Maybe'."],
+	["", "TOW TRUCK POLITE, SAYS PIGEON LADY", "He waited for all of them to cross. There were sixty."],
+	["", "FERRY LATE, FOG BLAMED, FOG UNAVAILABLE", "The captain says he arrived somewhere. He is asking where."],
+	["", "DINER WINS AWARD FOR COFFEE, DEMANDS RECOUNT", "'It must be a mistake,' says the cook. The judges are resting."],
+	["", "EXPERTS: NIGHT DARKER THAN DAY", "The study took nine years. It was mostly done at night."],
 	["", "HAVE YOU SEEN THIS HOOK?", "It is large, it is rusty, and it was behind you a minute ago."],
 	["", "CITY COUNCIL VOTES TO LOOK INTO IT", "The vote was nine to four. Nobody could say what it was."],
 ]

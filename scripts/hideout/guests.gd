@@ -3,6 +3,8 @@ class_name Guests extends Node
 ## Kept in Save.house.guests. The people themselves only stand there while the player is near.
 const CHAIR := 50                         # room numbers past the thirteen: the chair upstairs, and from FLOOR on the chairs downstairs
 const FLOOR := 100
+const CART := 200                         # and on the cart that rides the freight elevator
+const ON_CART := 4
 const PATROL := 0.45
 const WARNING := 0.70
 var h: Hideout
@@ -94,6 +96,10 @@ func _spawn(g: Dictionary) -> Npc:
 
 static func seat_of(g: Dictionary) -> Vector3:
 	var r := int(g.room)
+	if r >= CART:
+		var i := r - CART
+		var y := Hideout.me.w.platform.position.y if Hideout.me else Warehouse.HIGH
+		return Warehouse.at(25.6 + 0.7 * (i % 2), 11.2 + 0.95 * (i / 2), y + 0.28)
 	if r >= FLOOR:
 		var c: Vector2 = Furnish.SPARE[clampi(r - FLOOR, 0, Furnish.SPARE.size() - 1)]
 		return Warehouse.at(c.x, c.y, Warehouse.LOW)
@@ -227,7 +233,7 @@ func bring_in() -> void:
 
 
 func on_lift() -> Array:
-	return live.values().filter(func(n: Variant) -> bool: return is_instance_valid(n) and int(n.get_meta("file").room) == -2)
+	return live.values().filter(func(n: Variant) -> bool: return is_instance_valid(n) and int(n.get_meta("file").room) >= CART)
 
 
 # ---------------------------------------------------------------- what the player can do with them
@@ -236,6 +242,8 @@ func on_lift() -> Array:
 func run(p: Player, dt: float) -> bool:
 	if h.m.crimes and h.m.crimes.active is CrimeShakedown:
 		return true
+	if h.m.tasks and h.m.tasks.crime is CrimeShakedown:
+		return false
 	var up := Warehouse.upstairs(p.global_position)
 	var q := Warehouse.uv(p.global_position)
 	if is_instance_valid(p.haul.who):
@@ -291,6 +299,11 @@ func _place(p: Player, up: bool, q: Vector2) -> bool:
 			if q.distance_to(Furnish.SPARE[i]) < 1.3 and Hideout.guest_in(FLOOR + i).is_empty():
 				room = FLOOR + i
 				words = "Sit them on the chair. There is a free room upstairs" if free_room() >= 0 else "Sit them on the chair"
+	if Hideout.fixed("lift") > 0 and room < 0 and Warehouse.LIFT.grow(0.5).has_point(q) and absf(h.w.platform.position.y - p.global_position.y) < 0.3:
+		for i in ON_CART:
+			if room < 0 and Hideout.guest_in(CART + i).is_empty():
+				room = CART + i
+				words = "Put them on the cart"
 	if room < 0:
 		return false
 	p.prompt = words
@@ -360,6 +373,9 @@ func _live(g: Dictionary, n: Npc, dt: float) -> void:
 	var room := int(g.room)
 	n.visible = _in_sight(room)
 	n.process_mode = Node.PROCESS_MODE_INHERIT if n.visible else Node.PROCESS_MODE_DISABLED
+	if room >= CART:
+		n.global_position = seat_of(g)
+		return
 	if room >= CHAIR:
 		if n.visible and room >= FLOOR:
 			n.human.pose.head_look = n.human.pose.head_look.lerp(Vector2(0.05, sin(Time.get_ticks_msec() * 0.0004 + room) * 0.6), dt)

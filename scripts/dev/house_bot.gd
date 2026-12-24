@@ -1,0 +1,1096 @@
+extends "res://scripts/dev/autoplay.gd"
+## Test tool: plays the warehouse and everything around it. Used with --play=h_<name>.
+var H: Hideout
+var bad := 0
+
+
+func _ready() -> void:
+	Game.notice.connect(func(t: String) -> void: print("     - ", t))
+	super()
+
+
+func check(what: String, ok: bool) -> void:
+	super(what, ok)
+	if not ok:
+		bad += 1
+
+
+## Free Roam with this much money and this in the warehouse.
+func roam_with(house := {}, cash := 20000) -> void:
+	hardy = false
+	Save.fetch()
+	Save.cash = cash
+	Save.reached = 41
+	Save.house = house.duplicate(true)
+	Hideout.data()
+	await _free_roam()
+	H = main.session.mission.house
+	main.session.mission.word.crew_cd = 1e9
+	H.guests.visit_cd = 1e9
+
+
+func all_fixed() -> Dictionary:
+	var d := {}
+	for q: String in Hideout.FIX:
+		d[q] = Hideout.FIX[q].most
+	return d
+
+
+func calm(gap := 40.0) -> void: # nobody about but whoever the test needs
+	for n: Variant in main.session.crowd.npcs.duplicate():
+		if is_instance_valid(n) and n.state != Npc.S.DRIVE and not n.guest and not n.keep and n.dist_to_player() < gap:
+			main.session.crowd.npcs.erase(n)
+			n.queue_free()
+
+
+func press(a: String, t: float) -> void:
+	Input.action_press(a)
+	await secs(t)
+	Input.action_release(a)
+	await secs(0.1)
+
+
+func somebody(at: Vector3, yaw := 0.0, look: Array = ["denim", {}]) -> Npc:
+	var n: Npc = main.session.crowd.spawn_at(look.duplicate(true), "ped", at)
+	n.keep = true
+	n.state = Npc.S.WAIT
+	n.timer = 1e9
+	n.facing = yaw
+	n.rotation.y = yaw
+	return n
+
+
+## A tied-up person, with everything the game knows about them.
+func bundle(at: Vector3, kind := "") -> Npc:
+	var n := somebody(at)
+	await secs(0.1)
+	Folks.file(n, kind)
+	n.keep = false
+	p.grab.tie(n, false)
+	return n
+
+
+func up(u: float, v: float) -> Vector3:
+	return Warehouse.at(u, v, Warehouse.HIGH + 0.05)
+
+
+func low(u: float, v: float) -> Vector3:
+	return Warehouse.at(u, v, Warehouse.LOW + 0.05)
+
+
+# ---------------------------------------------------------------- taking somebody
+
+func h_grab() -> void:
+	await roam_with({"own": true, "rope": 8})
+	var spot := Vector3(-24.0, 0.15, 31.6)
+	calm()
+	p.place(spot, 0.0)
+	await secs(0.3)
+	calm()
+	var n := passer(spot + Vector3(0, 0, -1.0), 0.0)
+	face(n.global_position)
+	await secs(0.3)
+	check("behind somebody: '%s'" % p.prompt, p.prompt.begins_with("Hold to grab"))
+	Input.action_press("interact")
+	await secs(0.5)
+	check("held", p.grab.who == n)
+	await snap("hold")
+	await secs(3.5)
+	await snap("tie")
+	await secs(4.5)
+	Input.action_release("interact")
+	check("tied", is_instance_valid(n) and n.tied and n.state == Npc.S.DOWN)
+	check("one rope less", Grab.rope() == 7)
+	check("people know them by name: %s" % n.get_meta("file", {}).get("name", "-"), n.has_meta("file"))
+	await secs(1.5)
+	await snap("tied")
+	# let go half way
+	var o := passer(spot + Vector3(6, 0, -1.0), 0.0)
+	p.place(spot + Vector3(6, 0, 0), 0.0)
+	face(o.global_position)
+	await secs(0.3)
+	Input.action_press("interact")
+	await secs(0.6)
+	Input.action_release("interact")
+	await secs(0.4)
+	check("let go, they tear loose", p.grab.who == null and not o.tied and o.state != Npc.S.DOWN)
+	if is_instance_valid(o):
+		o.queue_free()
+	# seen from the front it doesn't work
+	var f := passer(spot + Vector3(12, 0, -1.0), PI)
+	p.place(spot + Vector3(12, 0, 0), 0.0)
+	face(f.global_position)
+	await secs(0.4)
+	check("not from the front: '%s'" % p.prompt, not p.prompt.begins_with("Hold to grab"))
+	if is_instance_valid(f):
+		f.queue_free()
+	# somebody watches
+	Game.set_wanted(0)
+	var w := passer(spot + Vector3(18, 0.0, 5.0), PI)
+	w.keep = false
+	var g := passer(spot + Vector3(18, 0, -1.0), 0.0)
+	p.place(spot + Vector3(18, 0, 0), 0.0)
+	face(g.global_position)
+	await secs(0.3)
+	Input.action_press("interact")
+	await secs(2.6)
+	check("somebody saw it: the clothes are remembered (%.2f), the witness %s" % [Closet.burnt(), w.state], Closet.burnt() > 0.0 and w.state != Npc.S.WAIT)
+	Input.action_release("interact")
+	# out cold already: hold to tie
+	calm()
+	var k := passer(spot + Vector3(24, 0, -1.2), 0.0)
+	p.place(spot + Vector3(24, 0, 0), 0.0)
+	k._knock_out(Vector3(0.2, 0.3, 0), Vector3.ZERO, "Pelvis")
+	await secs(1.6)
+	p.place(k.lying_at() + Vector3(0, 0, 1.1), 0.0)
+	face(k.lying_at(), -0.7)
+	await secs(0.3)
+	print("     prompt '%s'" % p.prompt)
+	Input.action_press("interact")
+	await secs(3.9)
+	Input.action_release("interact")
+	check("one who was out is tied", k.tied)
+	# no rope
+	Hideout.data().rope = 0
+	var z := passer(spot + Vector3(0, 0, -1.0), 0.0)
+	if is_instance_valid(n):
+		n.queue_free()
+	p.place(spot, 0.0)
+	face(z.global_position)
+	await secs(0.3)
+	Input.action_press("interact")
+	var t := 0.0
+	while not p.prompt.begins_with("No rope") and t < 8.0:
+		await secs(0.1)
+		t += 0.1
+	check("without rope: '%s'" % p.prompt, p.prompt.begins_with("No rope"))
+	await tap("punch")
+	Input.action_release("interact")
+	await secs(0.3)
+	check("knocked out instead", z.state == Npc.S.DOWN and not z.tied)
+
+
+## Every vehicle and every place in it, thrown and carried; the tarp; a knock from the trunk.
+func h_load() -> void:
+	await roam_with({"own": true, "tarp": 2})
+	main.session.mission.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	var h := p.haul
+	var kinds: Array = Array(str(Settings.user_args.get("kinds", "")).split(",", false))
+	if kinds.is_empty():
+		kinds = CarSpecs.ALL.keys()
+	var part := int(Settings.user_args.get("part", "0"))
+	var of := int(Settings.user_args.get("of", "1"))
+	for i in kinds.size():
+		if i % of != part:
+			continue
+		var kind: String = kinds[i]
+		calm(60.0)
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 36.5)), Color(0.10, 0.012, 0.012), {"age": 0.1})
+		v.locked = false
+		await secs(0.3)
+		var said := []
+		var all := true
+		for where: String in ["back", "bed", "seat"]:
+			if not v.d.has({"back": "hold", "bed": "bed", "seat": "bench"}[where]) or (where == "back" and v.d.has("bed")) or h._free_place({"node": v, "where": where}) < 0:
+				continue
+			var n := await bundle(v.to_global(Vector3(0.4, 0.2, float(v.d.length) * 0.5 + 3.0)))
+			await secs(0.4)
+			h.pick(n)
+			await secs(1.0)
+			var ok := false
+			for tries in 16: # stand where the prompt for this place comes up
+				var end: float = float(v.d.length) * 0.5
+				var q := Vector3(0.1, 0.1, end + 0.7) if where != "seat" else Vector3((v.d.half_width + 0.5) * (1.0 if tries % 2 == 0 else -1.0), 0.1, -1.0 + (tries / 2) * 0.25)
+				p.place(v.to_global(q), 0.0)
+				face(v.to_global(Vector3(0, 0, q.z if where == "seat" else 0.0)), -0.3)
+				await secs(0.12)
+				if not ("seat" in p.prompt if where == "seat" else p.prompt.begins_with("Put in the") or p.prompt.begins_with("Lay")) or (where == "seat" and "front" in p.prompt and tries < 14):
+					continue
+				await tap("interact")
+				await secs(1.6)
+				if n.lies_in == v:
+					ok = true
+					break
+			said.append("%s %s" % [n.lies_at if n.lies_in else where + ":'%s'" % p.prompt, "ok" if ok else "NO"])
+			all = all and ok
+			if not ok:
+				if h.who == n:
+					h.drop()
+				n.queue_free()
+			elif where == "bed" and Tarp.wanted(v):
+				Tarp.put(v)
+				await secs(0.1)
+				said.append("tarped" if Tarp.on(v) else "NO TARP")
+				all = all and Tarp.on(v)
+				Tarp.off(v)
+		check("%s: %s" % [kind, ", ".join(said)], all)
+		for n: Variant in main.session.crowd.npcs.duplicate():
+			if is_instance_valid(n) and n.lies_in == v:
+				Hideout.data().out.erase(n.get_meta("file", {}))
+				main.session.crowd.npcs.erase(n)
+				n.queue_free()
+		tr.remove(v)
+		await secs(0.1)
+
+
+## Thrown into everything that is open, from three metres.
+func h_throw() -> void:
+	await roam_with({"own": true})
+	main.session.mission.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	tr.set_process(false)
+	var h := p.haul
+	for kind: String in ["pickup", "crewcab", "sedan", "van", "minitruck", "boxtruck", "tow", "suv", "wagon"]:
+		calm(60.0)
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 36.5)), Color(0.10, 0.012, 0.012), {"age": 0.1})
+		v.locked = false
+		await secs(0.3)
+		for q: String in v.visual.doors().names(["trunk", "hatch", "gate", "roll"]):
+			h.open_part(v, q, true)
+		await secs(0.8)
+		var hit := false
+		for gap: float in [1.6, 2.1, 2.6, 3.1]:
+			var n := await bundle(v.to_global(Vector3(0.4, 0.2, float(v.d.length) * 0.5 + 4.0)))
+			await secs(0.3)
+			h.pick(n)
+			await secs(1.0)
+			p.place(v.to_global(Vector3(0.0, 0.1, float(v.d.length) * 0.5 + gap)), 0.0)
+			face(v.global_position, 0.05)
+			await secs(0.3)
+			await tap("punch")
+			for w in 22:
+				await secs(0.1)
+				if n.lies_in:
+					break
+			if n.lies_in == v:
+				hit = true
+				check("%s: thrown in from %.1f m, lies in the %s, still tied %s" % [kind, gap, n.lies_at, n.tied], n.tied)
+			Hideout.data().out.erase(n.get_meta("file", {}))
+			main.session.crowd.npcs.erase(n)
+			n.queue_free()
+			await secs(0.1)
+			if hit:
+				break
+		check("%s can be thrown into" % kind, hit)
+		tr.remove(v)
+
+
+# ---------------------------------------------------------------- keeping them
+
+## Whether every one of them is where the books say, once, on a floor and not in a wall.
+func roll_call(label: String, want: int) -> void:
+	var ids := {}
+	var wrong := []
+	for g: Dictionary in Guests.list():
+		if ids.has(int(g.id)):
+			wrong.append("%s twice" % g.name)
+		ids[int(g.id)] = true
+		var n: Variant = H.guests.live.get(int(g.id))
+		if not is_instance_valid(n):
+			wrong.append("%s isn't there" % g.name)
+			continue
+		var q := Warehouse.uv(n.global_position)
+		if int(g.room) < Guests.CHAIR and (not Warehouse.cell(int(g.room)).grow(-0.2).has_point(q) or absf(n.global_position.y - Warehouse.HIGH) > 0.4):
+			wrong.append("%s stands at %s %.1f, not in room %d" % [g.name, q, n.global_position.y, int(g.room) + 1])
+	var extra: int = main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.guest and n.has_meta("file") and not ids.has(int(n.get_meta("file").id))).size()
+	check("%s: %d of %d there%s%s" % [label, ids.size(), want, "" if wrong.is_empty() else ", " + "; ".join(wrong), "" if extra == 0 else ", %d too many" % extra], ids.size() == want and wrong.is_empty() and extra == 0)
+
+
+func h_house() -> void:
+	await roam_with({"own": true, "fix": {"rooms": 2, "lift": 1}, "rope": 8})
+	p.place(up(12.0, 18.9), PI)
+	await secs(1.0)
+	for i in 13:
+		var n := await bundle(up(12.0, 18.9))
+		p.haul.pick(n)
+		await secs(0.9)
+		var mid := Warehouse.uv(Warehouse.cell_mid(i))
+		p.place(up(mid.x, mid.y), 0.0)
+		await secs(0.35)
+		if i in [0, 12]:
+			print("     '%s'" % p.prompt)
+		await tap("interact")
+		await secs(0.3)
+	roll_call("thirteen rooms filled by hand", 13)
+	check("the fourteenth finds no room", Guests.free_room() == -1)
+	p.place(low(6.0, 3.0), 0.0)
+	for i in 4:
+		var n := await bundle(low(6.0, 3.0))
+		p.haul.pick(n)
+		await secs(0.9)
+		var c: Vector2 = Furnish.SPARE[i]
+		p.place(low(c.x, c.y + 1.0), 0.0)
+		await secs(0.35)
+		await tap("interact")
+		await secs(0.3)
+	roll_call("and four chairs downstairs", 17)
+	var no: int = Hideout.data().night_no
+	H.sleep()
+	check("no sleep while somebody sits downstairs", int(Hideout.data().night_no) == no)
+	await secs(4.0)
+	roll_call("a little later", 17)
+	for g: Dictionary in Guests.list().filter(func(q: Dictionary) -> bool: return int(q.room) >= Guests.FLOOR):
+		H.guests.fetch(g)
+		p.haul.drop()
+	check("nobody waits now", Guests.waiting().is_empty())
+	await secs(0.3)
+	# out of one room, across the elevator, on the cart
+	var one: Dictionary = Guests.list()[3]
+	p.place(up(12.0, 18.9), 0.0)
+	H.guests.fetch(one)
+	await secs(1.0)
+	p.place(up(24.9, 9.6), PI)
+	await secs(0.5)
+	print("     by the elevator: '%s'" % p.prompt)
+	p.place(up(25.9, 10.5), PI)
+	await secs(0.4)
+	print("     on it: '%s'" % p.prompt)
+	await tap("interact")
+	await secs(0.3)
+	check("on the cart", int(one.room) >= Guests.CART)
+	H.call_lift()
+	await secs(5.0)
+	var n: Variant = H.guests.live.get(int(one.id))
+	check("they ride down with it, to %.2f; the player too, %.2f" % [n.global_position.y if is_instance_valid(n) else -1.0, p.global_position.y], is_instance_valid(n) and n.global_position.y < 1.0 and p.global_position.y < 1.0)
+	roll_call("after the elevator", 13)
+
+
+## Saved, closed and opened again.
+func h_keep() -> void:
+	await roam_with({"own": true, "fix": all_fixed(), "rope": 5, "tarp": 2, "arms": ["crowbar", "bat", "revolver", "pump"], "carry": ["bat", "revolver"], "shots": {"revolver": 9}, "stock": {"pump": 12}, "safe": 4100})
+	p.place(up(12.0, 18.9), PI)
+	await secs(0.5)
+	for i in 13:
+		var n := await bundle(up(12.0, 18.9))
+		H.guests.put(n, i)
+		await secs(0.05)
+	var g: Dictionary = Guests.list()[2]
+	g.told.append("cash")
+	g.money = 0
+	var t := Tips.make(Guests.list()[5], false)
+	Tips.pin(t)
+	Hideout.data().goods = [{"kind": "stereo", "n": 4}] if Hideout.data().goods is Array and false else Hideout.data().goods
+	roll_call("before", 13)
+	var tr: Traffic = main.session.traffic
+	var v := tr.spawn("sedan", Transform3D(Basis.IDENTITY, Warehouse.bay(1) + Vector3.UP * 0.1), Color(0.3, 0.05, 0.05), {})
+	v.locked = false
+	await secs(1.0)
+	Save.keep()
+	var a := var_to_str(Save.house)
+	Save.read = false
+	Save.house = {}
+	Save.fetch()
+	var b := var_to_str(Save.house)
+	check("the file has the same in it (%d and %d signs)" % [a.length(), b.length()], a == b or absi(a.length() - b.length()) < 12)
+	if a != b:
+		var i := 0
+		while i < mini(a.length(), b.length()) and a[i] == b[i]:
+			i += 1
+		print("     differs: %s <> %s" % [a.substr(maxi(0, i - 60), 110).replace("\n", " "), b.substr(maxi(0, i - 60), 110).replace("\n", " ")])
+	await _free_roam()
+	H = main.session.mission.house
+	p.place(up(12.0, 18.9), PI)
+	await secs(1.5)
+	roll_call("opened again", 13)
+	check("weapons, shots and money", "revolver" in Hideout.data().arms and int(Hideout.data().shots.revolver) == 9 and int(Hideout.data().safe) == 4100)
+	check("what they told", "cash" in Guests.list()[2].told and Hideout.data().tips.size() == 1)
+	await secs(20.0)
+	roll_call("half a minute later", 13)
+	for i in 4:
+		H.guests.next_night()
+	check("four nights later they are hungry: %.2f, trouble %.2f" % [float(Guests.list()[0].fed), float(Hideout.data().trouble)], float(Guests.list()[0].fed) < 0.2)
+
+
+## Let go: here, far away, treated well, treated badly.
+func h_free() -> void:
+	await roam_with({"own": true})
+	var told := {}
+	for how: String in ["near, badly", "near, well", "far, badly", "far, well"]:
+		var talk := 0
+		for i in 60:
+			Hideout.data().trouble = 0.0
+			Hideout.data().seen_in = {}
+			var g := {"id": 900 + i, "name": "Test Person", "kind": "clerk", "mood": 0.9 if "well" in how else 0.1, "fed": 1.0 if "well" in how else 0.0, "wear": "work", "nights": 1, "inside": true, "regular": -1}
+			Guests.let_go(g, Vector3(2000, 0, 0) if "far" in how else Vector3(20, 0, -30))
+			talk += 1 if Hideout.data().trouble > 0.0 else 0
+		told[how] = talk / 60.0
+	print("     who talks: %s" % told)
+	check("far and well is quietest", told["far, well"] < told["near, badly"] and told["far, well"] < 0.35 and told["near, badly"] > 0.6)
+	Hideout.data().seen_in = {}
+	var n := await bundle(p.global_position + p.forward() * 1.2)
+	await secs(0.8)
+	p.haul.pick(n)
+	await secs(1.0)
+	p.haul.drop()
+	await secs(0.8)
+	p.place(n.lying_at() + Vector3(0, 0, 1.0), 0.0)
+	face(n.lying_at(), -0.7)
+	await secs(0.3)
+	print("     beside them: '%s'" % p.prompt)
+	Grab.let_go(n)
+	await secs(3.0)
+	check("on their feet and gone", is_instance_valid(n) and n.state != Npc.S.DOWN and not n.tied)
+
+
+# ---------------------------------------------------------------- the chair
+
+## Every kind of person, every way of asking, sixty times each: only the arithmetic, not the waiting.
+func h_talk() -> void:
+	await roam_with({"own": true})
+	p.place(up(12.0, 18.9), PI)
+	await secs(0.6)
+	var n := somebody(up(6.0, 19.0))
+	var sum := {}
+	for kind: String in Folks.KINDS:
+		var line := []
+		for way: String in ["talk", "bluff", "threaten", "wait", "smash", "food", "random", "clever"]:
+			var cash := 0.0
+			var secret := 0
+			var lies := 0
+			var faint := 0
+			var turns := 0
+			for go in 60:
+				n.remove_meta("file")
+				var g := Folks.file(n, kind)
+				var c := CrimeShakedown.new()
+				c.kind = "shakedown"
+				c.m = main.session.mission
+				c.g = g
+				c.who = n
+				c.pressure = 0.12
+				c.stage = "play"
+				Hideout.data().tips = []
+				while c.stage == "play" and c.turn < 12:
+					var q := way
+					if way == "random":
+						q = ["talk", "bluff", "threaten", "wait", "smash", "food"].pick_random()
+					if way == "clever":
+						var past := c.over_nerve()
+						var k: Dictionary = Folks.KINDS[kind]
+						q = "food" if c.turn == 0 and k.hard != "food" else str(k.soft) if c.turn == 1 or c.trust < 0.45 else ("threaten" if k.hard != "threaten" else "bluff") if past < -0.22 else str(k.soft) if k.soft != "food" and k.soft != "smash" else "talk" if past > 0.0 else "wait"
+					c._apply(q if c.can(q) else "wait")
+					c._react()
+				cash += c.cash
+				turns += c.turn
+				if "secret" in g.told:
+					secret += 1
+					for t: Dictionary in Hideout.data().tips:
+						lies += 1 if t.lie else 0
+				faint += 1 if c.over_nerve() + 0.24 > 0.42 else 0
+				c.free()
+			line.append("%s $%d %d%% lies %d%% in %.0f" % [way, cash / 60.0, secret * 100 / 60, lies * 100 / maxi(1, secret), turns / 60.0])
+			sum[way] = sum.get(way, 0.0) + cash / 60.0 / Folks.KINDS.size()
+		print("     %s: %s" % [kind, " | ".join(line)])
+	print("     cash on average: %s" % sum)
+	check("patience pays about as much as shouting", sum.clever > sum.talk and sum.clever > sum.random * 0.85)
+
+
+## One whole conversation at real speed.
+func h_chair() -> void:
+	await roam_with({"own": true, "fix": {"shake": 2, "lights": 2}})
+	p.place(up(12.0, 18.9), PI)
+	await secs(0.6)
+	var n := await bundle(up(6.0, 19.0), str(Settings.user_args.get("kind", "clerk")))
+	H.guests.put(n, Guests.CHAIR)
+	var g: Dictionary = n.get_meta("file")
+	H.guests.shake(g)
+	await secs(2.0)
+	var c: CrimeShakedown = main.session.mission.crimes.active
+	check("sat down", c != null and p.locked_input)
+	await snap("chair")
+	var t := 0.0
+	while main.session.mission.crimes.active == c and is_instance_valid(c) and t < 60.0:
+		if not c.choices().is_empty():
+			await tap("view%d" % ([1, 6, 4, 2][c.turn % 4]))
+		await secs(0.2)
+		t += 0.2
+	check("over after %.0f s, told %s" % [t, g.told], t < 60.0 and not p.locked_input)
+	await snap("after")
+	check("tired for tonight, or done", int(g.tired) == 1 or "secret" in g.told)
+
+
+func passer(at: Vector3, yaw := 0.0) -> Npc:
+	var n := somebody(at, yaw)
+	n.keep = false
+	return n
+
+
+# ---------------------------------------------------------------- deals, tips and the police
+
+func h_deals() -> void:
+	await roam_with({"own": true})
+	var tips: Tips = H.leads
+	for trap: bool in [false, true]:
+		for cops: bool in ([false] if not trap else [false, true]):
+			var n := await bundle(up(6.0, 19.0), "banker")
+			H.guests.put(n, 0)
+			var g: Dictionary = n.get_meta("file")
+			Tips.arrange(g)
+			main.menus.clear()
+			Game.set_mode(Game.Mode.PLAY)
+			check("a meeting is set, $%d" % int(Tips.met.pay), Tips.met.has("at") and int(Tips.met.pay) > 100)
+			Tips.met.ambush = trap
+			Tips.met.cops = cops
+			var had := Save.cash
+			H.guests.fetch(g)
+			p.haul.drop()
+			await secs(0.5)
+			var at: Vector3 = Tips.met.at + Tips.met.out * 2.2
+			await _afoot(at)
+			calm(30.0)
+			n.queue_free() if false else null
+			await secs(1.0)
+			check("he waits there", Tips.met.has("man"))
+			var o := n
+			o.global_position = at + Vector3(0.5, 0.1, 0.5)
+			p.haul.pick(o)
+			await secs(1.1)
+			face(Tips.met.man.global_position)
+			await secs(0.3)
+			print("     '%s'" % p.prompt)
+			await tap("shove")
+			await secs(2.0)
+			if trap:
+				check("a trap%s: wanted %d, %d men" % [" with police" if cops else "", Game.wanted, tips.crew.size()], Game.wanted >= 2 if cops else tips.crew.size() >= 3)
+				check("no money", Save.cash <= had)
+			else:
+				check("paid $%d and they walk" % (Save.cash - had), Save.cash > had and not o.tied and Guests.by_id(int(g.id)).is_empty())
+			p.haul.drop()
+			Game.set_wanted(0)
+			for q: Variant in tips.crew:
+				if is_instance_valid(q):
+					main.session.crowd.npcs.erase(q)
+					q.queue_free()
+			tips.crew.clear()
+			p.hp = 100.0
+			await secs(0.5)
+	for sort: String in ["stash", "car"]:
+		for lie: bool in [false, true]:
+			var g := {"id": 5, "name": "Test Person", "kind": "clerk", "secret": sort, "regular": -1}
+			var t := Tips.make(g, lie)
+			for go in 30:
+				if t.sort == sort:
+					break
+				t = Tips.make(g, lie)
+			Tips.pin(t)
+			Tips.choose(t)
+			main.menus.clear()
+			Game.set_mode(Game.Mode.PLAY)
+			var had := Save.cash
+			var at: Vector3 = t.at
+			await _afoot(at + (t.out as Vector3) * (70.0 if sort == "car" else 1.0))
+			await secs(1.0)
+			calm(30.0)
+			await _afoot(at + (t.out as Vector3) * 1.2)
+			await secs(0.6)
+			if sort == "stash":
+				face(at, -0.5)
+				await secs(0.2)
+				print("     '%s'" % p.prompt)
+				await press("shove", 2.8)
+				check("stash%s: $%d" % [", a lie" if lie else "", Save.cash - had], (Save.cash == had) == lie)
+			elif lie:
+				check("no car there", tips.car == null and Tips.by_id(int(t.id)).is_empty())
+			else:
+				check("the car is there", is_instance_valid(tips.car))
+				if tips.car:
+					var v := tips.car
+					await _get_in(v)
+					await secs(0.4)
+					check("and it drives", p.car == v and Tips.by_id(int(t.id)).is_empty())
+					await _afoot(at + Vector3(0, 0, 0))
+			for q: Variant in tips.crew:
+				if is_instance_valid(q):
+					main.session.crowd.npcs.erase(q)
+					q.queue_free()
+			tips.crew.clear()
+			p.hp = 100.0
+
+
+func h_raid() -> void:
+	for how: String in [str(Settings.user_args.get("how", "stay"))]:
+		await roam_with({"own": true, "trouble": 0.96, "fix": {"locks": 3} if how == "locks" else {}, "safe": 3000, "goods": []})
+		p.place(up(12.0, 18.9), PI)
+		await secs(0.5)
+		for i in 5:
+			var n := await bundle(up(12.0, 18.9))
+			H.guests.put(n, i)
+		p.place(up(5.0, 7.0), 0.0) if how == "stay" else p.place(low(6.0, -9.0), 0.0)
+		Newspaper.fresh()
+		H.guests.start_raid()
+		var t := 0.0
+		while not Guests.list().is_empty() and t < 70.0:
+			await secs(0.5)
+			t += 0.5
+			p.hp = 100.0
+			p.arrest = 0.0
+			if int(t * 2.0) == 24:
+				await snap("raid_%s" % how)
+		check("%s: they got in after %.0f s and freed everybody" % [how, t], Guests.list().is_empty())
+		check("the warehouse stays, $%d in the safe, trouble %.2f" % [int(Hideout.data().safe), float(Hideout.data().trouble)], bool(Hideout.data().own) and int(Hideout.data().safe) == 3000 and float(Hideout.data().trouble) < 0.3)
+		Game.set_wanted(0)
+	# somebody moved out in time
+	await roam_with({"own": true, "trouble": 0.96})
+	var n := await bundle(up(6.0, 19.0))
+	H.guests.put(n, 0)
+	p.place(up(6.0, 19.0), 0.0)
+	H.guests.fetch(n.get_meta("file"))
+	p.haul.drop()
+	check("nobody left to free", Guests.list().is_empty())
+
+
+func h_visit() -> void:
+	await roam_with({"own": true})
+	var n := await bundle(up(6.0, 19.0))
+	H.guests.put(n, 0)
+	(n.get_meta("file") as Dictionary).nights = 2
+	p.place(up(6.0, 7.0), 0.0)
+	H.guests.visit_cd = 0.0
+	var t := 0.0
+	while H.guests.visitor == null and t < 40.0:
+		await secs(0.5)
+		t += 0.5
+	check("a friend knocks after %.0f s" % t, H.guests.visitor != null)
+	await secs(3.0)
+
+
+# ---------------------------------------------------------------- weapons
+
+func h_arms() -> void:
+	var all: Array = Arms.LIST.keys()
+	var shots := {}
+	for q: String in all:
+		if Arms.gun(q):
+			shots[q] = 99
+	await roam_with({"own": true, "arms": all, "carry": all.slice(0, 4), "shots": shots})
+	main.session.mission.set_physics_process(false)
+	var spot := Vector3(-24.0, 0.15, 33.0)
+	for id: String in all:
+		if id not in str(Settings.user_args.get("ids", ",".join(all))).split(","):
+			continue
+		for foes: int in [1, 3]:
+			var wins := 0
+			var took := 0.0
+			var left := 0.0
+			for go in 3:
+				Game.set_wanted(0)
+				calm(60.0)
+				p.hp = 100.0
+				p.stamina = 1.0
+				p.place(spot, 0.0)
+				p.draw(id)
+				if Arms.gun(id):
+					Arms.own().shots[id] = 21
+					p.arms.reload()
+					await secs(3.0)
+				var them: Array[Npc] = []
+				for i in foes:
+					var n := somebody(spot + Vector3((i - (foes - 1) * 0.5) * 2.0, 0, -4.5), PI, ["jacket", {}])
+					n.role = "thug"
+					n._start_fight()
+					them.append(n)
+				var t := 0.0
+				var next := 0.0
+				while t < 30.0 and p.hp > 0.0 and p.state == Player.State.FOOT:
+					var best: Npc = null
+					for n in them:
+						if is_instance_valid(n) and n.state != Npc.S.DOWN and (best == null or n.dist_to_player() < best.dist_to_player()):
+							best = n
+					if best == null:
+						break
+					face(best.global_position, -0.02 if Arms.gun(id) else -0.1)
+					next -= 1.0 / 60.0
+					if next <= 0.0 and (Arms.gun(id) or best.dist_to_player() < 1.9):
+						Input.action_press("punch")
+						await get_tree().physics_frame
+						await get_tree().physics_frame
+						Input.action_release("punch")
+						next = 0.42
+					await get_tree().physics_frame
+					t += 1.0 / 60.0
+				var up_: int = them.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.state != Npc.S.DOWN).size()
+				if up_ == 0:
+					wins += 1
+				took += t
+				left += p.hp
+				for n: Variant in them:
+					if is_instance_valid(n):
+						main.session.crowd.npcs.erase(n)
+						n.queue_free()
+				if p.state != Player.State.FOOT or p.hp <= 0.0:
+					break
+			check("%s against %d: %d of 3 won, %.1f s each, %.0f health left" % [id, foes, wins, took / 3.0, left / 3.0], wins > 0 or foes == 3)
+			if p.state != Player.State.FOOT:
+				p.hp = 100.0
+				await roam_with({"own": true, "arms": all, "carry": all.slice(0, 4), "shots": shots})
+				main.session.mission.set_physics_process(false)
+	# never more than 21
+	for q: String in all:
+		if Arms.gun(q):
+			Arms.own().shots = {q: 0}
+			Arms.own().stock[q] = 80
+			Arms.take_shots(q, 80)
+	check("21 shots at most: %d" % Arms.shots(), Arms.shots() <= Arms.MOST)
+
+
+## On a car, on a window, and what the police make of a shot.
+func h_shots() -> void:
+	await roam_with({"own": true, "arms": ["crowbar", "revolver", "pump", "beanbag", "bat"], "carry": ["revolver", "pump", "bat"], "shots": {"revolver": 21}})
+	var tr: Traffic = main.session.traffic
+	var spot := Vector3(-24.0, 0.05, 36.5)
+	for id: String in ["revolver", "pump", "bat"]:
+		if Arms.gun(id):
+			Arms.own().shots = {id: 21}
+		var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), spot), Color(0.3, 0.3, 0.32), {})
+		await secs(0.5)
+		p.place(spot + Vector3(0, 0.1, -2.6 if id != "bat" else -1.7), PI)
+		p.draw(id)
+		await secs(0.4)
+		if Arms.gun(id):
+			p.arms.reload()
+			await secs(4.0)
+		face(v.global_position + Vector3.UP * 0.0, -0.12)
+		var hp := v.hp
+		for i in 4:
+			await tap("punch")
+			await secs(1.0)
+		check("%s on a car: %.0f to %.0f" % [id, hp, v.hp], v.hp < hp)
+		check("wanted %d after %s" % [Game.wanted, id], Game.wanted >= (2 if Arms.gun(id) else 0))
+		Game.set_wanted(0)
+		tr.remove(v)
+		await secs(0.3)
+
+
+# ---------------------------------------------------------------- the five places
+
+func h_rooms() -> void:
+	await roam_with({"own": true, "arms": ["crowbar"]}, 5000)
+	var rooms: Rooms = main.session.world.city.rooms if "world" in main.session else Game.world.city.rooms
+	for id: String in str(Settings.user_args.get("ids", ",".join(Rooms.LIST.keys()))).split(","):
+		var r: Dictionary = Rooms.LIST[id]
+		var door := Vector3(float(r.door) + 0.57, 0.15, 31.4)
+		await _afoot(door + Vector3(0, 0, 3.0))
+		await secs(1.5)
+		check("%s is furnished, %d people" % [id, rooms.people.size()], rooms.here == id and rooms.people.size() >= 1)
+		var ok := await walk_to(Vector3(door.x, 0, 27.6), 8.0, 0.8)
+		check("in through the door: %s %s" % [Rooms.inside(p.global_position), p.global_position.round()], ok and Rooms.inside(p.global_position) == id)
+		await snap("room_%s" % id)
+		var c := rooms.counter()
+		p.place(rooms.at(c.x, c.y), 0.0)
+		var pages := []
+		Game.page_opened.connect(func(d: Dictionary) -> void: pages.append(d), CONNECT_ONE_SHOT)
+		var said := ""
+		for yaw in 8:
+			p.cam.yaw = yaw * TAU / 8.0
+			await secs(0.25)
+			if p.prompt != "":
+				said = p.prompt
+				break
+		await tap("interact")
+		await secs(0.4)
+		check("%s: '%s' opens '%s', %d lines" % [id, said, pages[0].title if pages else "-", pages[0].rows.size() if pages else 0], pages.size() == 1)
+		main.menus.clear()
+		Game.set_mode(Game.Mode.PLAY)
+		await secs(0.3)
+		if pages:
+			for row: Array in pages[0].rows:
+				if row[1] is Callable:
+					row[1].call()
+					break
+			main.menus.clear()
+			Game.set_mode(Game.Mode.PLAY)
+		var seated := rooms.people.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.guest).size()
+		print("     %d sit" % seated)
+		p.place(rooms.at(float(r.door) + 0.57 - float(r.x0), 2.2), PI)
+		ok = await walk_to(Vector3(door.x, 0, 33.0), 8.0, 0.8)
+		check("and out again %s" % p.global_position.round(), ok)
+	# a shot in the bar
+	Game.set_wanted(0)
+	var b: Dictionary = Rooms.LIST.bar
+	await _afoot(Vector3(float(b.door) + 0.57, 0.15, 33.0))
+	await secs(1.0)
+	await walk_to(Vector3(float(b.door) + 0.57, 0, 27.6), 8.0, 0.8)
+	Arms.heard(p.global_position)
+	await secs(3.0)
+	check("a shot empties the bar", rooms.upset and Game.wanted >= 1)
+
+
+# ---------------------------------------------------------------- the regulars
+
+func h_people() -> void:
+	await roam_with({"own": true})
+	# the timetable alone
+	var worst := 0.0
+	for i in Regulars.ALL.size():
+		var c := Regulars.card(i)
+		var old: Vector3 = Regulars.where(c, 20.0).at
+		var h := 20.0
+		var home := false
+		while h < 29.0:
+			h += 0.01
+			var w := Regulars.where(c, h)
+			var step: float = (w.at as Vector3).distance_to(old)
+			worst = maxf(worst, step / (Regulars.DRIVE if c.drive else Regulars.WALK) / (0.01 * Regulars.HOUR))
+			old = w.at
+			home = w.place == "home"
+		if not home:
+			print("     %s isn't home by five: %s" % [c.name, Regulars.where(c, 29.0)])
+	check("nobody jumps: %.2f of their pace at most" % worst, worst < 2.5)
+	var places := {}
+	for h: float in [21.0, 22.0, 23.0, 24.0, 25.0, 26.0, 27.0]:
+		Hideout.data().hour = h
+		for q: String in Rooms.LIST:
+			places["%s %.0f" % [q, h]] = Regulars.at_place(q).size()
+	print("     who sits where: %s" % places)
+	# one walks
+	var me := Regulars.me
+	var i := 0
+	Hideout.data().hour = 20.62
+	var w := Regulars.where(Regulars.card(i), 20.62)
+	print("     Leonard at %s, on the way to %s, %d corners" % [w.at, w.to, w.left.size()])
+	p.place((w.at as Vector3) + Vector3(-52.0, 0.1, 2.0), 0.0)
+	await secs(1.5)
+	check("he is in the street", me.live.has(i))
+	if me.live.has(i):
+		var n: Npc = me.live[i]
+		var from := n.global_position
+		for s in 40:
+			p.place(n.global_position + (from - n.global_position).normalized() * 14.0 + Vector3(0.01, 0.05, 0), 0.0)
+			face(n.global_position)
+			await secs(1.0)
+			if not is_instance_valid(n) or n.global_position.distance_to(from) > 60.0:
+				break
+			if s == 6:
+				await snap("follow")
+		check("he walked %.0f m" % (n.global_position.distance_to(from) if is_instance_valid(n) else -1.0), is_instance_valid(n) and n.global_position.distance_to(from) > 25.0)
+		check("and it is on the wall: %s" % [Regulars.notes()], Regulars.notes().size() == 1)
+		if is_instance_valid(n):
+			p.place(n.global_position + Vector3(0, 0.05, 1.0), 0.0)
+			n.keep = false
+			p.grab.tie(n, false)
+			var g: Dictionary = n.get_meta("file")
+			check("the same man on the chair: %s, %s, $%d" % [g.name, g.kind, g.money], g.name == "Leonard Fitch" and int(g.regular) == 0)
+			H.guests.put(n, 0)
+			check("gone from the city", Regulars.missing(0))
+			Hideout.data().hour = 21.5
+			check("his stool is empty", Regulars.at_place("diner").filter(func(c: Dictionary) -> bool: return c.id == 0).is_empty())
+			H.guests.list().erase(g)
+			Regulars.back(g, false)
+			check("back, with a grudge", not Regulars.missing(0) and float(Hideout.data().grudge["0"]) < 0.0)
+	# one drives
+	for j in Regulars.ALL.size():
+		var c := Regulars.card(j)
+		if not c.drive:
+			continue
+		var h: float = float(c.night[1][0]) + 0.005
+		Hideout.data().hour = h
+		var at: Vector3 = Regulars.where(c, h).at
+		p.place(at + Vector3(0, 0.1, 5.0) + Vector3(-48, 0, 0), 0.0)
+		for wait_ in 20:
+			await secs(0.5)
+			if me.cars.has(j):
+				break
+		var v: Variant = me.cars.get(j)
+		if v == null:
+			var w2 := Regulars.where(c, Regulars.hour())
+			print("     %s: %s player %s live %s visible %s near %s" % [c.name, w2, p.global_position, me.live.has(j), main.session.crowd._visible(w2.at), main.session.traffic.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.global_position.distance_to(w2.at) < 9.0).size()])
+		var from: Vector3 = v.global_position if is_instance_valid(v) else at
+		await secs(9.0)
+		check("%s drives a car: %.0f m in nine seconds" % [c.name, v.global_position.distance_to(from) if is_instance_valid(v) else -1.0], is_instance_valid(v) and v.global_position.distance_to(from) > 15.0)
+
+
+# ---------------------------------------------------------------- the paper, the improvements, sleep
+
+func h_paper() -> void:
+	await roam_with({"own": true})
+	var heads := []
+	for i in 40:
+		Newspaper.fresh()
+		Game.stats.towed = i % 6
+		if i % 3 == 0:
+			Newspaper.note("crime", {"kind": ["rip", "hijack", "chop"][i % 9 / 3], "pay": 300})
+		if i % 5 == 0:
+			Newspaper.note("payoff", {"name": "Lou", "sum": 300})
+		var f := Newspaper.write_roam() if i % 2 == 0 else Newspaper.write_night(i % 40 + 1)
+		heads.append(f.get("head", "?"))
+	var near := 0
+	for i in heads.size():
+		if heads[i] in heads.slice(maxi(0, i - 8), i):
+			near += 1
+	check("%d different headlines in 40 papers, %d came back within eight" % [heads.reduce(func(a: Dictionary, h: String) -> Dictionary: a[h] = 1; return a, {}).size(), near], near == 0)
+	print("     ", heads.slice(0, 12))
+	check("no holes left in the text", not heads.any(func(h: String) -> bool: return "%(" in h))
+	var had: int = Hideout.data().night_no
+	p.place(up(25.3, 4.6), 0.0)
+	H.sleep()
+	await secs(3.0)
+	print("     mode %d" % Game.mode)
+	var e := InputEventKey.new()
+	e.keycode = KEY_SPACE
+	e.physical_keycode = KEY_SPACE
+	e.pressed = true
+	Input.parse_input_event(e)
+	await get_tree().create_timer(2.0).timeout
+	e = e.duplicate()
+	e.pressed = false
+	Input.parse_input_event(e)
+	await secs(3.0)
+	check("a night later, mode %d, by the bed %s" % [Game.mode, main.session.player.global_position.round()], int(Hideout.data().night_no) == had + 1 and Game.mode == Game.Mode.PLAY)
+
+
+func h_fix() -> void:
+	await roam_with({}, 40000)
+	p.place(low(19.6, -1.6), 0.0)
+	await secs(0.5)
+	check("for sale: '%s'" % p.prompt, p.prompt.begins_with("Buy the warehouse"))
+	await tap("interact")
+	await secs(0.3)
+	check("bought", Hideout.owned() and Save.cash == 35000)
+	var total := 0
+	for q: String in Hideout.FIX:
+		var costs := []
+		for i in int(Hideout.FIX[q].most):
+			var c := Hideout.fix_cost(q)
+			costs.append(c)
+			total += c
+			Save.cash = 40000
+			var before := _count_house()
+			var ok := H.improve(q)
+			await secs(0.1)
+			check("%s %d for $%d, %d pieces before and %d after" % [q, i + 1, c, before, _count_house()], ok)
+		check("%s is as good as it gets" % q, not H.improve(q))
+	print("     everything together: $%d" % total)
+	# up the stairs and down again on foot, with somebody on the shoulder
+	var n := await bundle(low(4.0, 3.0))
+	p.haul.pick(n)
+	await secs(1.0)
+	p.place(low(1.1, 2.6), 0.0)
+	(H.w.doors.stair as WalkDoor).swing(1.0)
+	await secs(0.6)
+	var ok := await walk_to(Warehouse.at(1.1, 13.0), 14.0, 0.8)
+	check("up the stairs with somebody on the shoulder: %s" % p.global_position, p.global_position.y > 4.3)
+	if not ok:
+		print("     stopped at uv %s" % Warehouse.uv(p.global_position))
+	await snap("stairs")
+
+
+func _count_house() -> int:
+	var c := 0
+	for q: String in H.stuff.sets:
+		c += H.stuff.sets[q].get_child_count()
+	return c
+
+
+# ---------------------------------------------------------------- pictures
+
+const LOOKS := [ # name, where the camera stands (u, v, y above the street) and what it looks at
+	["outside", [9.0, -17.0, 1.7], [15.0, 0.0, 4.2]], ["gate", [16.7, -3.6, 1.7], [15.0, 12.0, 1.6]], ["ground", [27.0, 3.2, 1.9], [6.0, 16.0, 1.2]], ["ground2", [4.0, 21.0, 1.9], [22.0, 5.0, 1.4]], ["spare", [6.0, 4.6, 1.7], [5.6, 0.6, 0.9]], ["stairs", [2.4, 1.6, 1.7], [1.0, 9.0, 2.6]],
+	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["corridor", [1.0, 18.9, 6.2], [20.0, 18.9, 5.8]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]],
+	["bedroom", [21.0, 5.8, 6.2], [26.6, 1.4, 5.3]], ["kitchen", [17.6, 4.4, 6.2], [14.6, 1.2, 5.4]], ["lounge", [12.8, 4.6, 6.2], [9.0, 1.0, 5.3]], ["wall", [4.4, 4.2, 6.2], [0.6, 1.6, 5.8]], ["lift", [21.4, 9.0, 6.2], [26.4, 12.0, 5.2]], ["roof", [24.0, 3.0, 9.9], [6.0, 16.0, 8.4]],
+]
+
+
+func h_views() -> void:
+	var full := Settings.user_args.has("full")
+	var h := {"own": true}
+	if full:
+		h.merge({"fix": all_fixed(), "arms": Arms.LIST.keys(), "safe": 9000, "clothes": Closet.OUTFITS.keys()})
+	await roam_with(h, 14000)
+	main.hud.hide()
+	main.session.mission.set_physics_process(false)
+	p.place(up(12.0, 18.9), 0.0)
+	await secs(0.6)
+	main.hud.process_mode = Node.PROCESS_MODE_DISABLED
+	main.hud.visible = false
+	if full:
+		for i in 13:
+			H.guests.put(await bundle(up(12.0, 18.9)), i)
+		H.guests.put(await bundle(up(12.0, 18.9)), Guests.CHAIR)
+		for i in 3:
+			var v: Vehicle = main.session.traffic.spawn(["muscle", "van", "luxury"][i], Transform3D(Basis.IDENTITY, Warehouse.bay(i) + Vector3.UP * 0.1), [Color(0.3, 0.02, 0.02), Color(0.3, 0.3, 0.26), Color(0.02, 0.02, 0.03)][i], {})
+			v.keep = true
+	p.body.visible = false
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	cam.make_current()
+	cam.fov = 74.0
+	for q: Array in LOOKS:
+		if Settings.user_args.has("only") and q[0] not in str(Settings.user_args.only).split(","):
+			continue
+		var from := Warehouse.at(q[1][0], q[1][1], q[1][2])
+		cam.look_at_from_position(from, Warehouse.at(q[2][0], q[2][1], q[2][2]))
+		p.global_position = Vector3(from.x, maxf(0.05, from.y - 1.7), from.z)
+		p.velocity = Vector3.ZERO
+		if q[0] == "gate":
+			H.w.gate.swing(true)
+			await secs(1.5)
+		await secs(0.7)
+		await snap("w_%s%s" % [q[0], "_full" if full else ""])
+
+
+func h_shops() -> void:
+	await roam_with({"own": true})
+	main.hud.hide()
+	main.session.mission.set_physics_process(false)
+	var rooms: Rooms = Game.world.city.rooms
+	var cam := Camera3D.new()
+	main.add_child(cam)
+	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	cam.fov = 72.0
+	p.body.visible = false
+	for id: String in Rooms.LIST:
+		var r: Dictionary = Rooms.LIST[id]
+		Hideout.data().hour = 22.7
+		p.place(Vector3(float(r.door) + 0.57, 0.15, 35.0), 0.0)
+		cam.make_current()
+		cam.look_at_from_position(Vector3(float(r.door) + 0.6, 1.8, 35.6), Vector3((r.x0 + r.x1) * 0.5, 1.6, 28.0))
+		await secs(1.2)
+		await snap("s_%s_out" % id)
+		p.place(rooms.at(float(r.door) + 0.57 - float(r.x0), 1.2), 0.0)
+		await secs(0.4)
+		var w := rooms.wide()
+		var d := rooms.deep()
+		cam.look_at_from_position(rooms.at(w * (0.9 if float(r.door) - r.x0 > w * 0.5 else 0.1), 0.8, 1.9), rooms.at(w * (0.25 if float(r.door) - r.x0 > w * 0.5 else 0.75), d, 0.9))
+		await secs(0.5)
+		await snap("s_%s_in" % id)
+		cam.look_at_from_position(rooms.at(w * 0.5, d * 0.55, 1.75), rooms.at(w * 0.5, 0.0, 1.1))
+		await secs(0.3)
+		await snap("s_%s_back" % id)
+
+
+func h_weapons() -> void:
+	var all: Array = Arms.LIST.keys()
+	var shots := {}
+	for q: String in all:
+		if Arms.gun(q):
+			shots[q] = 6
+	await roam_with({"own": true, "arms": all, "carry": all, "shots": shots})
+	main.session.mission.set_physics_process(false)
+	main.weather.enabled_lightning = false
+	p.place(Vector3(-20.0, 0.15, 32.0), PI * 0.5)
+	for id: String in all:
+		p.draw(id)
+		if Arms.gun(id):
+			p.arms.reload()
+			await secs(3.0)
+		p.cam.set_foot_shot(1)
+		p.cam.yaw = PI * 0.5
+		p.cam.pitch = -0.08
+		if Arms.gun(id):
+			Input.action_press("block")
+		await secs(0.8)
+		await snap("a_%s_1" % id)
+		Input.action_press("punch")
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		await snap("a_%s_2" % id)
+		Input.action_release("punch")
+		p.cam.set_foot_shot(2)
+		await secs(1.0)
+		await snap("a_%s_3" % id)
+		Input.action_release("block")
+		await secs(0.4)

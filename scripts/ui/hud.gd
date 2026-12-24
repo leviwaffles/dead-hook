@@ -157,6 +157,7 @@ func _draw() -> void:
 	if p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT and p.cam.shoulder > 0.5 and not Arms.gun(p.weapon):
 		_draw_crosshair(p)
 	_draw_arms(p)
+	_draw_choices()
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
 		Game.world.mission.waypoint = Vector3.INF
 	_draw_marker(p, Game.world.mission.waypoint, Style.COP_BLUE)
@@ -193,6 +194,23 @@ func _draw_arms(p: Player) -> void:
 		var k := clampf(a.show_for * 2.0, 0.0, 1.0)
 		draw_string_outline(Style.font("BarlowCondBold"), at, a.shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, 5, Color(0, 0, 0, 0.55 * k))
 		draw_string(Style.font("BarlowCondBold"), at, a.shown, HORIZONTAL_ALIGNMENT_LEFT, -1, 24, Color(Style.PALE, k))
+
+
+## What can be said to somebody on the chair: the numbers pick, so do up, down and the usual key.
+func _draw_choices() -> void:
+	var m := Game.world.mission
+	var c: Crime = m.crimes.active if m.crimes and m.crimes.active else m.tasks.crime if m.tasks else null
+	if not c is CrimeShakedown:
+		return
+	var f := Style.font("BarlowCondBold")
+	var at := Vector2(size.x * 0.62, size.y * 0.42)
+	var i := 0
+	for q: Array in (c as CrimeShakedown).choices():
+		var t := "%s%s" % ["%d   " % (i + 1) if i < 6 else "%s   " % Controls.label("interact") if q[2] else "     ", q[0]]
+		var col := Style.SODIUM if q[2] else Style.PALE if q[1] else Color(Style.PALE, 0.35)
+		draw_string_outline(f, at + Vector2(0, i * 34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, 6, Color(0, 0, 0, 0.6))
+		draw_string(f, at + Vector2(0, i * 34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, col)
+		i += 1
 
 
 ## Four ticks and a dot. They close up and turn orange when a punch would land.

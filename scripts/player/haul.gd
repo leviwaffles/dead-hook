@@ -32,6 +32,7 @@ func _init(player: Player) -> void:
 ## Called while on foot. Sets the prompt and acts on the key; true when it has the player's attention instead of a car door.
 func run(dt: float) -> bool:
 	shuts = false
+	var deal := Tips.close_to(p)       # the F key hands them over here
 	if who:
 		if not is_instance_valid(who):
 			who = null
@@ -47,9 +48,10 @@ func run(dt: float) -> bool:
 			return true
 		p.prompt = (_load_words(to) if not to.is_empty() else "Put down") + ". %s to throw" % Controls.label("punch")
 		if who.tied and to.is_empty():
-			p.prompt += ", %s to let them go" % Controls.label("shove")
-			shuts = true
-			if lift >= 1.0 and Input.is_action_just_pressed("shove"):
+			if not deal:
+				p.prompt += ", %s to let them go" % Controls.label("shove")
+			shuts = not deal
+			if not deal and lift >= 1.0 and Input.is_action_just_pressed("shove"):
 				var free := who
 				drop()
 				Grab.let_go(free)
@@ -79,11 +81,11 @@ func run(dt: float) -> bool:
 	if n:
 		var knot: bool = not n.tied and Grab.allowed() and Grab.rope() > 0
 		p.prompt = "Pick up" + (". Hold to tie" if knot else "")
-		shuts = n.tied or cover
+		shuts = (n.tied or cover) and not deal
 		if cover:
 			p.prompt += ". %s to cover them" % Controls.label("shove")
 		elif n.tied:
-			p.prompt += ". %s to let them go" % Controls.label("shove")
+			p.prompt += "" if deal else ". %s to let them go" % Controls.label("shove")
 		if Input.is_action_just_pressed("interact"):
 			if knot:
 				p.grab.start_knot(n)
@@ -245,6 +247,12 @@ func _caught(n: Npc, at: Vector3, v: Vector3) -> bool:
 	for q in spots:
 		var l: Vector3 = q.node.to_local(at)
 		var box := box_of(q.node, q.where)
+		var way: Vector3 = q.node.global_basis.inverse() * v if q.node is Vehicle else Vector3.ZERO
+		if q.where == "back" and way.z < -1.0 and absf(l.x) < float(q.node.d.half_width) and absf(l.z - float(q.node.d.length) * 0.5) < 0.75 and l.y > box[1] - 0.25 and l.y < maxf(float(q.node.d.belt) + 0.75, box[1] + box[4]): # in through the open lid or doors
+			var into := _free_place(q)
+			if into >= 0:
+				_lay(n, q, into)
+				return true
 		if absf(l.x) > box[0] + 0.1 or l.z < box[2] - 0.05 or l.z > box[3] + 0.1 or l.y < box[1] - 0.1 or l.y > box[1] + minf(box[4], 0.9) + 0.15:
 			continue
 		if v.y > 0.5:

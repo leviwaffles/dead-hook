@@ -781,6 +781,11 @@ func free_roam() -> void:
 	steps = []
 	over = false
 	Garage.lent = false
+	house.free()
+	Hideout.lent = false
+	Hideout.loan = {}
+	house = Hideout.new(self)
+	add_child(house)
 	w.city.set_power(true)
 	clock = -1.0
 	w.weather.roam = true

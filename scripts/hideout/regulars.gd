@@ -19,7 +19,7 @@ const PLACES := {
 const ALL := [
 	["Leonard Fitch", ["coat", {"tint": Color(0.80, 0.78, 0.70)}], "clerk", Vector3(-150, 0.15, 31.4), "does the books for half the block", [4, 11], [[20, "home"], [20.6, "diner"], [22.5, "checks"], [24.2, "diner"], [26.5, "home"]]],
 	["Doris Kemp", ["woman", {"hood": true, "cloth": Color(0.22, 0.05, 0.06)}], "nurse", Vector3(150, 0.15, 31.4), "works nights at the clinic", [2, 13], [[20, "home"], [21.4, "guns"], [23, "diner"], [24, "subway"], [27.5, "home"]]],
-	["Otis Rainey", ["denim", {"hood": true, "cloth": Color(0.10, 0.10, 0.12)}], "musician", Vector3(110, 0.15, -31.4), "plays wherever they let him", [1, 6], [[20, "home"], [21, "bar"], [23.4, "alley"], [24, "bar"], [27, "diner"], [28.2, "home"]]],
+	["Otis Rainey", ["denim", {"hood": true, "cloth": Color(0.10, 0.10, 0.12)}], "musician", Vector3(110, 0.15, -31.4), "plays wherever they let him", [1, 6], [[20, "home"], [21, "bar"], [23.4, "alley"], [24, "bar"], [26.8, "diner"], [27.8, "home"]]],
 	["Sam Bellows", ["worker", {"beanie": true}], "cabbie", Vector3(-110, 0.15, 48.6), "drives a cab, not tonight", [5, 9], [[20, "diner"], [21.8, "corner"], [23, "deli"], [24.4, "diner"], [27, "home"]], true],
 	["Iris Dunmore", ["woman2", {"tint": Color(0.86, 0.80, 0.70)}], "landlord", Vector3(-20, 0.15, -48.6), "owns three buildings and one heater", [0, 8], [[20, "home"], [20.8, "checks"], [22, "clothes"], [23.5, "home"], [25, "wall"], [25.8, "home"]]],
 	["Benny Orlov", ["jacket", {"beanie": true}], "bookie", Vector3(90, 0.15, 48.6), "takes bets in the Rookery", [3, 7], [[20, "home"], [20.9, "bar"], [23.8, "alley"], [24.3, "bar"], [28, "home"]]],
@@ -122,7 +122,7 @@ static func route(a: Vector3, z: Vector3, by_car := false) -> Array:
 	if by_car:
 		var p := Vector3(City.avenue_x(a.x), 0, City.street_z(a.z))
 		var q := Vector3(City.avenue_x(z.x), 0, City.street_z(z.z))
-		out = [Vector3(a.x, 0, p.z), p, Vector3(q.x, 0, p.z), q, Vector3(z.x, 0, q.z)]
+		out = [Vector3(a.x, 0, p.z), p, Vector3(q.x, 0, p.z), q, Vector3(z.x, 0, q.z)] if p.z != q.z else [Vector3(a.x, 0, p.z), Vector3(z.x, 0, q.z)]
 	else:
 		var crowd := Game.world.crowd
 		var first := _corners(a)
@@ -260,14 +260,14 @@ func _send(i: int, n: Npc, w: Dictionary) -> void:
 	else:
 		n.state = Npc.S.WALK
 		n.goal = way[0]
-	n.set_meta("way", way)
+	n.set_meta("route", way)
 	n.set_meta("to", w.to)
 	live[i] = n
 
 
 ## On by one corner. Called by the crowd when somebody with a way of their own gets where they were going.
 static func step(n: Npc) -> void:
-	var way: Array = n.get_meta("way")
+	var way: Array = n.get_meta("route")
 	if not way.is_empty() and n.global_position.distance_to(way[0]) < 2.5:
 		way.pop_front()
 	if way.is_empty():
@@ -296,7 +296,7 @@ func _mind(i: int, n: Npc) -> void:
 			Game.world.crowd.npcs.erase(n)
 			Game.world.traffic.remove(v)
 		return
-	var way: Array = n.get_meta("way", [])
+	var way: Array = n.get_meta("route", [])
 	if n.state == Npc.S.WALK and way.is_empty():
 		n.state = Npc.S.WAIT
 		n.timer = 1e9

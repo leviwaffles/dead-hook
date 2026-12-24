@@ -70,7 +70,7 @@ func _ready() -> void:
 		var shots: Node = load("res://scripts/dev/capture.gd").new()
 		add_child(shots)
 	elif Settings.user_args.has("play"):
-		var bot: Node = load("res://scripts/dev/autoplay.gd").new()
+		var bot: Node = load("res://scripts/dev/house_bot.gd" if str(Settings.user_args["play"]).begins_with("h_") else "res://scripts/dev/autoplay.gd").new()
 		add_child(bot)
 	else:
 		show_title()
