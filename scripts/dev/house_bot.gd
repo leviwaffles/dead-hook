@@ -3042,8 +3042,10 @@ func h_home() -> void:
 
 ## The board: puts whoever lies about into the empty rooms, says what each is worth, and lets them go one by one.
 func h_board() -> void:
-	await roam_with({"own": true, "fix": all_fixed()})
-	calm(200.0)
+	var fix := all_fixed()
+	fix.erase("hand")
+	await roam_with({"own": true, "fix": fix})
+	calm(600.0)
 	var page := {}
 	Game.page_opened.connect(func(d: Dictionary) -> void: page.clear(); page.merge(d))
 	var row := func(has: String) -> Callable:
@@ -3067,9 +3069,28 @@ func h_board() -> void:
 	H.guests.put(who[0], Guests.FLOOR)
 	H.guests.board_page()
 	print("     %s | %s" % [page.sub, page.rows[0][0]])
-	check("fourteen without a room, %d rooms" % Hideout.rooms(), "13 of the 14" in str(page.rows[0][0]))
 	await snap("board_before")
-	row.call("Put ").call()
+	check("Danny isn't hired: '%s'" % page.rows[0][0], "Hire Danny" in str(page.rows[0][0]))
+	H.improve("hand")
+	H.guests.board_page()
+	check("now he can: '%s'" % page.rows[0][0], "13 of the 14" in str(page.rows[0][0]))
+	row.call("Danny puts").call()
+	print("     corner: %s" % [Helper.status()])
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	var least := 9.0
+	for i in 1500:
+		await secs(0.1)
+		if i == 260 and not Helper.me.line.is_empty():
+			var lead: Npc = Helper.me.line[0].n
+			p.place(lead.global_position - lead.global_basis.z * 3.0 + Vector3.UP * 0.1, 0.0)
+			face(lead.global_position + Vector3.UP)
+			await secs(0.1)
+			await snap("board_walk")
+		if not Helper.busy():
+			print("     took %.0f s" % (i * 0.1))
+			break
+	H.guests.board_page()
 	check("thirteen in rooms: %s" % page.sub, range(13).all(func(i: int) -> bool: return not Hideout.guest_in(i).is_empty()) and H.guests.loose_ones().size() == 1)
 	check("each with a price", page.rows.filter(func(r: Array) -> bool: return "across town" in str(r[0])).size() == 14)
 	await snap("board_after")
@@ -3095,8 +3116,72 @@ func h_board() -> void:
 	row.call(first).call()
 	check("one home, the page stays: %s" % page.sub, page.title == "Let people go" and Guests.list().size() == 12)
 	H.guests.board_page()
-	row.call("Put the one").call()
-	check("the last one gets that room", Guests.list().size() == 13 and H.guests.loose_ones().is_empty())
+	row.call("Danny puts").call()
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	p.place(Vector3(-300, 0.2, 36), 0.0)
+	await secs(52.0)
+	check("the last one gets that room, with me far away", Guests.list().size() == 13 and H.guests.loose_ones().is_empty())
+
+
+## Every vehicle there is fits through the big door and is kept in a space, the longest ones driven in for real.
+func h_long() -> void:
+	await roam_with({})
+	calm(200.0)
+	var no := []
+	Mat.car("paint", "sedan")
+	for kind: String in Mat.car_data:
+		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis.IDENTITY, Vector3(400, 0.2, 400)), Color(0.2, 0.2, 0.2), {})
+		if H.m.garage.refuses(v) != "":
+			no.append(kind)
+		var top := 0.0
+		for c in v.get_children():
+			if c is CollisionShape3D and c.shape is BoxShape3D:
+				top = maxf(top, c.position.y + c.shape.size.y * 0.5)
+		if top > Garage.TALL - 0.04 or v.d.half_width > 1.9:
+			no.append("%s %.2f" % [kind, top])
+		main.session.traffic.remove(v)
+	check("nothing is refused or too tall: %s" % [no], no.is_empty())
+	for kind: String in str(Settings.user_args.get("cars", "citybus,limo")).split(","):
+		var i: int = {"citybus": 4, "freight": 5, "garbage": 4, "limo": 5}[kind]
+		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI), Vector3(Garage.DOOR.x, 0.2, -13.0)), Color(0.35, 0.3, 0.1), {})
+		v.locked = false
+		await _get_in(v)
+		Game.world.city.garage_door.set_open(true)
+		var had := Save.garage.size()
+		var to := Garage.bay(i)
+		var hp := v.hp
+		for go in 900: # drives itself in
+			if v.global_position.z > to.z + 3.3 - v.d.length * 0.5:
+				break
+			var want := clampf((to.x - v.global_position.x) * 0.22, -0.6, 0.6) if v.global_position.z > -2.0 else 0.0
+			var ahead := -v.global_basis.z
+			var turn := Vector3(want, 0, 1).normalized().signed_angle_to(ahead, Vector3.UP)
+			_hold("gas", v.speed < 4.0)
+			_hold("left", turn < -0.03)
+			_hold("right", turn > 0.03)
+			await get_tree().physics_frame
+		for a: String in ["gas", "left", "right"]:
+			_hold(a, false)
+		await press("handbrake", 1.6)
+		print("     %s stands at %s, %.0f of %.0f" % [kind, v.global_position.snapped(Vector3.ONE * 0.1), v.hp, hp])
+		await snap("long_" + kind)
+		await _afoot(Vector3(34.0, 0.1, 13.0) if kind != "limo" else Vector3(12.0, 0.1, 6.0))
+		face(v.global_position)
+		await secs(1.0)
+		check("%s kept in space %d" % [kind, Garage.bay_of(v.global_position, v.d.length) + 1], Save.garage.size() == had + 1 and v.has_meta("slot") and Garage.bay_of(v.global_position, v.d.length) == i)
+		await snap("long_" + kind + "_foot")
+		if kind != "limo":
+			Garage.gone(v)
+			main.session.traffic.remove(v)
+		await secs(0.4)
+
+
+func _hold(a: String, on: bool) -> void:
+	if on:
+		Input.action_press(a)
+	else:
+		Input.action_release(a)
 
 
 ## The wagon in the passage upstairs: in, past it and back the way it came, and into a room's door and out.
@@ -3156,3 +3241,194 @@ func h_fps_office() -> void:
 		measure(true)
 		await secs(3.5)
 		measure(false, q[0])
+
+
+## How steady a weapon sits in the view, in first person: standing, walking, running, turning. Jumps from picture to picture, in millimeters.
+func h_steady() -> void:
+	var all: Array = str(Settings.user_args.get("arms", "crowbar,revolver,pump,bat,chain,knuckles")).split(",")
+	await roam_with({"own": true, "arms": Arms.LIST.keys(), "carry": Arms.LIST.keys(), "shots": {"revolver": 10, "pump": 10, "beanbag": 10}})
+	calm(300.0)
+	main.session.police.set_physics_process(false)
+	main.session.mission.set_physics_process(false)
+	p.cam.foot_shot = 1
+	Engine.max_fps = 60
+	for id: String in all:
+		p.draw(id)
+		await secs(0.8)
+		var words := ""
+		for how: String in ["stand", "walk", "run", "turn"]:
+			p.place(Vector3(-60.0, 0.15, 33.0), -PI * 0.5)
+			for a: String in ["fwd", "sprint"]:
+				_hold(a, a == "fwd" and how != "stand" or a == "sprint" and how == "run")
+			await secs(0.7)
+			var was := []
+			var jumps := []
+			var least := Vector3.INF
+			var most := -Vector3.INF
+			for i in 90:
+				if how == "turn":
+					p.cam.turn(Vector2(0.012 * sin(i * 0.15), 0.0))
+				await get_tree().process_frame # the last picture, before anything moves for the next one
+				if p.body.bar == null:
+					break
+				var at := p.cam.global_transform.affine_inverse() * p.body.bar.global_position
+				least = least.min(at)
+				most = most.max(at)
+				was.append(at)
+				if was.size() > 2: # what isn't smooth movement
+					jumps.append((was[-1] - was[-2] * 2.0 + was[-3]).length() * 1000.0)
+			if how == "walk":
+				await snap("steady_" + id)
+			for a: String in ["fwd", "sprint"]:
+				_hold(a, false)
+			jumps.sort()
+			if not jumps.is_empty():
+				words += "  %s: %.1f mm, worst %.1f, range %.0f" % [how, jumps[jumps.size() / 2], jumps[-1], (most - least).length() * 1000.0]
+		print("STEADY %s%s" % [id, words])
+
+
+
+## Danny: hired by talking to him, told who goes, and he brings them down. From rooms and the floor, with nobody near, and called off halfway.
+func h_danny() -> void:
+	var how := str(Settings.user_args.get("how", "all"))
+	await roam_with({"own": true}, 9000)
+	calm(300.0)
+	main.session.police.set_physics_process(false)
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void: page.clear(); page.merge(d))
+	var row := func(has: String) -> Callable:
+		for r: Array in page.rows:
+			if has in str(r[0]) and r[1] is Callable:
+				return r[1]
+		return Callable()
+	var top := func() -> String: # the line that sends him
+		for r: Array in page.rows:
+			if "Bring down" in str(r[0]):
+				return str(r[0])
+		return ""
+	var who := []
+	for i in 5:
+		var n := await bundle(up(6.0, 19.0) if i < 4 else low(6.0, 9.0), "banker" if i < 2 else "clerk")
+		if i < 4:
+			H.guests.put(n, [2, 7, 0, 12][i])
+		who.append(n)
+	var danny := Helper.me.man
+	p.place(danny.global_position + Vector3(-0.4, 0.05, 1.6), 0.0)
+	face(danny.global_position + Vector3.UP * 1.4)
+	await secs(0.4)
+	check("before: '%s'" % p.prompt, p.prompt.begins_with("Hire Danny"))
+	await tap("interact")
+	await secs(0.3)
+	check("hired for $%d: '%s'" % [9000 - Save.cash, p.prompt], Helper.hired() and p.prompt == "Talk to Danny")
+	await tap("interact")
+	await secs(0.2)
+	var names: Array = who.map(func(n: Npc) -> String: return Folks.file(n).name)
+	check("everybody on his list, both prices", page.title == "Danny" and names.all(func(q: String) -> bool: return page.rows.any(func(r: Array) -> bool: return q in str(r[0]) and "in the yard" in str(r[0]) and "if you drive" in str(r[0]))))
+	row.call(names[0]).call()
+	row.call(names[3]).call()
+	row.call(names[3]).call()
+	check("one picked: '%s'" % top.call(), "1 person" in top.call())
+	row.call(names[3]).call()
+	row.call(names[4]).call()
+	await secs(0.3)
+	await snap("danny_page")
+	var files: Array = [0, 3, 4].map(func(i: int) -> Dictionary: return Folks.file(who[i]))
+	var sum := 0
+	for g: Dictionary in files:
+		sum += Tips.price(g, true)
+	check("three picked: '%s'" % top.call(), "3 people for $%s" % Style.money(sum) in top.call())
+	row.call("Drive somebody").call()
+	row.call(names[1]).call()
+	check("one to drive out besides", int(Tips.met.g.id) == int(Folks.file(who[1]).id) and not Tips.met.get("yard", false))
+	Helper.me.page()
+	var had := Save.cash
+	row.call("Bring down").call()
+	print("     corner: %s" % [Helper.status()])
+	check("the corner says both", Helper.status().size() == 2 and "3 people" in Helper.status()[0])
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	p.place(Vector3(18.5, 0.1, -9.0) if how != "away" else Vector3(-300, 0.2, 36), 0.0)
+	if how == "away":
+		await secs(50.0)
+		check("done without me: $%d" % (Save.cash - had), Save.cash == had + sum and Guests.list().size() == 2 and not Helper.busy())
+		return
+	var stage := "-"
+	var near_ := 9.0
+	for i in 1100:
+		await secs(0.1)
+		var line: Array = Helper.me.line
+		if stage != Helper.me.stage:
+			stage = Helper.me.stage
+			print("     %.0f s: '%s', he is at %s" % [i * 0.1, stage, danny.global_position.snapped(Vector3.ONE * 0.1)])
+		for a in line.size():
+			for b in a:
+				near_ = minf(near_, (line[a].n as Npc).global_position.distance_to(line[b].n.global_position))
+		if how == "off" and not line.is_empty() and line[0].n.global_position.y < 2.0:
+			Helper.me.stop()
+			await secs(1.0)
+			check("put back: %d in rooms" % Guests.list().size(), Guests.list().size() == 5 and not Helper.busy())
+			await secs(34.0)
+			check("he is back at his post", danny.global_position.distance_to(Helper.POST) < 1.0)
+			return
+		if not Helper.busy():
+			break
+	check("paid $%d" % (Save.cash - had), Save.cash == had + sum)
+	check("two left, one of them for me to drive", Guests.list().size() == 2 and Tips.met.has("g"))
+	check("the three walk free, never closer than %.1f m" % near_, near_ > 0.6 and [0, 3, 4].all(func(i: int) -> bool: return not is_instance_valid(who[i]) or not who[i].tied))
+	await secs(14.0)
+	check("back at his post", danny.global_position.distance_to(Helper.POST) < 1.0 and Helper.me.stage == "")
+
+
+## Doors shut again: after an arrest during a raid, with somebody carried off from the doorway, and with a truck parked near the big one.
+func h_shut() -> void:
+	await roam_with({"own": true})
+	calm(200.0)
+	main.session.police.set_physics_process(false)
+	var side: WalkDoor = Game.world.city.side_door
+	var big: RollDoor = Game.world.city.garage_door
+	H.guests.raid = 1.0
+	side.swing(1.0)
+	side.held = true
+	await secs(0.3)
+	check("held open in a raid", side.open)
+	H.guests.raid = 0.0
+	await secs(4.0)
+	check("shut after it", not side.open and side.amount == 0.0)
+	var n := await bundle(Vector3(Garage.SIDE, 0.1, -3.9))
+	side.swing(1.0)
+	await secs(3.0)
+	check("somebody lies in it: open", side.open)
+	p.place(Vector3(Garage.SIDE, 0.1, -7.0), 0.0)
+	p.haul.pick(n)
+	await secs(4.0)
+	check("carried off: shut", not side.open)
+	p.haul.drop()
+	var v: Vehicle = main.session.traffic.spawn("boxtruck", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(20.0, 0.1, -7.4)), Color(0.1, 0.1, 0.1), {})
+	big.set_open(true)
+	p.place(Vector3(8.0, 0.1, -14.0), 0.0)
+	await secs(4.0)
+	check("a truck beside the big door: shut", big.amount == 0.0)
+	main.session._move_car(v, Transform3D(Basis.IDENTITY, Vector3(20.6, 0.1, -5.0))) if main.session.has_method("_move_car") else main.session.mission._move_car(v, Transform3D(Basis.IDENTITY, Vector3(20.6, 0.1, -5.0)))
+	big.set_open(true)
+	await secs(4.0)
+	check("a truck under it: stays up", big.amount == 1.0)
+
+
+## Which doors stand open in a save some seconds after coming home, with nobody near them. Run with --savefile=<copy>.
+func h_ajar() -> void:
+	assert(Settings.user_args.has("savefile"), "h_ajar needs --savefile=<a copy of a save>")
+	hardy = false
+	Save.fetch()
+	await _free_roam()
+	H = main.session.mission.house
+	calm(200.0)
+	main.session.police.set_physics_process(false)
+	p.place(Vector3(14.0, 0.1, -14.0), 0.0)
+	await secs(8.0)
+	var open := []
+	for d in WalkDoor.all:
+		if d.open:
+			open.append("%s held=%s" % [d.global_position.snapped(Vector3.ONE * 0.1), d.held])
+	print("     big door %.2f, side door open=%s, other open: %s" % [Game.world.city.garage_door.amount, Game.world.city.side_door.open, open])
+	check("big door shut", Game.world.city.garage_door.amount == 0.0)
+	check("no door stands open", open.is_empty())

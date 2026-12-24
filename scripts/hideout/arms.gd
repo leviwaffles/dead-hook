@@ -554,17 +554,17 @@ class Dropped extends Node3D:
 
 
 ## Puts both hands where they belong on the thing. Everything in the body's own frame.
-static func hold(h: Human, id: String, at: Vector3, s: Vector3, f: Vector3, w: float) -> void:
+static func hold(h: Human, id: String, at: Vector3, s: Vector3, f: Vector3, w: float, loose := false) -> void:
 	s = s.normalized()
 	f = f - s * f.dot(s)
 	if f.length() < 0.2: # it points where the arm points
 		f = Vector3.DOWN - s * Vector3.DOWN.dot(s)
 	f = f.normalized()
 	var x := s.cross(f)
-	h.arm("R", at, w, {"fist": 0.95, "dir": f, "palm": x, "pole": Vector3(0.75, -1.0, 0.25)})
+	h.arm("R", at, w, {"fist": 0.95, "dir": f, "palm": x, "pole": Vector3(0.75, -1.0, 0.25), "loose": loose})
 	if LIST[id].has("two"):
 		var t: Vector3 = LIST[id].two
-		h.arm("L", at + s * t.y - f * t.z + x * (t.x + 0.055), w, {"fist": 0.9, "dir": f, "palm": -x, "pole": Vector3(-0.75, -1.0, 0.25)})
+		h.arm("L", at + s * t.y - f * t.z + x * (t.x + 0.055), w, {"fist": 0.9, "dir": f, "palm": -x, "pole": Vector3(-0.75, -1.0, 0.25), "loose": loose})
 
 
 ## The player's hands seen through his own eyes. Follows the same blow the body makes.
@@ -595,8 +595,9 @@ func hands(dt: float) -> bool:
 		r.z += 0.06
 	else:
 		r.y += sin(clock * 1.6) * 0.006
+	r += p.gait()
 	var v := func(q: Vector3) -> Vector3: return Vector3(q.x, q.y, -q.z)
-	hold(p.body, id, p.body.to_local(view * (v.call(r - Vector3(0, 1.62, 0)) as Vector3)), inv * (view.basis * (v.call(s) as Vector3)), inv * (view.basis * (v.call(f) as Vector3)), 1.0)
+	hold(p.body, id, p.body.to_local(view * (v.call(r - Vector3(0, 1.62, 0)) as Vector3)), inv * (view.basis * (v.call(s) as Vector3)), inv * (view.basis * (v.call(f) as Vector3)), 1.0, true)
 	if not LIST[id].has("two"):
 		if p.combat > 0.0 and p.moves.w > 0.05:
 			p._hand("L", Vector3(-0.17, -0.22, -0.40), p.moves.w, 1.0)

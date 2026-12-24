@@ -219,8 +219,8 @@ func _taken() -> bool:
 	if absf(l.x) < wide * 0.5 + 0.4 and absf(l.z) < 1.15 and absf(l.y) < 1.5:
 		return true
 	for n in w.crowd.npcs:
-		if is_instance_valid(n) and n.state != Npc.S.DRIVE and n.is_inside_tree():
-			var q := to_local(n.global_position)
+		if is_instance_valid(n) and n.state != Npc.S.DRIVE and n.is_inside_tree() and not n.held:
+			var q := to_local(n.lying_at() if n.state == Npc.S.DOWN else n.global_position)
 			if absf(q.x) < wide * 0.5 + 0.2 and absf(q.z) < 0.7 and absf(q.y) < 1.5:
 				return true
 	return false

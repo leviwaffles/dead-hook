@@ -160,6 +160,7 @@ func _draw() -> void:
 	_draw_arms(p)
 	_draw_choices()
 	_draw_standoff()
+	_draw_return()
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
 		Game.world.mission.waypoint = Vector3.INF
 	_draw_marker(p, Game.world.mission.waypoint, Style.COP_BLUE)
@@ -171,6 +172,15 @@ func _draw() -> void:
 		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260, 6)), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(c - Vector2(130, 3), Vector2(260 * minf(1.0, p.arrest), 6)), flash)
 		draw_string(Style.font("BarlowCondBold"), c + Vector2(-130, -12), "THEY'VE GOT YOU. FIGHT LOOSE", HORIZONTAL_ALIGNMENT_CENTER, 260, 20, Style.PALE)
+
+
+## Somebody is being given back: who, for how much, and where. Stays until it is over.
+func _draw_return() -> void:
+	var y := 162.0
+	var f := Style.font("BarlowCond")
+	for t: String in Helper.status():
+		Hints.faint(self, f, Vector2(size.x - 48.0 - f.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, Hints.SMALL).x, y), t, 0.85)
+		y += 24.0
 
 
 ## What is in his hand, right over his health, and where a gun points.

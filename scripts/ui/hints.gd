@@ -129,19 +129,19 @@ func _draw() -> void:
 	var a := smoothstep(0.0, 1.0, minf(left, LONG - left)) * FAINT
 	var f := Style.font("BarlowCond")
 	var b := Style.font("BarlowCondBold")
-	var y := 162.0                         # below the police badges
+	var y := 162.0 + 24.0 * Helper.status().size() + (8.0 if not Helper.status().is_empty() else 0.0) # below the police badges
 	for r: Array in LIST[id]:
 		var x := size.x - 48.0 - f.get_string_size(r[1], HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x
-		_faint(f, Vector2(x, y), r[1], a)
+		faint(self, f, Vector2(x, y), r[1], a)
 		var t := key(r[0])
 		if t != "":
-			_faint(b, Vector2(x - 9.0 - b.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x, y), t, minf(1.0, a * 1.35))
+			faint(self, b, Vector2(x - 9.0 - b.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL).x, y), t, minf(1.0, a * 1.35))
 		y += 24.0
 
 
-func _faint(f: Font, at: Vector2, t: String, a: float) -> void:
-	draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, 3, Color(0, 0, 0, 0.45 * a))
-	draw_string(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, Color(Style.PALE, a))
+static func faint(on: Control, f: Font, at: Vector2, t: String, a: float) -> void:
+	on.draw_string_outline(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, 3, Color(0, 0, 0, 0.45 * a))
+	on.draw_string(f, at, t, HORIZONTAL_ALIGNMENT_LEFT, -1, SMALL, Color(Style.PALE, a))
 
 
 static func key(action: String) -> String:

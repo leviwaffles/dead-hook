@@ -35,6 +35,12 @@ func _ready() -> void:
 func _caught(mode: int) -> void:
 	if mode == Game.Mode.BUSTED and raid > 0.0:
 		raid = 0.0
+		for n: Variant in squad:
+			if is_instance_valid(n):
+				n.keep = false
+				n.led = false
+		squad.clear()
+		Game.world.city.side_door.shut()
 		_free_all()
 
 
@@ -73,6 +79,8 @@ func _physics_process(dt: float) -> void:
 		return
 	if h.m.roaming():
 		_lying(dt)
+	if raid <= 0.0 and Game.world.city.side_door.held: # however the raid ended
+		Game.world.city.side_door.shut()
 	if not Hideout.owned():
 		return
 	if h.near:
@@ -428,12 +436,23 @@ func person_page(g: Dictionary) -> void:
 	if h.m.roaming():
 		rows.append(["Give %s back" % Folks.first(g), null, true])
 		if not Tips.met.is_empty() and int(Tips.met.g.id) == int(g.id):
-			rows.append(["%s waits %s with $%d. Take %s there" % ["A man", "in the yard" if Tips.met.get("yard", false) else "by " + Crime.where(Tips.met.at), Tips.met.pay, Folks.first(g)], null])
+			rows.append(["A man waits %s with $%d. Take %s there" % ["in the yard" if Tips.met.get("yard", false) else "by " + Crime.where(Tips.met.at), Tips.met.pay, Folks.first(g)], null])
 			rows.append(["Call it off", func() -> void: Tips.call_off(); person_page(g)])
+		elif Helper.takes(g):
+			rows.append(["%s has them with him" % Helper.NAME, null])
+			rows.append(["Never mind, put them back", func() -> void: Helper.me.stop(); board_page()])
 		elif bool(g.paid):
 			rows.append(["Their friends stopped answering", null])
 		else:
-			rows.append(["Somebody picks them up in your yard. $%d, and it's safe" % Tips.price(g, true), func() -> void: Tips.arrange(g, true); person_page(g)])
+			rows.append([("%s brings them down to your yard" % Helper.NAME if Helper.hired() else "Somebody picks them up in your yard") + ". $%d, and it's safe" % Tips.price(g, true), func() -> void:
+				if Helper.hired():
+					if Helper.busy():
+						Helper.me.page()
+						return
+					Helper.me.order([g])
+				else:
+					Tips.arrange(g, true)
+				person_page(g)])
 			rows.append(["Take them across town. $%d, and it may be a trap" % Tips.price(g), func() -> void: Tips.arrange(g); person_page(g)])
 		rows.append(["Send them home in a cab, blindfolded. You pay $%d, no work" % CAB, send_home.bind([g])])
 	rows.append(["How they are", null, true])
@@ -519,21 +538,6 @@ func _empty_rooms() -> int:
 	return range(Hideout.rooms()).filter(func(i: int) -> bool: return Hideout.guest_in(i).is_empty()).size()
 
 
-## Everybody into a room of their own, as far as there are rooms.
-func fill_rooms() -> void:
-	var done := 0
-	for g: Dictionary in _roomless():
-		var room := free_room()
-		var n := _body(g)
-		if room < 0:
-			break
-		if n == null:
-			continue
-		put(n, room, done > 0)
-		done += 1
-	board_page("%s in a room now" % ("1 person is" if done == 1 else "%d people are" % done))
-
-
 func _worth(g: Dictionary) -> String:
 	if bool(g.paid):
 		return "nobody pays any more"
@@ -548,10 +552,12 @@ func board_page(news := "") -> void:
 	var room := _empty_rooms()
 	if not loose.is_empty():
 		if room > 0:
-			rows.append(["Put %s in rooms" % ("the one without a room" if loose.size() == 1 else "%d of the %d without a room" % [room, loose.size()] if loose.size() > room else "all %d without a room" % loose.size()), fill_rooms])
+			rows.append(["Hire %s and he puts them in rooms. He's by the small door" % Helper.NAME, null] if not Helper.hired() else ["%s is busy" % Helper.NAME, null] if Helper.busy() else ["%s puts %s in rooms" % [Helper.NAME, ("the one without a room" if loose.size() == 1 else "%d of the %d without a room" % [room, loose.size()] if loose.size() > room else "all %d without a room" % loose.size())], func() -> void: Helper.me.tidy(); board_page()])
 		else:
 			rows.append(["Every room is taken", null])
 	if roam and not all.is_empty():
+		if Helper.hired():
+			rows.append(["Send %s down with some of them" % Helper.NAME, Helper.me.page])
 		rows.append(["Let people go", free_page])
 	for i in Hideout.rooms():
 		var g := Hideout.guest_in(i)

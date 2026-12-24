@@ -173,7 +173,10 @@ func _process(dt: float) -> void:
 	_lens(dt)
 
 
-func _foot(dt: float) -> Transform3D:
+var tracked := -1
+## Where his eyes are in this picture. The player asks for it before he moves his hands, so that both belong to the same moment.
+func track(dt: float) -> void:
+	tracked = Engine.get_process_frames()
 	var spd := Vector3(player.velocity.x, 0, player.velocity.z).length()
 	var amp := clampf(spd / 3.0, 0.0, 1.5)
 	var ph := player.stride * PI
@@ -190,6 +193,14 @@ func _foot(dt: float) -> Transform3D:
 		at.y -= 1.15 * minf(1.0, Game.world.mission.down_time)
 		b = b * Basis(Vector3.BACK, 0.9 * minf(1.0, Game.world.mission.down_time))
 	eye = Transform3D(b, at + b * bob)
+
+
+func _foot(dt: float) -> Transform3D:
+	if tracked != Engine.get_process_frames():
+		track(dt)
+	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip - stoop, 0)
+	if player.state == Player.State.DOWN:
+		at.y -= 1.15 * minf(1.0, Game.world.mission.down_time)
 	out = move_toward(out, 0.0 if foot_shot == 1 or player.state == Player.State.DOWN else 1.0, dt * 3.5)
 	shoulder = move_toward(shoulder, 1.0 if foot_shot == 3 else 0.0, dt * 3.5)
 	if out <= 0.0:

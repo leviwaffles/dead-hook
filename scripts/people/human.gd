@@ -178,6 +178,7 @@ func arm(s: String, p: Vector3, w: float, extra := {}) -> void:
 	var f := func(v: Vector3) -> Vector3: return Vector3(-v.x, v.y, -v.z)
 	var t := {"pos": f.call(p), "w": w, "fist": extra.get("fist", 0.)}; if extra.has("dir"): t.dir = f.call(extra.dir); t.palm = f.call(extra.palm)
 	if extra.has("pole"): t.pole = f.call(extra.pole)
+	if extra.get("loose", false): t.loose = true
 	pose.ik[s] = t
 func free_arm(s: String, dt := 1.) -> void: if pose.ik.has(s): pose.ik[s].w = move_toward(pose.ik[s].w, 0., dt)
 func _process(_dt: float) -> void: if umbrella and rag.is_empty(): arm("R", Vector3(.19, 1.20, -.20), 1., {"fist": .95, "dir": Vector3(-.3, 0, -1), "palm": Vector3(-1, 0, 0)})
