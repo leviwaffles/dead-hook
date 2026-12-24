@@ -1329,7 +1329,7 @@ func h_real() -> void:
 	var sum := func() -> Array:
 		var kinds := Save.garage.map(func(e: Dictionary) -> String: return e.kind)
 		kinds.sort()
-		return [Save.reached, Save.cash, Save.truck.duplicate(), Save.garage.size(), Save.yard.size(), kinds, Save.house.get("own", false), Save.house.get("guests", []).size() + Save.house.get("out", []).size(), Save.house.get("goods", []).size(), Save.house.get("arms", []).size(), Save.house.get("safe", 0), Save.house.get("fix", {}).duplicate()]
+		return [Save.reached, Save.cash, Save.truck.duplicate(), Save.garage.size(), Save.yard.filter(func(e: Dictionary) -> bool: return not e.has("row")).size(), kinds, Save.house.get("own", false), Save.house.get("guests", []).size() + Save.house.get("out", []).size(), Save.house.get("goods", []).size(), Save.house.get("arms", []).size(), Save.house.get("safe", 0), Save.house.get("fix", {}).duplicate()]
 	var a: Array = sum.call()
 	print("     %s" % [a])
 	await _free_roam()
@@ -3697,6 +3697,7 @@ func h_nowheels() -> void:
 	Game.quiet = true
 	var tr: Traffic = main.session.traffic
 	var crimes: Crimes = main.session.mission.crimes
+	var had := Save.garage.size()
 	var v := tr.spawn("sedan", Transform3D(Basis.IDENTITY, Garage.bay(1) + Vector3.UP * 0.07), Color(0.1, 0.1, 0.2), {})
 	v.stolen = true
 	v.locked = false
@@ -3737,7 +3738,7 @@ func h_nowheels() -> void:
 	await secs(0.6)
 	await at_door.call(w)
 	print("     next: '%s', gap %.2f, state %d" % [p.prompt, w.door_pos(-1.0).distance_to(p.global_position), p.state])
-	check("the stripped one isn't kept: %s" % [Save.garage.map(func(e: Dictionary) -> String: return e.kind)], Save.garage.size() == 1)
+	check("the stripped one isn't kept: %s" % [Save.garage.map(func(e: Dictionary) -> String: return e.kind)], Save.garage.size() == had + 1)
 	await tap("interact")
 	await secs(1.0)
 	check("the next car drives as ever", p.car == w)
