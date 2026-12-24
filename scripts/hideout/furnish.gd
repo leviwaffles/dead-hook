@@ -214,6 +214,7 @@ func _lights() -> void:
 	_shut()
 	# downstairs
 	_open("lights_low", false)
+	light(5.6, 1.5, 2.5, Color(1.0, 0.80, 0.55), 3.4, 5.0) # over the chairs of those who wait
 	if n == 0:
 		bulb(14.0, 8.0, 3.9, 4.2, 12.0)
 		bulb(6.0, 15.0, 3.9, 3.0, 10.0)
@@ -441,10 +442,9 @@ func _lounge() -> void:
 func _armory() -> void:
 	_open("armory", true)
 	var r := Warehouse.ARMORY
-	var wd := Mat.surf("wood", 1.2, Color(0.34, 0.25, 0.17), {"expose": 0.0})
-	shade(17.4, 7.5, 3.4, 3.6, 6.0, Color(1.0, 0.90, 0.74))
-	light(18.9, 7.4, 1.9, Color(1.0, 0.86, 0.66), 1.3, 3.2)
-	b(wd, r.end.x - 0.05, r.position.y + 0.3, 0.04, 4.0, 0.85, 1.35) # what hangs on it is Arms' business
+	shade(17.4, 7.5, 3.4, 6.0, 7.0, Color(1.0, 0.90, 0.74))
+	light(18.5, 7.3, 2.5, Color(1.0, 0.90, 0.74), 7.5, 5.0)
+	b(Mat.surf("wood", 1.2, Color(0.66, 0.58, 0.44), {"expose": 0.0}), r.end.x - 0.05, r.position.y + 0.3, 0.04, 4.0, 0.85, 1.60) # what hangs on it is Arms' business
 	var n := lv("armory")
 	b(iron(Color(0.26, 0.28, 0.28)), 15.0, r.end.y - 0.95, 2.6, 0.75, 0.84, 0.07)
 	for u: float in [15.05, 17.45]:
@@ -549,7 +549,7 @@ func _sign() -> void:
 	root.set_meta("out", true)
 	if lv("sign") == 0:
 		return
-	house.outer.add_neon(Transform3D(Basis.IDENTITY, Warehouse.at(6.4, -0.10, 2.75)), "HOOK & SON", Color(1.0, 0.32, 0.10), 0.62, 4.6)
+	house.outer.add_neon(Transform3D(Basis.IDENTITY, Warehouse.at(4.1, -0.10, 2.95)), "HOOK & SON", Color(1.0, 0.32, 0.10), 0.62, 4.6)
 	for i in 2:
 		var n := house.outer.static_root.get_child(house.outer.static_root.get_child_count() - 1)
 		house.outer.static_root.remove_child(n)

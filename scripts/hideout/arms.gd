@@ -38,7 +38,7 @@ const HOLD := {
 	"pump": [[Vector3(.17, 1.30, .14), Vector3.UP], [Vector3(.08, 1.46, .16), Vector3.UP], [Vector3(.20, 1.10, .16), Vector3(-.10, .85, -.35)]],
 	"beanbag": [[Vector3(.17, 1.30, .14), Vector3.UP], [Vector3(.08, 1.46, .16), Vector3.UP], [Vector3(.20, 1.10, .16), Vector3(-.10, .85, -.35)]],
 }
-const SEEN := {"bat": [Vector3(.25, 1.33, .46), Vector3(-.16, .92, .20)], "chain": [Vector3(.27, 1.46, .52), Vector3(.05, -1., .10)]}
+const SEEN := {"bat": [Vector3(.25, 1.33, .46), Vector3(-.16, .92, .20)], "chain": [Vector3(.11, 1.70, .50), Vector3(.0, -1., .25)]}
 ## What a blow does to whoever gets it: twist and pitch of the body, how hard it throws, and how long until they are themselves again.
 const TAKES := {
 	"knuckles": [1.3, -.7, 2.4, .40], "knuckles2": [-1.7, -.2, 2.2, .40], "iron": [-1.2, -.6, 2.4, .42], "iron2": [1.4, -1.0, 2.6, .42], "bat": [2.4, -.3, 6.8, .70], "bat2": [-2.4, -.3, 6.4, .70],
@@ -534,7 +534,7 @@ func hands(dt: float) -> bool:
 	var r: Vector3 = (rows[2][0] as Vector3).lerp(rows[0][0], ready_)
 	var s: Vector3 = (rows[2][1] as Vector3).lerp(rows[0][1], ready_)
 	if SEEN.has(id): # held where he can see it himself
-		r = (rows[2][0] as Vector3).lerp(SEEN[id][0], 0.6 + 0.4 * ready_)
+		r = (rows[2][0] as Vector3).lerp(SEEN[id][0], 1.0 if id == "chain" else 0.6 + 0.4 * ready_)
 		s = SEEN[id][1]
 	var f := Vector3(-0.15, -0.25, 1.0)
 	if gun(id):
