@@ -41,7 +41,9 @@ var high := Place.new()
 var top := Place.new()
 var gate: RollDoor
 var doors := {}                            # name -> WalkDoor
-var paint: Array[ShaderMaterial] = []      # walls that can be repainted
+var paint: Array[ShaderMaterial] = []      # walls that can be repainted: two downstairs, then the front rooms and the passages upstairs
+var panels: Array[ShaderMaterial] = []     # the wood on the lower part of the walls upstairs
+var trim: ShaderMaterial
 var floors: Array[ShaderMaterial] = []     # wet while the roof leaks
 var platform: Node3D                       # the freight elevator
 var lift_solid: StaticBody3D
@@ -94,7 +96,7 @@ static func bay(i: int) -> Vector3:
 static func cell(i: int) -> Rect2:
 	if i < 5:
 		return Rect2(8.2 + i * 3.9, 20.5, 3.8, 5.2)
-	return Rect2(2.3 + (i - 5) * 3.17, 13.5, 3.07, 3.9)
+	return Rect2(2.3 + (i - 5) * 2.95, 13.5, 2.85, 3.9) # after the last one, the way round to the front
 
 
 ## Where the door of a room is, and which way is out of it (+1 is towards the back wall).
@@ -422,10 +424,14 @@ func _cage(p: Place, mesh: Material, a: Vector3, b: Vector3, h: float) -> void:
 
 func _upper_floor() -> void:
 	var p := high
-	var boards := _surf("wood", 2.2, Color(0.40, 0.31, 0.23), {"grime": 0.9})
+	var boards := _surf("wood", 1.7, Color(0.62, 0.44, 0.28), {"grime": 0.35, "normal_power": 0.35})
 	var under := _surf("concrete", 2.4, Color(0.34, 0.34, 0.33))
-	var wall := _surf("plaster", 2.6, Color(0.50, 0.50, 0.45), {"grime": 0.9})
-	var cold := _surf("brickPainted", 2.0, Color(0.42, 0.44, 0.42), {"grime": 0.9})
+	var smooth := {"even": 0.85, "grime": 0.2, "normal_power": 0.1, "desat": 1.0}
+	var wall := _surf("concrete", 3.0, Color(0.60, 0.53, 0.42), smooth)
+	var cold := _surf("concrete", 3.0, Color(0.55, 0.53, 0.45), smooth)
+	var panel := _surf("wood", 1.1, Color(0.30, 0.46, 0.38), {"grime": 0.25, "normal_power": 0.6, "desat": 1.0})
+	trim = _surf("wood", 1.6, Color(0.30, 0.19, 0.12), {"grime": 0.2, "normal_power": 0.3})
+	panels.append(panel)
 	paint.append_array([wall, cold])
 	floors.append(boards)
 	var holes: Array[Rect2] = [Rect2(STAIR.position.x, STAIR.position.y + 0.6, STAIR.size.x, STAIR.size.y - 0.6), VOID]
@@ -435,22 +441,23 @@ func _upper_floor() -> void:
 	for i in range(1, 6):
 		gaps.append([_window_u(i) - 1.3 - SKIN, _window_u(i) + 1.3 - SKIN, 0.9, 2.65])
 	var y1 := ROOF - 0.2
-	_lining(p, wall, Vector2(SKIN, SKIN), WIDE - SKIN * 2.0, true, HIGH, y1, gaps)
+	_lined(p, wall, panel, Vector2(SKIN, SKIN), WIDE - SKIN * 2.0, true, gaps)
 	var back: Array = [[3.0 - SKIN, 5.2 - SKIN, 0.85, 2.25]]
 	for i in 5:
 		var c := cell(i).get_center().x - SKIN
 		back.append([c - 0.55, c + 0.55, 1.35, 2.25])
-	_lining(p, cold, Vector2(SKIN, DEEP - SKIN - 0.02), WIDE - SKIN * 2.0, true, HIGH, y1, back)
+	_lined(p, cold, panel, Vector2(SKIN, DEEP - SKIN - 0.02), WIDE - SKIN * 2.0, true, back)
 	for u: float in [SKIN, WIDE - SKIN - 0.02]:
-		_lining(p, wall, Vector2(u, SKIN), HOLD - SKIN, false, HIGH, y1, [])
-		_lining(p, cold, Vector2(u, HOLD), DEEP - HOLD - SKIN, false, HIGH, y1, [[17.75 - HOLD, 20.25 - HOLD, 0.0, 2.5]] if u < 1.0 else [])
+		_lined(p, wall, panel, Vector2(u, SKIN), HOLD - SKIN, false, [])
+		_lined(p, cold, panel, Vector2(u, HOLD), DEEP - HOLD - SKIN, false, [[17.75 - HOLD, 20.25 - HOLD, 0.0, 2.5]] if u < 1.0 else [])
 	# the wall between the hideout and the rooms, with the way through beside the hole
 	var t := 0.14
-	_wall(p, wall, Vector2(2.1, HOLD - t), WIDE - SKIN - 2.1, true, t, HIGH, y1, [[10.9, 12.3, 0.0, 2.3], [18.9, 20.1, 0.0, 2.2]])
+	_walls(p, wall, panel, Vector2(2.1, HOLD - t), WIDE - SKIN - 2.1, true, t, [[4.3, 5.5, 0.0, 2.2], [6.2, 10.4, 1.10, 2.45], [10.9, 12.3, 0.0, 2.3], [18.4, 25.6, 0.0, 3.34]])
+	_pane(p, Vector2(8.3, HOLD - t * 0.5), 4.2, true, HIGH + 1.10, 1.35)
 	# the office: its window looks down through the hole
-	_wall(p, wall, Vector2(2.0, 4.8), 5.2, false, t, HIGH, y1)
-	_wall(p, wall, Vector2(2.0, 4.8), 6.0, true, t, HIGH, y1, [[4.3, 5.5, 0.0, 2.2]])
-	_wall(p, wall, Vector2(VOID.position.x - t, 4.8), 5.2, false, t, HIGH, y1, [[0.9, 4.4, 0.95, 2.35]])
+	_walls(p, wall, panel, Vector2(2.0, 4.8), 5.2, false, t)
+	_walls(p, wall, panel, Vector2(2.0, 4.8), 6.0, true, t, [[4.3, 5.5, 0.0, 2.2]])
+	_walls(p, wall, panel, Vector2(VOID.position.x - t, 4.8), 5.2, false, t, [[0.9, 4.4, 0.95, 2.35]])
 	_pane(p, Vector2(VOID.position.x - t * 0.5, 5.7), 3.5, false, HIGH + 0.95, 1.4)
 	_rail(p, loc(VOID.position.x, VOID.position.y, HIGH), loc(VOID.end.x, VOID.position.y, HIGH))
 	_rail(p, loc(VOID.end.x, VOID.position.y, HIGH), loc(VOID.end.x, VOID.end.y - t, HIGH))
@@ -462,16 +469,16 @@ func _upper_floor() -> void:
 	_wall(p, steel, ARMORY.position - Vector2(t, t), ARMORY.size.x + t * 2.0, true, t, HIGH, y1)
 	_wall(p, steel, Vector2(ARMORY.end.x, ARMORY.position.y), ARMORY.size.y, false, t, HIGH, y1)
 	# Nick's room, and the stair to the roof behind it
-	_wall(p, wall, Vector2(BEDROOM.position.x - t, SKIN), BEDROOM.size.y, false, t, HIGH, y1, [[3.4, 4.6, 0.0, 2.2]])
-	_wall(p, wall, Vector2(BEDROOM.position.x - t, UP.position.y - 0.12), BEDROOM.size.x + t, true, t, HIGH, y1)
+	_walls(p, wall, panel, Vector2(BEDROOM.position.x - t, SKIN), BEDROOM.size.y, false, t, [[3.4, 4.6, 0.0, 2.2]])
+	_walls(p, wall, panel, Vector2(BEDROOM.position.x - t, UP.position.y - 0.12), BEDROOM.size.x + t, true, t)
 	_steps(p, _surf("wood", 1.6, Color(0.36, 0.28, 0.21)), UP.position.x + 1.7, UP.position.y + 0.06, 1.3, HIGH, ROOF, 20, 0.262, false)
-	_wall(p, wall, Vector2(UP.position.x + 1.7, UP.position.y + 1.36), UP.size.x - 1.7, true, 0.08, HIGH, HIGH + 1.0)
+	_wall(p, trim, Vector2(UP.position.x + 1.7, UP.position.y + 1.36), UP.size.x - 1.7, true, 0.08, HIGH, HIGH + 1.0)
 	# rooms along the corridor, seven steps wide each
 	for i in 13:
 		_cell_walls(p, cold, i)
-	_wall(p, cold, Vector2(2.2, 13.4), WIDE - SKIN - 2.2, true, 0.10, HIGH, y1)
-	_wall(p, cold, Vector2(8.1, CORRIDOR.y), DEEP - SKIN - CORRIDOR.y, false, 0.10, HIGH, y1)
-	_wall(p, cold, Vector2(SKIN, CORRIDOR.y), 7.8, true, 0.10, HIGH, y1, [[5.7, 6.9, 0.0, 2.2]])
+	_walls(p, cold, panel, Vector2(2.2, 13.4), 23.7, true, 0.10)
+	_walls(p, cold, panel, Vector2(8.1, CORRIDOR.y), DEEP - SKIN - CORRIDOR.y, false, 0.10)
+	_walls(p, cold, panel, Vector2(SKIN, CORRIDOR.y), 7.8, true, 0.10, [[5.7, 6.9, 0.0, 2.2]])
 	# the top of the elevator shaft over the new part, and the passage from it to the rooms
 	var raw := _surf("brickDark", 2.0, Color(0.42, 0.38, 0.36))
 	var s := LIFT
@@ -482,10 +489,57 @@ func _upper_floor() -> void:
 	_block(p, raw, s.position.x - t2, s.position.y - t2, s.size.x + t2 * 2.0, s.size.y + t2 * 2.0, 7.55, 7.7)
 	_wall(p, raw, Vector2(s.end.x, s.position.y - t2), s.size.y + t2 * 2.0, false, t2, UNDER, 7.7, [[BRIDGE.x - s.position.y + t2, BRIDGE.y - s.position.y + t2, HIGH - UNDER, HIGH - UNDER + 2.5]])
 	var from := s.end.x + t2
-	_block(p, under, from, BRIDGE.x, SKIN - from, BRIDGE.y - BRIDGE.x, HIGH - SLAB, HIGH)
-	_block(p, raw, from, BRIDGE.x - t2, -from, t2, HIGH - SLAB, 7.2)
-	_block(p, raw, from, BRIDGE.y, -from, t2, HIGH - SLAB, 7.2)
+	_block(p, boards, from, BRIDGE.x, SKIN - from, BRIDGE.y - BRIDGE.x, HIGH - SLAB, HIGH)
+	for v: float in [BRIDGE.x - t2, BRIDGE.y]:
+		_block(p, panel, from, v, -from, t2, HIGH - SLAB, HIGH + PANEL)
+		_block(p, cold, from, v, -from, t2, HIGH + PANEL, 7.2)
+		_trims(p, Vector2(from, v), -from, true, t2, [], 0.02)
 	_block(p, under, from, BRIDGE.x - t2, -from, BRIDGE.y - BRIDGE.x + t2 * 2.0, HIGH + 2.5, 7.2)
+
+
+## A wall with wood on its lower part, paint above that, a rail between them and a board along the floor. Openings down to the floor get a frame.
+const PANEL := 1.05
+
+
+static func _part(holes: Array, lo: float, hi: float) -> Array:
+	return holes.map(func(h: Array) -> Array: return [h[0], h[1], clampf(h[2], lo, hi) - lo, clampf(h[3], lo, hi) - lo])
+
+
+func _walls(p: Place, m: Material, wood: Material, a: Vector2, long: float, along_u: bool, thick: float, holes: Array = []) -> void:
+	var top_ := ROOF - 0.2 - HIGH
+	_wall(p, wood, a, long, along_u, thick, HIGH, HIGH + PANEL, _part(holes, 0.0, PANEL))
+	_wall(p, m, a, long, along_u, thick, HIGH + PANEL, HIGH + top_, _part(holes, PANEL, top_))
+	_trims(p, a, long, along_u, thick, holes, 0.02)
+
+
+func _lined(p: Place, m: Material, wood: Material, a: Vector2, long: float, along_u: bool, holes: Array = []) -> void:
+	var top_ := ROOF - 0.2 - HIGH
+	_lining(p, wood, a, long, along_u, HIGH, HIGH + PANEL, _part(holes, 0.0, PANEL))
+	_lining(p, m, a, long, along_u, HIGH + PANEL, HIGH + top_, _part(holes, PANEL, top_))
+	_trims(p, a, long, along_u, 0.02, holes, 0.02)
+
+
+func _trims(p: Place, a: Vector2, long: float, along_u: bool, thick: float, holes: Array, out: float) -> void:
+	for e: Array in [[0.0, 0.14, out], [PANEL - 0.03, 0.06, out * 1.6]]:
+		var from := 0.0
+		for h: Array in holes + [[long, long, 0.0, 9.0]]:
+			if float(h[2]) > float(e[0]) + 0.02 or float(h[3]) < float(e[0]): # it passes under or over this one
+				continue
+			_strip(p, a, from, h[0], along_u, thick, float(e[2]), HIGH + float(e[0]), HIGH + float(e[0]) + float(e[1]))
+			from = h[1]
+	for h: Array in holes:
+		if float(h[2]) > 0.0 or float(h[3]) > 3.0:
+			continue
+		for x: float in [float(h[0]) - 0.09, float(h[1])]:
+			_strip(p, a, x, x + 0.09, along_u, thick, 0.035, HIGH, HIGH + float(h[3]) + 0.09)
+		_strip(p, a, h[0], h[1], along_u, thick, 0.035, HIGH + float(h[3]), HIGH + float(h[3]) + 0.09)
+
+
+func _strip(p: Place, a: Vector2, s0: float, s1: float, along_u: bool, thick: float, out: float, y0: float, y1: float) -> void:
+	if along_u:
+		_block(p, trim, a.x + s0, a.y - out, s1 - s0, thick + out * 2.0, y0, y1, false)
+	else:
+		_block(p, trim, a.x - out, a.y + s0, thick + out * 2.0, s1 - s0, y0, y1, false)
 
 
 func _pane(p: Place, a: Vector2, long: float, along_u: bool, y: float, h: float) -> void:
@@ -497,16 +551,16 @@ func _pane(p: Place, a: Vector2, long: float, along_u: bool, y: float, h: float)
 ## Front and side of one room. The door itself is a WalkDoor with a barred hatch.
 func _cell_walls(p: Place, m: Material, i: int) -> void:
 	var r := cell(i)
-	var y1 := ROOF - 0.2
 	var v := r.position.y - 0.10 if i < 5 else r.end.y
 	var mid := r.size.x * 0.5
-	_wall(p, m, Vector2(r.position.x - 0.10, v), r.size.x + 0.10, true, 0.10, HIGH, y1, [[mid - 0.45, mid + 0.65, 0.0, 2.15]])
-	if i < 4 or i in range(5, 12):
-		_wall(p, m, Vector2(r.end.x, r.position.y), r.size.y, false, 0.10, HIGH, y1)
+	var w := panels[0]
+	_walls(p, m, w, Vector2(r.position.x - 0.10, v), r.size.x + 0.10, true, 0.10, [[mid - 0.45, mid + 0.65, 0.0, 2.15]])
+	if i < 4 or i in range(5, 13):
+		_walls(p, m, w, Vector2(r.end.x, r.position.y), r.size.y, false, 0.10)
 	elif i == 4:
-		_wall(p, m, Vector2(r.end.x, r.position.y - 0.10), r.size.y + 0.10, false, 0.10, HIGH, y1)
+		_walls(p, m, w, Vector2(r.end.x, r.position.y - 0.10), r.size.y + 0.10, false, 0.10)
 	if i == 5:
-		_wall(p, m, Vector2(r.position.x - 0.10, r.position.y), r.size.y + 0.1, false, 0.10, HIGH, y1)
+		_walls(p, m, w, Vector2(r.position.x - 0.10, r.position.y), r.size.y + 0.1, false, 0.10)
 
 
 # ---------------------------------------------------------------- the roof
@@ -516,9 +570,10 @@ func _roof() -> void:
 	var under := _surf("wood", 2.4, Color(0.30, 0.27, 0.24), {"grime": 1.0})
 	var hole := Rect2(UP.position.x + 1.7, UP.position.y, UP.size.x - 1.7, 1.42)
 	# the ceiling belongs to the rooms, the tar to the roof
-	_slab(high, under, under, Rect2(0.05, 0.05, WIDE - 0.1, DEEP - 0.1), ROOF - 0.02, 0.18, [hole] as Array[Rect2])
+	var ceil_ := _surf("concrete", 3.0, Color(0.46, 0.42, 0.36), {"even": 0.6, "grime": 0.2, "normal_power": 0.2, "desat": 1.0})
+	_slab(high, ceil_, ceil_, Rect2(0.05, 0.05, WIDE - 0.1, DEEP - 0.1), ROOF - 0.02, 0.18, [hole] as Array[Rect2])
 	for v: float in [2.4, 5.2, 7.9, 12.0, 15.4, 19.0, 23.0]:
-		high.late.box(under, loc(SKIN, v + 0.10, ROOF - 0.42), Vector3(WIDE - SKIN * 2.0, 0.24, 0.20))
+		high.late.box(trim, loc(SKIN, v + 0.10, ROOF - 0.42), Vector3(WIDE - SKIN * 2.0, 0.24, 0.20))
 	var e0 := X1 - 40.0
 	var e1 := LEFT - SKIN
 	for q: Rect2 in [Rect2(e0, SKIN, e1 - e0, hole.position.y - SKIN), Rect2(e0, hole.end.y, e1 - e0, BACKS - hole.end.y), Rect2(e0, hole.position.y, hole.position.x - e0, hole.size.y), Rect2(hole.end.x, hole.position.y, e1 - hole.end.x, hole.size.y)]:

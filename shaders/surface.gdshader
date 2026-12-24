@@ -14,6 +14,7 @@ uniform float rough_mul = 1.0;
 uniform float metal = 0.0;
 uniform float grime = 0.6;
 uniform float expose = 1.0; // how much rain reaches it
+uniform float even = 0.0; // fresh paint: how much of the stains is gone
 uniform bool local_uv = false;
 varying vec3 wp; varying vec3 wn; varying vec3 lp;
 void vertex() { wp = (MODEL_MATRIX * vec4(VERTEX, 1.)).xyz; wn = normalize(MODEL_NORMAL_MATRIX * NORMAL); lp = local_uv ? VERTEX : wp; }
@@ -24,6 +25,7 @@ void fragment() {
 	else if (an.x > an.z) { uv = vec2(lp.z * sign(n.x), -lp.y); T = vec3(0., 0., sign(n.x)); B = vec3(0., -1., 0.); uv.x = -uv.x; T = -T; }
 	else { uv = vec2(lp.x * sign(n.z), -lp.y); T = vec3(sign(n.z), 0., 0.); B = vec3(0., -1., 0.); }
 	vec2 suv = uv / scale; vec3 c = texture(t_c, suv).rgb; vec3 nm = texture(t_n, suv).xyz * 2. - 1.; vec3 r = texture(t_r, suv).rgb;
+	if (even > 0.) { c = mix(c, vec3(.25), even); r = mix(r, vec3(1., .75, r.b), even); }
 	nm.z = sqrt(max(0., 1. - dot(nm.xy, nm.xy)));
 	float big = fbm(uv * .23 + 5.), mid = texture(t_grime, uv * .11).r;
 	c = mix(c, vec3(dot(c, vec3(.3, .59, .11))), desat) * tint.rgb * COLOR.rgb; c *= mix(.72, 1.18, big);

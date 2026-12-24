@@ -1022,6 +1022,7 @@ const LOOKS := [ # name, where the camera stands (u, v, y above the street) and 
 	["wagon", [-3.6, 14.0, 1.7], [-0.8, 11.0, 0.6]], ["count", [15.6, 3.6, 6.2], [12.6, 0.6, 5.2]], ["door", [20.6, -9.0, 1.7], [21.4, 0.0, 2.0]],
 	["lever", [17.0, 3.4, 1.7], [18.7, 0.3, 1.3]],
 	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["down", [7.4, 7.6, 6.2], [11.5, 7.8, 1.0]], ["corridor", [22.0, 18.9, 6.2], [1.0, 18.9, 5.8]], ["liftup", [3.0, 18.9, 6.2], [-9.0, 19.0, 5.4]], ["bridge", [-11.8, 17.4, 6.2], [0.0, 19.2, 5.6]], ["lobby", [1.0, 17.0, 6.2], [3.4, 11.4, 5.4]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]], ["rack", [17.4, 7.5, 6.0], [20.1, 7.5, 5.8]],
+	["front", [20.0, 3.6, 6.2], [2.0, 2.0, 5.6]], ["front2", [2.2, 3.4, 6.2], [20.0, 1.6, 5.4]], ["hall_up", [2.6, 10.6, 6.2], [20.0, 12.0, 5.4]], ["hall_up2", [21.4, 12.8, 6.2], [10.0, 10.6, 5.4]], ["pool", [15.0, 10.6, 6.2], [18.4, 12.6, 5.3]], ["gym", [21.6, 11.4, 6.2], [26.4, 8.4, 5.4]], ["round", [21.4, 10.6, 6.2], [27.0, 13.6, 5.4]], ["corner", [16.8, 3.2, 6.2], [20.2, 1.0, 5.4]], ["stairtop", [1.2, 10.4, 6.2], [4.6, 13.2, 5.4]],
 	["bedroom", [21.0, 5.8, 6.2], [26.6, 1.4, 5.3]], ["kitchen", [17.6, 4.4, 6.2], [14.6, 1.2, 5.4]], ["lounge", [12.8, 4.6, 6.2], [9.0, 1.0, 5.3]], ["wall", [4.4, 4.2, 6.2], [0.6, 1.6, 5.8]], ["roof", [24.0, 3.0, 9.9], [6.0, 16.0, 8.4]], ["roof2", [12.0, 16.0, 9.9], [24.0, 2.0, 8.6]],
 ]
 
@@ -1437,6 +1438,18 @@ func h_move() -> void:
 
 
 ## Around the new part on foot and at the wheel: through the hall, up the ladder, over the roof and down the stairs, and into every space and out again.
+## All the way round upstairs, through every opening, past everything that stands in a corner.
+func h_round() -> void:
+	await roam_with({"own": true, "fix": all_fixed()})
+	main.session.police.set_physics_process(false)
+	p.place(up(1.1, 12.9), PI)
+	await secs(0.3)
+	for q: Array in [["along the rooms", 1.2, 18.9], ["to their far end", 26.8, 18.9], ["round the corner, no way back needed", 26.8, 11.6], ["past the machine and the bag", 22.6, 11.4], ["to the foot of the roof stair", 21.3, 7.1], ["back into the hall", 21.0, 10.5],
+			["between the pool table and the wall", 15.4, 10.5], ["to the front rooms", 13.6, 8.0], ["in front", 13.6, 3.2], ["the reading corner", 18.9, 2.6], ["Nick's room", 22.0, 4.3], ["and out", 19.6, 4.3], ["past the kitchen", 15.0, 3.4], ["to the planning wall", 1.6, 3.6],
+			["to the office", 6.9, 3.8], ["in it", 6.9, 7.0], ["and through to the hall", 6.9, 11.6], ["to the stairs", 1.6, 12.7]]:
+		check("%s: %s" % [q[0], Warehouse.uv(p.global_position)], await walk_to(up(q[1], q[2]), 14.0, 0.7))
+
+
 func h_tour() -> void:
 	await roam_with({"own": true, "fix": all_fixed()})
 	main.session.police.set_physics_process(false)
