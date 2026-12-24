@@ -112,7 +112,7 @@ const LIST: Array[Dictionary] = [
 	{"title": "The Purse", "pay": 1200, "weather": "storm", "card": "Three markers, three men, one pair of hands.", "over": "He couldn't read the rules."},
 	{"title": "Pink Slips", "pay": 1300, "weather": "after", "card": "He'll race anybody. He won't pay anybody.", "over": "It's the thought.", "lend": true},
 	{"title": "Hard Money", "pay": 1500, "weather": "rain", "card": "Seven tons, two men, two hundred envelopes.", "over": "No payroll, no army."},
-	{"title": "Standing Room", "pay": 1500, "weather": "drizzle", "card": "Five seats, six people.", "over": "Whose foot was it?"},
+	{"title": "Standing Room", "pay": 1500, "weather": "drizzle", "card": "Five seats, six people.", "over": "Whose foot was it?", "house": true},
 	{"title": "Special Delivery", "pay": 1700, "weather": "storm", "card": "It comes with something in the trunk.", "over": "He was in the wall."},
 	{"title": "Every Bridge", "pay": 1800, "weather": "fog", "card": "They have your picture. It's a bad picture.", "over": "He only went for coffee."},
 	{"title": "Carry", "pay": 2000, "weather": "rain", "card": "You carried him before. He was nine.", "over": "Two ribs and a lump."},

@@ -38,6 +38,7 @@ const HOLD := {
 	"pump": [[Vector3(.17, 1.30, .14), Vector3.UP], [Vector3(.08, 1.46, .16), Vector3.UP], [Vector3(.20, 1.10, .16), Vector3(-.10, .85, -.35)]],
 	"beanbag": [[Vector3(.17, 1.30, .14), Vector3.UP], [Vector3(.08, 1.46, .16), Vector3.UP], [Vector3(.20, 1.10, .16), Vector3(-.10, .85, -.35)]],
 }
+const SEEN := {"bat": [Vector3(.25, 1.33, .46), Vector3(-.16, .92, .20)], "chain": [Vector3(.27, 1.46, .52), Vector3(.05, -1., .10)]}
 ## What a blow does to whoever gets it: twist and pitch of the body, how hard it throws, and how long until they are themselves again.
 const TAKES := {
 	"knuckles": [1.3, -.7, 2.4, .40], "knuckles2": [-1.7, -.2, 2.2, .40], "iron": [-1.2, -.6, 2.4, .42], "iron2": [1.4, -1.0, 2.6, .42], "bat": [2.4, -.3, 6.8, .70], "bat2": [-2.4, -.3, 6.4, .70],
@@ -57,6 +58,7 @@ var turn := 0                              # the mouse wheel, since the last fra
 var seen := 0.0
 var glance := 0.0
 var clock := 0.0
+var busy := 0.0                            # how far the blow has taken over from the way it is held
 var shown := ""                            # what the screen says about it, and for how long
 var show_for := 0.0
 
@@ -370,28 +372,37 @@ static func flash(at: Vector3, way: Vector3, id: String) -> void:
 ## Smoke at the barrel, dust off a wall.
 static func puff(at: Vector3, way: Vector3, much := 1.0) -> void:
 	var k := CPUParticles3D.new()
-	var m := SphereMesh.new()
-	m.radius = 0.02
-	m.height = 0.04
-	m.radial_segments = 6
-	m.rings = 3
+	var m := QuadMesh.new()
+	m.size = Vector2.ONE * 0.16
 	var mt := StandardMaterial3D.new()
-	mt.albedo_color = Color(0.52, 0.50, 0.47, 0.5)
+	mt.albedo_color = Color(0.46, 0.45, 0.43, 0.34)
+	mt.albedo_texture = Weather.puff_tex()
 	mt.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mt.roughness = 1.0
+	mt.shading_mode = BaseMaterial3D.SHADING_MODE_PER_VERTEX
+	mt.vertex_color_use_as_albedo = true
+	mt.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mt.billboard_keep_scale = true
+	var fade := Gradient.new()
+	fade.set_color(0, Color.WHITE)
+	fade.set_color(1, Color(1, 1, 1, 0))
+	k.color_ramp = fade
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.35))
+	grow.add_point(Vector2(1, 1.0))
+	k.scale_amount_curve = grow
 	m.material = mt
 	k.mesh = m
 	k.amount = int(18 * much)
 	k.one_shot = true
 	k.explosiveness = 0.9
-	k.lifetime = 0.6
+	k.lifetime = 0.9
 	k.direction = way
 	k.spread = 35.0
 	k.initial_velocity_min = 0.4
 	k.initial_velocity_max = 2.0
 	k.damping_min = 2.0
 	k.damping_max = 3.0
-	k.gravity = Vector3(0, -1.0, 0)
+	k.gravity = Vector3(0, 0.25, 0)
 	Game.world.add_child(k)
 	k.global_position = at
 	k.emitting = true
@@ -522,6 +533,9 @@ func hands(dt: float) -> bool:
 	var rows: Array = HOLD[id]
 	var r: Vector3 = (rows[2][0] as Vector3).lerp(rows[0][0], ready_)
 	var s: Vector3 = (rows[2][1] as Vector3).lerp(rows[0][1], ready_)
+	if SEEN.has(id): # held where he can see it himself
+		r = (rows[2][0] as Vector3).lerp(SEEN[id][0], 0.6 + 0.4 * ready_)
+		s = SEEN[id][1]
 	var f := Vector3(-0.15, -0.25, 1.0)
 	if gun(id):
 		var small := id == "revolver"
@@ -530,8 +544,9 @@ func hands(dt: float) -> bool:
 		s = Vector3(0.0 if loading <= 0.0 else -0.35, 1.0, -kick * 0.5 + (0.35 if loading > 0.0 else 0.0))
 		f = Vector3(aim.x, aim.y, 1.0)
 	elif p.moves.w > 0.05:
-		r = r.lerp(p.moves.now.R, p.moves.w)
-		s = s.lerp(p.moves.now.get("S", s), p.moves.w)
+		busy = move_toward(busy, 1.0 if p.action != "" or p.blocking or not SEEN.has(id) else 0.0, dt * 9.0)
+		r = r.lerp(p.moves.now.R, p.moves.w * busy)
+		s = s.lerp(p.moves.now.get("S", s), p.moves.w * busy)
 		r.z += 0.06
 	else:
 		r.y += sin(clock * 1.6) * 0.006

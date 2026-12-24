@@ -25,7 +25,21 @@ func _physics_process(dt: float) -> void:
 	if look_cd <= 0.0:
 		look_cd = 0.6
 		_recognise()
+		_clothes()
 	_costa(dt)
+
+
+## On foot it is the clothes they know, whoever is in them.
+func _clothes() -> void:
+	var p := Game.world.player
+	if not m.roaming() or p.car or Game.wanted > 0 or Closet.burnt() < 0.45 or Warehouse.inside(p.global_position) or Garage.inside(p.global_position):
+		return
+	for n: Npc in Game.world.police.officers():
+		var at := n.car.global_position if n.state == Npc.S.DRIVE and n.car else n.global_position
+		if at.distance_to(p.global_position) < 20.0 and randf() < Closet.burnt() * 0.5 and Game.world.police.witnesses(p.global_position):
+			Game.notice.emit("They know those clothes")
+			Game.set_wanted(1)
+			return
 
 
 # ---------------------------------------------------------------- the truck

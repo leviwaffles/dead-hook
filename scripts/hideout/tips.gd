@@ -8,7 +8,7 @@ const SAID := {                            # what gets written on the card; the 
 	"payer": ["Somebody would pay to get %s back. Use the phone.", "%s has a cousin with money and no patience. Use the phone."],
 }
 const FOR := {"rip": "Rip and run", "hijack": "Truck hijacking", "getaway": "Getaway driver", "chop": "Chop shop", "protection": "Protection", "smuggle": "Smuggling run", "insurance": "Insurance job", "armored": "Armored car"}
-const FINE := ["luxury", "sport", "suv"]
+const FINE := ["luxury", "sports", "suv"]
 const MOST := 14                           # cards on the wall
 static var met := {}                       # the handover that is on: {g, at, pay, ambush, state, man, t}
 var h: Hideout
@@ -286,6 +286,10 @@ func _gang(at: Vector3, n: int) -> void:
 			o.human.tool(o.gun)
 		o._start_fight()
 		crew.append(o)
+
+
+static func close_to(p: Player) -> bool:
+	return met.has("man") and Game.wanted == 0 and p.where().distance_to(met.at) < 7.0
 
 
 ## The handover: whoever you agreed to bring, within reach of the man who pays.

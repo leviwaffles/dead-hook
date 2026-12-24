@@ -21,7 +21,7 @@ const FIX := {                             # what can be paid for, one level aft
 	"lounge": {"name": "Lounge", "what": "a couch, then a television", "cost": 300, "most": 2},
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the street", "cost": 800, "most": 1},
 }
-const PAINTS := [[Color(0.44, 0.45, 0.43), Color(0.50, 0.50, 0.45)], [Color(0.30, 0.42, 0.40), Color(0.52, 0.56, 0.48)], [Color(0.46, 0.36, 0.26), Color(0.60, 0.50, 0.36)], [Color(0.34, 0.38, 0.46), Color(0.46, 0.50, 0.56)]]
+const PAINTS := [[Color(0.44, 0.45, 0.43), Color(0.50, 0.50, 0.45)], [Color(0.30, 0.42, 0.40), Color(0.52, 0.56, 0.48)], [Color(0.46, 0.36, 0.26), Color(0.60, 0.50, 0.36)], [Color(0.44, 0.44, 0.45), Color(0.56, 0.55, 0.53)]]
 const FRESH := {"own": false, "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "rope": 4, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
 	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0}
 const FRONT_LOT := Vector2(18.6, -1.4)     # where one stands to buy the place
@@ -494,6 +494,10 @@ func papers_page() -> void:
 func sleep() -> void:
 	if Game.wanted > 0:
 		Game.notice.emit("Not with that noise outside")
+		return
+	var who := Guests.waiting()
+	if not who.is_empty():
+		Game.notice.emit("%s is still sitting %s. Find them a room first" % [Folks.first(who), "on the chair upstairs" if int(who.room) == Guests.CHAIR else "on the cart" if int(who.room) >= Guests.CART else "downstairs"])
 		return
 	guests.next_night()
 	data().night_no = int(data().night_no) + 1
