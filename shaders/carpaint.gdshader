@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "common.gdshaderinc"
 #include "cardent.gdshaderinc"
+#include "street.gdshaderinc"
 uniform sampler2D t_scr : hint_default_black, filter_linear_mipmap, repeat_enable;
 instance uniform vec4 col : source_color, instance_index(0) = vec4(.05, .06, .08, 1.);
 instance uniform vec4 col2 : source_color, instance_index(1) = vec4(0., 0., 0., 0.); // lower/two-tone colour, a = use
@@ -21,7 +22,7 @@ void fragment() {
 	if (side > .3 && lp.y > rock + .06) { for (int i = 0; i < 4; i++) { float d = lp.z - doors[i] + (lp.y < rock + .25 ? 0. : 0.); seam = max(seam, line(d)); bev.x += d * exp(-d * d * 9000.) * 60.; } if (lp.z > doors.x && lp.z < max(doors.y, doors.z > 50. ? doors.y : doors.z)) seam = max(seam, line(lp.y - rock - .075)); }
 	if (upn > .3 && lp.y < belt + .15) { if (lp.z < hood_z + .02) seam = max(seam, line(abs(lp.x) - half_w * .84)); if (lp.z > deck_z) { seam = max(seam, line(abs(lp.x) - half_w * .80)); seam = max(seam, line(lp.z - deck_z - .03)); } if (lp.z < 0.) seam = max(seam, line(lp.z - hood_z - .015)); }
 	seam *= smoothstep(26., 12., cd);
-	vec3 c = col.rgb; if (col2.a > .5) c = mix(c, col2.rgb, step(abs(lp.y - (rock + (belt - rock) * .22)), (belt - rock) * .22));
+	vec3 c = col.rgb * 1.5; if (col2.a > .5) c = mix(c, col2.rgb, step(abs(lp.y - (rock + (belt - rock) * .22)), (belt - rock) * .22));
 	float n1 = fbm(lp.zy * 3. + lp.x * 2.); float scr = texture(t_scr, lp.zy * .9 + lp.x).r * age; float h = dent(lp, dent0) + dent(lp, dent1) + dent(lp, dent2) + dent(lp, dent3);
 	float arch = 0.; for (int i = 0; i < 2; i++) arch = max(arch, smoothstep(arch_r + .16, arch_r, length(vec2(lp.z - axles[i], lp.y - arch_r + .06)))) ; 
 	float rim = 0.; for (int i = 0; i < 2; i++) rim = max(rim, smoothstep(arch_r + .085, arch_r + .01, length(vec2(lp.z - axles[i], lp.y - arch_r + .06)))); float rst = max(rim * side, smoothstep(rock + .13, rock + .02, lp.y)) * smoothstep(.44, .62, n1) * smoothstep(.35, .8, age) * 1.2; // rust starts at the wheel arches and sills, not in the middle of a panel
@@ -33,5 +34,8 @@ void fragment() {
 	c *= 1. - seam * .93; float spark = pow(hash12(floor(lp.zy * 900.) + floor(lp.x * 900.)), 24.) * smoothstep(5., 1.5, cd) * .12;
 	ALBEDO = c + spark * c; METALLIC = .25 * (1. - gm) * (1. - rst); SPECULAR = .5; ROUGHNESS = clamp(mix(ro, ro * .75, w), .1, 1.); CLEARCOAT = (1. - seam) * clamp(1. - gm * .8 - rst - age * .25, .05, 1.); CLEARCOAT_ROUGHNESS = mix(.12 + age * .25, .05, w);
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * MODEL_MATRIX * vec4(0., nsl.y, nsl.x, 0.)).xyz + (VIEW_MATRIX * MODEL_MATRIX * vec4(0., 0., bev.x * side, 0.)).xyz * .25 * smoothstep(20., 6., cd));
-	if (!FRONT_FACING) { ALBEDO = vec3(.01); CLEARCOAT = 0.; }
+	vec3 wn = normalize((INV_VIEW_MATRIX * vec4(NORMAL, 0.)).xyz); vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.)).xyz); float ndv = clamp(dot(wn, wv), 0., 1.);
+	float coat = (1. - seam) * clamp(1. - gm * .9 - rst - age * .35, .06, 1.); float fr = .05 + .95 * pow(1. - ndv, 4.2);
+	EMISSION = street_env(reflect(-wv, wn), (INV_VIEW_MATRIX * vec4(VERTEX, 1.)).xyz, clamp(.16 + age * .5 + gm * .5 + length(fwidth(wn)) * 2.2, 0., 1.)) * (fr * coat + c * .13 * (1. - rst));
+	if (!FRONT_FACING) { ALBEDO = vec3(.01); CLEARCOAT = 0.; EMISSION = vec3(0.); }
 }

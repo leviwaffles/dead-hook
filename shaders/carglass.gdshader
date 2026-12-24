@@ -3,6 +3,7 @@ shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx, diffuse_burley;
 #include "common.gdshaderinc"
 #include "cardent.gdshaderinc"
+#include "street.gdshaderinc"
 uniform bool screen = false;       // windscreen: UV x -.75...75, y to the same scale
 instance uniform float wiper : instance_index(9) = 0.; // sweep angle 0..1
 instance uniform vec4 cracked : instance_index(10) = vec4(0.); // up to four blows, each packed in one number: where on the car and how hard
@@ -42,5 +43,9 @@ void fragment() {
 	float ck = 0.; if (cracked != vec4(0.)) { if (!screen) for (int i = 0; i < 4; i++) if (gone(cracked[i])) discard; float wide = max(.0015, cd * .00085); for (int i = 0; i < 4; i++) ck = max(ck, cracks(cracked[i], wide)); }
 	float fres = pow(1. - abs(dot(normalize(VIEW), NORMAL)), 4.); ALBEDO = mix(vec3(.008, .010, .011), vec3(.5), ck * .7); METALLIC = 0.; SPECULAR = .62; ROUGHNESS = mix(.03, .22, ck);
 	float haze = (1. - clean) * w * .10 * near; ALPHA = clamp((inside < .5 ? (screen ? tint_a : .88) : .07) + fres * mix(.45, .12, inside) + m * .16 + ck * .62 + haze, 0., 1.); vec3 n = NORMAL; NORMAL = normalize(n + (VIEW_MATRIX * MODEL_MATRIX * vec4(screen ? vec3(sl.x, sl.y, 0.) : vec3(0., sl.y, sl.x), 0.)).xyz * .5);
-	EMISSION = vec3(.012, .013, .015) * haze * 2. + vec3(.085, .088, .095) * ck * inside; // from the seat, cracks catch the street light
+	EMISSION = vec3(.012, .013, .015) * haze * 2. + vec3(.085, .088, .095) * ck * inside;
+	if (inside < .5) { // outside, a window is mostly a mirror of the street
+		vec3 wn = normalize((INV_VIEW_MATRIX * vec4(n, 0.)).xyz); vec3 wv = normalize((INV_VIEW_MATRIX * vec4(VIEW, 0.)).xyz); if (dot(wn, wv) < 0.) wn = -wn; float fr = .07 + .93 * pow(1. - dot(wn, wv), 4.);
+		vec3 e = street_env(reflect(-wv, wn), (INV_VIEW_MATRIX * vec4(VERTEX, 1.)).xyz, .06 + ck * .6) * fr; EMISSION += e; ALPHA = clamp(ALPHA + dot(e, vec3(.33)), 0., 1.);
+	}
 }
