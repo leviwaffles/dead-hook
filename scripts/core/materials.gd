@@ -87,7 +87,7 @@ func car(part: String, kind: String) -> Material:
 		"rubber": m = _part("leather", 4., Color(.020, .020, .021), 0., .92)
 		"grate": m = ShaderMaterial.new(); m.shader = load("res://shaders/tread.gdshader")
 		"tire": m = std("asphaltWorn", 4.0, Color(.055, .055, .058), 0., .8)
-		"rim": m = _pbr(Color(.42, .43, .44), .95, .30, "scratches_c")
+		"rim": m = _part("", 2., Color(.46, .47, .48), .95, .30, .5)
 		"reflector": m = _part("", 1., Color(.75, .76, .78), 1., .22)
 		"lamp_head": m = _lens(Color(.85, .9, .95), .22)
 		"lamp_tail": m = _lens(Color(.42, .012, .01), .86)

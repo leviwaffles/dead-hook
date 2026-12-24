@@ -2797,8 +2797,10 @@ func h_cars() -> void:
 	var c := Camera3D.new()
 	main.add_child(c)
 	c.fov = 42
+	main.hud.process_mode = Node.PROCESS_MODE_DISABLED
+	main.hud.visible = false
 	for id: String in list:
-		var v: Vehicle = main.session.traffic.spawn(id, Transform3D(Basis(Vector3.UP, PI * 0.5), spot), Color(0.10, 0.012, 0.012) if list.find(id) % 2 else Color(0.02, 0.035, 0.09), {"age": 0.15})
+		var v: Vehicle = main.session.traffic.spawn(id, Transform3D(Basis(Vector3.UP, PI * 0.5), spot), [Color(0.02, 0.035, 0.09), Color(0.30, 0.012, 0.012), Color(0.30, 0.30, 0.29), Color(0.22, 0.20, 0.16)][list.find(id) % 4], {"age": 0.15})
 		v.lights_on = true
 		await secs(0.5)
 		var t := v.global_transform
