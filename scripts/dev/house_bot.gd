@@ -3143,3 +3143,16 @@ func h_front() -> void:
 	face(Vector3(21.0, 2.4, -4.0))
 	await secs(0.6)
 	await snap("front_in")
+
+
+## The office with the camera pictures on, and with the back to them.
+func h_fps_office() -> void:
+	await roam_with({"own": true, "fix": all_fixed()})
+	for q: Array in [["office, screens on", Vector2(1.0, 5.6)], ["office, looking away", Vector2(7.6, 8.0)]]:
+		p.place(up(Cameras.STAND.x, Cameras.STAND.y), 0.0)
+		face(up((q[1] as Vector2).x, (q[1] as Vector2).y) + Vector3.UP * 1.4)
+		await secs(2.5)
+		print("     '%s'" % p.prompt)
+		measure(true)
+		await secs(3.5)
+		measure(false, q[0])

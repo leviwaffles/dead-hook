@@ -88,9 +88,12 @@ static func file(n: Npc, kind := "") -> Dictionary:
 	var woman := n.human.key.begins_with("woman")
 	var h := Hideout.data()
 	h.serial = int(h.serial) + 1
-	var taken: Array = h.guests.map(func(g: Dictionary) -> String: return g.name)
+	var taken: Array = (h.guests + h.out).map(func(g: Dictionary) -> String: return g.name)
+	for o: Variant in Game.world.crowd.npcs:
+		if is_instance_valid(o) and o.has_meta("file"):
+			taken.append(o.get_meta("file").name)
 	var names := (WOMEN if woman else MEN).filter(func(q: String) -> bool: return q not in taken)
-	var g := {"id": int(h.serial), "name": names.pick_random(), "kind": kind, "look": n.look, "voice": n.voice, "woman": woman,
+	var g := {"id": int(h.serial), "name": names.pick_random() if not names.is_empty() else (WOMEN if woman else MEN).pick_random(), "kind": kind, "look": n.look, "voice": n.voice, "woman": woman,
 		"nerve": snappedf(randf_range(d.nerve[0], d.nerve[1]), 0.01), "money": roundi(randf_range(d.money[0], d.money[1]) / 5.0) * 5,
 		"secret": (d.secrets as Array).pick_random(), "liar": randf() < (0.0 if kind == "priest" else 0.75 if kind == "gambler" else 0.28),
 		"mood": 0.5, "trust": 0.0, "told": [], "room": -1, "fed": 1.0, "nights": 0, "tired": 0, "hurt": 0.0, "paid": false, "wear": Hideout.data().wear, "regular": -1}
