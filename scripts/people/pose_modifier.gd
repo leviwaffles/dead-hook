@@ -59,6 +59,9 @@ func _sit(sk: Skeleton3D) -> void:
 func _aim(sk: Skeleton3D, b: int, c: int, dir: Vector3, w: float) -> void:
 	var a := sk.get_bone_global_pose(b); var cur := (sk.get_bone_global_pose(c).origin - a.origin).normalized(); _rot(sk, b, Quaternion.IDENTITY.slerp(Quaternion(cur, dir.normalized()), w))
 func _arm(sk: Skeleton3D, a: Dictionary, t: Dictionary, s: String) -> void:
+	if t.get("loose", false): # his own hands, seen from his own eyes: the shoulder gives, so that they stay where they are held whatever the walk does to the body
+		var g := sk.get_bone_global_pose(a.up); var to: Vector3 = (t.pos as Vector3) - g.origin; var over: float = to.length() - (a.l1 + a.l2) * .95
+		if over > 0.: g.origin += to.normalized() * over * float(t.w); sk.set_bone_global_pose(a.up, g)
 	var w: float = t.w; var sh := sk.get_bone_global_pose(a.up).origin; var el := sk.get_bone_global_pose(a.fo).origin; var ha := sk.get_bone_global_pose(a.ha).origin; var goal: Vector3 = ha.lerp(t.pos, w); var v := goal - sh; var L: float = clampf(v.length(), .08, a.l1 + a.l2 - .004); var dir := v.normalized(); goal = sh + dir * L
 	var pole: Vector3 = t.get("pole", Vector3(-.5 if s == "R" else .5, -1., -.35)); pole = (pole - dir * pole.dot(dir)).normalized(); var ca: float = clampf((a.l1 * a.l1 + L * L - a.l2 * a.l2) / (2. * a.l1 * L), -1, 1); var e2: Vector3 = sh + dir * ca * a.l1 + pole * sqrt(1. - ca * ca) * a.l1; e2 = sh + (el - sh).normalized().slerp((e2 - sh).normalized(), w) * a.l1
 	_rot(sk, a.up, Quaternion((el - sh).normalized(), (e2 - sh).normalized())); el = sk.get_bone_global_pose(a.fo).origin; ha = sk.get_bone_global_pose(a.ha).origin; _rot(sk, a.fo, Quaternion((ha - el).normalized(), (goal - el).normalized()))

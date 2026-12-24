@@ -864,6 +864,8 @@ func _process(dt: float) -> void:
 	if state == State.CAR:
 		_hands_in_car(dt)
 		return
+	if cam.view == PlayerCamera.View.FOOT:
+		cam.track(dt)
 	var at := get_global_transform_interpolated().origin
 	var seen := cam.outside()
 	var way := cam.yaw
@@ -1055,9 +1057,20 @@ func _hands_on_foot(dt: float) -> void:
 
 
 ## Places a hand relative to the camera.
+## What a step does to a thing in his hands, as he sees it: a little to the side and down, never more than a finger's width.
+func gait() -> Vector3:
+	var much := clampf(Vector3(velocity.x, 0, velocity.z).length() / 3.0, 0.0, 1.4) if grounded else 0.0
+	var side := sin(stride * PI - 0.5)
+	sway = sway.lerp(Vector3(side * 0.009, -side * side * 0.010, 0.0) * much * (0.3 if arms.steady > 0.5 else 1.0), 1.0 - exp(-get_process_delta_time() * 14.0))
+	return sway
+
+
+var sway := Vector3.ZERO
 func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
 	var view := cam.eye if state != State.CAR else cam.global_transform
 	var o := 1.0 if s == "R" else -1.0
+	if armed and o > 0.0 and state == State.FOOT:
+		at += gait()
 	var dir := view.basis * (Vector3(-o * 0.12, 1.0, -0.3) if action == "shove" else (Vector3(-o * 0.2, 0.9, -0.55) if blocking else Vector3(-o * 0.10, 0.35, -1.0)))
 	if armed and o > 0.0 and action != "shove" and not haul.who: # held so the bar stands up out of the fist, and comes down with the swing
 		dir = view.basis * Vector3(-0.35, 0.10, -1.0)
@@ -1065,7 +1078,7 @@ func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
 		dir = view.basis * (Vector3(-o * 0.9, 0.15, -0.5) if blow != "upper" else Vector3(-o * 0.1, 1.0, -0.4))
 	var palm := view.basis * (Vector3(-o, 0.0, 0.35) if blocking else (Vector3(0, 0, -1.0) if action == "shove" else Vector3(-o * 0.8, -0.6, 0)))
 	var inv := body.global_transform.basis.inverse()
-	body.arm(s, body.to_local(view * at), w, {"fist": fist, "dir": inv * dir, "palm": inv * palm, "pole": Vector3(o * 0.75, -1.0, 0.25)})
+	body.arm(s, body.to_local(view * at), w, {"loose": armed and o > 0.0 and state == State.FOOT, "fist": fist, "dir": inv * dir, "palm": inv * palm, "pole": Vector3(o * 0.75, -1.0, 0.25)})
 
 
 func _hands_in_car(_dt: float) -> void:

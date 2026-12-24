@@ -338,7 +338,19 @@ func list_page(d: Dictionary) -> void:
 			list.add_child(l)
 	_gap(box, 18)
 	box.add_child(Style.button("Close", _resume, 34))
+	if d.get("at", "") != "":
+		for b: Button in box.find_children("*", "Button", true, false):
+			if d.at in b.text:
+				_stay_on.call_deferred(b)
+				return
 	_focus(box)
+
+
+## A list that was rebuilt stays where it was.
+func _stay_on(b: Button) -> void:
+	await get_tree().process_frame
+	if is_instance_valid(b):
+		b.grab_focus()
 
 
 ## The planning wall: what is next on top, short rows on the left, and everything about the one that is picked on the right.

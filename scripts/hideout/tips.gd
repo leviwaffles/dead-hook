@@ -429,30 +429,57 @@ func _meet(dt: float) -> bool:
 			man._start_fight()
 		met = {}
 		return true
-	Save.earn(int(met.pay))
-	Sfx.ui("ui", -8.0, 1.3)
-	Game.shout(who, Folks.say(g, "thanks"), 2.8, Folks.first(g).to_upper())
-	if p.haul.who == who:
-		p.haul.drop()
-	who.tied = false
-	who.human.bind(false)
-	who.remove_meta("file")
-	who.awake = false
-	who.rise(Game.world.sleepers._floor((met.at as Vector3) + (met.out as Vector3) * 2.0), "flee")
-	man.role = "ped"
-	man.state = Npc.S.WALK
-	Game.world.crowd.nearest_goal(man)
-	Guests.list().erase(g)
-	Regulars.back(g, true)
-	Hideout.data().trouble = maxf(0.0, float(Hideout.data().trouble) - 0.05)
-	Game.notice.emit("$%d. That makes $%s" % [met.pay, Style.money(Save.cash)])
-	Newspaper.note("payoff", {"name": g.name, "sum": met.pay})
+	paid(who, met)
 	met = {}
 	return true
 
 
+## Money in hand, and they are free: carried here, walked here by the hired man, or gone from here while nobody was looking (null).
+func paid(who: Npc, deal: Dictionary) -> void:
+	var p := Game.world.player
+	var g: Dictionary = deal.g
+	var man: Variant = deal.get("man")
+	g.paid = true
+	Save.earn(int(deal.pay))
+	Sfx.ui("ui", -8.0, 1.3)
+	if who:
+		Game.shout(who, Folks.say(g, "thanks"), 2.8, Folks.first(g).to_upper())
+		if p.haul.who == who:
+			p.haul.drop()
+		who.tied = false
+		who.human.bind(false)
+		who.remove_meta("file")
+		who.awake = false
+		if who.led:
+			_walks(who)
+		else:
+			who.rise(Game.world.sleepers._floor((deal.at as Vector3) + (deal.out as Vector3) * 2.0), "flee")
+	if is_instance_valid(man):
+		man.role = "ped"
+		_walks(man)
+	Guests.list().erase(g)
+	Hideout.data().out.erase(g)
+	if Hideout.me:
+		Hideout.me.guests.live.erase(int(g.id))
+		Hideout.me.stuff.put("board")
+	Regulars.back(g, true)
+	Hideout.data().trouble = maxf(0.0, float(Hideout.data().trouble) - 0.05)
+	Game.notice.emit("%s$%d for %s. That makes $%s" % ["%s got " % deal.by if deal.has("by") else "", deal.pay, Folks.first(g), Style.money(Save.cash)])
+	Newspaper.note("payoff", {"name": g.name, "sum": deal.pay})
+	Save.keep()
+
+
+func _walks(n: Npc) -> void:
+	n.led = false
+	n.keep = false
+	n.collision_layer = 4
+	n.collision_mask = 1 | 2 | 4 | 8
+	n.state = Npc.S.WALK
+	Game.world.crowd.nearest_goal(n)
+
+
 func _brought() -> Npc:
 	for n in Game.world.crowd.npcs:
-		if is_instance_valid(n) and n.has_meta("file") and int(n.get_meta("file").id) == int(met.g.id) and not n.guest and n.rising < 0.0 and n.lying_at().distance_to(met.at) < 22.0:
+		if is_instance_valid(n) and n.has_meta("file") and int(n.get_meta("file").id) == int(met.g.id) and not n.guest and not n.led and n.rising < 0.0 and n.lying_at().distance_to(met.at) < 22.0:
 			return n
 	return null

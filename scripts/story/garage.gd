@@ -418,7 +418,7 @@ func _mind_door() -> void:
 		want = false
 	if d.open and not want:
 		for v: Variant in Game.world.traffic.cars:
-			if is_instance_valid(v) and absf(v.global_position.x - DOOR.x) < 4.0 and absf(v.global_position.z - DOOR.z) < v.d.length * 0.5 + 1.0:
+			if is_instance_valid(v) and absf(v.global_position.x - DOOR.x) < 9.0 and absf(v.global_position.z - DOOR.z) < 9.0 and touch(DOOR, 0.0, Vector2(2.12, 0.75), v.global_position, v.global_rotation.y, half_of(v.kind)): # only what really stands under it
 				return
 		if absf(off.x) < 2.45 and absf(off.y) < 1.4:
 			return

@@ -831,7 +831,7 @@ func _get_up(dt: float) -> void:
 
 
 func panic(report: float) -> void:
-	if state in [S.DOWN, S.DRIVE, S.FIGHT, S.PURSUE] or role in ["cop", "thug"] or Game.quiet:
+	if led or state in [S.DOWN, S.DRIVE, S.FIGHT, S.PURSUE] or role in ["cop", "thug"] or Game.quiet:
 		return
 	reported_heat = maxf(reported_heat, report)
 	if state != S.FLEE:

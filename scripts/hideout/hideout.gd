@@ -17,6 +17,7 @@ const FIX := {                             # what can be paid for, one level aft
 	"bedroom": {"name": "Nick's room", "what": "a real bed", "cost": 350, "most": 2},
 	"kitchen": {"name": "Kitchen", "what": "counters, then a table", "cost": 350, "most": 2},
 	"lounge": {"name": "Lounge", "what": "a couch, then a television", "cost": 300, "most": 2},
+	"hand": {"name": "Hire Danny", "what": "he brings people down to the yard when somebody picks them up", "cost": 1200, "most": 1},
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 }
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
@@ -118,6 +119,7 @@ func _ready() -> void:
 	add_child(guests)
 	leads = Tips.new(self)
 	add_child(leads)
+	add_child(Helper.new(self))
 	if m.roaming():
 		add_child(Regulars.new())
 	Newspaper.fresh()
@@ -331,6 +333,8 @@ func run(p: Player, dt: float) -> bool:
 	var at := p.global_position
 	if _lever(p):
 		return true
+	if m.roaming() and owned() and Helper.me and Helper.me.run(p):
+		return true
 	if at.distance_to(Warehouse.at(14, 8)) > 45.0:
 		return false
 	if not data().own and m.roaming():
@@ -515,8 +519,8 @@ func _by_lift(p: Player, words: String) -> bool:
 
 # ---------------------------------------------------------------- pages
 
-static func page(title: String, sub: String, rows: Array) -> void:
-	Game.page_opened.emit({"title": title, "sub": sub, "rows": rows})
+static func page(title: String, sub: String, rows: Array, at := "") -> void: # at: the row to stand on, by a part of its text
+	Game.page_opened.emit({"title": title, "sub": sub, "rows": rows, "at": at})
 
 
 func fix_page() -> void:
@@ -548,7 +552,7 @@ func improve(q: String) -> bool:
 			stuff.put("cart")
 			w.shut_fence(false)
 		"coffee": stuff.put("kitchen")
-		"paint", "walls": pass
+		"paint", "walls", "hand": pass
 		"armory": stuff.put(q); Arms.show_rack()
 		_: stuff.put(q)
 	_look_of_it()
