@@ -30,7 +30,7 @@ func build() -> void:
 	for s in steam_spots: static_root.add_child(Weather.make_steam(s, 1.))
 	for i in Block.KINDS: var b := Block.new(); add_child(b); b.make(i); makers.append(b); remove_child(b)
 	for m in makers: pool[m.kind] = []; for i in 3: var n: Node3D = m.copy(); n.visible = false; add_child(n); n.position = Vector3(0, -400, 0); pool[m.kind].append(n)
-	_closures(); stream(Vector3.ZERO)
+	_closures(); pier = Waterfront.new(); add_child(pier); pier.build(); stream(Vector3.ZERO)
 
 ## Which block type stands where: a lattice, so equal blocks are never neighbours, with some turned round.
 static func kind_at(c: Vector2i) -> int:
@@ -41,7 +41,7 @@ func stream(p: Vector3) -> void:
 	if skyline: skyline.position = Vector3(p.x, 0, p.z)
 	var c := cell_of(p); if c == here: return
 	if here.x != 9999 and absf(p.x / PX - here.x) < .56 and absf(p.z / PZ - here.y) < .56: return # no flapping on the line
-	here = c; floor_body.position = cell_pos(c)
+	here = c; floor_body.position = cell_pos(c); floor_body.position.z = minf(floor_body.position.z, Waterfront.QUAY - 450.)
 	for k: Vector2i in cells.keys():
 		if absi(k.x - c.x) > NX or absi(k.y - c.y) > NZ:
 			var e: Dictionary = cells[k]; e.node.visible = false; Dumpster.empty(e.node); Junk.restore(e.node); if not pool.has(e.kind): pool[e.kind] = []
@@ -49,6 +49,7 @@ func stream(p: Vector3) -> void:
 	for k: Vector2i in tiles.keys(): if absi(k.x - c.x) > NX or absi(k.y - c.y) > NZ: spare_tiles.append(tiles[k]); tiles.erase(k)
 	for i in range(c.x - NX, c.x + NX + 1): for j in range(c.y - NZ, c.y + NZ + 1):
 		var k := Vector2i(i, j)
+		if k.y > EDGE: continue # the water
 		if not tiles.has(k): _lay_tile(k)
 		if not by_hand(k) and not cells.has(k): _lay_block(k)
 
@@ -95,9 +96,10 @@ func _closures() -> void:
 	var put := func(at: Vector3, yaw: float) -> void:
 		var n: Node3D = one.duplicate(); n.transform = Transform3D(Basis(Vector3.UP, yaw), at); add_child(n); closure_lights.append(n.get_child(0).get_children().filter(func(q): return q is OmniLight3D)[0])
 	for i in range(-EDGE - 1, EDGE + 1):
-		for s: float in [-1., 1.]:
-			put.call(Vector3(s * (EX + 15.), 0, CZ + i * PZ), PI / 2 * s); put.call(Vector3(CX + i * PX, 0, s * (EZ + 15.)), 0. if s > 0 else PI)
+		for s: float in [-1., 1.]: put.call(Vector3(s * (EX + 15.), 0, CZ + i * PZ), PI / 2 * s)
+		put.call(Vector3(CX + i * PX, 0, -EZ - 15.), PI) # the other end is the harbor
 	one.free()
+var pier: Waterfront
 var closure_mat: StandardMaterial3D; var closure_lights: Array[OmniLight3D] = []
 
 # ---- one tile of road: the avenue east of a block, the street south of it, and their crossing --------------------

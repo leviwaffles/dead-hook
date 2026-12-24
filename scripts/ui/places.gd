@@ -42,6 +42,7 @@ func fill() -> void:
 	for id: String in Rooms.LIST:
 		add.call(Rooms.LIST[id].name, FOR[id], Vector3(float(Rooms.LIST[id].door) + 0.57, 0, Rooms.FRONT + 2.5), Color(Rooms.LIST[id].light))
 	if m.roaming():
+		add.call("South Pier", "cars overseas, the crane", Vector3(Waterfront.GATE, 0, Waterfront.WALL + 6.0), Color(0.45, 0.70, 0.85))
 		add.call("Payphone", "calls off the police", w.city.payphone_pos)
 		if m.crimes and not m.crimes.spots.is_empty():
 			rows.append({"head": "Crimes, the nearest of each"})

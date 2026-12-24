@@ -116,7 +116,7 @@ func _reveal() -> void:
 		bits.append_array(goods)
 	to = o.get("to", Vector3.INF)
 	if to == Vector3.INF:
-		to = place_away(truck.global_position, 220.0, 520.0)
+		to = or_pier(place_away(truck.global_position, 220.0, 520.0), 0.3)
 	if load_ == "fish":
 		clock = o.get("limit", 150.0)
 	go("sell")

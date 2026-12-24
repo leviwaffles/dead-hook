@@ -22,6 +22,8 @@ func setup(vehicle: Vehicle, p: Police) -> void:
 
 
 func _physics_process(dt: float) -> void:
+	if v.has_meta("craned") or (Harbor.me and Harbor.me.sinking.has(v)): # nothing he can do about it
+		return
 	if v.driver == null:
 		_wait_for_officer()
 		return
@@ -90,6 +92,12 @@ func _plan(here: Vector3, target: Vector3, active: bool) -> void:
 			beat = City.held(Vector3(City.avenue_x(here.x) + randi_range(-2, 2) * City.PX, 0, City.street_z(here.z) + randi_range(-2, 2) * City.PZ))
 		target = beat
 	path = police.get_parent().traffic.route(here, target)
+	var g := Vector3(Waterfront.GATE, 0, Waterfront.WALL)
+	if (here.z > Waterfront.WALL) != (target.z > Waterfront.WALL): # in and out of the docks by the gate
+		var tr: Traffic = police.get_parent().traffic
+		path = PackedVector3Array([g + Vector3(0, 0, 8), g + Vector3(0, 0, -10)]) + tr.route(g + Vector3(0, 0, -11), target) if here.z > Waterfront.WALL else tr.route(here, g + Vector3(0, 0, -11)) + PackedVector3Array([g + Vector3(0, 0, -3), g + Vector3(0, 0, 9), target])
+	elif here.z > Waterfront.WALL:
+		path = PackedVector3Array([target])
 	while path.size() > 1 and (path[0].distance_to(here) < _near(path[0]) or (path[1] - path[0]).dot(here - path[0]) > 0.0):
 		path.remove_at(0)
 

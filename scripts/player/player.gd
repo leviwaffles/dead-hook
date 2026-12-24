@@ -175,6 +175,10 @@ func _physics_process(dt: float) -> void:
 	prompt = ""
 	prompt_action = "interact"
 	match state:
+		State.FOOT when Harbor.swimming():
+			Harbor.me.swim(self, dt)
+		State.FOOT when Crane.busy():
+			Crane.me.step(self, dt)
 		State.FOOT when Rooftops.busy():
 			if can_act() and Input.is_action_just_pressed("camera"):
 				cam.set_foot_shot(cam.foot_shot % 3 + 1)
@@ -207,6 +211,9 @@ func _physics_process(dt: float) -> void:
 				focus = null
 				progress = maxf(0.0, Game.world.mission.house.hold)
 			elif Rooftops.offer_to(self):
+				focus = null
+				progress = 0.0
+			elif Docks.me and Docks.me.run(self):
 				focus = null
 				progress = 0.0
 			elif haul.run(dt) or grab.run(dt):

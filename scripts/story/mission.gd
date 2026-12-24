@@ -34,6 +34,7 @@ var chat_t := 0.0
 var last_checkpoint := 0
 var jobs: Jobs               # Free Roam only
 var garage: Garage
+var docks: Docks
 var house: Hideout           # the rest of the garage: the rooms upstairs and everybody in them
 var events: Events           # Free Roam only
 var word: Word               # who has it in for you
@@ -65,6 +66,8 @@ func begin(checkpoint: int) -> void:
 	add_child(WayArrows.new())
 	house = Hideout.new(self)
 	add_child(house)
+	docks = Docks.new(self)
+	add_child(docks)
 	if roaming():
 		_objective("", Vector3.INF)
 		_open_jobs()
@@ -786,6 +789,9 @@ func free_roam() -> void:
 	Hideout.loan = {}
 	house = Hideout.new(self)
 	add_child(house)
+	docks.free()
+	docks = Docks.new(self)
+	add_child(docks)
 	w.city.set_power(true)
 	clock = -1.0
 	w.weather.roam = true

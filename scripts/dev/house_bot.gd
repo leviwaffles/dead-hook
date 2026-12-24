@@ -5070,9 +5070,10 @@ func h_beneath() -> void:
 
 ## Over the boards and the pipe, both ways; something heavy dropped on somebody; somebody thrown onto somebody.
 func h_planks() -> void:
+	var only := str(Settings.user_args.get("part", "")) == "1"
 	await _roofs()
 	var all := _blocks()
-	for kind: int in [0, 2, 10, 12]:
+	for kind: int in ([] if only else [0, 2, 10, 12]):
 		await _to_block(all[kind])
 		R._make_solid()
 		var done := 0
@@ -5099,11 +5100,12 @@ func h_planks() -> void:
 	await _to_block(all[1])
 	R._make_solid()
 	var r: Dictionary = R.roofs.filter(func(q: Dictionary) -> bool: return q.kinds[0] == "street")[0]
-	var edge := Vector3(r.rect.get_center().x, r.top, r.rect.end.y)
-	var n := somebody(Vector3(edge.x, 0.2, edge.z + 1.4))
-	p.place(edge + Vector3(0, 0.05, -1.0), PI)
+	var o := -1.0 if City.turned(R.cell) else 1.0
+	var edge := Vector3(r.rect.end.x - 1.0, r.top, r.rect.end.y if o > 0.0 else r.rect.position.y) # the street side, clear of the fire escape
+	var n := somebody(Vector3(edge.x, 0.2, edge.z + 1.4 * o))
+	p.place(edge + Vector3(0, 0.05, -1.0 * o), PI if o > 0.0 else 0.0)
 	await secs(0.2)
-	var j := Junk.make("wooden_crate_01", edge + Vector3(0, 1.4, 1.4))
+	var j := Junk.make("wooden_crate_01", edge + Vector3(0, 1.4, 1.4 * o))
 	if j.get_parent() == null:
 		main.session.add_child(j)
 	j.release(Vector3.ZERO, Vector3.ONE, true)
@@ -5120,3 +5122,465 @@ func h_planks() -> void:
 	p.haul.drop()
 	await secs(3.0)
 	check("nobody worse than out cold: %s %s" % [Npc.S.keys()[k.state], k.lying_at()], k.state == Npc.S.DOWN and m.state != Npc.S.DRIVE)
+
+
+# ---------------------------------------------------------------- the docks
+
+var D: Docks
+
+
+func _docks(house := {}, cash := 20000) -> void:
+	await roam_with(house, cash)
+	D = Docks.me
+	main.session.weather.change = 1e9
+
+
+func _pier(at: Vector3, yaw := 0.0) -> void:
+	p.place(at, yaw)
+	await secs(0.8)
+
+
+## A car standing somewhere, with nobody in it.
+func _car(kind: String, at: Vector3, yaw := 0.0) -> Vehicle:
+	var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, yaw), at), Color(0.4, 0.1, 0.1), {})
+	v.locked = false
+	v.has_alarm = false
+	v.keep = true
+	return v
+
+
+func h_dock_pics() -> void:
+	await _docks()
+	var part := str(Settings.user_args.get("part", "0"))
+	var W := Waterfront
+	Docks.data().entry = Docks.data().no
+	if part == "2":
+		await _pier(Vector3(-20, 0.1, W.QUAY - 8.0), PI)
+		var s := D.ship
+		print("ship ", s.visible, " ", s.global_position, " ", s.is_visible_in_tree(), " ", Docks.data().clock, " ", D.active)
+		for c in s.get_children():
+			if c is MeshInstance3D:
+				print(c.name, " ", c.get_aabb(), " ", c.is_visible_in_tree())
+		await secs(4.0)
+		look_from(Vector3(60, 5, 580), s.global_position)
+		await secs(0.4)
+		await snap("a")
+		look_from(Vector3(-20, 3, 575), s.global_position)
+		await secs(0.4)
+		await snap("b")
+		look_from(Vector3(-20, 30, 560), s.global_position)
+		await secs(0.4)
+		await snap("c")
+		return
+	if part == "0":
+		await _pier(Vector3(W.GATE, 0.1, W.WALL - 14.0), PI)
+		await secs(4.0)
+		await snap("gate")
+		look_from(Vector3(W.GATE - 9, 2.2, W.WALL - 9), Vector3(W.GATE + 4, 2.0, W.WALL + 6))
+		await secs(0.4)
+		await snap("gate_side")
+		await _pier(Vector3(W.GATE, 0.1, W.WALL + 14.0), PI)
+		p.cam.make_current()
+		await snap("inside")
+		look_from(Vector3(W.GATE, 26, W.WALL - 30), Vector3(0, 0, W.QUAY), 65.0)
+		await secs(0.4)
+		await snap("above")
+		look_from(Vector3(70, 2.0, W.QUAY - 6), Vector3(-30, 5.0, W.QUAY + 10), 60.0)
+		await secs(0.4)
+		await snap("ship")
+		look_from(Vector3(74, 3.0, W.WALL + 14), W.DESK + Vector3(0, 1, 2))
+		await secs(0.4)
+		await snap("shed")
+		look_from(Vector3(20, 2.0, W.QUAY - 4), Vector3(60, 9.0, W.PAD_Z), 65.0)
+		await secs(0.4)
+		await snap("crane")
+		look_from(Vector3(-60, 2.0, W.WALL + 12), Vector3(-10, 3.0, W.PAD_Z), 65.0)
+		await secs(0.4)
+		await snap("rows")
+		look_from(Vector3(W.HOLE + 8, 2.0, W.WALL - 6), Vector3(W.HOLE, 1.0, W.WALL))
+		await secs(0.4)
+		await snap("hole")
+	else:
+		await _pier(Vector3(-20, 0.1, W.WALL + 14.0), PI)
+		D.rent(5)
+		var b: Dictionary = Docks.data().box
+		for k: String in ["sedan", "coupe", "pickup"]:
+			b.cars.append({"kind": k, "color": Color(0.35, 0.05, 0.05), "opts": {}, "hp": 90.0})
+		D.mine.show_cars(b.cars)
+		var at := D.door(D.mine)
+		await secs(4.0)
+		look_from(at + Vector3(2, 2.2, -7), at + Vector3(0, 1.6, 6))
+		await secs(0.4)
+		await snap("box_open")
+		b.shut = true
+		await secs(1.5)
+		await snap("box_shut")
+		var c := Crane.me
+		p.cam.make_current()
+		p.place(c.to_global(Crane.SEAT + Vector3(0.2, 0.05, 0.1)), PI)
+		await secs(0.5)
+		await snap("seat")
+		await tap("interact")
+		await secs(0.8)
+		await snap("crane")
+		c.set_at(Vector3(52, 7.0, W.PAD_Z - 2.0))
+		await secs(0.8)
+		await snap("crane_over")
+		await tap("shove")
+		Input.action_press("sprint")
+		await secs(1.5)
+		Input.action_release("sprint")
+		await snap("crane_load")
+		await tap("interact")
+		var v := _car("sedan", Vector3(20, 0.2, W.QUAY + 5.0))
+		look_from(Vector3(12, 2.4, W.QUAY - 1.5), Vector3(20, -1.0, W.QUAY + 5.0))
+		await secs(2.0)
+		await snap("sink1")
+		await secs(3.0)
+		await snap("sink2")
+		if is_instance_valid(v):
+			print("car at ", v.global_position)
+		await _pier(Vector3(30, 0.1, W.QUAY + 2.0))
+		p.cam.make_current()
+		await secs(0.6)
+		await snap("swim")
+
+
+## Every way in, and who minds.
+func h_dock_in() -> void:
+	await _docks({}, 200)
+	Engine.time_scale = 1.0
+	var W := Waterfront
+	var g := Vector3(W.GATE, 0.1, W.WALL - 2.5)
+	await _pier(g, PI)
+	await secs(0.5)
+	check("the watchman's prompt '%s'" % p.prompt, p.prompt == "Pay the watchman $40")
+	check("the arm is down", not D.gate_body.disabled)
+	p.velocity = Vector3.ZERO
+	Input.action_press("fwd")
+	await secs(1.8)
+	Input.action_release("fwd")
+	check("nobody walks through the arm: %.1f" % (p.global_position.z - W.WALL), p.global_position.z < W.WALL + 1.4)
+	await tap("shove")
+	check("paid, $%d left" % Save.cash, Save.cash == 160 and Docks.allowed())
+	await secs(1.5)
+	check("the arm is up", D.gate_body.disabled)
+	Input.action_press("fwd")
+	await secs(3.0)
+	Input.action_release("fwd")
+	check("inside: %.1f" % (p.global_position.z - W.WALL), W.in_yard(p.global_position))
+	# without a pass
+	Docks.data().entry = -1
+	D.guards[0].global_position = p.global_position + Vector3(5, 0, 0)
+	await until(func() -> bool: return Game.wanted > 0, 25.0)
+	check("somebody called the police: %d" % Game.wanted, Game.wanted == 1)
+	Game.clear_heat() if Game.has_method("clear_heat") else Game.set_wanted(0)
+	# in uniform
+	await _pier(Vector3(W.HOLE, 0.2, W.WALL - 2.4), PI)
+	face(Vector3(W.HOLE, 1.6, W.WALL + 10))
+	Input.action_press("fwd")
+	await secs(2.6)
+	Input.action_release("fwd")
+	check("through the hole: %.1f" % (p.global_position.z - W.WALL), p.global_position.z > W.WALL + 0.8)
+	var w: Dictionary = Rooftops.me.more[0]
+	await _pier(w.path[0] + Vector3(0, 0.05, 0), atan2(-w.face.x, -w.face.z))
+	check("over the wall: '%s'" % p.prompt, p.prompt == str(w.name))
+	await tap("interact")
+	Input.action_press("fwd")
+	await until(func() -> bool: return Rooftops.me.climb.is_empty(), 12.0)
+	Input.action_release("fwd")
+	await secs(0.5)
+	check("over it: %.1f, %.1f high" % [p.global_position.z - W.WALL, p.global_position.y], W.in_yard(p.global_position) and p.global_position.y < 0.5)
+	# by car through the arm
+	Game.set_wanted(0)
+	var v := _car("sedan", Vector3(W.GATE, 0.2, W.WALL - 24.0), PI)
+	p.place(v.global_position + Vector3(2, 0, 0), 0.0)
+	await secs(0.3)
+	p._enter(v)
+	await until(func() -> bool: return p.car == v, 3.0)
+	v.linear_velocity = Vector3(0, 0, 13)
+	Input.action_press("gas")
+	await until(func() -> bool: return v.global_position.z > W.WALL + 8.0, 6.0)
+	Input.action_release("gas")
+	check("through the arm by car: %.1f, wanted %d" % [v.global_position.z - W.WALL, Game.wanted], v.global_position.z > W.WALL + 6.0 and D.has_meta("broken"))
+
+
+## Rent, fill, close, sail, get paid. And everything that goes wrong with it.
+func h_dock_box() -> void:
+	await _docks({}, 3000)
+	Engine.time_scale = 1.0
+	var W := Waterfront
+	var part := str(Settings.user_args.get("part", "0"))
+	var d := Docks.data()
+	d.entry = d.no
+	await _pier(W.DESK + Vector3(0, 0.1, -1.2), PI)
+	check("prompt '%s'" % p.prompt, p.prompt == "Pier office")
+	D.rent(3)
+	check("rented, $%d" % Save.cash, Save.cash == 2750 and D.mine != null)
+	var b: Dictionary = d.box
+	var want: String = d.wants[0]
+	for k: String in [want, "limo", want, want, want]:
+		var v := _car(k, D.door(D.mine) + Vector3(0, 0.25, 4.0), PI)
+		await secs(1.6)
+		var gone: bool = not is_instance_valid(v) or v.is_queued_for_deletion()
+		check("%s: %d in it" % [k, b.cars.size()], gone == (k != "limo" and b.cars.size() <= 3 and (gone or b.cars.size() < 3)))
+		if not gone:
+			main.session.traffic.remove(v)
+			await secs(0.1)
+	check("three cars: %d" % b.cars.size(), b.cars.size() == 3)
+	var one := Docks.value(b.cars[0])
+	check("a set of three, $%d each, $%d in all" % [one, Docks.total()[0]], Docks.total()[0] >= one * 3 * 1.29)
+	D.unload()
+	await secs(0.6)
+	check("one taken out: %d" % b.cars.size(), b.cars.size() == 2)
+	# the doors
+	await _pier(D.door(D.mine) + Vector3(3.0, 0.1, -1.4), 0.0)
+	await secs(0.5)
+	check("prompt '%s'" % p.prompt, p.prompt.begins_with("Close the doors"))
+	await tap("shove")
+	await secs(1.4)
+	check("shut", b.shut and D.mine.shut > 0.95 and not D.mine.bar.disabled)
+	# moved to another row, by the crane man
+	if part == "1":
+		Crane.me.set_at(Vector3(b.at.x + 6.0, Crane.TOP, W.PAD_Z))
+	var row := int(b.row)
+	var to := 0
+	for i in 3:
+		if i != row and D._is_free(i):
+			to = i
+	if part == "0":
+		Crane.me.carry_at_once(D.mine, Vector3(W.ROWS[to], 0, W.PAD_Z))
+		D.put_down(D.mine)
+	else:
+		Crane.me.order(D.mine, Vector3(W.ROWS[to], 0, W.PAD_Z))
+		for i in 14:
+			await secs(2.0)
+			if Crane.me.job.is_empty():
+				break
+		await secs(1.0)
+	check("moved from row %d to %s, %.1f off" % [row, b.row, absf(D.mine.global_position.x - W.ROWS[to])], b.row is int and int(b.row) == to)
+	if part == "1":
+		return
+	# customs: the wrong row, then this one
+	d.check = (to + 1) % 3
+	D._customs()
+	check("not this one: %d" % b.cars.size(), b.cars.size() == 2)
+	# saved and read again
+	Save.keep()
+	var was := var_to_str(d)
+	Save.fetch()
+	check("the same after loading", var_to_str(Docks.data()) == was)
+	d = Docks.data()
+	b = d.box
+	# she sails
+	var cash := Save.cash
+	var sum: int = Docks.total()[0]
+	d.clock = 0.05
+	await secs(0.3)
+	check("paid $%d of $%d" % [Save.cash - cash, sum], Save.cash - cash == sum and d.box.is_empty() and D.mine == null and int(d.sent) == 1)
+	await secs(8.0)
+	check("she moves: %.0f" % D.ship.position.x, D.ship.position.x > -29.0)
+	d.clock = -Docks.AWAY + 0.05
+	await secs(0.3)
+	check("another ship: %d, %s" % [d.no, d.wants], int(d.no) == 1 and d.wants.size() == 3 and D.ship.visible)
+	# five now
+	D.rent(5)
+	b = d.box
+	for i in 5:
+		b.cars.append({"kind": "sedan", "color": Color.RED, "opts": {}, "hp": 100.0})
+	D.mine.show_cars(b.cars)
+	b.shut = true
+	d.check = int(b.row)
+	D._customs()
+	check("customs took them all", b.cars.is_empty() and not b.shut)
+	b.cars.append({"kind": "sedan", "color": Color.RED, "opts": {}, "hp": 100.0})
+	b.shut = false
+	d.checked = true
+	d.clock = 0.05
+	cash = Save.cash
+	await secs(0.3)
+	check("open doors: she leaves without it", Save.cash == cash and d.box.cars.size() == 1)
+	b.shut = true
+	var n := somebody(D.mine.to_global(Vector3(0, 0.2, 3)))
+	d.clock = 0.05
+	await secs(0.3)
+	check("with somebody in it: not loaded", Save.cash == cash and not d.box.is_empty() and not b.shut)
+	check("and the crane leaves it alone: '%s'" % D.mine.refuses(), D.mine.refuses() != "")
+	n.queue_free()
+
+
+## Cars, people, Danny and Nick in the harbor.
+func h_dock_wet() -> void:
+	await _docks({}, 1000)
+	Engine.time_scale = 1.0
+	var W := Waterfront
+	Docks.data().entry = Docks.data().no
+	await _pier(Vector3(30, 0.1, W.QUAY - 6.0), PI)
+	calm(200.0)
+	if str(Settings.user_args.get("part", "0")) == "1":
+		await _wet_cars()
+		return
+	if str(Settings.user_args.get("part", "0")) == "2":
+		await _wet_nick()
+		return
+	if str(Settings.user_args.get("part", "0")) == "3":
+		await _wet_folk()
+		return
+	var n := somebody(Vector3(40, 0.2, W.QUAY + 4.0))
+	await secs(1.0)
+	check("afloat", n.has_meta("afloat"))
+	await until(func() -> bool: return not is_instance_valid(n) or not n.has_meta("afloat"), 25.0)
+	await secs(1.0)
+	check("back on the quay: %s" % n.lying_at(), is_instance_valid(n) and n.lying_at().z < W.QUAY and n.lying_at().y > -0.3)
+	await until(func() -> bool: return n.state != Npc.S.DOWN, 30.0)
+	check("and up again", n.state != Npc.S.DOWN)
+
+
+func _wet_nick() -> void:
+	var W := Waterfront
+	p.place(Vector3(30, -0.5, W.QUAY + 3.0), 0.0)
+	await secs(1.5)
+	check("swimming at %.1f" % p.global_position.y, Harbor.swimming())
+	await until(func() -> bool: return not Harbor.swimming() and Rooftops.me.climb.is_empty(), 40.0)
+	await secs(0.6)
+	check("out by himself: %s, %.0f left" % [p.global_position, p.hp], p.global_position.z < W.QUAY and p.global_position.y > -0.1)
+
+
+func _wet_cars() -> void:
+	var W := Waterfront
+	var v := _car("sedan", Vector3(20, 0.3, W.QUAY - 12.0), PI)
+	await secs(0.3)
+	p._enter(v)
+	await until(func() -> bool: return p.car == v, 3.0)
+	v.global_position = Vector3(20, 0.5, W.QUAY + 4.0)
+	await until(func() -> bool: return p.car == null, 8.0)
+	check("out of the sinking car", p.car == null and Harbor.swimming())
+	await until(func() -> bool: return not is_instance_valid(v), 16.0)
+	check("the car is gone", not is_instance_valid(v))
+	await until(func() -> bool: return not Harbor.swimming() and Rooftops.me.climb.is_empty(), 40.0)
+	check("out again", p.global_position.z < W.QUAY + 0.2)
+	var tow: Vehicle = main.session.traffic.tow
+	tow.wake()
+	tow.global_position = Vector3(64, 0.5, W.QUAY + 6.0)
+	await until(func() -> bool: return tow.global_position.z < W.WALL, 18.0)
+	check("the truck is back in the yard, %.0f, %s %s" % [tow.hp, tow.global_position, Mission.YARD], tow.global_position.distance_to(Mission.YARD) < 6.0)
+
+
+## Somebody asleep in the back of a car that goes in, and Danny.
+func _wet_folk() -> void:
+	var W := Waterfront
+	var c := _car("sedan", Vector3(64, 0.5, W.QUAY + 6.0), PI)
+	var n := somebody(Vector3(64, 0.2, W.QUAY - 8.0))
+	n.go_limp(60.0)
+	var haul := p.haul
+	haul._lay(n, {"node": c, "where": "back", "parts": []}, 0)
+	check("lying in the car: %s" % n.lies_at, n.lies_in == c)
+	await until(func() -> bool: return n.lies_in == null, 14.0)
+	check("washed out of it", n.lies_in == null and is_instance_valid(n))
+	await until(func() -> bool: return not n.has_meta("afloat") and not n.held, 25.0)
+	check("on the quay: %s" % n.lying_at(), n.lying_at().z < W.QUAY and n.lying_at().y > -0.3)
+	var d := somebody(Vector3(74, 0.2, W.QUAY + 5.0))
+	d.nick = "danny"
+	await secs(1.0)
+	check("Danny swims: %s" % d.global_position, d.has_meta("afloat") and d.state != Npc.S.DOWN)
+	await until(func() -> bool: return not d.has_meta("afloat"), 25.0)
+	check("and is out: %s, hp %.0f" % [d.global_position, d.hp], d.global_position.z < W.QUAY and d.global_position.y > -0.2 and d.state != Npc.S.DOWN)
+
+
+## The crane: how far it goes, what it holds, and what it drops.
+func h_dock_crane() -> void:
+	await _docks({}, 1000)
+	Engine.time_scale = 1.0
+	var W := Waterfront
+	var c := Crane.me
+	Docks.data().entry = Docks.data().no
+	await _pier(c.climb.path[0] + Vector3(0, 0.05, 0), PI)
+	check("prompt '%s'" % p.prompt, p.prompt == "Climb up to the crane")
+	await tap("interact")
+	Input.action_press("fwd")
+	await until(func() -> bool: return Rooftops.me.climb.is_empty(), 25.0)
+	Input.action_release("fwd")
+	await secs(0.5)
+	check("up at %.1f: '%s'" % [p.global_position.y, p.prompt], p.global_position.y > 12.0 and p.prompt == "Work the crane")
+	await tap("interact")
+	check("sitting", c.seated)
+	for q: Array in [["left", 1.0], ["right", -1.0]]:
+		var x := c.position.x
+		Input.action_press(q[0])
+		await secs(2.0)
+		Input.action_release(q[0])
+		check("%s: %.1f m" % [q[0], c.position.x - x], (c.position.x - x) * q[1] > 4.0)
+		await secs(1.2)
+	c.set_at(Vector3(500, 13, 900))
+	check("the ends: %s" % c.at(), c.at().x <= Crane.EAST and c.at().z <= Crane.SOUTH)
+	c.set_at(Vector3(52, 9.0, W.PAD_Z - 2.0))
+	Input.action_press("handbrake")
+	await secs(2.5)
+	Input.action_release("handbrake")
+	await secs(0.5)
+	check("down on the stack, %.2f: '%s'" % [c.at().y, p.prompt], p.prompt == "Grab the container")
+	await tap("shove")
+	var got := c.load
+	Input.action_press("sprint")
+	await secs(2.5)
+	Input.action_release("sprint")
+	check("lifted: %.1f" % (got.global_position.y if got else 0.0), got != null and got.global_position.y > 4.0)
+	# across the way in
+	c.set_at(Vector3(W.GATE, 9.0, W.WALL + 16.0))
+	await secs(0.5)
+	await tap("shove")
+	await until(func() -> bool: return c.falling.is_empty(), 4.0)
+	check("dropped across the road: %.2f high" % got.global_position.y, absf(got.global_position.y) < 0.1)
+	# a police car with two in it
+	var v: Vehicle = main.session.police.make_unit("marked", Transform3D(Basis.IDENTITY, Vector3(14, 0.2, W.QUAY - 14.0)))
+	v.keep = true
+	await secs(0.6)
+	c.set_at(v.global_position + Vector3(0, float(v.d.height) + 0.2, 0))
+	await secs(0.6)
+	check("prompt '%s'" % p.prompt, p.prompt.begins_with("Grab the"))
+	await tap("shove")
+	Input.action_press("sprint")
+	await secs(2.0)
+	Input.action_release("sprint")
+	check("the car hangs at %.1f" % v.global_position.y, c.load == v and v.global_position.y > 2.5)
+	await tap("shove")
+	await secs(2.0)
+	check("and stands again: %.1f" % v.global_position.y, v.global_position.y < 0.6 and not v.hitched)
+	# into the water
+	c.set_at(Vector3(66, 2.8, W.PAD_Z + 12.0))
+	await secs(0.4)
+	await tap("shove")
+	got = c.load
+	check("another one", got is Docks.Box)
+	Input.action_press("sprint")
+	await secs(1.5)
+	Input.action_release("sprint")
+	c.set_at(Vector3(80, 9.0, Crane.SOUTH))
+	await secs(0.5)
+	await tap("shove")
+	await secs(4.0)
+	check("sunk", not is_instance_valid(got))
+	await tap("interact")
+	check("out of the seat", not c.seated and p.global_position.y > 12.0)
+
+
+## Frame rate on a roof and at the docks: --at=roof, yard, quay
+func h_perf_out() -> void:
+	await _docks()
+	Docks.data().entry = Docks.data().no
+	var at := str(Settings.user_args.get("at", "quay"))
+	if at == "roof":
+		R = Rooftops.me
+		await _to_block(_blocks()[1])
+		R._make_solid()
+		var r: Dictionary = R.roofs[0]
+		p.place(Vector3(r.rect.get_center().x, r.top + 0.1, r.rect.get_center().y), 0.0)
+	else:
+		p.place(Vector3(20, 0.1, Waterfront.QUAY - 8.0) if at == "quay" else Vector3(Waterfront.GATE, 0.1, Waterfront.WALL + 12.0), PI)
+		D.rent(5)
+	await secs(6.0)
+	measure(true)
+	for i in 420:
+		await get_tree().process_frame
+		p.cam.yaw += TAU / 420.0
+	measure(false, "out " + at)

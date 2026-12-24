@@ -13,6 +13,10 @@ const NAMES := {1: "Movie theater", 3: "Warehouses", 4: "Parking lot", 5: "Park"
 var city: City
 const PHOTO := "res://assets/tex/citymap_c.webp"
 const PHOTO_COLS := 4
+const PHOTO_PIER := "res://assets/tex/citymap_pier_c.webp"
+const PIER := Rect2(-118.0, City.EZ + 6.0, 236.0, 143.0)
+const WATER := Color(0.030, 0.044, 0.060)
+var pier: Texture2D
 var photo: Texture2D         # one aerial picture per block kind, then the three story blocks
 var ways: Control            # streets drawn over the photograph; they fade as you come closer
 var sheet: Control           # the drawn city; moved and scaled as a whole, so it is only drawn once
@@ -48,6 +52,8 @@ func setup(c: City) -> void:
 	sheet.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	if ResourceLoader.exists(PHOTO):
 		photo = load(PHOTO)
+	if ResourceLoader.exists(PHOTO_PIER):
+		pier = load(PHOTO_PIER)
 	add_child(sheet)
 	ways = Control.new()
 	ways.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -197,7 +203,7 @@ func _process(dt: float) -> void:
 
 func _place() -> void:
 	var room := Vector2(maxf(0.0, City.EX + 45.0 - size.x * 0.5 / zoom), maxf(0.0, City.EZ + 45.0 - (size.y * 0.5 - 20.0) / zoom))
-	centre = centre.clamp(-room, room)
+	centre = centre.clamp(-room, room + Vector2(0, 100.0))
 	sheet.scale = Vector2.ONE * zoom
 	sheet.position = to_screen(Vector2.ZERO)
 	ways.scale = sheet.scale
@@ -215,7 +221,9 @@ func _draw_city() -> void:
 	if photo:
 		for cx in range(-City.EDGE - 1, City.EDGE + 2):
 			for cz in range(-City.EDGE - 1, City.EDGE + 2):
-				_draw_photo(Vector2i(cx, cz))
+				if cz <= City.EDGE:
+					_draw_photo(Vector2i(cx, cz))
+		_draw_pier()
 		return
 	var reach := Vector2(City.EX, City.EZ)
 	var hw := City.RW * 0.5
@@ -226,6 +234,18 @@ func _draw_city() -> void:
 	for cx in range(-City.EDGE, City.EDGE + 1):
 		for cz in range(-City.EDGE, City.EDGE + 1):
 			_draw_block(Vector2i(cx, cz))
+
+
+## The south end is the harbor, with the docks in front of it.
+func _draw_pier() -> void:
+	var far := City.EX + City.PX
+	var z := Waterfront.WALL
+	sheet.draw_rect(Rect2(-far, City.EZ + 6.0, far * 2.0, City.PZ), WATER)
+	sheet.draw_rect(Rect2(-far, City.EZ + 6.0, far * 2.0, Waterfront.BANK - City.EZ - 6.0), PAVE)
+	if pier:
+		sheet.draw_texture_rect(pier, PIER, false)
+	else:
+		sheet.draw_rect(Rect2(Waterfront.WEST, z, Waterfront.EAST - Waterfront.WEST, Waterfront.QUAY - z), PAVE.lightened(0.1))
 
 
 ## One block as it looks from the air, turned the way it stands. Past the closures the city goes on in the dark.
@@ -259,8 +279,7 @@ func _draw_ways() -> void:
 		ways.draw_line(Vector2(-reach.x, z), Vector2(reach.x, z), Color(0.75, 0.55, 0.15, 0.22), 0.7)
 	# the closures round the edge
 	for i in range(-City.EDGE - 1, City.EDGE + 1):
-		for s: float in [-1.0, 1.0]:
-			_barrier(Vector2(City.CX + i * City.PX, s * (reach.y + 9.0)), true)
+		_barrier(Vector2(City.CX + i * City.PX, -reach.y - 9.0), true)
 	for j in range(-City.EDGE - 1, City.EDGE + 1):
 		for s: float in [-1.0, 1.0]:
 			_barrier(Vector2(s * (reach.x + 9.0), City.CZ + j * City.PZ), false)
@@ -392,6 +411,7 @@ func _draw_pins() -> void:
 	if Badge.here():
 		var pr := Badge.ground(Badge.PRECINCT, Vector3(4, 0, 30.5))
 		_place_pin(Vector2(pr.x, pr.z), "7th Precinct", Style.COP_BLUE, frame)
+	_place_pin(Vector2(Waterfront.GATE, Waterfront.WALL + 6.0), "South Pier", Color(0.45, 0.70, 0.85), frame)
 	_place_pin(Vector2(w.city.payphone_pos.x, w.city.payphone_pos.z), "Payphone", Style.PALE, frame)
 	for c in w.police.checks:
 		if is_instance_valid(c) and (c.seen or Garage.level("scanner") > 0) and not c.spent:
@@ -530,7 +550,18 @@ static func way(a: Vector2, b: Vector2) -> Array[Vector2]:
 		var ax := clampf(City.avenue_x(q.x), -City.EX, City.EX)
 		var az := clampf(City.street_z(q.y), -City.EZ, City.EZ)
 		return Vector2(ax, q.y) if absf(q.x - ax) < absf(q.y - az) else Vector2(q.x, az)
-	if absf(a.x - b.x) < 70.0 and absf(a.y - b.y) < 45.0:
+	if (a.y > Waterfront.WALL) != (b.y > Waterfront.WALL): # in and out of the docks by the gate
+		var g := Vector2(Waterfront.GATE, City.EZ)
+		var by := Vector2(Waterfront.GATE, Waterfront.WALL + 6.0)
+		var list: Array[Vector2] = []
+		if b.y > Waterfront.WALL:
+			list = way(a, g)
+			list.append_array([by, b])
+		else:
+			list = [a, by]
+			list.append_array(way(g, b))
+		return list
+	if a.y > Waterfront.WALL or (absf(a.x - b.x) < 70.0 and absf(a.y - b.y) < 45.0):
 		return [a, b]
 	var p: Vector2 = on_road.call(a)
 	var q: Vector2 = on_road.call(b)

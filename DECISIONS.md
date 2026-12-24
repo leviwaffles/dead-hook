@@ -294,3 +294,15 @@ For the forty nights, a scripted player finished every night, came back from eve
 - Only somebody who is tied goes down on the rope. Danny stays below and loads whoever comes down.
 - Police lose sight of him quickly on a roof. After about fifteen seconds two officers come out of a stair house on the same row, and more follow while others wait in the street.
 - Fire escapes that end inside the house behind can't be climbed. They were there before; nobody could see their feet.
+
+## 4.0: The docks
+
+- South Pier lies at the south edge of the city, where the fence used to be. The city block rows stop at the quay, so nothing extra is loaded.
+- The gate opens for a paid pass (it lasts one ship), a uniform in a police car, or a crime that is meant to end there. Anybody can climb the wall for nothing.
+- A ship is in port for fourteen minutes, away for a minute and a half, and sails with whatever is in the containers on it. The money comes when it sails.
+- Containers: 250 for 3 lots, 450 for 5 lots with one car, 700 for 8 lots with three cars. Overseas pays 1.6 times the garage's price, and 1.9 times for what the ship is asking for.
+- Risks are one roll each per ship: customs after eight minutes, thieves at night. The clerk tells when customs looks. Moving the container, or sixty dollars, makes them miss it.
+- No people in containers in Free Roam: the crane man hears them. Sal, on night 45, is the exception, and he put himself there.
+- The crane can be worked from its cabin by the player, or by the crane man for a fee.
+- Water: a car floats for two seconds and is gone after eleven. Everybody in it comes up and drifts to the nearest ladder. Danny swims it himself and is not hurt. A lost garage car is gone for good; the tow truck comes back to the yard and costs up to 300.
+- The city's own cars never knock Danny over any more. It could end night 24 for something the player hadn't done.
