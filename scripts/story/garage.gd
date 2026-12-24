@@ -329,7 +329,7 @@ func _physics_process(dt: float) -> void:
 			continue
 		var at: Vector3 = v.global_position
 		var still: bool = v.driver == null and v.ai == null and not v.hitched and v.linear_velocity.length() < 0.15
-		if inside(at) or (over_there(at) and not v.is_police):
+		if inside(at) or (over_there(at) and (not v.is_police or v.stolen)):
 			changed = _in_hall(v, still) or changed
 		else:
 			if v.has_meta("slot") and not v.get_meta("slot").out:
@@ -438,7 +438,7 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 			return false
 		_write(e, v)
 		return true
-	if not here or not still or v.has_meta("slot") or not v.stolen or v.has_meta("paid") or v.is_police or v.target_car:
+	if not here or not still or v.has_meta("slot") or not v.stolen or v.has_meta("paid") or v.target_car:
 		return false
 	var e := {}
 	_write(e, v)

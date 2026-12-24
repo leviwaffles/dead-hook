@@ -22,6 +22,7 @@ const OUTFITS := {
 	"capped": {"name": "Long coat and a wool cap", "model": "coat", "opts": {"beanie": true, "cloth": Color(0.10, 0.10, 0.11)}, "price": 275, "seen": "a long coat and a cap"},
 	"crew": {"name": "Work shirt and a cap, washed out", "model": "worker", "opts": {"tint": Color(0.55, 0.57, 0.62)}, "price": 120, "seen": "a pale work shirt and a cap"},
 	"moss": {"name": "Army surplus and a cap", "model": "hood", "opts": {"tint": Color(0.22, 0.26, 0.15), "beanie": true, "cloth": Color(0.08, 0.10, 0.05)}, "price": 100, "seen": "an army jacket and a cap"},
+	"uniform": {"name": "Police uniform, somebody else's", "model": "cop", "opts": {}, "price": 0, "seen": "a police uniform", "found": true},
 }
 
 
@@ -34,6 +35,11 @@ static func wear() -> String:
 static func dress(p: Player, roam: bool) -> void:
 	var o: Dictionary = OUTFITS[wear() if roam else "work"]
 	p.dress(o.model, o.opts)
+
+
+## What a store has on the rack.
+static func sold() -> Array:
+	return OUTFITS.keys().filter(func(q: String) -> bool: return not OUTFITS[q].has("found"))
 
 
 ## How well the police know what he has on now, 0 to 1.
@@ -61,6 +67,8 @@ static func page() -> void:
 		var o: Dictionary = OUTFITS[q]
 		var hot := float(d.seen_in.get(q, 0.0))
 		rows.append(["%s%s" % [o.name, ". They are looking for this" if hot > 0.5 else ". Somebody remembers it" if hot > 0.15 else ""], null if q == wear() else put_on.bind(q)])
+	if not Badge.owned():
+		rows.append(["A police uniform isn't sold anywhere. The 7th Precinct has its laundry done in the yard behind it", null])
 	Hideout.page("Closet", "You have on: %s. Dry Goods & Workwear sells more: same block as the garage, on the far side, next to the Blue Comet Diner" % str(OUTFITS[wear()].name).to_lower(), rows)
 
 
@@ -76,7 +84,7 @@ static func put_on(q: String) -> void:
 
 static func buy(q: String) -> bool:
 	var d := Hideout.data()
-	if q in d.clothes or Save.cash < int(OUTFITS[q].price):
+	if q in d.clothes or OUTFITS[q].has("found") or Save.cash < int(OUTFITS[q].price):
 		return false
 	d.clothes.append(q)
 	Save.earn(-int(OUTFITS[q].price))

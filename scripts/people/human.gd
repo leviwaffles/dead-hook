@@ -223,13 +223,18 @@ func drive_pose(v: Vehicle, wiring := false) -> void:
 
 ## Rope at the wrists and ankles, and a cloth over the mouth.
 var ropes: Array[Node3D] = []
-func bind(on: bool) -> void:
+func plain() -> void: # the uniform is gone, and what is under it is pale
+	for i in mesh.mesh.get_surface_count():
+		if String(mesh.mesh.surface_get_material(i).resource_name).contains("body"): var m: ShaderMaterial = mesh.get_surface_override_material(i).duplicate(); m.set_shader_parameter("tint", Color(3.2, 3.0, 2.7)); mesh.set_surface_override_material(i, m)
+
+func bind(on: bool, steel := false) -> void:
 	if on == not ropes.is_empty(): return
 	if not on:
 		for r in ropes: if is_instance_valid(r): r.queue_free()
 		ropes.clear(); return
 	var mat := Mat.surf("denim", 3., Color(.52, .44, .30), {"expose": 0.})
-	for e: Array in [["L Forearm", "L Hand", .046, .90], ["R Forearm", "R Hand", .046, .90], ["L Calf", "L Foot", .078, .80], ["R Calf", "R Foot", .078, .80]]:
+	if steel: mat = Props.steel(Color(.72, .73, .76))
+	for e: Array in [["L Forearm", "L Hand", .046, .90], ["R Forearm", "R Hand", .046, .90], ["L Calf", "L Foot", .078, .80], ["R Calf", "R Foot", .078, .80]].slice(0, 2 if steel else 4):
 		var a := sk.get_bone_global_rest(sk.find_bone("Bip01 " + e[0])).origin; var b := sk.get_bone_global_rest(sk.find_bone("Bip01 " + e[1])).origin; var d := (b - a).normalized(); var x := d.cross(Vector3.UP if absf(d.y) < .9 else Vector3.RIGHT).normalized(); var z := x.cross(d); var k := Kit.new()
 		var line := PackedVector3Array(); for i in 37: var t := TAU * i / 12.; line.append(a.lerp(b, e[3]) + (x * cos(t) + z * sin(t)) * float(e[2]) + d * (i / 36. - .5) * .055)
 		k.tube(mat, line, .0085, 6); ropes.append(_attach(e[0], k).get_parent())

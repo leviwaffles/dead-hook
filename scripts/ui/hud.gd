@@ -212,12 +212,15 @@ func _draw_arms(p: Player) -> void:
 func _draw_choices() -> void:
 	var m := Game.world.mission
 	var c: Crime = m.crimes.active if m.crimes and m.crimes.active else m.tasks.crime if m.tasks else null
-	if not c is CrimeShakedown:
+	var rows: Array = Badge.me.choices() if is_instance_valid(Badge.me) else []
+	if rows.is_empty() and c is CrimeShakedown:
+		rows = (c as CrimeShakedown).choices()
+	if rows.is_empty():
 		return
 	var f := Style.font("BarlowCondBold")
 	var at := Vector2(size.x * 0.62, size.y * 0.42)
 	var i := 0
-	for q: Array in (c as CrimeShakedown).choices():
+	for q: Array in rows:
 		var t := "%s%s" % ["%d   " % (i + 1) if i < 6 else "%s   " % Controls.label("interact") if q[2] else "     ", q[0]]
 		var col := Style.SODIUM if q[2] else Style.PALE if q[1] else Color(Style.PALE, 0.35)
 		draw_string_outline(f, at + Vector2(0, i * 34), t, HORIZONTAL_ALIGNMENT_LEFT, -1, 27, 6, Color(0, 0, 0, 0.6))
@@ -292,6 +295,7 @@ func _draw_condition() -> void:
 		what = other[1]
 	shown_condition = left if shown_condition < 0.0 or left < 0.0 else lerpf(shown_condition, left, 0.12)
 	if left < 0.0:
+		_draw_suspicion()
 		return
 	var at := Vector2(64, size.y - 122)
 	var bad := left < 0.35
@@ -299,6 +303,18 @@ func _draw_condition() -> void:
 	draw_string(Style.font("BarlowCond"), at + Vector2(0, -9), what, HORIZONTAL_ALIGNMENT_LEFT, 250, 20, Style.PALE)
 	draw_rect(Rect2(at, Vector2(250, 7)), Color(0, 0, 0, 0.5))
 	draw_rect(Rect2(at, Vector2(250.0 * shown_condition, 7)), Style.BLOOD if bad else Style.SODIUM)
+
+
+## How sure real officers are that he isn't one. It fills, and then it is over.
+func _draw_suspicion() -> void:
+	var s := Badge.me.bar() if is_instance_valid(Badge.me) else -1.0
+	if s < 0.0:
+		return
+	var at := Vector2(64, size.y - 134)
+	draw_string_outline(Style.font("BarlowCond"), at + Vector2(0, -9), "Suspicion", HORIZONTAL_ALIGNMENT_LEFT, 250, 20, 5, Color(0, 0, 0, 0.5))
+	draw_string(Style.font("BarlowCond"), at + Vector2(0, -9), "Suspicion", HORIZONTAL_ALIGNMENT_LEFT, 250, 20, Style.PALE)
+	draw_rect(Rect2(at, Vector2(250, 7)), Color(0, 0, 0, 0.5))
+	draw_rect(Rect2(at, Vector2(250.0 * s, 7)), Style.BLOOD.lightened(0.15) if s > 0.65 else Style.SODIUM)
 
 
 func _draw_health(p: Player) -> void:

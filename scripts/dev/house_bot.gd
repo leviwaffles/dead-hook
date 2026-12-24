@@ -3243,7 +3243,7 @@ func h_goods() -> void:
 		Game.set_mode(Game.Mode.PLAY)
 	check("%d things for sale, %d different" % [all, sold.size()], sold.size() >= 90)
 	check("everything to keep is kept: %d" % Goods.own().kit.size(), Goods.own().kit.size() == Goods.KIT.size() + Goods.TRUCK.size() + Goods.HOUSE.size())
-	check("all the clothes and weapons", Hideout.data().clothes.size() == Closet.OUTFITS.size() and Hideout.data().arms.size() == Arms.LIST.size())
+	check("all the clothes and weapons", Hideout.data().clothes.size() == Closet.sold().size() and Hideout.data().arms.size() == Arms.LIST.size())
 	# the pockets
 	Goods.own().pocket = {"aid": 1, "thermos": 2, "aspirin": 1}
 	p.place(Vector3(-20.0, 0.15, 32.0), PI * 0.5)
@@ -4181,3 +4181,500 @@ func h_safe() -> void:
 			n.global_position = Vector3(-60.0, 0.1, 33.0)
 			await secs(0.2)
 		other = main.session.crowd.spawn_at(["coat", {}], "mate", Vector3(-24.0, 0.1, 33.0))
+
+
+# ---------------------------------------------------------------- 4.0: passing for a cop
+
+## In uniform at the wheel of a police car, with somebody driving along in front.
+func _patrol(kind := "", gap := 14.0) -> Vehicle:
+	var at := Vector3(City.PX * 1 + 6.0 - 40.0, 0.05, City.street_z(38.0))
+	var way := Vector3.RIGHT
+	var side := way.cross(Vector3.UP) * 1.8
+	for o: Variant in main.session.traffic.cars.duplicate():
+		if is_instance_valid(o) and o != main.session.traffic.tow and o.global_position.distance_to(at) < 90.0 and not o.is_player:
+			main.session.traffic.remove(o)
+	var c: Vehicle = p.car
+	if c == null:
+		c = main.session.police.make_unit("marked", Transform3D(Basis.looking_at(way), at + side))
+		c.locked = false
+		await secs(0.2)
+		p.place(c.door_pos(-1.0), 0.0)
+		p._enter(c)
+		p.hotwire = 0.0
+		p._start_engine()
+	else:
+		c.global_transform = Transform3D(Basis.looking_at(way), at + side)
+		c.linear_velocity = Vector3.ZERO
+		c.reset_physics_interpolation()
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis.looking_at(way), at + side + way * gap), Color(0.2, 0.05, 0.05))
+	var look: Array = ["woman", {}] if kind != "" and Badge.STOPS[kind].w else ["denim", {}]
+	var n := Npc.new()
+	n.setup(main.session.crowd, look, "ped")
+	main.session.crowd.npcs.append(n)
+	n.ride(v)
+	v.locked = false
+	v.engine_on = true
+	v.audio_on()
+	v.ai = TrafficDriver.new()
+	v.ai.setup(v, main.session.traffic, way)
+	v.add_child(v.ai)
+	v.linear_velocity = way * 6.0
+	await secs(0.3)
+	return v
+
+
+func _cop(house := {}) -> void:
+	var h := {"clothes": ["work", "uniform"], "wear": "uniform", "own": true, "fix": all_fixed()}
+	h.merge(house, true)
+	await roam_with(h)
+	main.session.police.checks.clear()
+	main.session.police.move_cd = 1e9
+	Badge.me.quiz_cd = 1e9
+	calm(90.0)
+
+
+func _walk_up(v: Vehicle) -> void:
+	p._exit_car()
+	await secs(0.2)
+	p.place(v.door_pos(-1.0) + v.global_basis.z * 0.5, 0.0)
+	face(v.to_global(Vector3(-0.3, 1.0, v.d.driver[2])))
+	await secs(0.3)
+
+
+## Every kind of driver: over to the curb, papers, trunk, and an end to it.
+func h_cop() -> void:
+	await _cop()
+	var b := Badge.me
+	var i := 0
+	var list := Badge.STOPS.keys()
+	var part := str(Settings.user_args.get("part", ""))
+	if part != "":
+		list = list.slice(int(part) * 5, int(part) * 5 + 5)
+	for kind: String in list:
+		var k: Dictionary = Badge.STOPS[kind]
+		p.hp = 100.0
+		var v := await _patrol(kind)
+		if i == 0:
+			await secs(0.6)
+			check("prompt: '%s'" % p.prompt, p.prompt == "Pull them over")
+			await tap("shove")
+			b.stop.kind = kind
+			check("lights and siren", p.car.police_lights and not b.stop.is_empty())
+		else:
+			b.pull(v, kind)
+		if b.stop.state == "run":
+			p.car.global_position = v.global_position - Vector3(16, 0, 0)
+			b.stop.t = 60.0
+		await until(func() -> bool: return b.stop.get("state", "") == "stand", 14.0)
+		check("%s: stopped at the curb, %.1f from the middle" % [kind, v.global_position.z - City.street_z(38.0)], b.stop.get("state", "") == "stand")
+		if b.stop.is_empty():
+			continue
+		await _walk_up(v)
+		check("%s: '%s'" % [kind, p.prompt], p.prompt == "Talk to the driver")
+		await tap("interact")
+		await secs(1.8)
+		check("%s: five things to say" % kind, b.choices().size() == 5 and p.locked_input)
+		await tap("view1")
+		await secs(2.8)
+		if k.get("off", false):
+			await secs(1.2)
+			check("he asks back", not b.quiz.is_empty())
+			if not b.quiz.is_empty():
+				await tap("view%d" % (b.quiz.rows.find(b.quiz.right) + 1))
+			await secs(3.2)
+		await tap("view2")
+		await secs(3.6)
+		check("%s: trunk and papers are done %s %s" % [kind, b.stop.get("done"), b.choices().size()], not b.choices().is_empty() and not b.choices()[0][1] and not b.choices()[1][1])
+		var had := Save.cash
+		var sus := b.suspicion
+		await tap("view3")
+		await secs(0.4)
+		if int(k.pay) > 0:
+			check("%s: paid $%d" % [kind, Save.cash - had], Save.cash > had and b.stop.is_empty() and not p.locked_input)
+		else:
+			check("%s: won't pay, suspicion %.2f" % [kind, b.suspicion], Save.cash == had and (b.suspicion > sus or Game.wanted > 0))
+			await secs(2.6)
+			await tap("view4")
+			await secs(0.3)
+			check("%s: let go" % kind, b.stop.is_empty() and not p.locked_input)
+		Game.set_wanted(0)
+		Hideout.data().seen_in.clear()
+		b.suspicion = 0.0
+		await secs(1.4)
+		check("%s: drives on, %.1f m/s" % [kind, v.speed if is_instance_valid(v) else -1.0], not is_instance_valid(v) or v.speed > 1.0)
+		if is_instance_valid(v):
+			main.session.traffic.remove(v)
+		p._enter(b.mine)
+		p.hotwire = 0.0
+		Save.heat.clear()
+		i += 1
+	print("RESULT cop: %d bad" % bad)
+
+
+func until(what: Callable, most: float) -> bool:
+	var t := 0.0
+	while t < most and not what.call():
+		await secs(0.1)
+		t += 0.1
+	return what.call()
+
+
+## An arrest, driven to the garage, and up the stairs on their own feet. Twice, and one who is let out on the way.
+func h_cop_arrest() -> void:
+	await _cop()
+	var b := Badge.me
+	var who := []
+	for kind: String in ["sleepy", "shirts", "cousin"]:
+		var v := await _patrol(kind)
+		b.pull(v, kind)
+		if b.stop.state == "run":
+			b.stop.t = 60.0
+		await until(func() -> bool: return b.stop.get("state", "") == "stand", 14.0)
+		await _walk_up(v)
+		await tap("interact")
+		await secs(1.8)
+		var n: Npc = b.stop.n
+		who.append(n)
+		await tap("view5")
+		await secs(1.0)
+		await snap("turn")
+		await secs(1.4)
+		check("%s: cuffed (tied %s, %d rings), quiet %d" % [kind, n.tied, n.human.ropes.size(), Game.wanted], n.tied and n.human.ropes.size() in [2, 3] and Game.wanted == 0)
+		await snap("cuffed")
+		await secs(1.2)
+		await snap("walks")
+		await until(func() -> bool: return n.state == Npc.S.DRIVE, 20.0)
+		check("%s: on the back seat, place %d" % [kind, int(n.seat)], n.state == Npc.S.DRIVE and n.car == b.mine and n.seat >= 2.0)
+		main.session.traffic.remove(v)
+		p._enter(b.mine)
+		p.hotwire = 0.0
+	check("three aboard", Badge.riders(b.mine).size() == 3 and Badge._seat(b.mine) < 0)
+	await snap("three")
+	p._exit_car()
+	var c := b.mine
+	p.place(c.to_global(Vector3(c.d.half_width + 0.7, 0.1, c.d.bench[1])), 0.0)
+	face(c.global_position + Vector3.UP)
+	await secs(0.3)
+	check("prompt: '%s'" % p.prompt, p.prompt.begins_with("Take them out"))
+	await tap("shove")
+	await secs(0.5)
+	check("one let go", Badge.riders(c).size() == 2)
+	c.global_transform = Transform3D(Basis(Vector3.UP, Garage.bay_yaw(3)), Garage.bay(3) + Vector3.UP * 0.1)
+	c.linear_velocity = Vector3.ZERO
+	c.reset_physics_interpolation()
+	p.place(c.global_position + Vector3(3, 0.1, 0), 0.0)
+	await until(func() -> bool: return Guests.list().size() == 2, 60.0)
+	check("both in rooms: %s" % [Guests.list().map(func(g: Dictionary) -> int: return int(g.room))], Guests.list().size() == 2 and Guests.list().all(func(g: Dictionary) -> bool: return int(g.room) >= 0 and int(g.room) < 13))
+	await secs(1.0)
+	check("nobody left in line, car kept: %s" % c.has_meta("slot"), b.line.is_empty() and Badge.riders(c).is_empty() and c.has_meta("slot"))
+	print("RESULT cop_arrest: %d bad" % bad)
+
+
+## Checkpoints in every combination, officers up close, wrong answers, the radio, and the ways to get the uniform.
+func h_cop_look() -> void:
+	await _cop({"clothes": ["work"], "wear": "work"})
+	var b := Badge.me
+	var c: Crowd = main.session.crowd
+	# the laundry
+	p.place(Badge.laundry() + Vector3(0, 0.05, -1.2 if not City.turned(Badge.PRECINCT) else 1.2), 0.0)
+	face(Badge.laundry() + Vector3.UP)
+	await secs(1.5)
+	await snap("laundry")
+	check("prompt: '%s'" % p.prompt, p.prompt == "Take a uniform out of the laundry")
+	await tap("interact")
+	check("in the closet", Badge.owned() and not Badge.uniform())
+	check("two officers in front", b.post.size() == 2 and b.post.men.size() == 2)
+	# off somebody who is out cold
+	Hideout.data().clothes = ["work"]
+	p.place(Vector3(2.0, 0.15, 33.0), 0.0)
+	calm(60.0)
+	var n: Npc = c.spawn_at(Crowd.COP, "cop", Vector3(2.0, 0.15, 31.6))
+	n.state = Npc.S.WAIT
+	await secs(0.2)
+	n.go_limp(60.0)
+	await secs(1.2)
+	p.place(n.lying_at() * Vector3(1, 0, 1) + Vector3(0, 0.15, 1.2), 0.0)
+	face(n.lying_at(), -0.8)
+	await secs(0.4)
+	check("prompt: '%s'" % p.prompt, "uniform" in p.prompt)
+	await tap("shove")
+	await secs(0.3)
+	check("his uniform", Badge.owned() and n.has_meta("stripped"))
+	await snap("stripped")
+	check("not twice: '%s'" % p.prompt, not "uniform" in p.prompt)
+	calm(100.0)
+	c.npcs.erase(n)
+	n.queue_free()
+	Closet.put_on("uniform")
+	check("half the act on foot", Badge.uniform() and Badge.half() and not Badge.full())
+	# people
+	var ped := passer(p.global_position + Vector3(0, 0, -1.6), PI)
+	ped.keep = false
+	face(ped.eye())
+	await secs(0.3)
+	check("prompt: '%s'" % p.prompt, p.prompt == "Ask them something")
+	await tap("interact")
+	await secs(0.3)
+	check("answered", ped.has_meta("asked_by"))
+	Game.crime(0.4, p.global_position)
+	check("nobody calls about it", ped.state != Npc.S.FLEE)
+	for i in 3:
+		passer(p.global_position + Vector3(-2 + i * 2, 0, -3.5), PI).keep = false
+	await secs(0.3)
+	check("prompt: '%s'" % p.prompt, p.prompt == "Tell them to move along")
+	await snap("crowd")
+	await tap("interact")
+	await secs(3.0)
+	check("they go", c.npcs.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.has_meta("sent")).size() >= 3)
+	await snap("gone")
+	calm(100.0)
+	# real officers
+	var cop: Npc = c.spawn_at(Crowd.COP, "cop", p.global_position + Vector3(0, 0, -3.0))
+	cop.state = Npc.S.WAIT
+	cop.timer = 1e9
+	cop.keep = true
+	face(cop.eye())
+	await secs(3.0)
+	check("he wonders: %.2f" % b.suspicion, b.suspicion > 0.03 and b.suspicion < 0.5 and Game.wanted == 0)
+	b.quiz_cd = -1.0
+	await secs(0.6)
+	check("asks: %s" % b.quiz.get("what", ""), b.choices().size() == 3 and p.locked_input)
+	await snap("quiz")
+	var was := b.suspicion
+	await tap("view%d" % (b.quiz.rows.find(b.quiz.right) + 1))
+	check("right: %.2f to %.2f" % [was, b.suspicion], b.quiz.is_empty() and b.suspicion <= was and not p.locked_input)
+	b.ask(cop)
+	await secs(9.6)
+	check("no answer is a wrong one: %.2f" % b.suspicion, b.suspicion > 0.4 and b.quiz.is_empty())
+	b.ask(cop)
+	var wrong := 0
+	while b.quiz.rows[wrong] == b.quiz.right:
+		wrong += 1
+	await tap("view%d" % (wrong + 1))
+	await secs(0.5)
+	check("seen through: %d badges, uniform %.1f" % [Game.wanted, Closet.burnt()], Game.wanted == 2 and Closet.burnt() >= 0.99 and not Badge.uniform())
+	await snap("blown")
+	Game.set_wanted(0)
+	calm(100.0)
+	c.npcs.erase(cop)
+	cop.queue_free()
+	check("no use for now", not Badge.uniform())
+	print("RESULT cop_look: %d bad" % bad)
+
+
+func h_cop_check() -> void:
+	await _cop()
+	var b := Badge.me
+	var u: Police = main.session.police
+	for go in 6:
+		p.hp = 100.0
+		Game.set_wanted(0)
+		b.suspicion = 0.0
+		Hideout.data().seen_in.clear()
+		Save.heat.clear()
+		var at := Police.street_spot(Vector3(2 * City.PX, 0, City.PZ * (go % 3)), true)
+		var ck: Checkpoint = u.place_check(at, Vector3.RIGHT, {})
+		Closet.put_on("uniform" if go in [0, 1, 3, 4] else "work")
+		var how: String = ["full act", "full act, the other way", "police car only", "uniform only", "the car is known", "nothing"][go]
+		var s := -1.0 if go != 1 else 1.0
+		var way := Vector3.RIGHT * -s
+		var c: Vehicle = main.session.police.make_unit("marked", Transform3D(Basis.looking_at(way), at + Vector3(s * 45.0, 0.05, 1.8 * -s))) if go in [0, 1, 2, 4] else main.session.traffic.spawn("sedan", Transform3D(Basis.looking_at(way), at + Vector3(s * 45.0, 0.05, 1.8 * -s)), Color(0.1, 0.1, 0.2))
+		c.locked = false
+		if p.car:
+			p._exit_car()
+		p.place(c.door_pos(-1.0), 0.0)
+		p._enter(c)
+		p.hotwire = 0.0
+		p._start_engine()
+		calm(30.0)
+		if go == 4:
+			u.board[c.get_instance_id()] = c.plate
+		await secs(0.4)
+		var most := 0.0
+		var t := 0.0
+		var stopped := false
+		while t < 24.0 and Game.wanted == 0:
+			var a := (at - c.global_position).dot(way)
+			if a < -24.0:
+				break
+			var want := 7.0
+			if p.prompt == "Stop at the officer" or p.prompt == "Wait" or ck.state in ["walk", "open"]:
+				want = 0.0 if a < 7.5 else 3.5
+				stopped = true
+			if not b.quiz.is_empty() and b.quiz.t < 7.5:
+				await tap("view%d" % (b.quiz.rows.find(b.quiz.right) + 1))
+			var open := at + ck.side() * 1.8
+			var goal := Vector3(c.global_position.x, 0, open.z if absf(a) < 24.0 else at.z + 1.8 * -s) + way * 9.0
+			var l := c.to_local(goal)
+			_axis("left", "right", clampf(atan2(-l.x, -l.z) * 1.6, -1, 1))
+			_axis("gas", "brake", clampf((want - c.speed) * 0.4, -1, 1))
+			if int(t * 20) % 20 == 0:
+				print("   a %.0f along %.1f across %.1f state %s from %.0f cleared %s prompt '%s' live %s" % [a, ck.along(c.global_position), ck.across(c.global_position), ck.state, ck.from, ck.cleared, p.prompt, ck.live])
+			if absf(a) < 6.0 and go == 0:
+				await snap("wave")
+			await secs(0.05)
+			t += 0.05
+		release()
+		var ok: bool = [Game.wanted == 0 and ck.cleared, Game.wanted == 0 and ck.cleared, Game.wanted == 0 and b.suspicion > 0.2, Game.wanted == 0 and ck.cleared, Game.wanted >= 2, Game.wanted == 0][go]
+		check("%s: wanted %d, stopped %s, suspicion %.2f, %.0f s" % [how, Game.wanted, stopped, b.suspicion, t], ok)
+		b.close()
+		p._exit_car()
+		Game.set_wanted(0)
+		p.place(Vector3(-20, 0.2, 31.5), 0.0)
+		await secs(0.3)
+		for k: Variant in u.checks.duplicate():
+			k._down()
+			k.queue_free()
+		u.checks.clear()
+	# the radio
+	Closet.put_on("uniform")
+	var c: Vehicle = main.session.police.make_unit("marked", Transform3D(Basis.looking_at(Vector3.RIGHT), Vector3(60, 0.05, 39.8)))
+	c.locked = false
+	p.place(c.door_pos(-1.0), 0.0)
+	p._enter(c)
+	p.hotwire = 0.0
+	p._start_engine()
+	var o: Vehicle = u.spawn_unit(50.0)
+	await secs(0.4)
+	check("a patrol: %s, prompt '%s'" % [o != null, p.prompt], o != null and p.prompt == "Send the patrol somewhere else")
+	await tap("shove")
+	await secs(0.3)
+	check("on its way elsewhere", o.ai.beat.distance_to(p.global_position) > 150.0 and b.radio_cd > 100.0)
+	b.listen = 13.5
+	await until(func() -> bool: return Badge.heard().has("sergeant"), 8.0)
+	check("the radio gave the sergeant away: %s" % Badge.sergeant(), Badge.heard().has("sergeant"))
+	print("RESULT cop_check: %d bad" % bad)
+
+
+## Danny and a fence: somebody lies behind it. Round the end of it, out of a corner, and over it when it goes all the way round.
+func h_fences() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(600.0)
+	main.session.police.set_physics_process(false)
+	var side: Sidekick = Helper.me.side
+	var danny := Helper.me.man
+	side.start()
+	var o := Vector3(48.0, 0.1, -39.0) # in the middle of the street
+	for t: Variant in main.session.traffic.cars.duplicate():
+		if is_instance_valid(t) and t != main.session.traffic.tow and t.global_position.distance_to(o) < 45.0:
+			main.session.traffic.remove(t)
+	main.session.traffic.set_physics_process(false)
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), o + Vector3(-9.0, 0, 2.5)), Color(0.12, 0.1, 0.2), {})
+	v.hold()
+	side.car = v
+	var sets := {
+		"one fence": [[Vector3(0, 0, -3.5), Vector3(0, 0, 4.5)]],
+		"a corner": [[Vector3(1, 0, -4.5), Vector3(1, 0, 3.0)], [Vector3(-5, 0, 3.0), Vector3(1, 0, 3.0)], [Vector3(-5, 0, 3.0), Vector3(-5, 0, 1.0)]],
+		"a gap at the back": [[Vector3(1, 0, -3), Vector3(1, 0, 3)], [Vector3(1, 0, -3), Vector3(7, 0, -3)], [Vector3(1, 0, 3), Vector3(7, 0, 3)], [Vector3(7, 0, -3), Vector3(7, 0, 1.4)]],
+		"all the way round": [[Vector3(1, 0, -3), Vector3(1, 0, 3)], [Vector3(1, 0, -3), Vector3(7, 0, -3)], [Vector3(1, 0, 3), Vector3(7, 0, 3)], [Vector3(7, 0, -3), Vector3(7, 0, 3)]],
+	}
+	for what: String in sets:
+		var pl := Place.new()
+		main.session.add_child(pl)
+		pl.open_site(5)
+		for e: Array in sets[what]:
+			pl.add_fence(o * Vector3(1, 0, 1) + e[0], o * Vector3(1, 0, 1) + e[1])
+		pl.late.commit(pl.static_root, "fence")
+		await secs(0.3)
+		side.job = {}
+		danny.global_position = o + Vector3(-2.5, 0, 0)
+		danny.velocity = Vector3.ZERO
+		p.place(o + Vector3(-4.0, 0, -1.0), 0.0)
+		p.cam.set_foot_shot(3)
+		face(o + Vector3(3, 0.5, 0))
+		var n := somebody(o + Vector3(4.0, 0, 0))
+		n.keep = false
+		await secs(0.2)
+		n.mine = true
+		n.go_limp(300.0)
+		var crossed := false
+		var climbed := false
+		var most := 0.0
+		var t := 0.0
+		var loaded := -1.0
+		while t < 45.0:
+			await secs(0.1)
+			t += 0.1
+			climbed = climbed or side.ways.over > 0.0
+			if side.push > 0.0 and side.ways.over <= 0.0:
+				crossed = true
+			most = maxf(most, danny.stuck)
+			if climbed and snaps < 1:
+				await secs(0.6)
+				snaps += 1
+				await snap("over")
+			if n.lies_in == v:
+				loaded = t
+				break
+		check("%s: in the car after %.0f s, climbed %s, pushed through %s" % [what, loaded, climbed, crossed], loaded > 0.0 and not crossed and climbed == (what == "all the way round"))
+		main.session.crowd.npcs.erase(n)
+		n.queue_free()
+		pl.queue_free()
+		await secs(0.4)
+	print("RESULT fences: %d bad" % bad)
+
+
+var snaps := 0
+
+
+## A camera of its own, for pictures: from here, looking there.
+var lens: Camera3D
+func look_from(at: Vector3, to: Vector3, fov := 55.0) -> void:
+	if lens == null:
+		lens = Camera3D.new()
+		main.add_child(lens)
+		lens.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	lens.fov = fov
+	lens.make_current()
+	lens.look_at_from_position(at, to)
+
+
+func h_cop_pics() -> void:
+	await _cop()
+	var b := Badge.me
+	var v := await _patrol("shirts")
+	await secs(0.5)
+	await snap("behind")
+	b.pull(v, "shirts")
+	await until(func() -> bool: return b.stop.get("state", "") == "stand", 14.0)
+	await _walk_up(v)
+	var side := v.global_basis.x
+	look_from(v.global_position + Vector3(-4.0, 1.9, -5.2) - side * 0.5, v.global_position + Vector3(-1.0, 0.9, -0.5))
+	await secs(0.5)
+	await snap("walked_up")
+	p.cam.make_current()
+	await tap("interact")
+	await secs(1.9)
+	await snap("menu")
+	var n: Npc = b.stop.n
+	await tap("view5")
+	p.place(v.global_position + Vector3(-3.5, 0.1, -3.4), 0.0)
+	look_from(v.global_position + Vector3(-4.6, 1.8, -4.6), v.global_position + Vector3(-1.0, 1.0, -0.8))
+	await secs(1.0)
+	await snap("turned")
+	await secs(1.4)
+	look_from(n.global_position + Vector3(-1.0, 1.5, -2.2), n.global_position + Vector3(0, 1.0, 0), 45.0)
+	await secs(0.1)
+	await snap("cuffed")
+	await secs(1.6)
+	look_from(n.global_position + Vector3(-2.8, 1.6, -2.0), n.global_position + Vector3(0, 0.9, 0))
+	await snap("walking")
+	await until(func() -> bool: return n.state == Npc.S.DRIVE, 20.0)
+	var c := b.mine
+	look_from(c.to_global(Vector3(-2.2, 1.5, 0.4)), c.to_global(Vector3(-0.3, 0.9, c.d.bench[1])), 45.0)
+	await secs(0.4)
+	await snap("back_seat")
+	look_from(c.to_global(Vector3(-4.5, 1.9, -5.5)), c.to_global(Vector3(0, 0.8, 0)))
+	await snap("car")
+	c.global_transform = Transform3D(Basis(Vector3.UP, Garage.bay_yaw(3)), Garage.bay(3) + Vector3.UP * 0.1)
+	c.reset_physics_interpolation()
+	p.place(c.global_position + Vector3(3, 0.1, -4), 0.0)
+	await until(func() -> bool: return n.state == Npc.S.WAIT, 6.0)
+	await secs(1.2)
+	look_from(n.global_position + Vector3(2.0, 1.7, -2.6), n.global_position + Vector3(0, 0.9, 0))
+	await secs(0.1)
+	await snap("garage")
+
+
+func h_fence_pics() -> void:
+	await h_fences()

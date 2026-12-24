@@ -389,6 +389,9 @@ func _draw_pins() -> void:
 	for id: String in Rooms.LIST:
 		var b := Rooms.box(id)
 		_place_pin(Vector2(b.get_center().x, Rooms.FRONT), Rooms.LIST[id].name, Color(Rooms.LIST[id].light), frame)
+	if Badge.here():
+		var pr := Badge.ground(Badge.PRECINCT, Vector3(4, 0, 30.5))
+		_place_pin(Vector2(pr.x, pr.z), "7th Precinct", Style.COP_BLUE, frame)
 	_place_pin(Vector2(w.city.payphone_pos.x, w.city.payphone_pos.z), "Payphone", Style.PALE, frame)
 	for c in w.police.checks:
 		if is_instance_valid(c) and (c.seen or Garage.level("scanner") > 0) and not c.spent:

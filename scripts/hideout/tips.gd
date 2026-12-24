@@ -50,6 +50,11 @@ static func make(g: Dictionary, lie: bool) -> Dictionary:
 		"crime":
 			t.kind = ["rip", "rip", "hijack", "getaway", "smuggle", "insurance", "armored"].pick_random()
 			t.text = SAID.crime.pick_random() % FOR[t.kind]
+		"badge":
+			t.text = "Sergeant %s has the desk tonight, and the word is %s" % [Badge.SERGEANTS.pick_random() if lie else Badge.sergeant(), Badge.CODES.pick_random() if lie else Badge.code()]
+			if not lie:
+				Badge.learn("sergeant")
+				Badge.learn("code")
 		_:
 			g.payer = not lie
 			t.who = int(g.id)
@@ -59,6 +64,8 @@ static func make(g: Dictionary, lie: bool) -> Dictionary:
 
 static func pin(t: Dictionary) -> void:
 	var d := Hideout.data()
+	if t.sort == "badge": # good for tonight, and nothing to pin
+		return
 	d.tips.append(t)
 	while d.tips.size() > MOST:
 		d.tips.pop_front()
@@ -223,6 +230,11 @@ static func phone_page() -> void:
 	if Garage.level("scanner") > 0:
 		var u := Game.world.police.units.filter(func(v: Variant) -> bool: return is_instance_valid(v)).size()
 		rows.append(["On the scanner: %s" % ("nothing but static" if u == 0 else "%d cars in the area" % u), null])
+		for w: String in ["sergeant", "code"]:
+			if Badge.heard().has(w):
+				rows.append([Badge.RADIO[Badge.sergeant() if w == "sergeant" else Badge.code()], null])
+			else:
+				rows.append(["Listen in for %s" % ("who is on the desk tonight" if w == "sergeant" else "tonight's word"), func() -> void: Badge.learn(w); Game.say("RADIO", Badge.RADIO[Badge.sergeant() if w == "sergeant" else Badge.code()], 3.6); phone_page()])
 	rows.append(["Take a job", null, true])
 	var seen := []
 	for s: Dictionary in Hideout.me.m.crimes.spots:
@@ -274,7 +286,7 @@ static func arrange(g: Dictionary, yard := false) -> void:
 		return
 	var f: Dictionary = list.pick_random()
 	var trap := randf() < (0.6 if g.kind == "costa" else 0.45 if g.kind == "undercover" else 0.22 + float(Hideout.data().trouble) * 0.15)
-	met = {"g": g, "at": f.at, "out": f.out, "pay": price(g), "ambush": trap, "cops": g.kind == "undercover", "state": "go", "t": 0.0}
+	met = {"g": g, "at": f.at, "out": f.out, "pay": price(g), "ambush": trap, "cops": g.kind in ["undercover", "officer"], "state": "go", "t": 0.0}
 	Hideout.me.m.waypoint = (f.at as Vector3) + Vector3.UP * 1.5
 	Game.say("BUYER", ["Bring them. In one piece. Then we'll see.", "By the shop. You'll see a man looking at nothing.", "Fine. But I'm counting fingers."].pick_random(), 3.2)
 

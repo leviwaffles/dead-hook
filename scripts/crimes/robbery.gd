@@ -398,9 +398,9 @@ func _coat(p: Player, dt: float) -> bool:
 	if part >= 1.0:
 		took["coat"] = true
 		var d := Hideout.data()
-		var new_: Array = Closet.OUTFITS.keys().filter(func(q: String) -> bool: return q not in d.clothes)
+		var new_: Array = Closet.sold().filter(func(q: String) -> bool: return q not in d.clothes)
 		if new_.is_empty():
-			new_ = Closet.OUTFITS.keys().filter(func(q: String) -> bool: return q != Closet.wear())
+			new_ = Closet.sold().filter(func(q: String) -> bool: return q != Closet.wear())
 		var q: String = new_.pick_random()
 		if q not in d.clothes:
 			d.clothes.append(q)

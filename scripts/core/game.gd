@@ -134,6 +134,8 @@ func _refresh_wanted() -> void:
 func crime(amount: float, pos: Vector3) -> void:
 	if world == null or quiet:
 		return
+	if Badge.covers(amount, pos):
+		return
 	stats.crimes += 1
 	var truck := world.traffic.tow
 	if is_instance_valid(truck) and (player().car == truck or truck.global_position.distance_to(pos) < 14.0): # people remember the truck

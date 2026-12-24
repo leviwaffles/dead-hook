@@ -196,6 +196,9 @@ func _physics_process(dt: float) -> void:
 				grab.run(dt, busy)
 				focus = null
 				progress = progress if busy else grab.part
+			elif Badge.busy(self):
+				focus = null
+				progress = 0.0
 			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt) or Game.world.city.rooms.run(self, dt):
 				focus = null
 				progress = maxf(0.0, Game.world.mission.house.hold)
@@ -730,6 +733,9 @@ func _enter(v: Vehicle) -> void:
 		v.ai = null
 	v.driver = self
 	v.is_player = true
+	if v.is_police and Badge.here():
+		v.police_lights = false
+		Game.world.police.units.erase(v)
 	v.freeze = false
 	v.audio_on()
 	v.make_spray()
@@ -839,13 +845,18 @@ func _drive(dt: float) -> void:
 		return
 	if not can_act():
 		car.hold()
+		if Badge.here() and not Badge.me.quiz.is_empty():
+			Badge.me.drive(self, dt)
 		return
 	car.throttle = Input.get_action_strength("gas")
 	car.brake = Input.get_action_strength("brake")
 	car.steer = Input.get_action_strength("left") - Input.get_action_strength("right")
 	car.handbrake = Input.is_action_pressed("handbrake")
 	if Input.is_action_just_pressed("lights"):
-		car.lights_on = not car.lights_on
+		if car.is_police and Badge.here():
+			Badge.me.switch(car)
+		else:
+			car.lights_on = not car.lights_on
 		Sfx.at("lock", car.global_position, -14.0, 1.6, 2.0)
 	if car.hp <= 0.0 and absf(car.speed) < 2.0:
 		prompt = "The engine is dead. Get out"
@@ -885,6 +896,8 @@ func _tune_radio(i: int) -> void:
 
 
 func _on_crash(force: float) -> void:
+	if Badge.here():
+		Badge.me.crashed(force)
 	cam.shake(clampf(force / 9.0, 0.15, 1.2))
 	cam.kick(Vector3(0.05, 0, 0.04) * clampf(force / 6.0, 0.2, 1.5))
 	if force > 5.5:

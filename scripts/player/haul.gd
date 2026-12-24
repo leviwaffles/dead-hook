@@ -91,6 +91,12 @@ func run(dt: float) -> bool:
 			p.prompt += ". %s to cover them" % Controls.label("shove")
 		elif n.tied:
 			p.prompt += "" if deal else ". %s to let them go" % Controls.label("shove")
+		elif Badge.may_strip(n):
+			p.prompt += ". %s for his uniform" % Controls.label("shove")
+			shuts = true
+			if Input.is_action_just_pressed("shove"):
+				Badge.me.strip(n)
+				return true
 		if Input.is_action_just_pressed("interact"):
 			if knot:
 				p.grab.start_knot(n)

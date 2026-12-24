@@ -12,7 +12,7 @@ func _init(player: Player) -> void:
 
 func _behind() -> Vehicle:
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v.driver or v.is_police or v.linear_velocity.length() > 0.5 or v.global_position.distance_squared_to(p.global_position) > 36.0:
+		if not is_instance_valid(v) or v.driver or (v.is_police and not (v.stolen and Badge.here())) or v.linear_velocity.length() > 0.5 or v.global_position.distance_squared_to(p.global_position) > 36.0:
 			continue
 		var l := v.to_local(p.global_position)
 		if absf(l.x) < 0.9 and l.z > v.d.length * 0.5 - 0.1 and l.z < v.d.length * 0.5 + 1.25 and (v.global_position - p.global_position).normalized().dot(p.forward()) > 0.55:
