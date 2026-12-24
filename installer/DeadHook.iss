@@ -44,3 +44,11 @@ Name: "{autodesktop}\Dead Hook"; Filename: "{app}\DeadHook.exe"; WorkingDir: "{a
 
 [Run]
 Filename: "{app}\DeadHook.exe"; Description: "Play Dead Hook"; Flags: nowait postinstall skipifsilent
+; An update started from inside the game brings the game back when it is done.
+Filename: "{app}\DeadHook.exe"; Flags: nowait runasoriginaluser; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
+end;

@@ -9,9 +9,14 @@ signal choose(night: int)
 var page: Control
 var shade: ColorRect
 var back_to := Callable()
+var news: Updates
+var on_change := Callable()                # what redraws the page that is open, when there is news
 
 
 func _ready() -> void:
+	news = Updates.new()
+	add_child(news)
+	news.changed.connect(func() -> void: if on_change.is_valid(): on_change.call())
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -45,6 +50,7 @@ func _unhandled_input(event: InputEvent) -> void:
 func _new_page(dark: float) -> VBoxContainer:
 	clear()
 	back_to = Callable()
+	on_change = Callable()
 	shade.color = Color(0.004, 0.006, 0.010, dark)
 	var box := VBoxContainer.new()
 	page = box
@@ -90,7 +96,16 @@ func title() -> void:
 	name_.add_theme_color_override("font_shadow_color", Color(1.0, 0.32, 0.04, 0.16))
 	box.add_child(name_)
 	box.add_child(Style.label("New York, 199X.", 32, "BarlowCond", Style.DIM))
-	_gap(box, 64)
+	var strip := HBoxContainer.new() # keeps its height, so nothing moves when there is news
+	strip.custom_minimum_size.y = 64
+	box.add_child(strip)
+	on_change = func() -> void:
+		if news.state in [Updates.S.FOUND, Updates.S.READY] and strip.get_child_count() == 0:
+			var b := Style.button("Version %s is out. Update" % news.version, update, 32)
+			b.add_theme_color_override("font_color", Style.SODIUM)
+			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+			strip.add_child(b)
+	on_change.call()
 	Save.fetch()
 	var finished := Save.reached > Nights.count()
 	if Save.reached == 1:
@@ -104,6 +119,79 @@ func title() -> void:
 	box.add_child(Style.button("Controls", func() -> void: controls(title), 46))
 	box.add_child(Style.button("Quit", func() -> void: get_tree().quit(), 46))
 	_focus(box)
+
+
+## What is new, how far along it is, and what can be done about it.
+func update() -> void:
+	var box := _new_page(0.78)
+	back_to = title
+	box.add_child(Style.label("Updates", 84, "Oswald"))
+	var head := Style.label("", 32, "BarlowCondBold", Style.SODIUM)
+	var more := Style.label("", 28, "BarlowCond", Style.DIM)
+	box.add_child(head)
+	box.add_child(more)
+	var bar := ProgressBar.new()
+	bar.custom_minimum_size = Vector2(620, 8)
+	bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	bar.show_percentage = false
+	bar.max_value = 1.0
+	var flat := StyleBoxFlat.new()
+	flat.bg_color = Color(1, 1, 1, 0.12)
+	bar.add_theme_stylebox_override("background", flat)
+	flat = StyleBoxFlat.new()
+	flat.bg_color = Style.SODIUM
+	bar.add_theme_stylebox_override("fill", flat)
+	box.add_child(bar)
+	_gap(box, 22)
+	var acts := VBoxContainer.new()
+	box.add_child(acts)
+	var U := Updates.S
+	on_change = func() -> void:
+		for c in acts.get_children():
+			acts.remove_child(c)
+			c.queue_free()
+		var mb := news.size / 1048576
+		more.text = "You have version %s" % Updates.here()
+		match news.state:
+			U.ASKING:
+				head.text = "Looking"
+			U.NEWEST:
+				head.text = "You have the newest version"
+				more.text = Updates.here()
+			U.FOUND:
+				head.text = "Version %s is out" % news.version
+				more.text += ". The download is %d MB. Your save stays" % mb
+				acts.add_child(Style.button("Download", news.fetch))
+			U.LOADING:
+				head.text = "Downloading version %s" % news.version
+				acts.add_child(Style.button("Stop", news.stop))
+			U.CHECKING:
+				head.text = "Checking the download"
+				more.text = ""
+			U.READY:
+				head.text = "Version %s is ready" % news.version
+				more.text = "The game closes, updates, and starts again. Windows may ask for permission"
+				acts.add_child(Style.button("Install now", news.install))
+			U.FAILED, U.IDLE:
+				head.text = news.why if news.why != "" else "Not checked yet"
+				if news.link != "" and news.state == U.FAILED:
+					acts.add_child(Style.button("Try again", news.fetch))
+				else:
+					acts.add_child(Style.button("Check now", news.ask))
+		bar.modulate.a = 1.0 if news.state == U.LOADING else 0.0
+		acts.add_child(Style.button("Back", title))
+		_focus(acts)
+	var t := Timer.new()
+	t.wait_time = 0.2
+	t.autostart = true
+	t.timeout.connect(func() -> void:
+		if news.state == U.LOADING:
+			bar.value = news.got()
+			more.text = "%d of %d MB" % [roundi(news.got() * news.size / 1048576.0), news.size / 1048576])
+	box.add_child(t)
+	on_change.call()
+	if news.state in [U.IDLE, U.FAILED, U.NEWEST]:
+		news.ask()
 
 
 ## Every night reached so far, to play again in any order.
@@ -600,7 +688,10 @@ func settings(back: Callable) -> void:
 	_choice(box, "Film grain", "grain", [false, true], ["Off", "On"])
 	_choice(box, "Subtitles", "subtitles", [false, true], ["Off", "On"])
 	_choice(box, "Hints for new things", "hints", [false, true], ["Off", "On"])
+	_choice(box, "Look for updates", "updates", [false, true], ["Off", "On"])
 	_gap(box, 22)
+	if Game.mode != Game.Mode.PAUSE:
+		box.add_child(Style.button("Check for updates", update))
 	box.add_child(Style.button("Back", back_to))
 	for c in box.get_children():
 		if c is HBoxContainer:

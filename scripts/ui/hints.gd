@@ -20,7 +20,6 @@ const LIST := {
 	"rob": [["weapon", "Keep a weapon out. They do as they're told"], ["interact", "Hold it at the register"], ["interact", "Hold it behind somebody: a hostage"]],
 	"standoff": [["", "The police wait outside while you have a hostage"], ["ask1", "Ask for a clear road"], ["ask2", "Ask for time"], ["shove", "Let them walk out"]],
 	"cameras": [["left", "The camera before"], ["right", "The next one"], ["interact", "Stop watching"]],
-	"rival": [["", "Harbor Hook takes your jobs"], ["interact", "Pull their driver out and the truck is yours"], ["map", "Their yard is on the map"]],
 }
 static var me: Hints
 var id := ""

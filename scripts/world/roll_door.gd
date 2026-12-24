@@ -1,11 +1,17 @@
 class_name RollDoor extends Node3D
-## A roller shutter that goes up behind its lintel, and stops everything while it is down.
-const TIME := 1.7
+## A roller shutter that goes up behind its lintel. What is still down of it stops things: a car gets under as soon as it fits,
+## and somebody on foot stoops and is through well before that.
+const TIME := 1.5
+const STOOP := 1.05                        # how high it has to be for the player to get under
+static var all: Array[RollDoor] = []
 var open := false
 var amount := 0.0
 var high := 2.95
 var leaf: Node3D
-var block: CollisionShape3D
+var block: CollisionShape3D                # what hangs down, for cars and everybody else
+var low: CollisionShape3D                  # shut for the player as well
+var solid: StaticBody3D
+var span := 4.0
 var snd: AudioStreamPlayer3D
 var lever: Node3D                          # beside it, on the inside
 var lamp: Array[MeshInstance3D] = []       # red when it is locked, green when not
@@ -13,6 +19,8 @@ var lamp: Array[MeshInstance3D] = []       # red when it is locked, green when n
 
 func setup(wide: float, tall: float) -> void:
 	high = tall
+	span = wide
+	all.append(self)
 	leaf = Node3D.new()
 	add_child(leaf)
 	var k := Kit.new(); k.listing = true
@@ -32,6 +40,35 @@ func setup(wide: float, tall: float) -> void:
 	block.position.y = tall * .5
 	b.add_child(block)
 	add_child(b)
+	solid = b
+	var b2 := StaticBody3D.new()
+	b2.collision_layer = Player.UNDER
+	b2.collision_mask = 0
+	low = CollisionShape3D.new()
+	low.shape = s.duplicate()
+	low.position.y = tall * .5
+	b2.add_child(low)
+	add_child(b2)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE:
+		all.erase(self)
+
+
+## How high its lower edge is.
+func gap() -> float:
+	return leaf.position.y
+
+
+## How far the player's head has to come down for a door that is on its way, 0 when there is none over them.
+static func stoop(at: Vector3, tall: float) -> float:
+	for d in all:
+		if d.amount > 0.0 and d.amount < 1.0 and d.is_inside_tree():
+			var l := d.to_local(at)
+			if absf(l.x) < d.span * 0.5 and absf(l.z) < 0.9 and absf(l.y) < 1.0:
+				return clampf(tall - d.gap(), 0.0, 0.75) * smoothstep(0.9, 0.45, absf(l.z))
+	return 0.0
 
 
 ## The lever that locks it: at `at`, seen from +z.
@@ -80,7 +117,18 @@ func set_open(on: bool) -> void:
 	open = on
 	amount = 1.0 if on else 0.0
 	_show()
-	block.disabled = on
+	_fit()
+
+
+func _fit() -> void:
+	var left := high - gap()
+	block.disabled = left < 0.12
+	if not block.disabled:
+		(block.shape as BoxShape3D).size.y = left
+		block.position.y = high - left * 0.5
+	low.disabled = gap() > STOOP
+	if Game.world and Game.world.player:
+		Game.world.player.add_collision_exception_with(solid)
 
 
 func _show() -> void: # it winds up under the lintel, so nothing of it is seen on the floor above
@@ -95,6 +143,6 @@ func _physics_process(dt: float) -> void:
 		return
 	amount = move_toward(amount, goal, dt / TIME)
 	_show()
-	block.disabled = amount > .82
+	_fit()
 	if amount == goal:
 		Sfx.at("clank", global_position, -8.0, .5)

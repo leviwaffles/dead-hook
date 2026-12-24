@@ -4,6 +4,7 @@ signal hurt_taken(amount: float)
 
 enum State { FOOT, BREAK_IN, CAR, DOWN }
 const EYE := 1.66
+const UNDER := 1 << 10                     # the layer of doors that only stop somebody on foot while they are low
 const WALK := 1.75
 const JUMP := 4.0                          # metres a second off the ground, so about 0.8 m high
 const JOG := 3.0
@@ -81,7 +82,7 @@ var body_back := 0.13       # keeps the hood and collar behind the eye
 
 func setup() -> void:
 	collision_layer = 8
-	collision_mask = 1 | 2 | 4
+	collision_mask = 1 | 2 | 4 | UNDER
 	motion_mode = CharacterBody3D.MOTION_MODE_FLOATING
 	var cs := CollisionShape3D.new()
 	var cap := CapsuleShape3D.new()
@@ -759,7 +760,7 @@ func _exit_car() -> void:
 	global_position = Vector3(spot.x, v.global_position.y + 0.1, spot.z)
 	reset_physics_interpolation()
 	collision_layer = 8
-	collision_mask = 1 | 2 | 4
+	collision_mask = 1 | 2 | 4 | UNDER
 	state = State.FOOT
 	cam.leave_car(v)
 	Sfx.at("door_open", v.global_position, -3.0)
@@ -903,6 +904,7 @@ func _process(dt: float) -> void:
 	if not seen:
 		body.pose.lean.x += clampf(-cam.pitch * 0.35, 0.0, 0.35)
 		body.pose.head_look = Vector2.ZERO
+	body.pose.lean.x += cam.stoop * 1.2
 	if _aloft(dt, seen):
 		return
 	if seen and Arms.gun(weapon):

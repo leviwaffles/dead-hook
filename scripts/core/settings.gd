@@ -16,9 +16,10 @@ var motion_blur := true
 var grain := true
 var subtitles := true
 var hints := true
+var updates := true
 var shake := 1.0
 var glare := 1.0
-const KEYS := ["quality", "fullscreen", "vsync", "volume", "music", "sensitivity", "pad_sensitivity", "invert_y", "fov", "motion_blur", "grain", "subtitles", "hints", "shake", "glare"]
+const KEYS := ["quality", "fullscreen", "vsync", "volume", "music", "sensitivity", "pad_sensitivity", "invert_y", "fov", "motion_blur", "grain", "subtitles", "hints", "updates", "shake", "glare"]
 var env: Environment
 var user_args := {}
 

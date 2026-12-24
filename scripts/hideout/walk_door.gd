@@ -14,6 +14,8 @@ var held := false                          # kept open by the game
 var hinge := Node3D.new()
 var block := CollisionShape3D.new()
 var lamp: OmniLight3D
+var bars: Array[Node3D] = []               # of a double bar lock, which slide out of the way
+var bolted := false                        # it has a bolt or a deadlock to hear
 
 
 func setup(name_: String, w: float, t: float, color: Color, light: bool, hatch: bool) -> void:
@@ -35,15 +37,12 @@ func setup(name_: String, w: float, t: float, color: Color, light: bool, hatch: 
 		k.rbox(m, Vector3(w * 0.5 + 0.24, y0, -0.025), Vector3(w * 0.5 - 0.24, y1 - y0, 0.05), 0.004)
 		for i in 5:
 			k.tube(st, PackedVector3Array([Vector3(w * 0.5 - 0.19 + i * 0.095, y0, 0), Vector3(w * 0.5 - 0.19 + i * 0.095, y1, 0)]), 0.010, 6)
-		for s: float in [-1.0, 1.0]:
-			k.rbox(st, Vector3(w - 0.30, 1.06, s * 0.045 - 0.02), Vector3(0.24, 0.05, 0.04), 0.008)
 	else:
 		k.rbox(m, Vector3(0, 0.02, -0.03), Vector3(w, t - 0.02, 0.06), 0.008)
 		for y: float in [0.35, 1.25]:
 			for s: float in [-1.0, 1.0]:
 				k.rbox(m, Vector3(0.14, y, s * 0.034 - 0.008), Vector3(w - 0.28, 0.72, 0.016), 0.006)
-		for s: float in [-1.0, 1.0]:
-			k.rbox(st, Vector3(w - 0.17, 1.02, s * 0.06 - 0.02), Vector3(0.12, 0.03, 0.04), 0.008)
+		Locks.handle(k, w, 1.03, 0.030)
 	k.commit(hinge, "leaf", false, 60.0)
 	var b := StaticBody3D.new()
 	b.collision_layer = 1
@@ -70,6 +69,68 @@ func setup(name_: String, w: float, t: float, color: Color, light: bool, hatch: 
 		lamp.distance_fade_length = 10.0
 		add_child(lamp)
 	set_physics_process(false)
+
+
+## Puts on what keeps it shut. kind: "bolt" for a room somebody is kept in, on the side `s` people walk past;
+## otherwise how good the locks of the way in are, 0 to 3, with `s` the inside.
+func fit(kind: Variant, s: float) -> void:
+	for n: Node in [hinge.get_node_or_null("locks"), get_node_or_null("keepers")] + bars:
+		if n:
+			n.name = "old"
+			n.queue_free()
+	bars.clear()
+	var k := Kit.new()
+	var f := Kit.new()
+	bolted = kind is String or int(kind) > 0
+	if kind is String:
+		Locks.bolt(k, wide, 1.22, 0.025, s)
+	else:
+		if int(kind) >= 1:
+			Locks.deadlock(k, f, wide, 1.36, 0.042, s)
+		if int(kind) >= 2: # a plate over the edge, where a crowbar would go, and a second one
+			Locks.plate(k, Locks.steel(), Vector2(wide - 0.055, 1.18), Vector2(0.11, 0.86), 0.042, 0.004, -s, 0.0015)
+			for i in 9:
+				for x: float in [0.095, 0.014]:
+					Locks.rivet(k, Locks.dark(), Vector2(wide - x, 0.80 + i * 0.095), 0.046, -s, 0.0065)
+			Locks.deadlock(k, f, wide, 1.62, 0.042, s)
+		if int(kind) >= 3:
+			bars = Locks.double_bar(hinge, k, f, wide, 0.80, 0.042, s)
+	if bolted:
+		k.commit(hinge, "locks", false, 45.0)
+		f.commit(self, "keepers", false, 45.0)
+
+
+## Its number: painted on the leaf, and on a plate over it that sticks out, to be read from along the passage.
+func number(n: int, s: float) -> void:
+	if has_node("number"):
+		return
+	words = "Open room %d" % n
+	var k := Kit.new()
+	var ivory := Color(0.34, 0.32, 0.26)
+	var plate := Mat.surf("paintedMetal", 2.0, Color(0.62, 0.59, 0.48), {"desat": 1.0, "expose": 0.0})
+	k.rbox(plate, Vector3(-0.009, tall + 0.10, 0.10 if s > 0.0 else -0.40), Vector3(0.018, 0.30, 0.30), 0.004)
+	k.tube(Locks.dark(), PackedVector3Array([Vector3(0, tall + 0.34, 0.03 * s), Vector3(0, tall + 0.34, 0.12 * s)]), 0.008, 8)
+	k.tube(Locks.dark(), PackedVector3Array([Vector3(0, tall + 0.16, 0.03 * s), Vector3(0, tall + 0.16, 0.12 * s)]), 0.008, 8)
+	k.commit(self, "number", false, 45.0)
+	for d: float in [-1.0, 1.0]:
+		_digits(self, n, Vector3(d * 0.012, tall + 0.25, 0.25 * s), d * PI * 0.5, 0.30, Color(0.05, 0.05, 0.05))
+	_digits(hinge, n, Vector3(wide * 0.36, 0.72, 0.028 * s), 0.0 if s > 0.0 else PI, 0.55, ivory)
+
+
+func _digits(on: Node3D, n: int, at: Vector3, yaw: float, size_: float, c: Color) -> void:
+	var l := Label3D.new()
+	l.text = str(n)
+	l.font = Style.font("Oswald")
+	l.font_size = 128
+	l.pixel_size = size_ / 190.0
+	l.modulate = c
+	l.shaded = true
+	l.double_sided = false
+	l.outline_size = 0
+	l.position = at
+	l.rotation.y = yaw
+	l.visibility_range_end = 45.0
+	on.add_child(l)
 
 
 func _notification(what: int) -> void:
@@ -139,6 +200,8 @@ func _physics_process(dt: float) -> void:
 	var goal := 1.0 if open else 0.0
 	if amount != goal:
 		amount = move_toward(amount, goal, dt / 0.32)
+		for b in bars:
+			b.position.x = float(b.get_meta("way")) * (wide * 0.5 - 0.10) * smoothstep(0.0, 0.18, amount)
 		hinge.rotation.y = -way * 1.75 * smoothstep(0.0, 1.0, amount)
 		if amount == 0.0:
 			Sfx.at("door_close", global_position + Vector3.UP, -15.0, 0.9, 4.0)
