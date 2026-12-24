@@ -769,21 +769,8 @@ func _storm(n: Npc, dt: float) -> void:
 	if way.is_empty():
 		n.human.play("look")
 		return
-	var at := Warehouse.at(way[0].x, way[0].y, n.global_position.y)
-	var to := at - n.global_position
-	var step := n.pace * dt
-	if to.length() < step:
+	if n.march(Warehouse.at(way[0].x, way[0].y), dt, n.pace):
 		way.pop_front()
-	else:
-		n.global_position += to.normalized() * step
-		n.facing = lerp_angle(n.facing, atan2(-to.x, -to.z), 1.0 - exp(-dt * 9.0))
-		n.rotation.y = n.facing
-	n._gait(n.pace)
-	var from := n.global_position + Vector3.UP * 0.8
-	var hit := n.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 2.5, 1))
-	if hit:
-		n.floor_y = hit.position.y
-	n.global_position.y = lerpf(n.global_position.y, n.floor_y, 1.0 - exp(-dt * 14.0))
 
 
 func _free_all() -> void:

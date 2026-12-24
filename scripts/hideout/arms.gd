@@ -372,6 +372,7 @@ static func heard(at: Vector3) -> void:
 		return
 	var w := Game.world
 	w.mission._alert(maxi(Game.wanted, 2))
+	Game.stats["shots"] = int(Game.stats.get("shots", 0)) + 1
 	Newspaper.note("shots", {})
 	w.city.rooms.shot(at)
 	for n in w.crowd.npcs:
@@ -636,6 +637,12 @@ static func build(id: String) -> Node3D:
 	var steel := iron_()
 	var wood := wood_()
 	match id:
+		"megaphone":
+			var shell := Mat.surf("paintedMetal", 0.8, Color(0.80, 0.80, 0.76), {"expose": 0.0, "desat": 1.0})
+			k.tube(iron_(), PackedVector3Array([Vector3(0, -0.05, 0.0), Vector3(0, 0.05, 0.0)]), 0.014, 8, Color.WHITE, -1.0, true)
+			k.xf = Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 0.075, 0.10))
+			k.lathe(shell, Vector3.ZERO, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.045, 0.0), Vector2(0.048, 0.06), Vector2(0.040, 0.10), Vector2(0.055, 0.22), Vector2(0.115, 0.36), Vector2(0.122, 0.365), Vector2(0.112, 0.355), Vector2(0.02, 0.20)]), 18)
+			k.xf = Transform3D.IDENTITY
 		"knuckles":
 			var brass := iron_(Color(0.62, 0.44, 0.14))
 			for i in 4:

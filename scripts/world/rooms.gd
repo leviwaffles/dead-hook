@@ -38,6 +38,9 @@ var r: Dictionary
 var people: Array = []                     # everybody inside; the first stands behind the counter
 var seats: Array[Dictionary] = []
 var door: Node3D
+var job: Robbery                           # a robbery that is on
+var going: Array = []                      # whoever is on the way out of the door
+var aimed := 0.0
 var alarm := 0.0                           # how long a weapon has been out
 var upset := false
 var greeted := false
@@ -120,6 +123,9 @@ func _physics_process(dt: float) -> void:
 		return
 	_door(dt, p)
 	_folk(dt, p)
+	_going(dt)
+	if job:
+		job.tick(dt, p)
 
 
 func _clear() -> void:
@@ -129,6 +135,12 @@ func _clear() -> void:
 			n.queue_free()
 		elif is_instance_valid(n):
 			n.keep = false
+	for n: Variant in going:
+		if is_instance_valid(n):
+			n.led = false
+			n.keep = false
+	going.clear()
+	job = null
 	people.clear()
 	seats.clear()
 	for c in get_children():
@@ -600,6 +612,59 @@ func _people() -> void:
 		people.append(m)
 
 
+## Up from the chair, and standing next to it.
+func rise(n: Npc) -> void:
+	var s: Dictionary = n.get_meta("seat")
+	stand(n)
+	n.global_position = at(s.at.x + (0.0 if s.stool else sin(float(s.yaw)) * -0.75), s.at.y + (-0.6 if s.stool else 0.0))
+
+
+## Out of the door as fast as they can.
+func hurry(n: Npc) -> void:
+	if going.has(n):
+		return
+	if n.guest and n.has_meta("seat"):
+		rise(n)
+	n.guest = false
+	people.erase(n)
+	going.append(n)
+	n.collision_layer = 4
+	n.led = true
+	n.state = Npc.S.WAIT
+	n.keep = true
+	if randf() < 0.6:
+		Sfx.voice("fear", n.voice, n.eye(), -5.0, randf() * 0.5)
+
+
+func _going(dt: float) -> void:
+	for n: Variant in going.duplicate():
+		if not is_instance_valid(n) or n.state != Npc.S.WAIT:
+			going.erase(n)
+			continue
+		if job and job.locked:
+			n.human.play("look")
+			continue
+		var out: bool = n.global_position.z > FRONT + 1.4
+		var to := Vector3(float(r.door) + 0.57, FLOOR, FRONT + 1.7) if n.global_position.z > FRONT - 1.5 or absf(n.global_position.x - float(r.door) - 0.57) < 0.5 else Vector3(float(r.door) + 0.57, FLOOR, FRONT - 1.4)
+		if n.march(to, dt, 4.0) and out:
+			going.erase(n)
+			n.led = false
+			n.keep = false
+			n.collision_mask = 1 | 2 | 4 | 8
+			Game.world.crowd.nearest_goal(n)
+			n.state = Npc.S.WALK
+			n.panic(0.0)
+
+
+func wants_f() -> bool:
+	return job != null and job.wants_f
+
+
+## With somebody held in front: only what a robbery needs.
+func run_held(p: Player, dt: float) -> bool:
+	return job != null and job.run(p, dt)
+
+
 func _voice(what: String, n: Variant = null, secs := 2.4) -> void:
 	var who: Variant = n if n else (people[0] if not people.is_empty() else null)
 	if is_instance_valid(who):
@@ -618,7 +683,10 @@ func _folk(dt: float, p: Player) -> void:
 		clerk.human.pose.head_look = Vector2(0, clampf(wrapf(atan2(-to.x, -to.z) - clerk.rotation.y, -PI, PI), -0.9, 0.9))
 		if not greeted:
 			greeted = true
-			_voice("heat" if Game.wanted >= 2 else "hurt" if p.hp < 40.0 else here + "_hello")
+			if Robbery.robbed(here):
+				Game.shout(clerk, Robbery.SAY.nerve.pick_random(), 2.4)
+			else:
+				_voice("heat" if Game.wanted >= 2 else "hurt" if p.hp < 40.0 else here + "_hello")
 		chat -= dt
 		if chat <= 0.0:
 			chat = randf_range(9.0, 20.0)
@@ -628,6 +696,14 @@ func _folk(dt: float, p: Player) -> void:
 		greeted = greeted and p.global_position.distance_to(clerk.global_position) < 20.0
 	# a weapon in the hand, or a fight nobody asked for
 	var bad: bool = in_ and (p.arms.showing() or (p.action in ["punch", "heavy"] and here != "bar"))
+	if bad and p.arms.showing() and Robbery.can(self):
+		var to := (clerk.global_position - p.global_position) * Vector3(1, 0, 1)
+		aimed = aimed + dt if to.length() < 8.0 and to.normalized().dot(p.forward()) > 0.55 else 0.0
+		if aimed > 0.5:
+			aimed = 0.0
+			job = Robbery.new(self)
+	if job:
+		return
 	if bad and not upset:
 		if alarm == 0.0:
 			_voice("weapon")
@@ -700,6 +776,8 @@ func shot(at_: Vector3) -> void:
 # ---------------------------------------------------------------- what can be done there
 
 func run(p: Player, dt: float) -> bool:
+	if job and here != "" and inside(p.global_position) == here:
+		return p.grab._from_behind() == null and job.run(p, dt)
 	if here == "" or upset or not p.can_act() or p.action != "" or inside(p.global_position) != here:
 		listen = 0.0
 		return false
@@ -712,6 +790,10 @@ func run(p: Player, dt: float) -> bool:
 	if p.haul.who or p.haul.thing:
 		return false
 	if close:
+		if Robbery.robbed(here):
+			p.prompt = "They won't serve you tonight"
+			p.prompt_action = ""
+			return true
 		if Game.wanted >= 2:
 			p.prompt = "They won't serve you with that outside"
 			p.prompt_action = ""

@@ -79,6 +79,9 @@ const ROAM := [
 	["payoff", "REUNION OUTSIDE SHOP, MONEY CHANGES HANDS", "A family is together again. It cost them $%(sum), and they're not sure about it."],
 	["raid", "POLICE RAID GARAGE, FREE EVERYBODY", "All were fed, dry and furious. One asked whether the room was still available."],
 	["raid", "THIRTEEN DOORS, NO EXPLANATION", "Detectives found numbered rooms, a clock and a very good coffee machine."],
+	["robbed", "%(place) ROBBED, CUSTOMERS UNSURPRISED", "$%(sum) is missing. So is the man who took it, and one spoon."],
+	["robbed", "HOLDUP ON MERCER: 'HE SAID PLEASE'", "Nobody was hurt. The person at the register has asked for a chair."],
+	["robbed", "POLICE SURROUND STORE, ALSO LAUNDRY", "They would like to thank the public for standing exactly in the way."],
 	["shots", "LOUD NOISE EXPLAINED BY LOUDER NOISE", "Shots were heard on the avenue. Then a great deal of running was heard."],
 	["shots", "THUNDER, SAYS MAN HOLDING THUNDER", "Residents counted %(shots). The weather service counted none."],
 	["crime:rip", "GATE, WALL, PART OF SHOP STOLEN", "'They left the bell,' says the owner. 'It still rings.'"],
@@ -163,12 +166,15 @@ static func _facts() -> Dictionary:
 		t.append("crime:" + str(e[1].kind) if e[0] == "crime" else e[0])
 		if e[0] == "payoff":
 			f.sum = int(e[1].sum)
+		if e[0] == "robbed":
+			f.sum = int(e[1].sum)
+			f.place = str(e[1].place).to_upper()
 	return f
 
 
 static func _fill(text: String, f: Dictionary) -> String:
-	for k: String in ["cars", "kos", "minutes", "taken", "freed", "held", "shots", "sum"]:
-		text = text.replace("%(" + k + ")", str(f[k]))
+	for k: String in ["cars", "kos", "minutes", "taken", "freed", "held", "shots", "sum", "place"]:
+		text = text.replace("%(" + k + ")", str(f.get(k, "STORE")))
 	return text
 
 

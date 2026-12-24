@@ -15,6 +15,7 @@ var truce := 0.0                          # after a hostage walks free, nobody s
 var tug := 0.0                            # they try to pull loose: this long is left to hold on
 var calm := 0.0                           # until they try again
 var watch := 0.0
+var faced := 0                            # seconds an officer has been standing there
 var behind := 0.0                         # how long somebody has been run up to
 
 
@@ -230,8 +231,14 @@ func _seen(dt: float) -> void:
 	if watch > 0.0:
 		return
 	watch = 1.0
-	if Game.quiet or Garage.inside(p.global_position):
+	if Game.quiet or Garage.inside(p.global_position) or Standoff.truce():
 		return
+	if Game.wanted > 0 and not is_instance_valid(Standoff.me): # they stop, and one of them starts talking
+		var close := Game.world.police.officers().any(func(q: Npc) -> bool: return q.state != Npc.S.DRIVE and q.dist_to_player() < 22.0)
+		faced = faced + 1 if close else 0
+		if faced > 2:
+			faced = 0
+			Standoff.begin(Vector3.INF, Vector3.BACK)
 	Game.world.crowd.startle(p.global_position, 11.0)
 	if Game.wanted < 2:
 		for n in Game.world.police.officers():

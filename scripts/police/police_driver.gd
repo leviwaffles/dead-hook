@@ -32,6 +32,12 @@ func _physics_process(dt: float) -> void:
 	var p := Game.player()
 	if p == null:
 		return
+	if is_instance_valid(Standoff.me) and Standoff.me.parks(v):
+		v.hold()
+		v.police_lights = true
+		if Standoff.me.deal == "":
+			_step_out()
+		return
 	var active := Game.wanted > 0
 	if curious > 0.0 and not active:
 		_curious(p, dt)
