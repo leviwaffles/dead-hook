@@ -1916,7 +1916,7 @@ func h_lever() -> void:
 	p.place(Garage.LEVER, 0.0)
 	await secs(2.5)
 	check("open for somebody beside it: %.1f '%s'" % [d.amount, p.prompt], d.amount == 1.0 and p.prompt.begins_with("Keep"))
-	await tap("interact")
+	await tap("shove")
 	await secs(0.3)
 	check("kept open: '%s'" % p.prompt, Garage.propped() and p.prompt.begins_with("Lock"))
 	await snap("lever")
@@ -1934,7 +1934,7 @@ func h_lever() -> void:
 	await snap("open_street")
 	p.place(Garage.LEVER, 0.0)
 	await secs(1.0)
-	await tap("interact")
+	await tap("shove")
 	await secs(2.5)
 	check("shut and locked: %.1f '%s'" % [d.amount, p.prompt], d.amount == 0.0 and p.prompt.begins_with("Unlock"))
 	for z: float in [-1.5, -6.0]:
@@ -1952,7 +1952,7 @@ func h_lever() -> void:
 	check("remembered", Garage.barred())
 	p.place(Garage.LEVER, 0.0)
 	await secs(0.4)
-	await tap("interact")
+	await tap("shove")
 	await secs(2.5)
 	check("unlocked, and it opens: %.1f" % d.amount, d.amount == 1.0 and not Garage.barred())
 
@@ -3498,3 +3498,193 @@ func h_beaten() -> void:
 	await secs(40.0)
 	check("it stays that way, trouble %.2f, door shut" % float(Hideout.data().trouble), H.guests.raid == 0.0 and Guests.list().size() == 3 and float(Hideout.data().trouble) < 0.7 and not Game.world.city.side_door.held)
 	check("nobody was counted as freed", int(Game.stats.get("raids", 0)) == 0)
+
+
+## Danny rides along: asked at his post, out to the car, and two people down in the street: one hit by the car, one with the crowbar.
+func h_along() -> void:
+	var how := str(Settings.user_args.get("how", "sedan"))
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(600.0)
+	main.session.police.set_physics_process(false)
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void: page.clear(); page.merge(d))
+	var danny := Helper.me.man
+	var side: Sidekick = Helper.me.side
+	p.place(danny.global_position + Vector3(-0.4, 0.05, 1.6), 0.0)
+	face(danny.global_position + Vector3.UP * 1.4)
+	await secs(0.4)
+	await tap("interact")
+	await secs(0.2)
+	for r: Array in page.rows:
+		if "Come with me" in str(r[0]):
+			r[1].call()
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	check("he comes along", side.out)
+	p.place(Vector3(24.7, 0.1, -8.5), 0.0) # out in the yard
+	await secs(5.0)
+	check("he has followed outside: %.1f m" % danny.dist_to_player(), danny.dist_to_player() < 4.5 and danny.global_position.z < -4.0)
+	var kind: String = {"truck": "tow", "pickup": "pickup", "full": "wedge"}.get(how, "sedan")
+	var v: Vehicle = main.session.traffic.tow if kind == "tow" else main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(20.0, 0.05, -34.6)), Color(0.12, 0.1, 0.2), {})
+	if kind == "tow":
+		main.session.mission._move_car(v, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(20.0, 0.3, -34.6)))
+	v.locked = false
+	for q: Vector2 in [Vector2(20.0, -14.0), Vector2(18.0, -22.0), Vector2(18.0, -28.0), Vector2(19.0, -31.6)]: # the way a player walks
+		while Vector2(p.global_position.x, p.global_position.z).distance_to(q) > 0.3:
+			var to := Vector2(p.global_position.x, p.global_position.z).move_toward(q, 0.45)
+			p.place(Vector3(to.x, 0.1, to.y), PI)
+			await secs(0.1)
+	await _get_in(v)
+	await secs(0.5)
+	check("in the car", p.car == v)
+	for i in 80:
+		await secs(0.1)
+		if danny.state == Npc.S.DRIVE:
+			break
+	check("he sits beside me: seat %.0f" % danny.seat, danny.state == Npc.S.DRIVE and danny.car == v and danny.seat == 1.0)
+	await snap("along_ride")
+	# two people down in the street, a few metres off
+	var count := 7 if how == "full" else 2
+	var down: Array = []
+	for i in count:
+		var n := somebody(v.global_position + Vector3(-5.0 - i * 1.4, 0.1, 2.0), 0.0)
+		n.keep = false
+		down.append(n)
+		await secs(0.1)
+		if i == 0:
+			v.linear_velocity = Vector3(-6, 0, 0)
+			n.hit_by_car(v)
+			v.linear_velocity = Vector3.ZERO
+		else:
+			n.take_hit(300.0, n.global_position + Vector3(1, 0, 0), false, true, true, "bar")
+	var stranger := somebody(v.global_position + Vector3(6.0, 0.1, 3.0))
+	await secs(0.1)
+	stranger._knock_out(Vector3.ZERO, Vector3.ZERO, "Head") # not my doing
+	check("mine, and not mine", down.all(func(n: Npc) -> bool: return n.mine) and not stranger.mine)
+	var stage := "-"
+	var t := 0.0
+	var shots := {}
+	while t < (60.0 if how != "full" else 125.0):
+		await secs(0.1)
+		t += 0.1
+		var now := str(side.job.get("stage", "ride" if danny.state == Npc.S.DRIVE else "walk"))
+		if now != stage:
+			stage = now
+			if true:
+				print("     %.1f s: %s, %s" % [t, stage, danny.global_position.snapped(Vector3.ONE * 0.1)])
+		if stage in ["tie", "carry", "shut"] and not shots.has(stage) and float(side.job.t) > (1.4 if stage == "carry" else 0.6) and how in ["sedan", "truck"]:
+			shots[stage] = true
+			if p.car: # out for the picture
+				await tap("interact")
+				await secs(0.1)
+			p.place(danny.global_position + Vector3(1.2, 0.05, -2.9), PI)
+			face(danny.global_position + Vector3.UP * 0.8)
+			await secs(0.1)
+			await snap("along_%s" % stage)
+		if how == "off" and stage == "carry":
+			check("driving off with him still at it", true)
+			main.session.mission._move_car(v, Transform3D(v.global_basis, v.global_position + Vector3(-60, 0.1, 0)))
+			await secs(1.5)
+			check("he is in the car all the same, and so is the one he carried", danny.state == Npc.S.DRIVE and danny.car == v and down.any(func(n: Npc) -> bool: return n.lies_in == v))
+			return
+		if int(t * 10.0) % 20 == 0 and Settings.user_args.has("trace"):
+			var l := v.to_local(danny.global_position)
+			var d := v.to_local(v.door_pos(side._side(side._seat(v))))
+			print("     . %.0f s job %s state %d local (%.2f, %.2f) half (%.2f, %.2f) door (%.2f, %.2f) next %s stuck %.2f push %.2f vel %.1f stun %.1f target %s untied %s" % [t, side.job.get("stage", "-"), danny.state, l.x, l.z, v.d.half_width, v.d.length * 0.5, d.x, d.z, v.to_local(Sidekick._round(v, danny.global_position, v.door_pos(1.0))).snapped(Vector3.ONE * 0.01), danny.stuck, side.push, danny.velocity.length(), danny.stun, side._target(p) != null, down.filter(func(n: Npc) -> bool: return not n.tied).map(func(n: Npc) -> String: return "%.0f m %d %s" % [n.lying_at().distance_to(v.global_position) if n.state == Npc.S.DOWN else -1.0, n.state, n.human.speed() if not n.human.rag.is_empty() else -1.0])])
+		if side.job.is_empty() and p.car == null and down.all(func(n: Npc) -> bool: return n.lies_in == v):
+			await _get_in(v)
+		if stage == "ride" and down.all(func(n: Npc) -> bool: return n.tied):
+			break
+	var loaded := down.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.lies_in == v).size()
+	print("     took %.0f s: %d of %d in the car, lying in %s" % [t, loaded, count, down.map(func(n: Npc) -> String: return n.lies_at)])
+	for n: Npc in down:
+		if not n.tied:
+			print("     left: %s state %d mine %s held %s rising %.1f loaded %s rag %d speed %.2f age %.0f; job %s, danny %s" % [n.lying_at(), n.state, n.mine, n.held, n.rising, n.has_meta("loaded"), n.human.rag.size(), n.human.speed(), n.down_age, side.job, danny.global_position])
+	print("     player state %d car %s, danny state %d at %s, car at %s seat %.0f" % [p.state, p.car, danny.state, danny.global_position, v.global_position, side._seat(v)])
+	check("all tied", down.all(func(n: Npc) -> bool: return n.tied))
+	check("loaded", loaded == count if how != "full" else loaded >= 2 and loaded < count)
+	check("the stranger was left alone", not stranger.tied and stranger.lies_in == null)
+	check("back in his seat", danny.state == Npc.S.DRIVE and danny.car == v)
+	await tap("interact")
+	await secs(1.5)
+	check("out when I get out", p.car == null and danny.state == Npc.S.WAIT)
+	var out: Npc = down[0] if down[0].lies_in else down[1]
+	p.haul.pick(out)
+	await secs(0.5)
+	p.haul.drop()
+	await secs(4.0)
+	check("one I take out myself stays out", out.lies_in == null and side.job.get("n") != out)
+	p.place(danny.global_position + Vector3(0, 0.05, 1.5), 0.0)
+	face(danny.global_position + Vector3.UP * 1.4)
+	await secs(0.3)
+	print("     prompt '%s'" % p.prompt)
+	side.home()
+	await secs(1.0)
+	check("sent home", not side.out)
+
+
+## Set free in the garage, the yard and upstairs: everybody walks out to the street.
+func h_exit() -> void:
+	await roam_with({"own": true})
+	calm(600.0)
+	main.session.police.set_physics_process(false)
+	var v: Vehicle = main.session.traffic.spawn("van", Transform3D(Basis.IDENTITY, Vector3(19.0, 0.05, -18.0)), Color(0.12, 0.1, 0.2), {}) # in the way
+	v.hold()
+	var who := []
+	for at: Vector3 in [Vector3(23.6, 0.1, -9.5), Vector3(33.0, 0.1, -9.0), Vector3(8.0, 0.1, -20.0), low(6.0, 9.0), up(9.0, 18.9)]:
+		who.append(await bundle(at))
+	p.place(Vector3(10.0, 0.1, -26.0), PI)
+	await secs(1.0)
+	for n: Npc in who:
+		Grab.let_go(n)
+	var left := {}
+	for i in 700:
+		await secs(0.1)
+		for k in who.size():
+			var n: Variant = who[k]
+			if not left.has(k) and (not is_instance_valid(n) or (n.global_position.z < -30.5 and n.global_position.y < 2.0)):
+				left[k] = i * 0.1
+		if left.size() == who.size():
+			break
+	print("     out after %s" % [left])
+	for k in who.size():
+		if not left.has(k):
+			print("     %d still at %s, state %d, %d points left" % [k, who[k].global_position, who[k].state, who[k].way_out.size()])
+	check("everybody has left the yard: %d of %d" % [left.size(), who.size()], left.size() == who.size())
+	await secs(12.0)
+	check("and nobody comes back in", who.all(func(n: Variant) -> bool: return not is_instance_valid(n) or not Garage.in_yard(n.global_position)))
+
+
+## Close by while he ties somebody up and carries them.
+func h_along_look() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(600.0)
+	main.session.police.set_physics_process(false)
+	var side: Sidekick = Helper.me.side
+	var danny := Helper.me.man
+	side.start()
+	danny.global_position = Vector3(60.0, 0.1, -34.0)
+	p.place(Vector3(61.0, 0.1, -32.5), 0.0)
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(68.0, 0.05, -37.5)), Color(0.12, 0.1, 0.2), {})
+	v.hold()
+	side.car = v
+	var n := somebody(Vector3(57.0, 0.1, -33.5))
+	await secs(0.2)
+	n.take_hit(300.0, n.global_position + Vector3(1, 0, 0), false, true, true, "bar")
+	var had := {}
+	for i in 300:
+		await secs(0.05)
+		var stage := str(side.job.get("stage", ""))
+		var t := float(side.job.get("t", 0.0))
+		for q: Array in [["tie", 0.7], ["tie", 1.4], ["carry", 0.8], ["carry", 1.5], ["carry", 2.2], ["open", 0.3]]:
+			if stage == q[0] and t >= q[1] and not had.has(q):
+				had[q] = true
+				var on := -danny.global_basis.z
+				p.place(danny.global_position + on * 1.6 + on.cross(Vector3.UP) * 1.5 + Vector3.UP * 0.05, 0.0)
+				face(danny.global_position + Vector3.UP * (0.5 if stage == "tie" else 1.1))
+				await secs(0.05)
+				print("     %s %.1f lean %s hips %s stand %.1f anim %s" % [stage, t, danny.human.pose.lean, danny.human.pose.hips, danny.human.pose.stand, danny.human.cur])
+				await snap("%s_%d" % [stage, had.size()])
+		if n.lies_in:
+			break
+	check("loaded", n.lies_in == v)

@@ -867,7 +867,7 @@ func _paid(amount: int) -> void:
 	Sfx.ui("ui", -8.0, 1.3)
 
 
-## The hook lets go of a car. At the yard, in Free Roam, that is worth money, and the yard parks the car along the wall. Cars of the player's own just stand there.
+## The hook lets go of a car. At the yard, in Free Roam, that is worth money, and the yard takes the car away. Cars of the player's own just stand there.
 func dropped(v: Vehicle) -> void:
 	if crimes and crimes.dropped(v):
 		return
@@ -884,27 +884,23 @@ func dropped(v: Vehicle) -> void:
 		_take_in(v)
 
 
-## The yard man puts it with the others along the wall, as soon as nobody is looking.
+## It is sold: as soon as nobody is looking it is gone, and it doesn't come back. Not with somebody still in it.
 func _take_in(v: Vehicle) -> void:
-	if v.has_meta("yard") and v.get_meta("yard").has("row"):
-		return
+	var w := Game.world
+	Garage.gone(v)
 	v.locked = true
 	v.has_alarm = false
-	var cam := get_viewport().get_camera_3d()
-	var seen := func(at: Vector3) -> bool: return cam != null and at.distance_to(Game.player_pos()) < 70.0 and cam.is_position_in_frustum(at + Vector3.UP * 0.7)
 	for i in 100000:
 		await get_tree().create_timer(0.25).timeout
 		if not is_instance_valid(v) or not is_inside_tree() or v.is_player or v.hitched:
 			return
-		cam = get_viewport().get_camera_3d()
-		if i < 7 or seen.call(v.global_position) or garage == null or v.linear_velocity.length() > 0.5:
+		var cam := get_viewport().get_camera_3d()
+		var gap := v.global_position.distance_to(Game.player_pos())
+		var seen := cam != null and gap < 70.0 and cam.is_position_in_frustum(v.global_position + Vector3.UP * 0.7)
+		if i < 7 or seen or gap < v.d.length * 0.5 + 2.0 or p_near(v) or w.crowd.npcs.any(func(n: Variant) -> bool: return is_instance_valid(n) and (n.lies_in == v or n.car == v)):
 			continue
-		if v.global_position.distance_to(Game.player_pos()) < v.d.length * 0.5 + 0.8 or p_near(v):
-			continue
-		var spot := garage.wall_spot(v)
-		if spot.is_empty() or (i < 40 and seen.call(spot[0])):
-			continue
-		garage.line_up(v, spot)
+		w.traffic.left.erase(v)
+		w.traffic.remove(v)
 		return
 
 

@@ -80,6 +80,9 @@ var then := "flee"           # what they do once they stand
 var seat := -1.0             # which seat they ride in: -1 driver, 1 beside him, 2, 3 and 4 in the back
 var led := false              # somebody else moves them, a step at a time
 var guest := false            # kept in the warehouse: Guests moves them
+var mine := false            # put down by the player
+var way_out: Array = []      # out of the yard first, then wherever they like
+var push := 0.0              # caught on something: straight on for a moment
 var tied := false             # hands and feet
 var look: Array = []         # model and clothes, to bring the same person back
 var nick := ""               # what the story calls them
@@ -223,7 +226,35 @@ func _gap() -> float:
 	return global_position.distance_to(foe.global_position) if is_instance_valid(foe) else dist_to_player()
 
 
+## Off the premises. True while there is some of the way left.
+func _leaves(speed: float, dt: float) -> bool:
+	if way_out.is_empty():
+		return false
+	var to: Vector3 = way_out[0]
+	var flat := (to - global_position) * Vector3(1, 0, 1)
+	var there := flat.length() < 0.9
+	if not there:
+		if push > 0.0 or global_position.z > -4.6: # inside: stairs and doors
+			push -= dt
+			Helper.doors(self, to)
+			there = march(to, dt, speed)
+		else:
+			_move(flat.normalized(), speed, dt)
+			_gait(speed)
+			if stuck > 1.0:
+				stuck = 0.0
+				push = 0.8
+	if there:
+		way_out.pop_front()
+		if way_out.is_empty():
+			stuck = 0.0
+			crowd.nearest_goal(self)
+	return true
+
+
 func _walk(dt: float) -> void:
+	if _leaves(pace, dt):
+		return
 	var to := goal - global_position
 	to.y = 0.0
 	if to.length() < 0.7:
@@ -241,6 +272,8 @@ func _walk(dt: float) -> void:
 
 
 func _flee(dt: float) -> void:
+	if _leaves(4.2, dt):
+		return
 	var away := global_position - Game.player_pos()
 	away.y = 0.0
 	var along := Vector3(signf(away.x), 0, 0) if absf(goal.x - global_position.x) > absf(goal.z - global_position.z) else Vector3(0, 0, signf(away.z))
@@ -614,7 +647,7 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	var dir := global_position - from
 	dir.y = 0.0
 	dir = dir.normalized()
-	if state == S.DRIVE:
+	if state == S.DRIVE or (by == null and Sidekick.is_him(self)): # not his own partner
 		return
 	if moves == null:
 		moves = Brawler.new(human)
@@ -678,6 +711,7 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 		elif by == null:
 			Game.slow_down(0.55)
 		_knock_out(dir * (3.6 if kind == "kick" else 2.4), way, "Spine2" if shove or kind in ["kick", "body", "knee", "shot", "sledge2", "chain", "chain2"] else "Head")
+		mine = by == null
 		return
 	if state in [S.FIGHT, S.PURSUE]:
 		return
@@ -706,6 +740,7 @@ func hit_by_car(v: Vehicle) -> void:
 		_knock_out(out * (1.6 + minf(vel.length() * 0.10, 2.2)) + vel * 0.16 + Vector3.UP * 0.5, Vector3.ZERO, "Pelvis")
 	human.tool(false)
 	_let_go(v)
+	mine = v.is_player
 	if v.is_player:
 		Game.player().cam.shake(0.6)
 		if role == "cop":
@@ -743,6 +778,9 @@ func _let_go(v: Vehicle) -> void:
 
 func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 	state = S.DOWN
+	mine = false
+	if has_meta("loaded"):
+		remove_meta("loaded")
 	awake = false
 	restless = 0.0
 	out_for = randf_range(90.0, 150.0)

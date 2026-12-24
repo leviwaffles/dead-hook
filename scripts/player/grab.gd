@@ -317,6 +317,7 @@ func _loose() -> void:
 ## The rope is on. From here on they are carried like anybody out cold.
 func tie(n: Npc) -> void:
 	n.tied = true
+	n.mine = true
 	n.human.bind(true)
 	if n.state != Npc.S.DOWN:
 		n.go_limp(randf_range(5.0, 12.0))

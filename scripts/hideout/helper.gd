@@ -18,12 +18,15 @@ var line: Array = []                       # those of them on their feet: {n, g,
 var stage := ""                            # "", up, down, home
 var t := 0.0
 var way: Array = []
+var side: Sidekick                         # when he is out with the player
 
 
 func _init(house: Hideout) -> void:
 	h = house
 	me = self
 	picked = {}
+	side = Sidekick.new(self)
+	add_child(side)
 
 
 func _exit_tree() -> void:
@@ -62,6 +65,8 @@ static func status() -> Array:
 
 ## True when it has the player's attention.
 func run(p: Player) -> bool:
+	if side.out and (p.prompt != "" or not side.job.is_empty()):
+		return false
 	if not is_instance_valid(man) or man.state != Npc.S.WAIT or stage != "" or p.haul.who or p.haul.thing:
 		return false
 	var to := man.global_position - p.global_position
@@ -88,6 +93,13 @@ func page(at := "") -> void:
 		rows.append(["Never mind", func() -> void: stop(); page()])
 		Hideout.page(NAME, "He's on it. Wait until he's back to send the next ones", rows)
 		return
+	if side.out:
+		rows.append(["Go back to the garage", func() -> void: side.home(); Game.set_mode(Game.Mode.PLAY)])
+		if not h.near:
+			Hideout.page(NAME, "He rides with you, ties up whoever you knock out and puts them in the car", rows)
+			return
+	else:
+		rows.append(["Come with me. You tie them up and load them", func() -> void: side.start(); Game.set_mode(Game.Mode.PLAY)])
 	var all := can_go()
 	var sum := 0
 	var n := 0
@@ -149,6 +161,7 @@ func send() -> void:
 func order(who: Array) -> void:
 	if busy() or who.is_empty():
 		return
+	side.home()
 	going = who.duplicate()
 	rooms = {}
 	t = 0.0
@@ -180,6 +193,9 @@ func stop() -> void:
 
 func _physics_process(dt: float) -> void:
 	if not Game.playing() or not Hideout.owned() or not h.m.roaming():
+		return
+	if side.out:
+		side.tick(dt)
 		return
 	if not h.near:
 		_nobody_sees(dt)
@@ -302,15 +318,19 @@ func _route(g: Dictionary) -> Array:
 func _walk(n: Npc, points: Array, speed: float, dt: float) -> bool:
 	if points.is_empty():
 		return true
-	for d in WalkDoor.all:
-		if not d.open and d.is_visible_in_tree():
-			var l := d.to_local(n.global_position)
-			var next := d.to_local(points[0])
-			if absf(l.y) < 1.2 and absf(l.x) < d.wide * 0.5 + 0.3 and absf(l.z) < 1.3 and signf(l.z) != signf(next.z):
-				d.swing(l.z)
+	doors(n, points[0])
 	if n.march(points[0], dt, speed):
 		points.pop_front()
 	return points.is_empty()
+
+
+## Opens the door he is about to go through.
+static func doors(n: Npc, to: Vector3) -> void:
+	for d in WalkDoor.all:
+		if not d.open and d.is_visible_in_tree():
+			var l := d.to_local(n.global_position)
+			if absf(l.y) < 1.2 and absf(l.x) < d.wide * 0.5 + 0.3 and absf(l.z) < 1.3 and signf(l.z) != signf(d.to_local(to).z):
+				d.swing(l.z)
 
 
 ## All of them onto their feet, hands still tied, each with their own way down.
