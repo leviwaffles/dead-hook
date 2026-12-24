@@ -10,6 +10,7 @@ const SAID := {                            # what gets written on the card; the 
 const FOR := {"rip": "Rip and run", "hijack": "Truck hijacking", "getaway": "Getaway driver", "chop": "Chop shop", "protection": "Protection", "smuggle": "Smuggling run", "insurance": "Insurance job", "armored": "Armored car"}
 const FINE := ["luxury", "sports", "suv"]
 const MOST := 14                           # cards on the wall
+const PICKUP := Vector3(23.6, 0.0, -9.5)   # in the yard, by the small door
 static var met := {}                       # the handover that is on: {g, at, pay, ambush, state, man, t}
 var h: Hideout
 var car: Vehicle
@@ -232,7 +233,7 @@ static func phone_page() -> void:
 	rows.append(["Hand somebody back", null, true])
 	if not met.is_empty():
 		rows.append(["They are waiting for %s by %s, with $%d" % [met.g.name, Crime.where(met.at), met.pay], null])
-		rows.append(["Call it off", call_off])
+		rows.append(["Call it off", func() -> void: call_off(); phone_page()])
 	elif Guests.list().is_empty():
 		rows.append(["There is nobody upstairs", null])
 	else:
@@ -240,7 +241,7 @@ static func phone_page() -> void:
 			if g.paid:
 				rows.append(["%s: they stopped answering" % g.name, null])
 			else:
-				rows.append(["Call about %s. Maybe $%d" % [g.name, price(g)], arrange.bind(g)])
+				rows.append(["Call about %s. Up to $%d" % [g.name, price(g)], Hideout.me.guests.person_page.bind(g)])
 	Hideout.page("The phone", "It still works. Nobody knows who pays the bill", rows)
 
 
@@ -250,13 +251,18 @@ static func ring_for(s: Dictionary) -> void:
 
 
 ## What somebody pays to have them back.
-static func price(g: Dictionary) -> int:
+static func price(g: Dictionary, yard := false) -> int:
 	var base := {"banker": 1260, "landlord": 1140, "dentist": 1020, "costa": 1380, "bookie": 900, "undercover": 780, "talker": 120, "gambler": 180, "priest": 480}.get(g.kind, 450) as int
-	return roundi(base * (1.7 if g.get("payer", false) else 1.0) * (1.25 if float(g.mood) > 0.6 else 0.8 if float(g.mood) < 0.25 else 1.0) / 10.0) * 10
+	return roundi(base * (1.7 if g.get("payer", false) else 1.0) * (1.25 if float(g.mood) > 0.6 else 0.8 if float(g.mood) < 0.25 else 1.0) * (0.7 if yard else 1.0) / 10.0) * 10
 
 
-static func arrange(g: Dictionary) -> void:
+## yard: they come and get them, for less, and nobody tries anything on your own ground.
+static func arrange(g: Dictionary, yard := false) -> void:
 	Sfx.at("phone_pick", Game.player_pos() + Vector3.UP, -4.0)
+	if yard:
+		met = {"g": g, "at": PICKUP, "out": Vector3.BACK, "pay": price(g, true), "ambush": false, "cops": false, "state": "go", "t": 0.0, "yard": true}
+		Game.say("BUYER", ["I'm in your yard. It smells of tires.", "Outside. Don't make me honk.", "By your small door. Bring them down."].pick_random(), 3.2)
+		return
 	var list := []
 	var c := City.cell_of(Warehouse.at(14, 0))
 	for x in range(c.x - 3, c.x + 4):
@@ -271,7 +277,6 @@ static func arrange(g: Dictionary) -> void:
 	met = {"g": g, "at": f.at, "out": f.out, "pay": price(g), "ambush": trap, "cops": g.kind == "undercover", "state": "go", "t": 0.0}
 	Hideout.me.m.waypoint = (f.at as Vector3) + Vector3.UP * 1.5
 	Game.say("BUYER", ["Bring them. In one piece. Then we'll see.", "By the shop. You'll see a man looking at nothing.", "Fine. But I'm counting fingers."].pick_random(), 3.2)
-	phone_page()
 
 
 static func call_off() -> void:
@@ -279,7 +284,6 @@ static func call_off() -> void:
 		met.man.keep = false
 		met.man.role = "ped"
 	met = {}
-	phone_page()
 
 
 # ---------------------------------------------------------------- out in the street
@@ -373,9 +377,10 @@ func _gang(at: Vector3, n: int) -> void:
 
 
 static func close_to(p: Player) -> bool:
-	return met.has("man") and Game.wanted == 0 and p.where().distance_to(met.at) < 7.0
+	return met.has("man") and Game.wanted == 0 and p.where().distance_to(met.at) < (REACH if p.car == null else REACH + 6.0)
 
 
+const REACH := 9.0
 ## The handover: whoever you agreed to bring, within reach of the man who pays.
 func _meet(dt: float) -> bool:
 	var p := Game.world.player
@@ -396,7 +401,7 @@ func _meet(dt: float) -> bool:
 		met.g.paid = true
 		met = {}
 		return false
-	if gap > 7.0 or Game.wanted > 0:
+	if gap > (REACH if p.car == null else REACH + 6.0) or Game.wanted > 0:
 		return false
 	var who := _brought()
 	if who == null:
@@ -448,6 +453,6 @@ func _meet(dt: float) -> bool:
 
 func _brought() -> Npc:
 	for n in Game.world.crowd.npcs:
-		if is_instance_valid(n) and n.has_meta("file") and int(n.get_meta("file").id) == int(met.g.id) and not n.guest and n.rising < 0.0 and n.lying_at().distance_to(met.at) < 14.0:
+		if is_instance_valid(n) and n.has_meta("file") and int(n.get_meta("file").id) == int(met.g.id) and not n.guest and n.rising < 0.0 and n.lying_at().distance_to(met.at) < 22.0:
 			return n
 	return null

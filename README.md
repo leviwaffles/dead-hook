@@ -6,7 +6,11 @@ A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-3.2.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps. Your game settings stay in `%APPDATA%\DeadHook`.
+Run `DeadHook-Setup-3.3.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
+
+The game looks on GitHub for a newer version when it starts. If there is one, the title screen says so, and the game downloads it, checks it and installs it when you tell it to. Your saved progress stays. You can turn this off in the settings, or check by hand there.
+
+ Your game settings stay in `%APPDATA%\DeadHook`.
 
 ## Two ways to play
 
@@ -27,7 +31,7 @@ Eight kinds of crime and smuggling runs are on the map from the start, each with
 
 They pay more the riskier they are, and less each time you repeat one too soon. If you do nothing about it, that wears off.
 
-What the money is for: the garage in the tow yard. Drive up and its door opens. Inside are sixteen numbered spaces: whatever you park in one is yours and stands there next time you play. The bench sells upgrades for the tow truck (engine, winch, armor, ram bar, and a snatch hook that grabs any car close by, parked, slow, or moving at your pace), a faster workbench, quieter tools, a police scanner that shows patrols and checkpoints on the map, and a second tow truck. The city knows each truck separately, and Danny brings back the one you leave behind. Cars you drive in and park in the tow yard stay there too, up to fourteen of them. Upgrades count in the story as well, and everything is saved.
+What the money is for: the garage in the tow yard. Drive up and its door opens. Inside are sixteen numbered spaces: whatever you park in one is yours and stands there next time you play, city buses and freight trucks included. The bench sells upgrades for the tow truck (engine, winch, armor, ram bar, and a snatch hook that grabs any car close by, parked, slow, or moving at your pace), a faster workbench, quieter tools, a police scanner that shows patrols and checkpoints on the map, and a second tow truck. The city knows each truck separately, and Danny brings back the one you leave behind. Cars you drive in and park in the tow yard stay there too, up to fourteen of them. Upgrades count in the story as well, and everything is saved.
 
 Other things to do in Free Roam:
 
@@ -45,12 +49,19 @@ In Free Roam, the rest of the garage's building is for sale for $5,000: at the s
 - **Take people**: come up behind somebody and hold E, then keep holding to tie them up. There is always rope, so there is no limit. Somebody tied is carried, thrown and loaded like anybody out cold, but is much quieter. A tarp hides whoever is in an open truck bed, until it blows off at high speed. If a witness sees any of it, that's a crime.
 - **Take a hostage**: grab somebody, and once you have them, let go of E. They walk in front of you, and nobody on that side shoots, hits or arrests you, but your back is open. Now and then they try to pull loose: press E in time. Letting them go in front of the police gives you a few seconds' head start. Free Roam only, like the rest of it.
 - **Keep them**: five rooms at first, thirteen in the end. The board by the stairs says who is where and what they may still know. Feed them now and then. Nobody escapes from a room.
+- **Give them back**: press F at somebody, or use the board or the phone. A cab takes them home for $40, one at a time or all at once. Somebody can pick them up in your yard for less money and no risk, or you take them across town for the full price, which may be a trap.
 - **Lock the garage door** with the lever on the inside, between it and the small door. Locked, it stays shut whoever walks or drives up.
-- **The wagon** stands by the bench downstairs. Pile up to thirteen people on it, press E at the handle to pull it along, and E again to let go. It rides the elevator.
+- **The wagon** stands by the bench downstairs. Pile up to thirteen people on it, press E at either end to pull it along, and E again to let go. To go back the way you came, walk past it. It rides the elevator: F calls it or sends it, whatever you have in your hands.
 - **Ask them**: take somebody to the chair and talk, bluff, threaten, wait, break something or offer a deal. Everybody has a nerve, some money, a secret and a tell. Too little and they stall, too much and they lie. Some have friends who pay to have them back, and some of those meetings are a trap.
 - **Mind the noise**: missing people and noise bring patrols, then a raid, with plenty of warning. The roof is the way out, with a ladder down to the yard. The police free everybody, but your weapons, the safe, vehicles and upgrades stay.
 - **Fix it up**: sixteen things to buy, from better light to a freight elevator and a neon sign. Each shows up at once.
 - **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. Guns are loud: every shot that is heard brings two badges. Nick carries 21 shots at most.
+
+**Hold up a store** (Free Roam): walk in and point a weapon at whoever is behind the counter. Hold E to empty the register, or press F to get them out from behind it and take them hostage. Each store is different: the diner has customers with wallets and a cook who objects, the clothing store has something else to wear on the way out, the pawnshop locks its door, nobody at the Rookery calls the police but nobody sits still either, and the man in the gun store has a gun. A store you robbed won't serve you until the next night.
+
+**Standoffs**: when the police stand in front of you and your hostage, one of them picks up a megaphone. Ask for a clear road, ask for time (twice at most), or let the hostage walk out. In a store there is a clock, and when it runs out they come in. If you get the road, let the hostage go within a minute, and you have twenty seconds before anyone looks for you.
+
+**Cameras**: the monitors on the office wall show nine views, five of them outside. Press E to watch one full screen. During a raid they show where the police are.
 
 Five places have an inside, each marked on the map: the Blue Comet Diner, The Rookery (a bar), the pawnshop, a clothing store, and the Suds-O-Mat, whose back room sells guns.
 
@@ -91,7 +102,11 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Heavy hit, breaks a guard | Hold left mouse, then let go | Hold RT, then let go |
 | Block, or counter just before a blow lands | Right mouse | LT |
 | Crowbar out or away (you always have it; also opens cars faster) | X | D-pad down |
-| Next weapon | Mouse wheel, or hold X | Hold D-pad down |
+| Next weapon | Mouse wheel | |
+| Pick a weapon from the wheel | Hold X, point, let go | Hold D-pad down, right stick, let go |
+| Places on the map | Tab, with the map open | LB / RB |
+| In a standoff: ask for the road / for time | 1 / 2 | LB / RB |
+| In a standoff: let the hostage go | F | X |
 | Guns: aim / fire / reload | Right mouse / left mouse / R | LT / RT / D-pad right |
 | Grab somebody from behind, then tie them (keep holding) | Hold E | Hold Y |
 | Take a hostage: grab somebody, and let go of the button once you're tying them | Hold E, let go | Hold Y, let go |

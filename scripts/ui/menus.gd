@@ -294,7 +294,7 @@ func _garage_page() -> void:
 	for v: Vehicle in g.out_now():
 		var e: Dictionary = v.get_meta("slot")
 		var c := Garage.fix_cost(v)
-		var where := "out on the street" if e.out else "space %d" % (Garage.bay_of(v.global_position) + 1) if Garage.bay_of(v.global_position) >= 0 else "in the aisle"
+		var where := "out on the street" if e.out else "space %d" % (Garage.bay_of(v.global_position, v.d.length) + 1) if Garage.bay_of(v.global_position, v.d.length) >= 0 else "in the aisle"
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 26)
 		box.add_child(row)

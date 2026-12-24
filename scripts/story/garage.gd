@@ -6,6 +6,7 @@ const HALL := Rect2(4.4, -3.7, 35.2, 27.7)      # x and z of the hall behind the
 const BAY := Vector2(3.32, 7.0)                 # width and depth of a marked space
 const BENCH := Vector3(12.6, 0.0, -2.2)
 const YARD := [Rect2(4.4, -29.6, 25.2, 25.2), Rect2(29.0, -13.8, 10.6, 9.4)]
+const TALL := 3.70                         # the big door lets everything on wheels in
 const YARD_ROOM := 14
 const SPACES := 16
 const LEVER := Vector3(23.6, 0.0, -3.0)     # where one stands to lock the big door
@@ -42,8 +43,8 @@ func _ready() -> void:
 		e.hall = 4
 		if not e.has("at") or e.at in used:
 			for i in spaces():
-				if not Save.garage.any(func(o: Dictionary) -> bool: return o != e and o.has("at") and bay_of(o.at) == i):
-					e.at = bay(i)
+				if not Save.garage.any(func(o: Dictionary) -> bool: return o != e and o.has("at") and bay_of(o.at, half_of(o.kind).y * 2.0) == i):
+					e.at = bay(i) + Vector3(0, 0, -maxf(0.0, half_of(e.kind).y - BAY.y * 0.5)).rotated(Vector3.UP, bay_yaw(i))
 					e.yaw = bay_yaw(i)
 					break
 		if not e.has("at"): # no space left for it in here
@@ -80,14 +81,15 @@ static func bay_yaw(i: int) -> float:
 	return 0.0 if i < BACK else (-PI * 0.5 if i < BACK + 3 else PI * 0.5)
 
 
-## Which space a place lies in, or -1.
-static func bay_of(at: Vector3) -> int:
+## Which space a place lies in, or -1. What is longer than a space may stick out of its mouth, so its middle is further out.
+static func bay_of(at: Vector3, long := 0.0) -> int:
 	if not inside(at) and not over_there(at):
 		return -1
-	for i in ROOM:
-		var off := (at - bay(i)).rotated(Vector3.UP, -bay_yaw(i))
-		if absf(off.x) <= BAY.x * 0.5 and absf(off.z) <= BAY.y * 0.5 + 0.4:
-			return i
+	for out: float in [0.0, maxf(0.0, long - BAY.y) * 0.5]:
+		for i in ROOM:
+			var off := (at - bay(i)).rotated(Vector3.UP, -bay_yaw(i))
+			if absf(off.x) <= BAY.x * 0.5 and off.z <= BAY.y * 0.5 + 0.4 and off.z >= -BAY.y * 0.5 - 0.4 - out:
+				return i
 	return -1
 
 
@@ -443,7 +445,7 @@ func _in_hall(v: Vehicle, still: bool) -> bool:
 	if no != "":
 		Game.notice.emit(no)
 		return false
-	var i := bay_of(v.global_position)
+	var i := bay_of(v.global_position, v.d.length)
 	if i < 0:
 		Game.notice.emit("Park it in a numbered space and it stays here")
 		return false
@@ -508,8 +510,6 @@ func out_now() -> Array:
 
 ## Why this car can't be kept here, or "" when it can.
 func refuses(v: Vehicle) -> String:
-	if v.d.length > 7.0 or (v.d.has("cargo") and v.d.cargo[4] > 2.95):
-		return "That's too long to keep in here"
 	if v.hp <= 0.0:
 		return "Nobody can save that one"
 	if Save.garage.size() >= spaces():
