@@ -1814,3 +1814,35 @@ func h_pile() -> void:
 	check("the rest has come down on itself: deepest %.3f m" % s[0], s[0] < 0.08 and who.all(func(n: Npc) -> bool: return n.human.still()))
 	await snap("less")
 
+
+
+## Thirty people in one heap: how fast it runs while they fall, and once they lie still.
+func h_heap() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	p.place(low(-3.6, 3.6), 0.0)
+	var spot := low(-3.6, 8.5)
+	face(spot, -0.15)
+	await secs(1.5)
+	measure(true)
+	await secs(3.0)
+	measure(false, "nobody there")
+	var who := []
+	for i in 30:
+		var n := somebody(spot + Vector3(randf_range(-0.9, 0.9), 0.1, randf_range(-0.9, 0.9)))
+		n.keep = false
+		who.append(n)
+	await secs(0.3)
+	for i in 30:
+		who[i].go_limp(200.0)
+		for r: RigidBody3D in who[i].human.rag:
+			r.global_position.y += 0.45 * (i % 6)
+	measure(true)
+	await secs(4.0)
+	measure(false, "thirty falling")
+	await secs(7.0)
+	measure(true)
+	await secs(3.0)
+	measure(false, "thirty at rest")
+	await snap("heap")
+	check("all at rest", who.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.human.still()))
