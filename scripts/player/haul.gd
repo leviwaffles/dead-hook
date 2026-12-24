@@ -456,7 +456,7 @@ func _nearest() -> Npc:
 	var score := 0.80
 	var eye := p.cam.eye
 	for n in Game.world.crowd.npcs:
-		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.guest or (n.awake and not n.tied) or (n.lies_at == "bed" and Tarp.on(n.lies_in)) or not n.human.visible or n.human.rag.is_empty() or n.lies_at in ["back", "seat", "front"]:
+		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.guest or Sidekick.has(n) or (n.awake and not n.tied) or (n.lies_at == "bed" and Tarp.on(n.lies_in)) or not n.human.visible or n.human.rag.is_empty() or n.lies_at in ["back", "seat", "front"]:
 			continue
 		var at := n.lying_at()
 		if Vector2(at.x - p.global_position.x, at.z - p.global_position.z).length() > REACH or absf(at.y - p.global_position.y) > 1.6:
@@ -503,7 +503,7 @@ func _spot() -> Dictionary:
 			var s := signf(l.x)
 			if v.visual.data.parts.any(func(q: Dictionary) -> bool: return q.name == "door_l") and l.z > seat - (0.45 if who == null else 0.9) and l.z < seat + 0.8:
 				list.append({"where": "seat", "parts": ["door_r" if s > 0.0 else "door_l"], "name": "rear door", "gap": Vector2(absf(l.x) - hw, maxf(0.0, absf(l.z - seat) - 0.45)).length() + 0.15, "to": Vector3(0, 0, seat)})
-		if l.x > hw - 0.1 and not v.driver and v.visual.data.parts.any(func(q: Dictionary) -> bool: return q.name == "door_f"):
+		if l.x > hw - 0.1 and not v.driver and not Sidekick.keeps_seat(v) and v.visual.data.parts.any(func(q: Dictionary) -> bool: return q.name == "door_f"):
 			var pz: float = v.d.passenger[2]
 			if l.z > pz - 1.0 and l.z < pz + 0.6:
 				var q := {"where": "front", "parts": ["door_f"], "name": "passenger door", "gap": Vector2(l.x - hw, maxf(0.0, absf(l.z - pz) - 0.45)).length() + 0.15, "to": Vector3(0, 0, pz), "node": v}
@@ -820,6 +820,7 @@ func _lay(n: Npc, at: Dictionary, no: int) -> void:
 	n.lies_in = v
 	n.lies_at = at.where
 	n.lies_no = no
+	n.set_meta("loaded", true) # Danny leaves them alone from now on
 	var now := Limp.read(n.human.sk, n.human.parts_in(v.get_global_transform_interpolated()))
 	n.human.attach(v)
 	n.human.pose.in_frame = Limp.build(n.human.sk, now)

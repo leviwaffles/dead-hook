@@ -17,7 +17,7 @@ const FIX := {                             # what can be paid for, one level aft
 	"bedroom": {"name": "Nick's room", "what": "a real bed", "cost": 350, "most": 2},
 	"kitchen": {"name": "Kitchen", "what": "counters, then a table", "cost": 350, "most": 2},
 	"lounge": {"name": "Lounge", "what": "a couch, then a television", "cost": 300, "most": 2},
-	"hand": {"name": "Hire Danny", "what": "he brings people down to the yard when somebody picks them up", "cost": 1200, "most": 1},
+	"hand": {"name": "Hire Danny", "what": "he brings people down to the yard, and rides along to tie people up and load them", "cost": 1200, "most": 1},
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 }
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
@@ -335,7 +335,7 @@ func run(p: Player, dt: float) -> bool:
 	var at := p.global_position
 	if _lever(p):
 		return true
-	if m.roaming() and owned() and Helper.me and Helper.me.run(p):
+	if m.roaming() and owned() and Helper.me and not Helper.me.side.out and Helper.me.run(p):
 		return true
 	if at.distance_to(Warehouse.at(14, 8)) > 45.0:
 		return false
@@ -386,8 +386,8 @@ func _lever(p: Player) -> bool:
 		return false
 	var to_ := {0: 1, 1: -1, -1: 0}[Garage.lever()] as int
 	p.prompt = {1: "Keep the garage door open", -1: "Lock the garage door", 0: "Unlock the garage door"}[to_]
-	p.prompt_action = "interact"
-	if Input.is_action_just_pressed("interact"):
+	p.prompt_action = "shove"
+	if Input.is_action_just_pressed("shove"):
 		data().barred = to_ < 0
 		data().propped = to_ > 0
 		Save.keep()

@@ -3461,12 +3461,12 @@ func garage() -> void:
 	check("paid for the tow", Save.cash > before)
 	await secs(2.5)
 	print("  yard: %s" % [Save.yard.map(func(e: Dictionary) -> String: return "%s %s" % [e.kind, e.at.snappedf(0.1)])])
-	check("the parked one is kept", Save.yard.filter(func(e: Dictionary) -> bool: return not e.has("row")).size() == 1)
+	check("the parked one is kept", Save.yard.size() == 1)
 	p.cam.yaw = p.cam.yaw + PI
 	await secs(9.0)
-	print("  the towed one: %s, facing %.2f" % [b.global_position.snappedf(0.1), b.global_rotation.y])
-	check("the towed one stands along the wall", is_instance_valid(b) and b.has_meta("yard") and b.get_meta("yard").get("row", false) and minf(29.7 - b.global_position.x, b.global_position.x - 4.3) < 3.4)
-	var wall := b.global_position
+	check("the towed one is gone, and not in the save", not is_instance_valid(b) and Save.yard.size() == 1)
+	Save.yard.append({"kind": "van", "color": Color.RED, "opts": {}, "at": Vector3(8.0, 0.0, -20.0), "yaw": 0.0, "hp": 90.0, "row": true}) # as an older version wrote it
+	Save.keep()
 	p.place(Garage.DOOR + Vector3(-6.5, 0.1, -9.5), 0.0)
 	await secs(3.5)
 	check("door shut behind him", d.amount == 0.0)
@@ -3488,8 +3488,8 @@ func garage() -> void:
 	var kept := tr.cars.filter(func(o: Variant) -> bool: return is_instance_valid(o) and (o.has_meta("slot") or o.has_meta("yard")))
 	for o: Vehicle in kept:
 		print("  next time: %s at %s, %.0f%%" % [o.kind, o.global_position.snappedf(0.1), o.hp])
-	check("the towed one still stands by the wall", kept.any(func(o: Vehicle) -> bool: return o.kind == "van" and o.global_position.distance_to(wall) < 0.4 and o.has_meta("paid")))
-	check("they stand where they were", kept.size() == 3 and kept.any(func(o: Vehicle) -> bool: return o.kind == "muscle" and Garage.bay_of(o.global_position) == 3) and kept.any(func(o: Vehicle) -> bool: return o.kind == "sedan" and o.global_position.distance_to(Vector3(14, 0, -23)) < 1.0))
+	check("the old towed one is gone", not kept.any(func(o: Vehicle) -> bool: return o.kind == "van"))
+	check("they stand where they were", kept.size() == 2 and kept.any(func(o: Vehicle) -> bool: return o.kind == "muscle" and Garage.bay_of(o.global_position) == 3) and kept.any(func(o: Vehicle) -> bool: return o.kind == "sedan" and o.global_position.distance_to(Vector3(14, 0, -23)) < 1.0))
 	p.place(Garage.DOOR + Vector3(0, 0.1, -4.5), PI)
 	p.cam.yaw = PI
 	await secs(2.0)
@@ -5280,7 +5280,7 @@ func ringside() -> void:
 	check("crowbar purse paid", j.job.is_empty())
 
 
-## Tows one car after another into the yard: each is paid for and ends up along the wall, clear of the others, the door and the way in.
+## Tows one car after another into the yard: each is paid for once and taken away. With somebody in the trunk it waits.
 func wallrow() -> void:
 	assert(Settings.user_args.has("savefile"))
 	Save.yard = []
@@ -5291,8 +5291,7 @@ func wallrow() -> void:
 	p.place(Vector3(18, 0.1, -40), 0.0)
 	p.cam.yaw = 0.0 # looking away down the street
 	face(Vector3(18, 1.5, -60))
-	var all: Array = []
-	for k: String in ["sedan", "van", "garbage", "mini", "citybus", "limo", "pickup", "suv", "bus", "hatch", "freight", "sports", "wagon", "muscle", "compact", "boxtruck", "sedan", "van", "coupe", "dually"]:
+	for k: String in ["sedan", "van", "garbage", "mini", "citybus", "limo", "pickup", "freight", "wedge"]:
 		var v := tr.spawn(k, Transform3D(Basis(Vector3.UP, 0.3), Vector3(17.5, 0.06, -19.0)), Color(0.10, 0.05, 0.03), {"age": 0.5})
 		v.stolen = true
 		tr.tow.global_position = Vector3(18, 0.1, -48)
@@ -5301,23 +5300,60 @@ func wallrow() -> void:
 		tr.leave(v)
 		main.session.mission.dropped(v)
 		var t := 0.0
-		while t < 9.0 and not (v.has_meta("yard") and v.get_meta("yard").has("row")):
+		while t < 9.0 and is_instance_valid(v):
 			await secs(0.25)
 			t += 0.25
-		check("%s: paid and parked after %.1f s at %s" % [k, t, v.global_position.snappedf(0.1)], Save.cash > cash and t < 9.0)
-		if t >= 9.0:
-			tr.remove(v)
-		all.append(v)
-	await secs(1.5)
-	all = all.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.has_meta("yard"))
-	print("  %d stand there, %d in the save" % [all.size(), Save.yard.size()])
-	for v: Vehicle in all:
-		check("%s stayed put and upright" % v.kind, v.global_position.distance_to(v.get_meta("yard").at) < 0.25 and v.global_basis.y.y > 0.99 and v.hp > 99.0)
-		check("%s clear of the way in" % v.kind, absf(v.global_position.x - 20.0) > 5.0)
-	p.place(Vector3(18, 0.1, -31), 0.0)
-	face(Vector3(17, 1.0, -8))
+		check("%s: paid $%d and gone after %.1f s" % [k, Save.cash - cash, t], Save.cash > cash and t < 9.0 and Save.yard.is_empty())
+	var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, 0.3), Vector3(17.5, 0.06, -19.0)), Color(0.10, 0.05, 0.03), {})
+	v.stolen = true
+	var n: Npc = main.session.crowd.spawn_at(["denim", {}], "ped", Vector3(17.0, 0.1, -16.0))
+	n.go_limp(200.0)
 	await secs(1.0)
-	await snap("row")
+	p.haul._lay(n, {"node": v, "where": "back"}, 0)
+	await secs(1.0)
+	main.session.mission.dropped(v)
+	await secs(6.0)
+	check("somebody in the trunk: it stays", is_instance_valid(v) and is_instance_valid(n))
+
+
+## A car taken from the kerb isn't there again when the player comes back to that street, and other parked cars are.
+func comeback() -> void:
+	await _free_roam()
+	Game.quiet = true
+	var tr: Traffic = main.session.traffic
+	p.place(Vector3(-20, 0.3, 36), 0.0)
+	await secs(4.0)
+	var spots := []
+	for k: Vector2i in tr.parked:
+		for i: int in tr.parked[k]:
+			var v: Variant = tr.parked[k][i]
+			if is_instance_valid(v) and v.global_position.distance_to(p.global_position) < 90.0:
+				spots.append([k, i, v.kind, v.global_position, v])
+	var took: Array = spots.slice(0, 3)
+	var rest: Array = spots.slice(3, 9)
+	print("  %d parked near, taking %s" % [spots.size(), took.map(func(q: Array) -> String: return q[2])])
+	for q: Array in took:
+		q[4].stolen = true
+	await secs(1.5)
+	for q: Array in took:
+		tr.remove(q[4])
+	for go in 2:
+		p.place(Vector3(-20 + (700 if go == 0 else 230), 0.3, 36), 0.0)
+		await secs(4.0)
+		p.place(Vector3(-20, 0.3, 36), 0.0)
+		await secs(6.0)
+		var at := func(q: Array) -> Variant: return tr.parked.get(q[0], {}).get(q[1])
+		check("the three places are empty", took.all(func(q: Array) -> bool: return not is_instance_valid(at.call(q))))
+		check("the others are back", rest.filter(func(q: Array) -> bool: return is_instance_valid(at.call(q)) and at.call(q).kind == q[2]).size() >= rest.size() - 1)
+	for key: Array in tr.taken: # a quarter of an hour later
+		tr.taken[key].at -= 1000.0
+	p.place(Vector3(680, 0.3, 36), 0.0)
+	await secs(4.0)
+	p.place(Vector3(-20, 0.3, 36), 0.0)
+	await secs(6.0)
+	var now: Array = took.map(func(q: Array) -> String: return tr.parked[q[0]][q[1]].kind if is_instance_valid(tr.parked.get(q[0], {}).get(q[1])) else "-")
+	print("  later there: %s" % [now])
+	check("somebody else parks there later", now.any(func(k: String) -> bool: return k != "-"))
 
 
 ## Buses and garbage trucks on the hook: hooked up standing, driven off with, and snatched out of traffic.
@@ -5590,7 +5626,6 @@ func facts() -> void:
 	for k: String in ["sedan", "luxury"]:
 		var v: Vehicle = main.session.traffic.spawn(k, Transform3D(Basis.IDENTITY, Vector3(18, 0.1, -48)), Color.RED, {})
 		await secs(0.2)
-		print("  row ", g._row() if g.has_method("_row") else g.wall_spot(v))
 	for i in 6:
 		print("  bay ", i, " ", Garage.bay(i))
 	for q: String in str(Settings.user_args.get("cells", "0;0")).split("_"):

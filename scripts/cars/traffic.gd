@@ -79,16 +79,25 @@ func route(a: Vector3, b: Vector3) -> PackedVector3Array:
 	var out := g.get_point_path(g.get_closest_point(a - o), g.get_closest_point(b - o)); if o != Vector3.ZERO: for i in out.size(): out[i] += o
 	return out
 
+## Where the player took a car away, the place stays empty for a good while, and then somebody else parks there.
+const REST := 900.; var taken := {}
+func _took(k: Vector2i, i: int) -> void:
+	chosen.erase([k, i]); taken[[k, i]] = {"at": Time.get_ticks_msec() * .001, "n": taken.get([k, i], {"n": 0}).n + 1}
 ## Parked cars come and go with the blocks they stand in.
 const PARK_IN := 118.; const PARK_OUT := 165.
 func _park_cars(pp: Vector3, at_once := false) -> void:
 	var c := City.cell_of(pp)
 	for k: Vector2i in parked.keys():
 		if absi(k.x - c.x) > 2 or absi(k.y - c.y) > 3:
-			for v in parked[k].values(): if is_instance_valid(v) and not v.stolen and not v.is_player and v.driver == null: remove(v)
+			for i: int in parked[k]:
+				var v: Variant = parked[k][i]
+				if not is_instance_valid(v): continue
+				if v.stolen or v.is_player: _took(k, i)
+				elif v.driver == null: remove(v)
 			parked.erase(k); continue
 		for i: int in parked[k].keys():
 			var v: Variant = parked[k][i]
+			if is_instance_valid(v) and (v.stolen or v.is_player): _took(k, i)
 			if not is_instance_valid(v) or v.stolen or v.is_player or v.driver: parked[k][i] = null if is_instance_valid(v) else v; continue
 			if v.global_position.distance_to(pp) > PARK_OUT: remove(v); parked[k].erase(i)
 	park_queue = park_queue.filter(func(q): return parked.has(q[0]) and (q[2] as Transform3D).origin.distance_to(pp) < PARK_OUT)
@@ -106,10 +115,12 @@ func _in_way(o: Vehicle, t: Transform3D, len: float) -> bool:
 	return q.length() < maxf(5.4, along)
 func _park(k: Vector2i, i: int, t: Transform3D) -> void:
 	if not parked.has(k): return
-	var r := RandomNumberGenerator.new(); r.seed = hash(k) + i * 7919 + salt; if r.randf() < .10: return
+	var was: Dictionary = taken.get([k, i], {}); if not was.is_empty() and Time.get_ticks_msec() * .001 - was.at < REST: return
+	var other: int = 0 if was.is_empty() else was.n * 611953
+	var r := RandomNumberGenerator.new(); r.seed = hash(k) + i * 7919 + salt + other; if r.randf() < .10: return
 	if k == Vector2i.ZERO and t.origin.x > -43. and t.origin.x < -23. and t.origin.z > 30 and t.origin.z < City.CZ: return # room to pull the target car out
 	var spot := [k, i]; if not chosen.has(spot): chosen[spot] = _varied(PARKED, r, 5.6 if t.origin.y > .1 else 99.) # long trucks don't fit a lot's stalls
-	var kind: String = chosen[spot]; r.seed = hash(k) + i * 104729 + salt; var len: float = Mat.car_data[kind].length if Mat.car_data.has(kind) else 5.
+	var kind: String = chosen[spot]; r.seed = hash(k) + i * 104729 + salt + other; var len: float = Mat.car_data[kind].length if Mat.car_data.has(kind) else 5.
 	if cars.any(func(o): return is_instance_valid(o) and _in_way(o, t, len)): return
 	if reserved.any(func(q: Vector3) -> bool: return q.distance_to(t.origin) < 9.): return
 	var v := ordinary(kind, t.translated(Vector3(r.randf_range(-.3, .3) if t.origin.y < .1 else r.randf_range(-.16, .16), .05, r.randf_range(-.1, .1))), r); v.has_alarm = r.randf() < .55; parked[k][i] = v

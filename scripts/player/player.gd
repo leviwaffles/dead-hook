@@ -203,6 +203,8 @@ func _physics_process(dt: float) -> void:
 			else:
 				_look_for_car(dt)
 				plates.run(dt)
+				if prompt == "" and Sidekick.along():
+					Helper.me.run(self)
 			handles.say()
 		State.BREAK_IN:
 			_break_in(dt)

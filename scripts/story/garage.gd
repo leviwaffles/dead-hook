@@ -58,12 +58,10 @@ func _ready() -> void:
 		e.at = Vector3(17.0, 0.0, -17.0)
 		e.yaw = 0.0
 		Save.yard.append(e)
+	Save.yard = Save.yard.filter(func(e: Dictionary) -> bool: return not e.has("row")) # towed in and paid for, from before those were taken away
 	_settle_yard()
 	for e: Dictionary in Save.yard:
 		var v := _stand(e)
-		if e.has("row"):
-			v.set_meta("paid", true)
-			v.locked = true
 		v.set_meta("yard", e)
 
 
@@ -95,6 +93,29 @@ static func bay_of(at: Vector3, long := 0.0) -> int:
 
 static func in_yard(at: Vector3, slack := 0.0) -> bool:
 	return YARD.any(func(r: Rect2) -> bool: return r.grow(slack).has_point(Vector2(at.x, at.z)))
+
+
+## From inside the building or anywhere in the yard to the sidewalk, through the gap in the fence. Empty for a place outside.
+static func way_out(at: Vector3) -> Array:
+	var out := []
+	if Warehouse.inside(at) or inside(at):
+		if at.y > 3.0:
+			out.append(Warehouse.at(Warehouse.uv(at).x, 19.0))
+			out.append(Warehouse.at(Guests.WAY_ON[0][0].x, 19.0))
+			var down := Guests.WAY_IN.map(func(q: Vector2) -> Vector3: return Warehouse.at(q.x, q.y))
+			down.reverse()
+			out.append_array(down)
+		elif at.x > PASS.position.x:
+			out.append(Vector3(PASS.get_center().x + 1.5, 0, PASS.get_center().y))
+			out.append(Vector3(PASS.get_center().x - 1.5, 0, PASS.get_center().y))
+		out.append_array(Helper.DOOR)
+	elif not in_yard(at, 0.8):
+		return out
+	if at.x > 28.0 and out.is_empty():
+		out.append(Vector3(26.0, 0, -10.0))
+	out.append(Vector3(18.0 + randf_range(-2.5, 2.5), 0, -27.5))
+	out.append(Vector3(18.0 + randf_range(-2.5, 2.5), 0, -32.5))
+	return out
 
 
 static func inside(at: Vector3) -> bool:
@@ -146,7 +167,7 @@ func _settle_yard() -> void:
 	var done: Array = []
 	var clear := func(at: Vector3, yaw: float, half: Vector2, list: Array) -> bool:
 		return not list.any(func(o: Dictionary) -> bool: return touch(at, yaw, half, o.at, o.get("yaw", 0.0), half_of(o.kind)))
-	var order := Save.yard.filter(func(e: Dictionary) -> bool: return not e.has("row")) + Save.yard.filter(func(e: Dictionary) -> bool: return e.has("row"))
+	var order := Save.yard.duplicate()
 	for e: Dictionary in order:
 		var half := half_of(e.kind)
 		var yaw: float = e.get("yaw", 0.0)
@@ -215,76 +236,6 @@ func _near(at: Vector3, free: Callable) -> Vector3:
 			if in_yard(q, -2.4) and free.call(q):
 				return q
 	return Vector3.INF
-
-
-const EDGE := 0.35                        # how much room there is between two cars along the wall
-## Where a towed-in car can stand along the walls of the yard: [place, which way it faces]. Cars stand with their tails to the wall,
-## what is longer than a van stands beside it.
-func wall_spot(v: Vehicle) -> Array:
-	var long: float = v.d.length
-	var wide: float = v.d.half_width + (0.16 if v.d.dual else 0.0)
-	var tries: Array = []
-	var rows := func(x: float, turn: float, from: float, to: float) -> void:
-		var z := from
-		while z <= to:
-			tries.append([Vector3(x, 0, z), turn])
-			z += 0.3
-	if long < 6.3:
-		rows.call(29.3 - long * 0.5, PI * 0.5, -25.6, -15.3)
-		rows.call(4.7 + long * 0.5, -PI * 0.5, -28.4, -9.6)
-	rows.call(4.8 + wide, 0.0, -29.2 + long * 0.5, -8.4 - long * 0.5)
-	rows.call(29.2 - wide, 0.0, -26.4 + long * 0.5, -14.6 - long * 0.5)
-	var space := v.get_world_3d().direct_space_state
-	for go in 2:
-		for t: Array in tries:
-			var q := PhysicsShapeQueryParameters3D.new()
-			var b := BoxShape3D.new()
-			b.size = Vector3(wide * 2.0 + EDGE, 1.2, long + 0.2)
-			q.shape = b
-			q.transform = Transform3D(Basis(Vector3.UP, t[1]), t[0] + Vector3.UP * 0.95)
-			q.collision_mask = 1 | 2
-			q.exclude = [v.get_rid()]
-			if space.intersect_shape(q, 1).is_empty():
-				return t
-		if not _clear_out(): # full: the one that has stood there longest goes
-			break
-	return []
-
-
-func _clear_out() -> bool:
-	for e: Dictionary in Save.yard:
-		if not e.has("row"):
-			continue
-		for o: Variant in Game.world.traffic.cars.duplicate():
-			if is_instance_valid(o) and o.has_meta("yard") and o.get_meta("yard") == e:
-				Game.world.traffic.remove(o)
-		Save.yard.erase(e)
-		return false # there is room at the next try, when it is really gone
-	return false
-
-
-## Parks a car there for good. It is in the yard the next time too.
-func line_up(v: Vehicle, spot: Array) -> void:
-	v.visual.doors().slam()
-	v.linear_velocity = Vector3.ZERO
-	v.angular_velocity = Vector3.ZERO
-	v.global_transform = Transform3D(Basis(Vector3.UP, spot[1]), (spot[0] as Vector3) + Vector3.UP * 0.06)
-	v.last_v = Vector3.ZERO
-	v.hit_cd = 1.0
-	v.idle_frames = 0
-	v.hold()
-	v.reset_physics_interpolation()
-	var e: Dictionary = v.get_meta("yard") if v.has_meta("yard") else {}
-	_write(e, v)
-	e.row = true
-	if e not in Save.yard:
-		Save.yard.append(e)
-	v.set_meta("yard", e)
-	v.set_meta("paid", true)
-	v.keep = true
-	v.locked = true
-	Game.world.traffic.left.erase(v)
-	Save.keep()
 
 
 static var lent := false                  # the snatch hook, for one night
@@ -492,9 +443,8 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 	Save.yard.append(e)
 	v.set_meta("yard", e)
 	v.keep = true
-	var mine := Save.yard.filter(func(q: Dictionary) -> bool: return not q.has("row"))
-	if mine.size() > YARD_ROOM: # full: the one that has stood there longest goes to the crusher
-		var old: Dictionary = mine[0]
+	if Save.yard.size() > YARD_ROOM: # full: the one that has stood there longest goes to the crusher
+		var old: Dictionary = Save.yard[0]
 		Save.yard.erase(old)
 		for o: Variant in Game.world.traffic.cars.duplicate():
 			if is_instance_valid(o) and o.has_meta("yard") and o.get_meta("yard") == old:
