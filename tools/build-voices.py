@@ -52,13 +52,28 @@ ev = text('scripts/story/events.gd'); talk = ev[ev.index('const TALK'):ev.index(
 for t in re.findall(STR, talk) + re.findall(r'speak\([^,]+, ' + STR, ev):
     if len(t) > 7: lines |= {('m', t), ('f', t)}
 lines.add(('m', "I'm not going back!"))
+folks = text('scripts/hideout/folks.gd'); both = lambda t: {('m', t), ('f', t)}                                       # whoever ends up in the warehouse
+for t in re.findall(STR, folks[folks.index('const KINDS'):folks.index('const ALL')]):
+    if t[-1:] in ('.', '!', '?') and len(t) > 2: lines |= both(t)
+for t in ('Hold still!', 'Drop it! Hands!'): lines |= both(t)
+for key, body in re.findall(r'\t"(\w+)": \[(.*?)\],\n', folks[folks.index('const ALL'):]):
+    for t in re.findall(STR, body): lines |= {('NICK', t)} if key in ('talk', 'bluff', 'threaten', 'smash', 'food') else both(t)
+for f, name_ in [('scripts/world/rooms.gd', 'const SAY'), ('scripts/hideout/regulars.gd', 'const TALK')]:
+    c = text(f); c = c[c.index(name_):c.index('\n}', c.index(name_))]
+    for t in re.findall(STR, c): lines |= both(t) if len(t) > 3 and ' ' in t or t.endswith(('.', '!', '?')) else set()
+for f in glob.glob('scripts/hideout/*.gd') + ['scripts/world/rooms.gd', 'scripts/player/grab.gd', 'scripts/crimes/shakedown.gd']:
+    c = text(f)
+    for who, t in re.findall(r'Game\.say\("([A-Z\' ]+)", ' + STR, c): lines.add((who, t))
+    for who, l in re.findall(r'Game\.say\("([A-Z\' ]+)", \[(.*?)\]', c): lines |= {(who, t) for t in re.findall(STR, l)}
+    for t in re.findall(r'shout\([^,]+, ' + STR + r', [\d.]+\)', c): lines |= both(t)
+    for l in re.findall(r'shout\([^,]+, \[(.*?)\]\.pick_random\(\), [\d.]+\)', c): lines |= {x for t in re.findall(STR, l) for x in both(t)}
 dj = text('assets/audio/radio/announcer.txt')
 for l in dj.splitlines():
     if l and l[0] in '012': lines.add(('DJ' + l[0], l[2:].strip()))
 lines = {(w, t.replace('\\"', '"')) for w, t in lines if '%' not in t}
 name = lambda w, t: hashlib.md5(f'{w}|{t}'.encode()).hexdigest()[:12]
 want = {name(w, t): (w, t) for w, t in lines}
-for f in glob.glob(f'{OUT}/*.ogg'):
+for f in glob.glob(f'{OUT}/*.ogg') if '--list' not in sys.argv else []:
     if os.path.basename(f)[:-4] not in want: os.remove(f); os.path.exists(f + '.import') and os.remove(f + '.import')
 todo = [(n, w, t) for n, (w, t) in sorted(want.items()) if not os.path.exists(f'{OUT}/{n}.ogg')]
 print(len(want), 'lines,', len(todo), 'to speak', flush=True)

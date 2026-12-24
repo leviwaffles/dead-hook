@@ -44,7 +44,7 @@ static func make(g: Dictionary, lie: bool) -> Dictionary:
 			t.kind = FINE.pick_random()
 			t.text = SAID.car.pick_random() % [str(CarSpecs.ALL[t.kind].name), Crime.where(t.at)]
 		"stash":
-			t.worth = roundi(randf_range(180, 460) / 10.0) * 10
+			t.worth = roundi(randf_range(400, 900) / 10.0) * 10
 			t.text = SAID.stash.pick_random() % Crime.where(t.at)
 		"crime":
 			t.kind = ["rip", "rip", "hijack", "getaway", "smuggle", "insurance", "armored"].pick_random()
@@ -167,7 +167,7 @@ static func phone_page() -> void:
 
 ## What somebody pays to have them back.
 static func price(g: Dictionary) -> int:
-	var base := {"banker": 420, "landlord": 380, "dentist": 340, "costa": 460, "bookie": 300, "undercover": 260, "talker": 40, "gambler": 60, "priest": 160}.get(g.kind, 150) as int
+	var base := {"banker": 1260, "landlord": 1140, "dentist": 1020, "costa": 1380, "bookie": 900, "undercover": 780, "talker": 120, "gambler": 180, "priest": 480}.get(g.kind, 450) as int
 	return roundi(base * (1.7 if g.get("payer", false) else 1.0) * (1.25 if float(g.mood) > 0.6 else 0.8 if float(g.mood) < 0.25 else 1.0) / 10.0) * 10
 
 

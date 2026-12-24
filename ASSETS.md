@@ -140,3 +140,9 @@ Spoken lines in `assets/voice`, the announcers included, are computer speech: [C
 
 - Volunteers of the Unmute Voice Donation Project (CC0): Greggy, Hannah, Jeffrey, Jeremy_Q, Jimmy, Nick.
 - Speakers p297, p306, p311, p334, p345, p360 and p361 of the [VCTK corpus](https://datashare.ed.ac.uk/handle/10283/3443) by Christophe Veaux, Junichi Yamagishi and Kirsten MacDonald, University of Edinburgh ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)). Changed: new sentences, pitch and loudness.
+
+## Version 3.0.0
+
+- Gunshots, pumping, loading, the empty click and the bat hit are made from noise and sine sweeps by `tools/build-shots.py`. Nothing in them is recorded.
+- The warehouse, its furniture, the five interiors, the weapons and the newspaper are built in code from the textures and models listed above. All shop, paper and product names are made up.
+- The new lines are spoken with the same model and the same donated voices as before (`tools/build-voices.py`).
