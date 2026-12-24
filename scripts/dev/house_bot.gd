@@ -1915,7 +1915,25 @@ func h_lever() -> void:
 	var d: RollDoor = Game.world.city.garage_door
 	p.place(Garage.LEVER, 0.0)
 	await secs(2.5)
-	check("open for somebody beside it: %.1f '%s'" % [d.amount, p.prompt], d.amount == 1.0 and p.prompt.begins_with("Lock"))
+	check("open for somebody beside it: %.1f '%s'" % [d.amount, p.prompt], d.amount == 1.0 and p.prompt.begins_with("Keep"))
+	await tap("interact")
+	await secs(0.3)
+	check("kept open: '%s'" % p.prompt, Garage.propped() and p.prompt.begins_with("Lock"))
+	await snap("lever")
+	p.place(Vector3(Garage.DOOR.x, 0.1, -24.0), 0.0)
+	await secs(3.0)
+	check("open with nobody near", d.amount == 1.0)
+	await snap("open_yard")
+	p.place(Vector3(-120, 0.2, 36), 0.0)
+	await secs(3.0)
+	Save.house = str_to_var(var_to_str(Save.house))
+	check("open from far away, and remembered", d.amount == 1.0 and Garage.propped())
+	p.place(Vector3(Garage.DOOR.x - 6.0, 0.1, -40.0), PI)
+	face(Vector3(Garage.DOOR.x, 1.5, -3.8))
+	await secs(1.0)
+	await snap("open_street")
+	p.place(Garage.LEVER, 0.0)
+	await secs(1.0)
 	await tap("interact")
 	await secs(2.5)
 	check("shut and locked: %.1f '%s'" % [d.amount, p.prompt], d.amount == 0.0 and p.prompt.begins_with("Unlock"))
@@ -3432,3 +3450,51 @@ func h_ajar() -> void:
 	print("     big door %.2f, side door open=%s, other open: %s" % [Game.world.city.garage_door.amount, Game.world.city.side_door.open, open])
 	check("big door shut", Game.world.city.garage_door.amount == 0.0)
 	check("no door stands open", open.is_empty())
+
+
+## All four officers down: at the door, inside, or one after the other with the last one still fighting when the rooms would be opened.
+func h_beaten() -> void:
+	var how := str(Settings.user_args.get("how", "door"))
+	await roam_with({"own": true, "trouble": 0.96}, 9000)
+	main.session.police.set_physics_process(false)
+	for i in 3:
+		var n := await bundle(up(12.0, 18.9))
+		H.guests.put(n, i)
+	p.place(low(14.5, 5.0), 0.0)
+	await secs(0.5)
+	H.guests.start_raid()
+	await secs(3.0)
+	var four: Array = H.guests.squad.duplicate()
+	check("four at the door", four.size() == 4)
+	if how != "door":
+		while H.guests.raid < 18.0:
+			await secs(0.2)
+			p.hp = 100.0
+			p.arrest = 0.0
+	for i in 3:
+		four[i].go_limp(200.0)
+	await secs(0.5)
+	check("three down: the raid goes on", H.guests.raid > 0.0)
+	if how == "late":
+		four[3].led = false
+		four[3].state = Npc.S.PURSUE
+		while H.guests.raid > 0.0 and H.guests.raid < 40.0:
+			Game.set_wanted(2)
+			await secs(0.2)
+			p.hp = 100.0
+			p.arrest = 0.0
+			p.place(four[3].global_position + Vector3(0, 0.1, 3.0), 0.0)
+		check("nobody freed while the last one fights: %.0f s" % H.guests.raid, Guests.list().size() == 3 and H.guests.raid >= 40.0)
+	if how == "three": # one is enough
+		p.place(low(-4.0, 8.0), 0.0)
+		Game.set_wanted(0)
+		print("     the last one: state %d, wanted %d" % [four[3].state, Game.wanted])
+		await secs(26.0)
+		check("one left standing frees them", Guests.list().is_empty())
+		return
+	four[3].go_limp(200.0)
+	await secs(1.0)
+	check("over, and all three still here", H.guests.raid == 0.0 and Guests.list().size() == 3)
+	await secs(40.0)
+	check("it stays that way, trouble %.2f, door shut" % float(Hideout.data().trouble), H.guests.raid == 0.0 and Guests.list().size() == 3 and float(Hideout.data().trouble) < 0.7 and not Game.world.city.side_door.held)
+	check("nobody was counted as freed", int(Game.stats.get("raids", 0)) == 0)

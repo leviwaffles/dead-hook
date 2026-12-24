@@ -23,7 +23,7 @@ const FIX := {                             # what can be paid for, one level aft
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
-const FRESH := {"own": false, "barred": false, "wagon": [], "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
+const FRESH := {"own": false, "barred": false, "propped": false, "wagon": [], "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
 	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0, "bag": 0}
 const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
 const BENCH := Vector2(-1.1, 8.3)
@@ -108,7 +108,9 @@ func _ready() -> void:
 	w.gate.set_open(owned())
 	_move_goods()
 	_wagon()
-	Game.world.city.garage_door.pull(Garage.barred())
+	Game.world.city.garage_door.pull(Garage.lever())
+	if Garage.propped():
+		Game.world.city.garage_door.set_open(true)
 	for n: String in w.doors:
 		var d: WalkDoor = w.doors[n]
 		d.shut()
@@ -374,7 +376,7 @@ func run(p: Player, dt: float) -> bool:
 	return true
 
 
-## The lever by the garage door: down, and the door stays shut whoever comes.
+## The lever by the garage door: in the middle it opens by itself, up it stays open, down it stays shut whoever comes.
 func _lever(p: Player) -> bool:
 	if not m.roaming() or p.haul.who or p.haul.thing or not Garage.inside(p.global_position):
 		return false
@@ -382,15 +384,16 @@ func _lever(p: Player) -> bool:
 	to.y = 0.0
 	if to.length() > 1.5 or to.normalized().dot(p.forward()) < 0.45:
 		return false
-	var on := not Garage.barred()
-	p.prompt = "Lock the garage door" if on else "Unlock the garage door"
+	var to_ := {0: 1, 1: -1, -1: 0}[Garage.lever()] as int
+	p.prompt = {1: "Keep the garage door open", -1: "Lock the garage door", 0: "Unlock the garage door"}[to_]
 	p.prompt_action = "interact"
 	if Input.is_action_just_pressed("interact"):
-		data().barred = on
+		data().barred = to_ < 0
+		data().propped = to_ > 0
 		Save.keep()
-		Game.world.city.garage_door.pull(on)
+		Game.world.city.garage_door.pull(to_)
 		Sfx.at("clank", Garage.LEVER + Vector3.UP * 1.2, -8.0, 0.8, 5.0)
-		Game.notice.emit("The garage door is locked" if on else "The garage door opens again")
+		Game.notice.emit({1: "The garage door stays open", -1: "The garage door is locked", 0: "The garage door opens and shuts by itself"}[to_])
 	return true
 
 

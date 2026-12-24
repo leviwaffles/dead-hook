@@ -18,6 +18,7 @@ var patrol_cd := 20.0
 var warned := false
 var raid := 0.0                           # seconds since the police turned up, 0 when they haven't
 var squad: Array = []
+var upstairs := false                      # the police have opened the rooms in this raid
 var ups: Array = [true, true]             # which floors are drawn
 var lain: Array = []                       # left lying in the garage last time, and not there yet
 var look_cd := 0.5
@@ -835,6 +836,7 @@ func _ram() -> void:
 ## They come in at the bottom. There is as much time as the locks give.
 func start_raid() -> void:
 	raid = 0.001
+	upstairs = false
 	squad.clear()
 	if not (Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos())):
 		Game.notice.emit("The police went through the garage. The rooms are empty" if Game.player_pos().distance_to(Warehouse.at(14, 13)) > 90.0 else "The police are going into the garage")
@@ -873,24 +875,45 @@ func _raid(dt: float) -> void:
 	for n: Variant in squad:
 		if is_instance_valid(n) and n.led and n.state == Npc.S.WAIT:
 			_storm(n, dt)
-	if raid > in_ + 14.0 and before <= in_ + 14.0:
+	if not upstairs and not squad.is_empty() and not squad.any(_stands): # all four of them on the floor: nobody is left to open the rooms
+		Hideout.data().trouble = minf(float(Hideout.data().trouble), 0.5)
+		Game.notice.emit("That was all of them. Everybody stays where they are" if not list().is_empty() else "That was all of them")
+		_leave()
+		Save.keep()
+		return
+	if not upstairs and raid > in_ + 14.0 and (raid > in_ + 60.0 or not _all_busy()):
+		upstairs = true
 		_free_all()
-	if raid > in_ + 40.0 or (raid > in_ + 15.0 and squad.is_empty()):
-		raid = 0.0
-		for n: Variant in squad:
-			if is_instance_valid(n):
-				n.keep = false
-				n.led = false
-				if n.state == Npc.S.WAIT:
-					Game.world.crowd.npcs.erase(n)
-					n.queue_free()
-		squad.clear()
-		for v: Variant in cars_out: # off again, once nobody looks
-			if is_instance_valid(v):
-				v.keep = false
-				v.police_lights = false
-		cars_out.clear()
-		Game.world.city.side_door.shut()
+	if upstairs and (raid > in_ + 40.0 or squad.is_empty()):
+		_leave()
+
+
+func _stands(n: Variant) -> bool:
+	return is_instance_valid(n) and n.state != Npc.S.DOWN and not n.tied and not n.guest
+
+
+## Those still standing have their hands full with the player, so nobody gets to the rooms.
+func _all_busy() -> bool:
+	return h.near and not squad.is_empty() and squad.all(func(n: Variant) -> bool: return not _stands(n) or (n.state in [Npc.S.PURSUE, Npc.S.FIGHT] and Game.wanted > 0 and n.dist_to_player() < 25.0))
+
+
+## The raid is over, however it went.
+func _leave() -> void:
+	raid = 0.0
+	for n: Variant in squad:
+		if is_instance_valid(n):
+			n.keep = false
+			n.led = false
+			if n.state == Npc.S.WAIT and _stands(n):
+				Game.world.crowd.npcs.erase(n)
+				n.queue_free()
+	squad.clear()
+	for v: Variant in cars_out: # off again, once nobody looks
+		if is_instance_valid(v):
+			v.keep = false
+			v.police_lights = false
+	cars_out.clear()
+	Game.world.city.side_door.shut()
 
 
 ## Up the stairs, one after the other; whoever sees the player goes for them.

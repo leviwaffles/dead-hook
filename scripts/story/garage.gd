@@ -398,6 +398,16 @@ static func barred() -> bool:
 	return Game.world.mission != null and Game.world.mission.roaming() and bool(Hideout.data().get("barred", false))
 
 
+## Kept open with the same lever.
+static func propped() -> bool:
+	return Game.world.mission != null and Game.world.mission.roaming() and bool(Hideout.data().get("propped", false))
+
+
+## Where the lever stands: 1 up and open, 0 by itself, -1 down and locked.
+static func lever() -> int:
+	return -1 if barred() else (1 if propped() else 0)
+
+
 var told_barred := false
 
 
@@ -416,6 +426,8 @@ func _mind_door() -> void:
 		elif not want:
 			told_barred = false
 		want = false
+	elif propped():
+		want = true
 	if d.open and not want:
 		for v: Variant in Game.world.traffic.cars:
 			if is_instance_valid(v) and absf(v.global_position.x - DOOR.x) < 9.0 and absf(v.global_position.z - DOOR.z) < 9.0 and touch(DOOR, 0.0, Vector2(2.12, 0.75), v.global_position, v.global_rotation.y, half_of(v.kind)): # only what really stands under it
