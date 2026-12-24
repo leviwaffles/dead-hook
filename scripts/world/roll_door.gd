@@ -14,7 +14,7 @@ var solid: StaticBody3D
 var span := 4.0
 var snd: AudioStreamPlayer3D
 var lever: Node3D                          # beside it, on the inside
-var lamp: Array[MeshInstance3D] = []       # red when it is locked, green when not
+var lamp: Array[MeshInstance3D] = []       # red when it is locked, green when it works by itself, amber when it stays open
 
 
 func setup(wide: float, tall: float) -> void:
@@ -86,7 +86,7 @@ func add_lever(at: Vector3) -> void:
 	h.tube(st, PackedVector3Array([Vector3.ZERO, Vector3(0, 0, 0.34)]), 0.014, 8)
 	h.tube(Props.red(), PackedVector3Array([Vector3(0, 0, 0.30), Vector3(0, 0, 0.44)]), 0.024, 10, Color.WHITE, -1.0, true)
 	h.commit(lever, "handle", false, 40.0)
-	for c: Color in [Color(1.0, 0.10, 0.05), Color(0.15, 1.0, 0.30)]:
+	for c: Color in [Color(1.0, 0.10, 0.05), Color(0.15, 1.0, 0.30), Color(1.0, 0.55, 0.08)]:
 		var l := MeshInstance3D.new()
 		var m := SphereMesh.new()
 		m.radius = 0.028
@@ -96,13 +96,15 @@ func add_lever(at: Vector3) -> void:
 		l.position = at + Vector3(0, 0.25, 0.045)
 		add_child(l)
 		lamp.append(l)
-	pull(false)
+	pull(0)
 
 
-func pull(on: bool) -> void:
-	lever.rotation.x = 0.85 if on else -0.85
-	lamp[0].visible = on
-	lamp[1].visible = not on
+## 1 stays open, 0 by itself, -1 locked.
+func pull(to: int) -> void:
+	lever.rotation.x = -0.85 * to
+	lamp[0].visible = to < 0
+	lamp[1].visible = to == 0
+	lamp[2].visible = to > 0
 
 
 func swing(on: bool) -> void:
