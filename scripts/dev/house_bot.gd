@@ -195,6 +195,10 @@ func h_load() -> void:
 		for where: String in ["back", "bed", "seat"]:
 			if not v.d.has({"back": "hold", "bed": "bed", "seat": "bench"}[where]) or (where == "back" and v.d.has("bed")) or h._free_place({"node": v, "where": where}) < 0:
 				continue
+			if where == "seat" and not v.visual.data.parts.any(func(q: Dictionary) -> bool: return q.name == "door_l"): # two doors: the front seat fills up first
+				while h._free_place({"node": v, "where": "front"}) >= 0:
+					h._lay(await bundle(v.to_global(Vector3(3.0, 0.2, 0.0))), {"node": v, "where": "front"}, h._free_place({"node": v, "where": "front"}))
+					await secs(0.8)
 			var n := await bundle(v.to_global(Vector3(0.4, 0.2, float(v.d.length) * 0.5 + 3.0)))
 			await secs(0.4)
 			h.pick(n)
@@ -206,6 +210,8 @@ func h_load() -> void:
 				p.place(v.to_global(q), 0.0)
 				face(v.to_global(Vector3(0, 0, q.z if where == "seat" else 0.0)), -0.3)
 				await secs(0.12)
+				if Settings.user_args.has("trace") and where == "seat" and tries % 2 == 0:
+					print("       z %.2f: '%s' local %s who %s" % [q.z, p.prompt, v.to_local(p.global_position), h.who != null])
 				if not ("seat" in p.prompt if where == "seat" else p.prompt.begins_with("Put in the") or p.prompt.begins_with("Lay")) or (where == "seat" and "front" in p.prompt and tries < 14):
 					continue
 				await tap("interact")
@@ -377,6 +383,16 @@ func h_keep() -> void:
 	var v := tr.spawn("sedan", Transform3D(Basis.IDENTITY, Warehouse.bay(1) + Vector3.UP * 0.1), Color(0.3, 0.05, 0.05), {})
 	v.locked = false
 	await secs(1.0)
+	for i in 3:
+		var j := Junk.make(["crate", "tire", "box"][i] if Junk.KINDS.has(["crate", "tire", "box"][i]) else Junk.KINDS.keys()[i], low(22.0 + i, 12.0) + Vector3.UP * 0.4)
+		if j.get_parent() == null:
+			main.session.add_child(j)
+	p.place(low(20.0, 9.0), 0.0)
+	await secs(4.0)
+	p.place(up(12.0, 18.9), PI)
+	await secs(1.0)
+	var goods: int = Hideout.data().goods.size()
+	var cars_in := _cars_in()
 	Save.keep()
 	var a := var_to_str(Save.house)
 	Save.read = false
@@ -394,6 +410,11 @@ func h_keep() -> void:
 	p.place(up(12.0, 18.9), PI)
 	await secs(1.5)
 	roll_call("opened again", 13)
+	p.place(low(20.0, 9.0), 0.0)
+	await secs(3.0)
+	check("downstairs: %d of %d cars, %d of %d things" % [_cars_in(), cars_in, Hideout.data().goods.size(), goods], _cars_in() == cars_in and cars_in > 0 and Hideout.data().goods.size() == goods and goods == 3)
+	p.place(up(12.0, 18.9), PI)
+	await secs(1.0)
 	check("weapons, shots and money", "revolver" in Hideout.data().arms and int(Hideout.data().shots.revolver) == 9 and int(Hideout.data().safe) == 4100)
 	check("what they told", "cash" in Guests.list()[2].told and Hideout.data().tips.size() == 1)
 	await secs(20.0)
@@ -884,12 +905,15 @@ func h_people() -> void:
 		var c := Regulars.card(j)
 		if not c.drive:
 			continue
-		var h: float = float(c.night[1][0]) + 0.005
-		Hideout.data().hour = h
-		var at: Vector3 = Regulars.where(c, h).at
-		p.place(at + Vector3(0, 0.1, 5.0) + Vector3(-48, 0, 0), 0.0)
-		for wait_ in 20:
-			await secs(0.5)
+		var at := Vector3.ZERO
+		for q in range(1, c.night.size()): # one of the ways he has tonight; another car may stand where he would set off
+			Hideout.data().hour = float(c.night[q][0]) + 0.012
+			at = Regulars.where(c, Hideout.data().hour).at
+			p.place(at + Vector3(-45 if at.x > 0.0 else 45, 0.1, 5.0), 0.0)
+			for wait_ in 8:
+				await secs(0.5)
+				if me.cars.has(j):
+					break
 			if me.cars.has(j):
 				break
 		var v: Variant = me.cars.get(j)
@@ -987,7 +1011,7 @@ func _count_house() -> int:
 
 const LOOKS := [ # name, where the camera stands (u, v, y above the street) and what it looks at
 	["outside", [9.0, -17.0, 1.7], [15.0, 0.0, 4.2]], ["gate", [16.7, -3.6, 1.7], [15.0, 12.0, 1.6]], ["ground", [27.0, 3.2, 1.9], [6.0, 16.0, 1.2]], ["ground2", [4.0, 21.0, 1.9], [22.0, 5.0, 1.4]], ["spare", [6.0, 4.6, 1.7], [5.6, 0.6, 0.9]], ["stairs", [2.4, 1.6, 1.7], [1.0, 9.0, 2.6]],
-	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["corridor", [1.0, 18.9, 6.2], [20.0, 18.9, 5.8]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]],
+	["office", [7.5, 9.5, 6.2], [3.2, 5.6, 5.4]], ["office2", [2.6, 5.4, 6.2], [7.0, 9.0, 5.4]], ["corridor", [1.0, 18.9, 6.2], [20.0, 18.9, 5.8]], ["cell", [13.4, 17.0, 6.2], [11.4, 13.6, 5.3]], ["shake", [0.9, 21.0, 6.3], [4.6, 24.2, 5.4]], ["armory", [15.2, 9.4, 6.2], [18.8, 5.4, 5.6]], ["rack", [17.4, 7.5, 6.0], [20.1, 7.5, 5.8]],
 	["bedroom", [21.0, 5.8, 6.2], [26.6, 1.4, 5.3]], ["kitchen", [17.6, 4.4, 6.2], [14.6, 1.2, 5.4]], ["lounge", [12.8, 4.6, 6.2], [9.0, 1.0, 5.3]], ["wall", [4.4, 4.2, 6.2], [0.6, 1.6, 5.8]], ["lift", [21.4, 9.0, 6.2], [26.4, 12.0, 5.2]], ["roof", [24.0, 3.0, 9.9], [6.0, 16.0, 8.4]],
 ]
 
@@ -1071,7 +1095,8 @@ func h_weapons() -> void:
 	main.session.mission.set_physics_process(false)
 	main.weather.enabled_lightning = false
 	p.place(Vector3(-20.0, 0.15, 32.0), PI * 0.5)
-	for id: String in all:
+	await secs(5.0)
+	for id: String in str(Settings.user_args.get("ids", ",".join(all))).split(","):
 		p.draw(id)
 		if Arms.gun(id):
 			p.arms.reload()
@@ -1274,3 +1299,50 @@ func h_check() -> void:
 			most = maxi(most, Game.wanted)
 		release()
 		check("%s, tied in the %s%s%s: %s after %.0f s" % [kind, q[1], ", tarp" if q[2] else "", ", he looks in the back" if c.opts.has("strict") else "", "%d badges" % most if most else "waved through" if c.cleared else "nothing, state " + c.state, t], most > 0 if q[3] > 0 else c.cleared and most == 0)
+
+
+## Which doors and seats a car has: --kinds=
+func h_doors() -> void:
+	await roam_with({"own": true})
+	for kind: String in str(Settings.user_args.get("kinds", "wedge")).split(","):
+		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 36.5)), Color.RED, {})
+		await secs(0.2)
+		print("     %s parts %s bench %s passenger %s driver %s hw %s free seat %s front %s" % [kind, v.visual.data.parts.map(func(q: Dictionary) -> String: return q.name), v.d.get("bench"), v.d.get("passenger"), v.d.get("driver"), v.d.half_width, p.haul._free_place({"node": v, "where": "seat"}), p.haul._free_place({"node": v, "where": "front"})])
+		main.session.traffic.remove(v)
+
+
+## A copy of a real save from 2.0.0 (--savefile=yreal): everything in it has to be there after it has been opened and written again.
+func h_real() -> void:
+	hardy = false
+	Save.fetch()
+	var a := [Save.reached, Save.cash, Save.truck.duplicate(), Save.garage.size(), Save.yard.size(), Save.garage.map(func(e: Dictionary) -> String: return e.kind)]
+	print("     night %d, $%d, truck %s, garage %s, yard %d, the warehouse is %s" % [a[0], a[1], a[2], a[5], a[4], "bought" if Hideout.data().own else "for sale"])
+	await _free_roam()
+	await secs(3.0)
+	Save.keep()
+	Save.read = false
+	Save.fetch()
+	var b := [Save.reached, Save.cash, Save.truck.duplicate(), Save.garage.size(), Save.yard.size(), Save.garage.map(func(e: Dictionary) -> String: return e.kind)]
+	check("the same after 3.0.0 has written it: %s" % [b], str(a) == str(b))
+	check("the garage has its cars standing in it", main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and Garage.inside(v.global_position)).size() >= a[3])
+	check("the warehouse is there and for sale", not Hideout.data().own and main.session.mission.house != null)
+
+
+func _cars_in() -> int:
+	return main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and Warehouse.inside(v.global_position)).size()
+
+
+func h_hand() -> void:
+	await roam_with({"own": true, "arms": ["crowbar", "chain", "iron"], "carry": ["chain", "iron"]})
+	main.session.mission.set_physics_process(false)
+	p.place(Vector3(-20.0, 0.15, 32.0), PI * 0.5)
+	for id: String in ["iron", "chain"]:
+		p.draw(id)
+		p.cam.set_foot_shot(1)
+		await secs(1.0)
+		var eye := p.cam.eye
+		var tool := p.body.find_child("tool", true, false) as Node3D
+		print("     %s: tool in view %s, busy %.2f w %.2f combat %.2f" % [id, eye.affine_inverse() * tool.global_position if tool else null, p.arms.busy, p.moves.w, p.combat])
+		if id == "chain" and tool:
+			var l := tool.get_child(0)
+			print("     links %s visible %s first %s last %s" % [l, l.mm.is_visible_in_tree(), eye.affine_inverse() * l.at[0], eye.affine_inverse() * l.at[16]])
