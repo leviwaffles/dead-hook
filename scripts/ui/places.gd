@@ -2,7 +2,8 @@ class_name Places extends Control
 ## The list at the right of the map: where one can go, what for and how far. Pick one and the arrows in the streets lead there.
 const WIDE := 480.0
 const HIGH := 40.0
-const TOP := 128.0
+const TOP := 156.0
+const BAR := 40.0            # its title, which folds it away
 const FOR := {
 	"diner": "food, gets your health back", "clothes": "a new look", "pawn": "weapons, and buys your loot",
 	"bar": "work, whiskey, fights", "guns": "guns and shots",
@@ -77,19 +78,36 @@ func _nearest(spots: Array, me: Vector3, say: Callable) -> void:
 			rows.append({"name": words[0], "what": words[1], "tint": words[2], "gap": best[k][0], "at": Vector3(best[k][1].x, 1.6, best[k][1].z)})
 
 
+## The title, all that is left when it is folded.
+func _bar() -> Rect2:
+	var wide := WIDE if Settings.map_list else 190.0
+	return Rect2(size.x - wide, TOP - 14.0 - BAR, wide, BAR)
+
+
+## Out of the way of the map, or back. It stays as it is left, the next evening too.
+func fold() -> void:
+	Settings.map_list = not Settings.map_list
+	Settings.save()
+	over = -1
+	Sfx.ui("ui", -12.0, 1.2)
+	queue_redraw()
+
+
 ## The space each row takes; the list gets tighter when there is a lot in it.
 func _high() -> float:
 	return minf(HIGH, (size.y - TOP - 150.0) / maxf(1.0, rows.size()))
 
 
 func _row_at(at: Vector2) -> int:
-	if at.x < size.x - WIDE or at.y < TOP:
+	if not Settings.map_list or at.x < size.x - WIDE or at.y < TOP:
 		return -1
 	var i := int((at.y - TOP) / _high())
 	return i if i < rows.size() and not rows[i].has("head") else -1
 
 
 func _panel() -> Rect2:
+	if not Settings.map_list:
+		return Rect2()
 	return Rect2(size.x - WIDE, TOP - 14.0, WIDE, _high() * rows.size() + 24.0)
 
 
@@ -103,6 +121,11 @@ func takes(e: InputEvent) -> bool:
 		return over >= 0
 	if e is InputEventMouseButton:
 		var at := map._local((e as InputEventMouseButton).position)
+		if e.button_index == MOUSE_BUTTON_LEFT and _bar().has_point(at) and (e.pressed or map.moved < 6.0):
+			map.moved = 0.0
+			if not e.pressed:
+				fold()
+			return true
 		if e.button_index == MOUSE_BUTTON_LEFT and _panel().has_point(at) and (e.pressed or map.moved < 6.0):
 			map.moved = 0.0
 			if not e.pressed:
@@ -111,6 +134,9 @@ func takes(e: InputEvent) -> bool:
 					choose(i)
 			return true
 		return false
+	if (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_H) or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_Y):
+		fold()
+		return true
 	if (e is InputEventKey and e.pressed and e.keycode == KEY_TAB) or (e is InputEventJoypadButton and e.pressed and e.button_index in [JOY_BUTTON_LEFT_SHOULDER, JOY_BUTTON_RIGHT_SHOULDER]):
 		var way := -1 if (e is InputEventKey and e.shift_pressed) or (e is InputEventJoypadButton and e.button_index == JOY_BUTTON_LEFT_SHOULDER) else 1
 		var i := chosen()
@@ -139,8 +165,9 @@ func choose(i: int, stay := false) -> void:
 	else:
 		m.waypoint = rows[i].at
 		var at := map.to_screen(Vector2(m.waypoint.x, m.waypoint.z))
-		if not Rect2(60, 130, size.x - WIDE - 120, size.y - 270).has_point(at): # bring it into view
-			map.centre = Vector2(m.waypoint.x, m.waypoint.z) + Vector2(WIDE * 0.5, 0) / map.zoom
+		var wide := WIDE if Settings.map_list else 0.0
+		if not Rect2(60, 130, size.x - wide - 120, size.y - 270).has_point(at): # bring it into view
+			map.centre = Vector2(m.waypoint.x, m.waypoint.z) + Vector2(wide * 0.5, 0) / map.zoom
 	Sfx.ui("ui", -12.0, 1.4)
 	queue_redraw()
 
@@ -154,6 +181,13 @@ func _draw() -> void:
 	var f := Style.font("BarlowCond")
 	var b := Style.font("BarlowCondBold")
 	var h := _high()
+	var bar := _bar()
+	var key := "Y" if Game.using_pad else "H"
+	draw_rect(bar, Color(CityMap.INK, 0.95 if bar.has_point(map.cursor) else 0.90))
+	draw_string(b, Vector2(bar.position.x + 24.0, bar.position.y + 27.0), "Places", HORIZONTAL_ALIGNMENT_LEFT, -1, 23, Style.PALE)
+	draw_string(f, Vector2(size.x - 174.0, bar.position.y + 27.0), "%s: %s" % [key, "hide" if Settings.map_list else "show"], HORIZONTAL_ALIGNMENT_RIGHT, 150, 21, Style.DIM)
+	if not Settings.map_list:
+		return
 	draw_rect(_panel(), Color(CityMap.INK, 0.90))
 	var on := chosen()
 	var x := size.x - WIDE + 24.0

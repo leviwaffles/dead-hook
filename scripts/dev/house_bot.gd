@@ -7180,3 +7180,83 @@ func h_tarp_real() -> void:
 		print("     LAG taking it off: %.1f ms" % ((Time.get_ticks_usec() - t2) * 0.001))
 		await frames.call("coming off", 20)
 		await frames.call("off", 100)
+
+
+## With everything bought: a person-wide way through every door and opening, a good step on both sides. The things there already moved for it are checked too.
+func h_doorways() -> void:
+	await roam_with({"own": true, "fix": all_fixed(), "kit": Goods.HOUSE.keys()})
+	await secs(0.5)
+	var ways := [ # name, u and v of the middle, whether one walks along v, floor
+		["office, from the lounge", 6.9, 4.87, true, true], ["office, from the hall", 7.0, 9.93, true, true], ["lounge to the hall", 13.6, 9.93, true, true], ["by the pool table", 22.0, 9.93, true, true],
+		["armory", 14.53, 7.8, false, true], ["shakedown room", 6.6, 20.45, true, true], ["bedroom", 20.43, 4.3, false, true], ["way round to the rooms", 26.8, 13.45, true, true],
+		["head of the stairs", 1.1, 12.9, true, true], ["elevator, upstairs", -0.2, 19.0, false, true], ["way in from the hall", 2.4, 2.65, false, false], ["foot of the stairs", 1.1, 4.3, true, false], ["elevator, downstairs", -8.5, 18.4, false, false]]
+	for i in 13:
+		var d: Array = Warehouse.cell_door(i)
+		ways.append(["room %d" % (i + 1), d[0].x + 0.10, d[0].y, true, true])
+	var space := p.get_world_3d().direct_space_state
+	var skip: Array[RID] = [p.get_rid()]
+	for d: WalkDoor in H.w.doors.values():
+		for c in d.find_children("*", "CollisionObject3D", true, false):
+			skip.append(c.get_rid())
+	for w: Array in ways:
+		var hit := []
+		for i in range(-9, 10): # from 0.9 before it to 0.9 behind it
+			var q := PhysicsShapeQueryParameters3D.new()
+			var s := CylinderShape3D.new()
+			s.radius = 0.36
+			s.height = 1.3
+			q.shape = s
+			q.exclude = skip
+			q.collision_mask = 1
+			var o := i * 0.1
+			var at := Warehouse.at(w[1] + (0.0 if w[3] else o), w[2] + (o if w[3] else 0.0), (Warehouse.HIGH if w[4] else Warehouse.LOW) + 0.95)
+			q.transform = Transform3D(Basis.IDENTITY, at)
+			for r in space.intersect_shape(q, 4):
+				var n: Node = r.collider
+				var t := "%s/%s" % [n.get_parent().name, n.name]
+				if t not in hit:
+					hit.append(t)
+		check("%s is clear %s" % [w[0], hit if not hit.is_empty() else ""], hit.is_empty())
+
+
+## The list beside the map folds away by key and by click, and is still folded when the map is opened again.
+func h_map_list() -> void:
+	await roam_with({"own": true})
+	var map: CityMap = main.hud.map if "map" in main.hud else null
+	if map == null:
+		map = main.find_children("*", "CityMap", true, false)[0]
+	Settings.map_list = true
+	map.open()
+	await secs(0.3)
+	await snap("list_open")
+	var key := InputEventKey.new()
+	key.keycode = KEY_H
+	key.pressed = true
+	var side: Places = map.side
+	var wide := side._panel()
+	check("open: %s" % wide.size, wide.size.x > 400.0)
+	map._input(key)
+	check("folded by the key", not Settings.map_list and side._panel().size.x == 0.0 and side._row_at(wide.get_center()) < 0)
+	map.close()
+	await secs(0.2)
+	map.open()
+	await secs(0.2)
+	check("still folded", not Settings.map_list)
+	await snap("list_folded")
+	var was := main.session.mission.waypoint as Vector3
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		var inv: Transform2D = map.get_global_transform()
+		e.position = inv * wide.get_center()
+		map._input(e)
+	check("a click there marks the map now", main.session.mission.waypoint != was)
+	for down in [true, false]:
+		var e := InputEventMouseButton.new()
+		e.button_index = MOUSE_BUTTON_LEFT
+		e.pressed = down
+		e.position = map.get_global_transform() * side._bar().get_center()
+		map._input(e)
+	check("opened again by a click on its title", Settings.map_list)
+	map.close()
