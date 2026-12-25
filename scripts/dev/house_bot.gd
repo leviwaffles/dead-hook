@@ -6795,3 +6795,13 @@ func _work_raid() -> void:
 	await comes(func() -> bool: return H.guests.raid == 0.0, 100.0)
 	calm(9000.0)
 	check("he finishes it afterwards", await comes(func() -> bool: return data_list().is_empty(), 300.0) and Save.parts.size() == all)
+
+
+## What Danny costs, with a dollar too little and with enough.
+func h_hire() -> void:
+	await roam_with({"own": true}, 4999)
+	calm(600.0)
+	check("the price is $%d" % Hideout.fix_cost("hand"), Hideout.fix_cost("hand") == 5000)
+	check("$4,999 isn't enough", not H.improve("hand") and not Helper.hired() and Save.cash == 4999)
+	Save.cash = 6000
+	check("$6,000 is", H.improve("hand") and Helper.hired() and Save.cash == 1000)
