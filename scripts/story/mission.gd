@@ -860,7 +860,7 @@ func _open_jobs() -> void:
 
 
 func price(v: Vehicle) -> int:
-	return (jobs.pay_for(v) if jobs else 1) * roundi(v.spec.pay * Crimes.ALLEY * Crimes.worth("cars") * clampf(v.hp / 100.0, 0.1, 1.0) * (1.4 if v.is_police else 1.0) / 10.0) * 10
+	return (jobs.pay_for(v) if jobs else 1) * roundi(v.spec.pay * Crimes.ALLEY * Crimes.worth("cars") * clampf(v.hp / 100.0, 0.1, 1.0) * CarState.left((v.get_meta("off", []) as Array).size()) * (1.4 if v.is_police else 1.0) / 10.0) * 10
 
 
 ## Ways to make money, and to spend it: the garage buys cars, the yard pays for tows, the payphone makes trouble go away.

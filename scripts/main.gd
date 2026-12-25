@@ -150,7 +150,13 @@ func play(checkpoint: int) -> void:
 	fade_to = 0.0
 
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Garage.last_look()
+
+
 func _new_session(checkpoint: int) -> void:
+	Garage.last_look()
 	if session:
 		session.queue_free()
 		remove_child(session)

@@ -53,7 +53,7 @@ func ordinary(kind: String, t: Transform3D, r: RandomNumberGenerator) -> Vehicle
 		if r.randf() < .3: v.visual.smash(v.visual.pane(Vector3(r.randf_range(-.8, .8), 0., -9. if r.randf() < .7 else 9.), r.randf_range(.1, .8)), r.randf_range(.2, .7))
 	return v
 func spawn(kind: String, t: Transform3D, c: Color, opts := {}) -> Vehicle:
-	idc += 1; var v := Vehicle.new(); v.setup(kind, c, idc, opts); add_child(v); v.global_transform = t; v.reset_physics_interpolation(); cars.append(v); return v
+	idc += 1; var v := Vehicle.new(); var no: int = opts.get("seed", idc); v.setup(kind, c, no, opts); v.set_meta("seed", no); add_child(v); v.global_transform = t; v.reset_physics_interpolation(); cars.append(v); return v
 
 ## Road graph for the streets around the origin. The grid looks the same everywhere, so routes elsewhere are looked up shifted.
 const GX := 5; const GZ := 6

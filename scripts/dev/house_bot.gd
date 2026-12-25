@@ -798,6 +798,26 @@ func h_shots() -> void:
 		Game.set_wanted(0)
 		tr.remove(v)
 		await secs(0.3)
+	for id: String in ["revolver", "pump"]:
+		p.draw(id)
+		await secs(0.4)
+		if Arms.gun(id): # hurt, out of breath and at a run: still right where the middle of the screen is
+			Arms.own().shots = {id: 60}
+			p.hp = 30.0
+			p.stamina = 0.1
+			var off := 0.0
+			for i in 6:
+				await secs(0.35)
+				p.arms.cool = 0.0
+				p.arms.loading = 0.0
+				Arms._gear(id)["in"] = 3
+				Input.action_press("left" if i % 2 else "right")
+				await secs(0.35)
+				p.arms.pull()
+				off = maxf(off, p.arms.went.angle_to(-p.cam.eye.basis.z))
+				Input.action_release("left" if i % 2 else "right")
+			check("%s on the move: %.4f off the middle" % [id, off], off < 0.002)
+
 
 
 # ---------------------------------------------------------------- the five places
@@ -4125,10 +4145,17 @@ func h_nowheels() -> void:
 	await secs(0.6)
 	await at_door.call(w)
 	print("     next: '%s', gap %.2f, state %d" % [p.prompt, w.door_pos(-1.0).distance_to(p.global_position), p.state])
-	check("the stripped one isn't kept: %s" % [Save.garage.map(func(e: Dictionary) -> String: return e.kind)], Save.garage.size() == had + 1)
+	check("the stripped one is kept too: %s" % [Save.garage.map(func(e: Dictionary) -> String: return e.kind)], Save.garage.size() == had + 2)
 	await tap("interact")
 	await secs(1.0)
 	check("the next car drives as ever", p.car == w)
+	crimes.begin("chop", {"car": v})
+	await secs(0.3)
+	c = crimes.active
+	check("work goes on where it stopped: %d gone, %d on the bench" % [c.before, Save.parts.size()], c.before == 4 and Save.parts.size() == 4)
+	c._finished()
+	await secs(3.0)
+	check("sent away, and not in the save any more", Save.garage.filter(func(e: Dictionary) -> bool: return not (e.get("st", {}).get("off", []) as Array).is_empty()).is_empty())
 
 
 ## Nothing the player does hurts Danny: at his post, out in the street, or as he is in the nights. Anybody else goes down as ever.
@@ -6114,3 +6141,108 @@ func _strip_pics(v: Vehicle, name_: String, end: float) -> void:
 	was.make_current()
 	cam.queue_free()
 	lamp.queue_free()
+
+
+## The garage is left in every state it can be in, closed, and opened again from the file. Everything has to be as it was.
+func h_same() -> void:
+	Save.fetch()
+	Save.garage = []
+	Save.yard = []
+	Save.parts = []
+	await roam_with({"own": true, "tarp": 2}, 5000)
+	calm(9000.0)
+	main.session.police.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	var native := 0
+	for pl: Place in Game.world.city.makers + [Game.world.city]:
+		native += pl.loose.filter(func(e: Dictionary) -> bool: return Garage.inside(e.at)).size()
+	print("     street junk that belongs in the hall: %d" % native)
+	var put := func(kind: String, at: Vector3, yaw: float) -> Vehicle:
+		var v := tr.spawn(kind, Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.07), Color(0.25, 0.05, 0.05), {})
+		v.stolen = true
+		v.locked = false
+		return v
+	var list := {"space": put.call("sedan", Garage.bay(1), Garage.bay_yaw(1)), "aisle": put.call("coupe", Vector3(17.0, 0, 9.5), PI * 0.5), "bed": put.call("pickup", Garage.bay(4), Garage.bay_yaw(4)),
+		"far": put.call("van", Garage.bay(Garage.SPACES), Garage.bay_yaw(Garage.SPACES)), "truck": put.call("boxtruck", Vector3(10.0, 0, -20.0), 0.0), "bare": put.call("gt", Garage.bay(7), Garage.bay_yaw(7))}
+	await secs(1.5)
+	list.space.visual.dent(Vector3(0.6, 0.6, -1.8), 0.3)
+	list.space.visual.smash(Vector3(0.6, 1.1, 0.2), 1.0)
+	list.space.visual.look("dirt", 0.93)
+	list.aisle.visual.doors().swing("door_l", true)
+	p.place(Vector3(20.0, 0.1, 3.0), 0.0)
+	var box := Junk.make("cardboard_box_01", list.bed.global_position + Vector3.UP, 0.0, "box of tapes")
+	box.worth = 45
+	var where := {"node": list.bed, "where": "bed"}
+	p.haul._put_in(where, p.haul._room(where, box), box)
+	var n: Npc = main.session.crowd.spawn_at(["denim", {}], "ped", Vector3(18.0, 0.1, 3.0))
+	n.go_limp(200.0)
+	await secs(1.0)
+	p.grab.tie(n)
+	Folks.file(n)
+	if n.get_meta("file") not in Hideout.data().out:
+		Hideout.data().out.append(n.get_meta("file"))
+	p.haul._lay(n, {"node": list.space, "where": "back"}, 0)
+	var floor_ := Junk.make("plastic_crate_01", Vector3(24.0, 0.0, 6.0), 0.4, "crate")
+	await secs(2.0)
+	Tarp.put(list.bed)
+	main.session.mission.crimes.begin("chop", {"car": list.bare})
+	var c: CrimeChop = main.session.mission.crimes.active
+	for i in 9:
+		var todo := c.parts.filter(func(e: Dictionary) -> bool: return not e.off and c._ready_for(e))
+		p.place(Garage.BENCH + Vector3(0, 0.2, 1.4), 0.0)
+		c._off(todo[-1 - i % 3])
+		if p.haul.thing and i < 8: # the last one is still in his hands
+			c._shelve(p.haul.thing)
+		await secs(0.1)
+	main.session.mission._move_car(tr.tow, Transform3D(Basis(Vector3.UP, 0.7), Vector3(22.0, 0.1, -20.0)))
+	await secs(7.0)
+	var seen := func() -> Dictionary:
+		var out := {}
+		for v: Variant in main.session.traffic.cars:
+			if is_instance_valid(v) and (v.has_meta("slot") or v.has_meta("yard")):
+				var e: Dictionary = v.get_meta("slot") if v.has_meta("slot") else v.get_meta("yard")
+				var st := CarState.read(v)
+				st.erase("blows")
+				if st.has("off"):
+					(st.off as Array).sort()
+				out["%s" % v.kind] = [v.global_position.snapped(Vector3(0.1, 1, 0.1)), snappedf(v.global_rotation.y, 0.05), v.get_meta("seed"), str(st), int(v.get_meta("wheels_off", 0)), str(e.has("st"))]
+		return out
+	var parts_on := func(v: Vehicle) -> int: return CrimeChop.everything(v).filter(func(e: Dictionary) -> bool: return CrimeChop.key(e) not in v.get_meta("off", [])).size()
+	var total: int = Save.parts.size() + parts_on.call(list.bare)
+	var tarps := int(Hideout.data().tarp)
+	var a: Dictionary = seen.call()
+	check("%d kept before" % a.size(), a.size() == 6)
+	await snap("same_before")
+	for round_ in 2:
+		print("     out before %s, folk %s" % [Hideout.data().out.map(func(g: Dictionary) -> Variant: return [g.id, g.has("lay")]), Save.garage.map(func(e: Dictionary) -> Variant: return e.st.get("folk"))])
+		main.show_title() # leaves the way the button does
+		await secs(0.5)
+		print("     out at the title %s, rooms %d" % [Hideout.data().out.size(), Guests.list().size()])
+		Save.garage = []
+		Save.yard = []
+		Save.house = {}
+		Save.parts = []
+		Save.read = false
+		Save.fetch()
+		await _free_roam()
+		await secs(8.0)
+		var b: Dictionary = seen.call()
+		for k: String in a:
+			for i in a[k].size():
+				if not b.has(k) or str(b[k][i]) != str(a[k][i]):
+					check("%s differs: %s <> %s" % [k, a[k][i], b[k][i] if b.has(k) else "gone"], false)
+		check("time %d: all %d cars are as they were" % [round_ + 1, b.size()], b.size() == a.size())
+		var gt: Variant = null
+		for v: Variant in main.session.traffic.cars:
+			if is_instance_valid(v) and v.kind == "gt" and v.has_meta("slot"):
+				gt = v
+		check("pieces of the gt: %d, were %d" % [Save.parts.size() + parts_on.call(gt), total], Save.parts.size() + int(parts_on.call(gt)) == total)
+		check("the gt can be taken apart further, and not driven", not gt.has_meta("stripped") and gt.locked)
+		check("tarps left %d" % int(Hideout.data().tarp), int(Hideout.data().tarp) == tarps)
+		check("the crate on the floor: %d" % Hideout.data().goods.size(), Hideout.data().goods.size() == 1)
+		var at: Vector3 = main.session.traffic.tow.global_position
+		check("the tow truck at %s" % at.round(), Vector2(at.x - 22.0, at.z + 20.0).length() < 0.3)
+		var folk: int = main.session.crowd.npcs.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.lies_in is Vehicle).size()
+		check("one person, still in the trunk: %d" % folk, folk == 1 and Guests.list().is_empty())
+		await snap("same_after%d" % round_)
+	print("RESULT same: %d bad" % bad)

@@ -331,6 +331,9 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **One hit from any gun is enough**, for everybody, whatever the distance, a raised guard or a dodge. What the guns still differ in is reach, spread, shells and how loud a mistake is.
 
 - **More ammunition** ("i want to be able to hold more ammo"): 60 shots instead of 21, and 120 with the shell belt instead of 33. The rack hands out twenty at a time and the shops also sell fifty.
+- **The crosshair stays put** ("make it so the gun crosshair dosent move with my guy"): it used to drift with every step, and more when Nick was hurt or out of breath. Now it is always in the middle and the shot goes there. The workbench makes a gun kick less instead of steadier.
+- **The garage stays as it was left** ("make it so my garage stays the same even if i close the game and repoen it"; `car_state.gd`). Kept with every car now: dents where they really are, broken glass, dirt, lettering, open doors and lids, the tarp, loose things and people in it, and which pieces have been taken off. Also new: cars standing in the aisle (up to ten more than there are spaces), a car that is being stripped, which can be finished another day, things on the floor of the old hall, and where both tow trucks stand. Cars at the far end were moved to another space by an old rule; they aren't any more. A car with pieces missing brings less when it is sold.
+- What isn't kept: loot of a job that isn't finished, and a car that hangs on the hook when the game is closed.
 
 ### Not verified in 4.0
 
