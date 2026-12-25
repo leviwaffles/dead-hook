@@ -1,6 +1,6 @@
 class_name Arms extends Node
 ## What the player fights with besides fists and the crowbar. The crowbar is always there. Three more fit: one big, one small, and one more.
-## Guns are loud and slow, and 21 shots is all anybody can carry, over every gun together.
+## Guns are loud and slow, and 60 shots is all anybody can carry, over every gun together, or 120 with a shell belt.
 ## time and hit are in seconds, hurt is a factor on a blow, far is how far off it lands, size decides what fits, two is where the left hand goes.
 const LIST := {
 	"crowbar": {"name": "Crowbar", "size": "", "hit": 0.23, "time": 0.62, "hurt": 1.75, "far": 2.05, "tire": 0.09, "open": 1.0},
@@ -20,14 +20,15 @@ const LIST := {
 	"pump": {"name": "Pump shotgun", "size": "big", "price": 1100, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 95.0, "good": 5.0, "gone": 14.0, "sway": 0.022, "kick": 0.15, "wide": 0.075, "two": Vector3(0, 0.035, -0.40), "shot": 7, "about": "Three shells. Useless across the street"},
 	"beanbag": {"name": "Beanbag shotgun", "size": "big", "price": 900, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 62.0, "good": 24.0, "gone": 40.0, "sway": 0.019, "kick": 0.11, "wide": 0.02, "two": Vector3(0, 0.035, -0.40), "shot": 5, "about": "Puts them to sleep from further off"},
 }
-const MOST := 21
+const MOST := 60
+const BELT := 120                          # with the shell belt
 ## Some are swung like another one: the blows, the stance and what they do to people are the same.
 static func form(id: String) -> String:
 	return LIST[id].get("like", id) if LIST.has(id) else id
 
 
 static func most() -> int:
-	return 33 if Goods.has("shells") else MOST
+	return BELT if Goods.has("shells") else MOST
 
 
 const LEVELS := 2                          # how often the workbench can make one better
@@ -854,8 +855,8 @@ static func rack_page() -> void:
 	for id: String in LIST:
 		if gun(id) and id in d.arms:
 			var left := int(d.stock.get(id, 0))
-			rows.append(["%s: %d on you, %d here. Take %d" % [LIST[id].name, int(d.shots.get(id, 0)), left, mini(5, left)], (func() -> void:
-				take_shots(id, 5)
+			rows.append(["%s: %d on you, %d here. Take %d" % [LIST[id].name, int(d.shots.get(id, 0)), left, clampi(mini(20, most() - shots()), 0, left)], (func() -> void:
+				take_shots(id, 20)
 				_refresh(rack_page)) if left > 0 and shots() < most() else null])
 			if int(d.shots.get(id, 0)) > 0:
 				rows.append(["Put the %s shells back" % LIST[id].name.to_lower() if id != "revolver" else "Put the bullets back", func() -> void:
@@ -911,12 +912,14 @@ static func for_sale(ids: Array, back: Callable) -> Array:
 			_refresh(back)) if not has(id) and Save.cash >= int(e.price) else null])
 	for id: String in ids:
 		if gun(id) and has(id):
-			var c := int(LIST[id].shot) * 10
-			rows.append(["Ten for the %s. $%d. %d on you, %d at home" % [LIST[id].name.to_lower(), c, int(own().shots.get(id, 0)), int(own().stock.get(id, 0))], (func() -> void:
-				Save.earn(-c)
-				own().stock[id] = int(own().stock.get(id, 0)) + 10
-				take_shots(id, 10)
-				_refresh(back)) if Save.cash >= c else null])
+			for q: Array in [["Ten", 10], ["Fifty", 50]]:
+				var many: int = q[1]
+				var c := int(LIST[id].shot) * many
+				rows.append(["%s for the %s. $%s. %d on you, %d at home" % [q[0], LIST[id].name.to_lower(), Style.money(c), int(own().shots.get(id, 0)), int(own().stock.get(id, 0))], (func() -> void:
+					Save.earn(-c)
+					own().stock[id] = int(own().stock.get(id, 0)) + many
+					take_shots(id, many)
+					_refresh(back)) if Save.cash >= c else null])
 	return rows
 
 

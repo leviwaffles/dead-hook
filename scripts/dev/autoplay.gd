@@ -1068,7 +1068,7 @@ func _die_and_return(m: Mission) -> Mission:
 	for id: String in was.folk:
 		var a: Dictionary = was.folk[id]
 		var b: Dictionary = now.folk.get(id, {"gone": true})
-		if a.has("gone") != b.has("gone") or (not a.has("gone") and (a.down != b.down or a["in"] != b["in"] or a.where != b.where or a.ride != b.ride or a.seat != b.seat or a.carried != b.carried)):
+		if a.has("gone") != b.has("gone") or (not a.has("gone") and (a.down != b.down or a["in"] != b["in"] or a.where != b.where or a.ride != b.ride or (a.ride != "" and a.seat != b.seat) or a.carried != b.carried)):
 			bad += 1
 			print("BAD   %s was %s, is %s" % [id, a, b])
 	for id: String in was.goods:

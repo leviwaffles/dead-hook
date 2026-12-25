@@ -769,7 +769,7 @@ func h_arms() -> void:
 			Arms.own().shots = {q: 0}
 			Arms.own().stock[q] = 80
 			Arms.take_shots(q, 80)
-	check("21 shots at most: %d" % Arms.shots(), Arms.shots() <= Arms.MOST)
+	check("no more than fits: %d" % Arms.shots(), Arms.shots() <= Arms.MOST)
 
 
 ## On a car, on a window, and what the police make of a shot.
@@ -3272,7 +3272,16 @@ func h_goods() -> void:
 	p.numb = 0.0
 	p.hurt(20.0)
 	check("a blow of 20 takes %.1f" % (hp - p.hp), absf(hp - p.hp - 14.4) < 0.1)
-	check("shots to carry: %d" % Arms.most(), Arms.most() == 33)
+	check("shots to carry: %d" % Arms.most(), Arms.most() == Arms.BELT)
+	Arms.give("pump")
+	Save.cash = 9000
+	Arms.own().shots = {}
+	Arms.own().stock = {}
+	for i in 3: # the row with fifty, pressed three times
+		var row: Array = Arms.for_sale(["pump"], func() -> void: pass)[2]
+		row[1].call()
+	check("150 bought: %d on him, %d at home, $%d left" % [Arms.shots(), int(Arms.own().stock.pump), Save.cash], Arms.shots() == 120 and int(Arms.own().stock.pump) == 30 and Save.cash == 9000 - 150 * int(Arms.LIST.pump.shot))
+	main.menus._resume()
 	await tap("lights")
 	check("flashlight on", p.torch != null and p.torch.visible)
 	await tap("lights")

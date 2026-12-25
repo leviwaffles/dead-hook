@@ -330,6 +330,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **He doesn't stay stuck**: after a second without getting anywhere he looks for another way, after two and a half he climbs over it, after five he is simply past it. Walking up and down counts as stuck too.
 - **One hit from any gun is enough**, for everybody, whatever the distance, a raised guard or a dodge. What the guns still differ in is reach, spread, shells and how loud a mistake is.
 
+- **More ammunition** ("i want to be able to hold more ammo"): 60 shots instead of 21, and 120 with the shell belt instead of 33. The rack hands out twenty at a time and the shops also sell fifty.
 
 ### Not verified in 4.0
 

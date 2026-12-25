@@ -148,7 +148,7 @@ func _rooms_paid() -> void:
 
 
 func _photo(level: int) -> void:
-	if level > 0:
+	if level > 0 and is_inside_tree():
 		await get_tree().create_timer(2.0).timeout
 		Newspaper.snap("wanted%d" % level)
 
