@@ -56,6 +56,7 @@ func populate() -> void:
 
 
 func _new(look: Array, role: String) -> Npc:
+	Swing.beat()
 	var n := Npc.new()
 	if Weather.rain < 0.12 and look[1].has("umbrella"): # nobody carries one open when it is dry
 		look = look.duplicate(true)

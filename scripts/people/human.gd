@@ -27,6 +27,7 @@ static func library(sample: Skeleton3D) -> AnimationLibrary:
 	return lib
 
 func setup(k: String, opts := {}) -> void:
+	Swing.beat()
 	key = k; var id: String = MODELS[k][0]; var path := "res://assets/people/%s/%s.fbx" % [id, id]; if not scenes.has(k): scenes[k] = load(path)
 	root = scenes[k].instantiate(); add_child(root); root.rotation.y = PI; sk = root.find_children("*", "Skeleton3D", true, false)[0]; for a in root.find_children("*", "AnimationPlayer", true, false): a.free()
 	ap = AnimationPlayer.new(); root.add_child(ap); sk.owner = null; var par := sk.get_parent(); ap.root_node = ap.get_path_to(par); ap.add_animation_library("", library(sk)); ap.playback_default_blend_time = .22; ap.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE

@@ -12,6 +12,7 @@ var title_t := 0.0
 var fade := 1.0
 var fade_to := 0.0
 var loading: Label
+var swing: Swing
 
 
 func _ready() -> void:
@@ -33,6 +34,10 @@ func _ready() -> void:
 	loading.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT, Control.PRESET_MODE_MINSIZE, 128)
 	_set_fade(1.0)
 	ui.add_child(loading)
+	swing = Swing.new()
+	ui.add_child(swing)
+	swing.start(true)
+	get_viewport().disable_3d = true # until there is something to see
 	await get_tree().process_frame
 	await get_tree().process_frame
 
@@ -66,6 +71,7 @@ func _ready() -> void:
 	Sfx.active = true
 	await _warm_up()
 	loading.queue_free()
+	_loaded()
 	if Settings.user_args.has("views"):
 		var shots: Node = load("res://scripts/dev/capture.gd").new()
 		add_child(shots)
@@ -110,9 +116,23 @@ func _warm_up() -> void:
 		var puff := Weather.smoke(22, 2.6, 1.5, Color(0.16, 0.17, 0.18, 0.42), 1.4)
 		stage.add_child(puff)
 		i += 1
+	var all := stage.get_children().filter(func(n: Node) -> bool: return n is Node3D and n != cam)
+	for n: Node3D in all:
+		n.visible = false
+	get_viewport().disable_3d = false
+	for k in all.size(): # a few at a time, so the hook goes on swinging
+		(all[k] as Node3D).visible = true
+		if k % 6 == 5:
+			await get_tree().process_frame
 	for frame in 12:
 		await get_tree().process_frame
 	stage.queue_free()
+
+
+func _loaded() -> void:
+	swing.stop()
+	if Settings.user_args.has("test"):
+		print("loaded: %d frames, the longest wait %d ms" % [swing.frames, swing.worst])
 
 
 func show_title() -> void:
@@ -140,8 +160,12 @@ func play(checkpoint: int) -> void:
 	_set_fade(1.0)
 	menus.clear()
 	Game.set_mode(Game.Mode.BOOT)
+	swing.start()
 	await get_tree().process_frame
+	get_viewport().disable_3d = true
 	_new_session(checkpoint)
+	get_viewport().disable_3d = false
+	_loaded()
 	session.player.cam.make_current()
 	Game.set_mode(Game.Mode.PLAY)
 	hud.attach(session.mission)

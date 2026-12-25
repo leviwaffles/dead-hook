@@ -105,6 +105,7 @@ func mesh() -> ArrayMesh:
 	return m
 
 func commit(parent: Node, name_ := "mesh", shadow := true, vis_end := 0.) -> MeshInstance3D:
+	Swing.beat()
 	var mi := MeshInstance3D.new(); mi.name = name_; mi.mesh = mesh(); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	if vis_end > 0: mi.visibility_range_end = vis_end; mi.visibility_range_end_margin = 4
 	parent.add_child(mi); return mi

@@ -16,6 +16,7 @@ func _ready() -> void:
 	music.ambient = _bed("music_ambient", "Music", -60.); music.chase = _bed("music_chase", "Music", -60.)
 	if Settings.user_args.has("test") and not Settings.user_args.has("audio"): AudioServer.set_bus_mute(0, true)
 func stream(n: String, loop := false) -> AudioStream:
+	Swing.beat()
 	var k := n + ("|l" if loop else "")
 	if streams.has(k): return streams[k]
 	var p := "res://assets/audio/%s.ogg" % n; if not ResourceLoader.exists(p): p = "res://assets/audio/%s.wav" % n

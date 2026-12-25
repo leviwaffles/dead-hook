@@ -357,3 +357,11 @@ For the forty nights, a scripted player finished every night, came back from eve
 - He drives cars out through the yard on a path round whatever is parked there. When there is no way through, he waits until nobody looks. Cars in the new part always go that way.
 - What he brings comes to a free space, then the yard, then the curb. It is never refused at the last moment.
 - His mistakes cost time, never money: the wrong can of paint is painted over for free.
+
+## 4.1.1: Loading
+
+- **The hook swings while the game loads** (`ui/swing.gd`). Loading is one long piece of work on the main thread, so an ordinary animation would stand still. Whatever builds something calls `Swing.beat()`, which draws a frame when the last one is 33 ms old. About 300 frames in the 13 seconds at the start, for 0.3 seconds more loading. One hitch of about 0.7 seconds is left, when the graphics card first draws everything.
+- The 3D picture is off during that time: nothing of it would be seen.
+- A restart that loads in less than a fifth of a second doesn't show it.
+- The eye lies over the hook, also in the icon.
+- Danny costs $5,000.

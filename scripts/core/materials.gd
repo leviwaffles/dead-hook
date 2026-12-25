@@ -5,6 +5,7 @@ var tex_cache := {}
 var car_data := {}
 
 func tex(n: String) -> Texture2D:
+	Swing.beat()
 	if not tex_cache.has(n):
 		var p := "res://assets/tex/%s.webp" % n
 		tex_cache[n] = load(p) if ResourceLoader.exists(p) else null
@@ -12,6 +13,7 @@ func tex(n: String) -> Texture2D:
 
 ## World-mapped scanned surface.
 func surf(set_name: String, scale := 2.0, tint := Color.WHITE, opts := {}) -> ShaderMaterial:
+	Swing.beat()
 	var key := "s|%s|%s|%s|%s" % [set_name, scale, tint, opts]
 	if cache.has(key): return cache[key]
 	var m := ShaderMaterial.new(); m.shader = load("res://shaders/surface.gdshader")
