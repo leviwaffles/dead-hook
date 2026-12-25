@@ -6805,3 +6805,93 @@ func h_hire() -> void:
 	check("$4,999 isn't enough", not H.improve("hand") and not Helper.hired() and Save.cash == 4999)
 	Save.cash = 6000
 	check("$6,000 is", H.improve("hand") and Helper.hired() and Save.cash == 1000)
+
+
+## Cars let down in the yard: what the page offers, and what each answer does.
+func h_choice() -> void:
+	var w := await work_with({"chop": 28})
+	Work.rush = 5.0
+	var m: Mission = main.session.mission
+	var tr: Traffic = main.session.traffic
+	var pages := []
+	Game.page_opened.connect(func(d: Dictionary) -> void: pages.append(d))
+	Work.data().stop = true
+	var let_down := func(kind: String, at: Vector3) -> Vehicle:
+		var v := work_car(kind, Vector3(17.0, 0, -45.0), PI)
+		v.stolen = false
+		v.locked = true
+		await secs(0.4)
+		if p.car != tr.tow:
+			if p.car:
+				p._exit_car()
+				await secs(0.6)
+			p.place(tr.tow.door_pos(-1.0), 0.0)
+			p._enter(tr.tow)
+		m._move_car(tr.tow, Transform3D(Basis.IDENTITY, at + Vector3.UP * 0.1))
+		tr.tow.hitch.attach(v, -1.0, true)
+		await secs(1.0)
+		print("     prompt '%s'" % p.prompt)
+		pages.clear()
+		await tap("shove")
+		await comes(func() -> bool: return not pages.is_empty(), 6.0)
+		return v
+	var press_row := func(text: String) -> void:
+		for r: Array in pages[-1].rows:
+			if text in str(r[0]) and r[1] is Callable:
+				r[1].call()
+				await secs(1.0)
+				return
+		check("row '%s'" % text, false)
+	var cash := Save.cash
+	var a: Vehicle = await let_down.call("sedan", Vector3(9.0, 0, -22.0))
+	check("a page opens", pages.size() == 1 and Game.mode == Game.Mode.PAUSE)
+	for r: Array in pages[-1].rows if not pages.is_empty() else []:
+		print("     - ", r[0])
+	await snap("choice")
+	check("nothing paid yet", Save.cash == cash and not a.has_meta("paid"))
+	Game.set_mode(Game.Mode.PLAY)
+	await secs(1.0)
+	check("closed: it is kept", a.has_meta("yard") and Save.yard.size() == 1 and not a.locked)
+	var b: Vehicle = await let_down.call("hatch", Vector3(14.0, 0, -22.0))
+	await press_row.call("Keep it")
+	check("kept", b.has_meta("yard") and Save.yard.size() == 2 and Save.cash == cash and Game.mode == Game.Mode.PLAY)
+	var c: Vehicle = await let_down.call("sedan", Vector3(19.5, 0, -22.0))
+	await press_row.call("Danny does it")
+	check("on Danny's list", Work.queued(["chop"], c) and c.has_meta("yard"))
+	var d: Vehicle = await let_down.call("hatch", Vector3(25.0, 0, -22.0))
+	await press_row.call("Sell it whole")
+	check("sold: %+d" % (Save.cash - cash), Save.cash > cash and d.has_meta("paid") and not d.has_meta("yard"))
+	check("three stand in the papers", Save.yard.size() == 3)
+	m._move_car(tr.tow, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(17.0, 0.1, -38.2)))
+	await secs(0.5)
+	check("the sold one goes", await comes(func() -> bool: return not is_instance_valid(d), 25.0))
+	Work.data().stop = false
+	var id := Work.uid(c)
+	check("Danny starts on it", await comes(func() -> bool: return pieces_of(id) > 0, 60.0))
+	Work.data().stop = true
+	cash = Save.cash
+	b.set_meta("choosing", true)
+	b.remove_meta("choosing")
+	m.choice(b)
+	await press_row.call("yourself")
+	check("I take it apart myself, stage %s" % (m.crimes.active.stage if m.crimes.active else "-"), m.crimes.active is CrimeChop and m.crimes.active.v == b)
+	m.choice(a)
+	check("only one thing at a time", pages[-1].rows.any(func(r: Array) -> bool: return "finish what" in str(r[0]) and r[1] == null))
+	Game.set_mode(Game.Mode.PLAY)
+	p._exit_car()
+	await secs(1.0)
+	var part: Dictionary = m.crimes.active.parts.filter(func(e: Dictionary) -> bool: return e.kind == "door")[0]
+	m.crimes.active._off(part)
+	await secs(0.5)
+	check("a door is off and in my hands", p.haul.thing != null)
+	m.crimes.active._shelve(p.haul.thing)
+	check("and on the bench", not Save.parts.is_empty())
+	m.crimes.drop()
+	await secs(0.5)
+	check("given up: it still stands there, still mine", is_instance_valid(b) and b.has_meta("yard"))
+	var order := work_car("sedan", Vector3(17.0, 0, -22.0), 0.0)
+	m.jobs.job = {"kind": "tow", "car": order, "cars": [order], "pay": 300, "t": order.global_transform, "stage": 1}
+	pages.clear()
+	m.dropped(order)
+	await secs(1.5)
+	check("a tow order: no question, paid %+d" % (Save.cash - cash), pages.is_empty() and Save.cash > cash and order.has_meta("paid"))

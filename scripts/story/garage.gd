@@ -559,7 +559,7 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 			return false
 		_write(e, v)
 		return true
-	if not here or not still or v.has_meta("slot") or not v.stolen or v.has_meta("paid") or v.target_car:
+	if not here or not still or v.has_meta("slot") or not v.stolen or v.has_meta("paid") or v.has_meta("choosing") or v.target_car:
 		return false
 	var e := {}
 	_write(e, v)
@@ -576,6 +576,13 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 				Game.world.mission._fade_out(o)
 				Game.notice.emit("The yard is full. Kessler sends the %s to the crusher" % o.spec.name)
 	return true
+
+
+## The player has said that it stays: written down at once.
+func keep_here(v: Vehicle) -> void:
+	v.keep = true
+	if _in_yard(v, true):
+		Save.keep()
 
 
 static func _write(e: Dictionary, v: Vehicle) -> void:

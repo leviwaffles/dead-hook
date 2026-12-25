@@ -880,8 +880,7 @@ func _roam() -> void:
 			return
 	if v and v == w.traffic.tow and v.hitch.load and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 11.0 and absf(v.speed) < 1.6:
 		var load := v.hitch.load
-		var fee := roundi(price(load) * 0.5 / 10.0) * 10
-		p.prompt = "Leave it in the yard" if load.has_meta("paid") or load.has_meta("slot") or load.has_meta("mine") else "Leave it at the yard for $%d" % fee
+		p.prompt = "Leave it at the yard for $%d" % _fee(load) if _ordered(load) and not load.has_meta("paid") else "Let it down in the yard"
 		p.prompt_action = "shove"
 	elif v and v != w.traffic.tow and _arrived(v, ALLEY) and absf(v.speed) < 2.0:
 		if Game.wanted > 0:
@@ -924,7 +923,20 @@ func _paid(amount: int) -> void:
 	Sfx.ui("ui", -8.0, 1.3)
 
 
-## The hook lets go of a car. At the yard, in Free Roam, that is worth money, and the yard takes the car away. Cars of the player's own just stand there.
+## What the yard pays for a car as it stands.
+func _fee(v: Vehicle) -> int:
+	return roundi(price(v) * 0.5 / 10.0) * 10
+
+
+## Somebody is waiting for this one: a tow order, or an owner whose car broke down. There is nothing to decide about it.
+func _ordered(v: Vehicle) -> bool:
+	for d: Dictionary in [jobs.job, events.ev]:
+		if d.get("kind", "") in ["tow", "stall"] and d.get("car") is Vehicle and is_instance_valid(d.car) and d.car == v:
+			return true
+	return false
+
+
+## The hook lets go of a car. In the yard, in Free Roam, the player says what becomes of it. Cars of the player's own just stand there.
 func dropped(v: Vehicle) -> void:
 	if crimes and crimes.dropped(v):
 		return
@@ -933,12 +945,80 @@ func dropped(v: Vehicle) -> void:
 	if roaming() and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 17.0:
 		if v.has_meta("slot") or v.has_meta("mine"):
 			return
-		if not v.has_meta("paid"): # once for each car
-			v.set_meta("paid", true)
-			_paid(roundi(price(v) * 0.5 / 10.0) * 10)
-			jobs.towed(v)
-			events.towed(v)
-		_take_in(v)
+		if Garage.inside(v.global_position): # let down behind the door: it is kept, like one that is driven in
+			return
+		if v.has_meta("paid") or v.hp <= 0.0 or _ordered(v):
+			_sell_whole(v)
+		else:
+			_ask_about(v)
+
+
+## The yard pays, once for each car, and takes it away.
+func _sell_whole(v: Vehicle) -> void:
+	if not v.has_meta("paid"):
+		v.set_meta("paid", true)
+		_paid(_fee(v))
+		jobs.towed(v)
+		events.towed(v)
+	_take_in(v)
+
+
+## As soon as it stands still: keep it, part it out or sell it. Closing the page keeps it, so nothing is lost by a wrong key.
+func _ask_about(v: Vehicle) -> void:
+	if v.has_meta("choosing"):
+		return
+	v.set_meta("choosing", true) # until then the yard makes no room for it
+	var t := 0.0
+	while t < 0.4 or v.linear_velocity.length() > 0.15 or v.driver != null or Game.mode != Game.Mode.PLAY:
+		await get_tree().create_timer(0.1).timeout
+		if not is_instance_valid(v) or not is_inside_tree():
+			return
+		t += 0.1
+		if v.hitched or v.is_player or t > 30.0 or not roaming():
+			v.remove_meta("choosing")
+			return
+	v.remove_meta("choosing")
+	if v.hp > 0.0 and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 17.0 and not Garage.inside(v.global_position):
+		choice(v)
+
+
+func choice(v: Vehicle) -> void:
+	var n: String = v.spec.name
+	var rows := []
+	var here := Garage.in_yard(v.global_position)
+	var done := func(what: Callable) -> Callable:
+		return func() -> void:
+			Game.set_mode(Game.Mode.PLAY)
+			if is_instance_valid(v):
+				what.call()
+	if here:
+		v.locked = false
+		v.has_alarm = false
+		if not v.has_meta("yard") and Save.yard.size() >= Garage.YARD_ROOM:
+			rows.append(["The yard is full. If this one stays, the %s goes to the crusher" % CarSpecs.of(Save.yard[0].kind).name, null])
+		rows.append(["Keep it", done.call(func() -> void:
+			garage.keep_here(v)
+			Game.notice.emit("The %s is yours. It stays in the yard" % n))])
+		if Helper.hired():
+			var full: bool = Work.data().list.filter(func(j: Dictionary) -> bool: return j.do == "chop").size() >= Work.CARS
+			if Work.queued(["chop"], v) or full:
+				rows.append(["Part it out: %s" % ("it's on %s's list already" % Helper.NAME if not full else "%s's list is full" % Helper.NAME), null])
+			else:
+				rows.append(["Part it out: %s does it, and keeps 13%%" % Helper.NAME, done.call(func() -> void:
+					garage.keep_here(v)
+					Work.mark(v, false)
+					Work.me.add("chop", v)
+					Game.notice.emit("%s will take the %s apart%s" % [Helper.NAME, n, ", once you let him work again" if Work.data().stop else ""]))])
+		if crimes.active == null and jobs.job.is_empty():
+			rows.append(["Part it out yourself", done.call(func() -> void:
+				garage.keep_here(v)
+				crimes.begin("chop", {"car": v}, {}))])
+		else:
+			rows.append(["Part it out yourself: finish what you're doing first", null])
+	else:
+		rows.append(["To keep it or part it out, let it down further inside the yard", null])
+	rows.append(["Sell it whole for $%s. It's gone after that" % Style.money(_fee(v)), done.call(func() -> void: _sell_whole(v))])
+	Hideout.page("What about the %s?" % n, "%d%% sound. Close this to %s" % [roundi(v.hp), "keep it" if here else "leave it where it is"], rows)
 
 
 ## It is sold: as soon as nobody is looking it is gone, and it doesn't come back. Not with somebody still in it.

@@ -175,7 +175,7 @@ func work(dt: float) -> void:
 				e.off = true
 				e.in = true
 				before += 1
-	if knock > 0.0 and Garage.inside(v.global_position):
+	if knock > 0.0 and (Garage.inside(v.global_position) or Garage.in_yard(v.global_position)):
 		knock -= dt * (0.6 if Garage.level("tools") > 1 else 1.0)
 		if knock <= 0.0:
 			say("RADIO", "Got a call on that stolen car. Somebody's taking it apart on Mercer.")

@@ -15,7 +15,7 @@ The game looks on GitHub for a newer version when it starts. If there is one, th
 ## Two ways to play
 
 - **Story**: forty-five nights in four chapters. Ten to pay Sal, fifteen working for Costa, fifteen to get rid of him, and five to empty his bank. Each night turns on a different job, and halfway through, something goes wrong that nobody mentioned. Every hard part has a checkpoint: lose, and you wake up there with the same car, cargo and passengers. Progress saves at the end of each night, and you can replay any night you've reached. From night 26 the pay goes into your own pocket.
-- **Free Roam**: the whole city with nobody calling. Drive any car into the alley by Delancey Auto Glass to sell it, or tow one back to the yard for cash: let it down and the yard pays and takes it away. For $400, the payphone calls off the police.
+- **Free Roam**: the whole city with nobody calling. Drive any car into the alley by Delancey Auto Glass to sell it, or tow one back to the yard. Let it down there and you choose: keep it, part it out (yourself, or Danny does it) or sell it whole. For $400, the payphone calls off the police.
 
 Eight kinds of crime and smuggling runs are on the map from the start, each with its own marker, and you can switch markers off by kind:
 

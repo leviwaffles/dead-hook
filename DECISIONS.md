@@ -365,3 +365,10 @@ For the forty nights, a scripted player finished every night, came back from eve
 - A restart that loads in less than a fifth of a second doesn't show it.
 - The eye lies over the hook, also in the icon.
 - Danny costs $5,000.
+
+## 4.1.2: What becomes of a towed car
+
+- **Letting a car down in the yard asks** ("i want an option to keep it or part it out"). It used to be sold on the spot. Selling it whole is still there, as the last row.
+- Closing the page keeps the car: a wrong key never loses one.
+- No question for tow orders and broken-down cars, which somebody is waiting for, for wrecks, for cars that are the player's already, and inside the garage, where whatever is let down is kept.
+- A car can now be taken apart in the yard by the player too, not only by Danny. A hot one can bring a call to the police there as well.
