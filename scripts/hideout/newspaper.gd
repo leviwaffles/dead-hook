@@ -146,7 +146,7 @@ static func snap(why: String) -> void:
 
 static func _facts() -> Dictionary:
 	var s := Game.stats
-	var f := {"cars": int(s.cars), "kos": int(s.knockouts), "peak": int(s.peak), "minutes": maxi(1, int(s.time / 60.0)), "taken": int(s.get("taken", 0)), "freed": int(s.get("freed", 0)), "raids": int(s.get("raids", 0)), "shots": int(s.get("shots", 0)), "held": Hideout.data().guests.size(), "sum": 0, "tags": [""]}
+	var f := {"cars": int(s.cars), "kos": int(s.knockouts), "peak": int(s.peak), "minutes": maxi(2, int(s.time / 60.0)), "taken": int(s.get("taken", 0)), "freed": int(s.get("freed", 0)), "raids": int(s.get("raids", 0)), "shots": int(s.get("shots", 0)), "held": Hideout.data().guests.size(), "sum": 0, "tags": [""]}
 	var t: Array = f.tags
 	if f.cars >= 1:
 		t.append("towed")

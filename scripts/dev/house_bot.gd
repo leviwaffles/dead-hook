@@ -131,8 +131,10 @@ func h_grab() -> void:
 	p.place(spot + Vector3(18, 0, 0), 0.0)
 	face(g.global_position)
 	await secs(0.3)
+	print("     prompt '%s' me %s them %s state %d, act %s, witness %s" % [p.prompt, p.global_position, g.global_position, g.state, p.can_act(), w.global_position])
 	Input.action_press("interact")
 	await secs(2.6)
+	print("     stage %s part %.2f who %s me %s" % [p.grab.stage, p.grab.part, p.grab.who, p.global_position])
 	check("somebody saw it: the clothes are remembered (%.2f), the witness %s" % [Closet.burnt(), w.state], Closet.burnt() > 0.0 and w.state != Npc.S.WAIT)
 	Input.action_release("interact")
 	await secs(0.2)
@@ -210,6 +212,8 @@ func h_load() -> void:
 			await secs(0.4)
 			h.pick(n)
 			await secs(1.0)
+			if h.who == null:
+				print("     not picked up: mode %d, state %d, valid %s, me %s hp %.0f wanted %d, action '%s', climbing %s" % [Game.mode, p.state, is_instance_valid(n), p.global_position, p.hp, Game.wanted, p.action, Rooftops.busy()])
 			var ok := false
 			for tries in 16: # stand where the prompt for this place comes up
 				var end: float = float(v.d.length) * 0.5
@@ -229,6 +233,7 @@ func h_load() -> void:
 			said.append("%s %s" % [n.lies_at if n.lies_in else where + ":'%s'" % p.prompt, "ok" if ok else "NO"])
 			all = all and ok
 			if not ok:
+				print("     '%s' who %s lift %.2f valid %s, mode %d state %d act %s action '%s' roof %s crane %s swim %s car %s grab '%s' stun %.1f at %s, wants %s, handles %s, badge %s" % [p.prompt, h.who, h.lift, is_instance_valid(n), Game.mode, p.state, p.can_act(), p.action, Rooftops.busy(), Crane.busy(), Harbor.swimming(), p.car, p.grab.stage, p.stun if "stun" in p else 0.0, v.to_local(p.global_position), where, p.handles.run() if p.handles else false, Badge.busy(p)])
 				if h.who == n:
 					h.drop()
 				n.queue_free()
@@ -2927,12 +2932,15 @@ func h_locks() -> void:
 	face(cell.global_position)
 	await secs(0.3)
 	check("prompt: '%s'" % p.prompt, p.prompt == "Open room 7")
+	p.place(side.to_global(Vector3(0, 0.05, 1.6 * s)), 0.0) # it only moves with somebody near
+	await secs(0.3)
 	side.swing(-s)
-	side.held = true
+	side.stay = 9.0 # held is for raids, and let go of when there is none
 	await secs(0.8)
 	c.look_at_from_position(side.to_global(Vector3(0.6, 1.6, 2.2 * s)), side.to_global(Vector3(-0.2, 1.1, 0)))
 	await secs(0.3)
-	check("the bars are in", absf(side.bars[0].position.x) > 0.4)
+	print("     bar at %.2f, door %.2f open, %.2f wide" % [side.bars[0].position.x, side.amount, side.wide])
+	check("the bars are in", absf(side.bars[0].position.x) > side.wide * 0.5 - 0.12)
 	await snap("lock_open")
 
 
