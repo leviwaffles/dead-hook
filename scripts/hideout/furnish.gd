@@ -375,27 +375,41 @@ func _office() -> void:
 			b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.12, 0.20, 0.10), Color(0.35, 0.28, 0.12)][i % 4]), 3.1 + i * 0.12, 9.58, 0.09, 0.2, 1.49, 0.24 + 0.03 * (i % 3))
 
 
-## On the desk, turned to the chair: a beige box, a picture tube on it and a keyboard.
+## On the desk, turned to the chair: a flat screen with the car finder on it, a low keyboard and a mouse.
 func _computer() -> void:
 	_open("computer", true)
 	if lv("computer") == 0:
 		return
-	var beige := paper(Color(0.60, 0.56, 0.45))
-	var dark := iron(Color(0.03, 0.032, 0.035))
-	b(beige, 4.86, 6.86, 0.46, 0.46, 0.78, 0.13)
-	b(dark, 4.852, 6.90, 0.012, 0.16, 0.84, 0.025)
-	b(beige, 4.90, 6.90, 0.10, 0.38, 0.92, 0.36)
-	b(beige, 4.99, 6.93, 0.30, 0.32, 0.94, 0.30)
-	b(dark, 4.893, 6.925, 0.012, 0.33, 0.965, 0.27)
-	b(beige, 4.64, 6.88, 0.17, 0.42, 0.78, 0.022)
+	var shell := iron(Color(0.022, 0.023, 0.026))
+	var alu := Mat._pbr(Color(0.42, 0.43, 0.45), 0.6, 0.38)
+	var keys := paper(Color(0.10, 0.105, 0.115))
+	b(alu, 4.92, 6.98, 0.20, 0.22, 0.780, 0.008) # a slim foot and neck
+	b(alu, 5.03, 7.06, 0.018, 0.06, 0.785, 0.20)
+	b(shell, 4.985, 6.78, 0.022, 0.62, 0.895, 0.365) # a flat, wide screen with hardly any edge
+	b(shell, 5.005, 6.90, 0.030, 0.38, 0.96, 0.20)
+	b(alu, 4.66, 6.86, 0.125, 0.36, 0.780, 0.009) # low keyboard
+	for i in 5:
+		for n in 12:
+			b(keys, 4.667 + i * 0.0225, 6.868 + n * 0.0285, 0.0195, 0.0255, 0.789, 0.004)
+	b(shell, 4.68, 6.76, 0.095, 0.055, 0.780, 0.022) # mouse
+	# the page it is on: a dark map with the streets, four pins, and the list beside it
+	var lit := func(c: Color, e: float) -> Material: return Mat.emissive(c, e)
+	b(lit.call(Color(0.035, 0.050, 0.075), 0.5), 4.9835, 6.788, 0.002, 0.604, 0.903, 0.349)
+	b(lit.call(Color(0.06, 0.09, 0.14), 0.7), 4.9825, 6.788, 0.002, 0.604, 1.217, 0.035)
+	b(lit.call(Color(0.05, 0.075, 0.11), 0.6), 4.9825, 6.798, 0.002, 0.345, 0.915, 0.292)
 	for i in 4:
-		b(dark, 4.655 + i * 0.037, 6.90, 0.028, 0.38, 0.80, 0.008)
-	b(Mat.emissive(Color(0.04, 0.16, 0.10), 0.7), 4.886, 6.945, 0.008, 0.29, 0.985, 0.23)
-	var green := Color(0.45, 1.0, 0.68)
-	for q: Array in [["CAR FINDER", 1.175, 0.034], ["> TYPE", 1.125, 0.026], ["> PLACE", 1.085, 0.026], ["> MARK _", 1.045, 0.026]]:
-		text(q[0], 4.880, 7.09, q[1], -PI * 0.5, q[2], green, "BarlowCondBold")
+		b(lit.call(Color(0.20, 0.27, 0.36), 0.7), 4.9815, 6.798, 0.002, 0.345, 0.965 + i * 0.066, 0.005 if i != 2 else 0.010)
+	for i in 5:
+		b(lit.call(Color(0.20, 0.27, 0.36), 0.7), 4.9815, 6.846 + i * 0.064, 0.002, 0.005 if i != 1 else 0.010, 0.915, 0.292)
+	var mint := Color(0.36, 0.86, 0.62)
+	for q: Vector2 in [Vector2(6.875, 1.09), Vector2(6.98, 1.155), Vector2(7.055, 0.985), Vector2(7.10, 1.06)]:
+		b(lit.call(mint, 1.6), 4.9805, q.x, 0.002, 0.014, q.y, 0.014)
+	for i in 4:
+		b(lit.call(Color(0.075, 0.115, 0.17) if i else Color(0.10, 0.30, 0.22), 0.7), 4.9820, 7.155, 0.002, 0.225, 1.143 - i * 0.070, 0.058)
+	for q: Array in [["CAR FINDER", 7.09, 1.234, 0.022, Color(0.85, 0.92, 1.0)], ["COUPE  240 m", 7.267, 1.172, 0.021, mint], ["SEDAN  410 m", 7.267, 1.102, 0.021, Color(0.75, 0.82, 0.90)], ["VAN  620 m", 7.267, 1.032, 0.021, Color(0.75, 0.82, 0.90)], ["WAGON  880 m", 7.267, 0.962, 0.021, Color(0.75, 0.82, 0.90)]]:
+		text(q[0], 4.978, q[1], q[2], -PI * 0.5, q[3], q[4], "BarlowCondBold")
 		(root.get_child(root.get_child_count() - 1) as Label3D).shaded = false
-	light(4.6, 7.09, 1.1, green, 0.25, 1.6)
+	light(4.6, 7.09, 1.1, Color(0.62, 0.80, 1.0), 0.25, 1.6)
 
 
 func _wall() -> void:
