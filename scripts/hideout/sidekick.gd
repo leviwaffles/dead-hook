@@ -70,6 +70,7 @@ static func keeps_seat(v: Vehicle) -> bool:
 
 func start() -> void:
 	out = true
+	hand.work.pause()
 	hand.stage = ""
 	hand.way = []
 	job = {}

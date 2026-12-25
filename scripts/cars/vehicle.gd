@@ -258,7 +258,7 @@ func _shards(at: Vector3, dir: Vector3) -> void:
 
 ## Straightened out, glass and lamps replaced, and sprayed.
 func repair(c: Color) -> void:
-	hp = 100.; lamp_ok = [true, true]; color = c; visual.mend(c); alarm = 0.
+	set_meta("done", true); hp = 100.; lamp_ok = [true, true]; color = c; visual.mend(c); alarm = 0.
 	if smoke: smoke.queue_free(); smoke = null
 
 ## A heavy or armoured car throws lighter ones out of its way on top of what the crash itself does.

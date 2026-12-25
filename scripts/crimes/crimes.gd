@@ -289,7 +289,7 @@ func _strippable() -> Vehicle:
 static func _stock() -> int:
 	var sum := 0
 	for e: Dictionary in Save.parts:
-		sum += int(e.worth)
+		sum += roundi(int(e.worth) * (1.0 - Work.CUT)) if e.get("by", 0) else int(e.worth) # Danny's share of what he took off
 	return roundi(sum * 0.8 / 5.0) * 5
 
 

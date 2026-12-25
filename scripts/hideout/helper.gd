@@ -19,6 +19,7 @@ var stage := ""                            # "", up, down, home
 var t := 0.0
 var way: Array = []
 var side: Sidekick                         # when he is out with the player
+var work: Work                             # what he does the rest of the time
 
 
 func _init(house: Hideout) -> void:
@@ -27,6 +28,8 @@ func _init(house: Hideout) -> void:
 	picked = {}
 	side = Sidekick.new(self)
 	add_child(side)
+	work = Work.new(self)
+	add_child(work)
 
 
 func _exit_tree() -> void:
@@ -56,6 +59,8 @@ static func status() -> Array:
 		for g: Dictionary in me.going:
 			sum += Tips.price(g, true)
 		out.append("%s is bringing %s down   $%s" % [NAME, Folks.first(me.going[0]) if me.going.size() == 1 else "%d people" % me.going.size(), Style.money(sum)])
+	if me and me.work.status() != "":
+		out.append(me.work.status())
 	if Tips.met.has("g"):
 		out.append("Returning %s   $%s %s" % [Folks.first(Tips.met.g), Style.money(int(Tips.met.pay)), "in your yard" if Tips.met.get("yard", false) else "across town"])
 	return out
@@ -67,6 +72,8 @@ static func status() -> Array:
 func run(p: Player) -> bool:
 	if side.out and (p.prompt != "" or not side.job.is_empty()):
 		return false
+	if _mark_at(p):
+		return true
 	if not is_instance_valid(man) or man.state != Npc.S.WAIT or stage != "" or p.haul.who or p.haul.thing:
 		return false
 	var to := man.global_position - p.global_position
@@ -85,12 +92,31 @@ func run(p: Player) -> bool:
 	return true
 
 
+## In front of a car that stands in here: whether he may ever take it apart.
+func _mark_at(p: Player) -> bool:
+	if not hired() or p.prompt != "" or p.car or p.haul.who or p.haul.thing or not p.can_act() or h.m.crimes.active is CrimeChop:
+		return false
+	for v: Vehicle in Work.cars():
+		if v.global_position.distance_squared_to(p.global_position) > 36.0 or v.driver:
+			continue
+		var l := v.to_local(p.global_position)
+		if absf(l.x) < 0.9 and l.z < -float(v.d.length) * 0.5 + 0.1 and l.z > -float(v.d.length) * 0.5 - 1.1 and (v.global_position - p.global_position).normalized().dot(p.forward()) > 0.7:
+			p.prompt = "Marked keep. Let %s take it apart again" % NAME if Work.kept(v) else "Mark it keep, so %s never takes it apart" % NAME
+			p.prompt_action = "shove"
+			if Input.is_action_just_pressed("shove"):
+				Work.mark(v, not Work.kept(v))
+				Sfx.ui("ui", -8.0, 1.3)
+			return true
+	return false
+
+
 ## Everybody he could bring down, with what the yard pays and what a drive pays. A press picks one or lets them stay.
 func page(at := "") -> void:
 	var rows := []
 	if busy():
 		rows.append([("To the rooms: %s" if not rooms.is_empty() else "Bringing down: %s") % ", ".join(going.map(func(g: Dictionary) -> String: return g.name)), null])
 		rows.append(["Never mind", func() -> void: stop(); page()])
+		rows.append_array(work.rows())
 		Hideout.page(NAME, "He's on it. Wait until he's back to send the next ones", rows)
 		return
 	if side.out:
@@ -119,6 +145,7 @@ func page(at := "") -> void:
 		for g: Dictionary in all:
 			rows.append(["%s   %s: $%s in the yard, $%s if you drive" % ["[ X ]" if picked.has(int(g.id)) else "[    ]", g.name, Style.money(Tips.price(g, true)), Style.money(Tips.price(g))], _pick.bind(g)])
 		rows.append(["Drive somebody out yourself", drive_page])
+	rows.append_array(work.rows())
 	Hideout.page(NAME, "Who goes back? He brings them to the yard, and that's safe. Driving them across town pays more, but it may be a trap", rows, at)
 
 
@@ -200,6 +227,12 @@ func _physics_process(dt: float) -> void:
 	if not h.near:
 		_nobody_sees(dt)
 		return
+	if work.gone or not work.drive.is_empty(): # on the road, or on the way through the yard
+		if work.gone and (busy() or h.guests.raid > 0.0 or side.out):
+			work.pause()
+		else:
+			work.tick(dt)
+			return
 	if stage == "away": # the player is back before it was over
 		stage = ""
 		t = 0.0
@@ -211,6 +244,7 @@ func _physics_process(dt: float) -> void:
 		man.state = Npc.S.WAIT
 		man.timer = 1e9
 		_stand_there()
+		work.place(man)
 	if man.state != Npc.S.WAIT: # somebody hit him
 		if busy():
 			Game.notice.emit("%s is in no shape to bring anybody down" % NAME)
@@ -233,11 +267,17 @@ func _physics_process(dt: float) -> void:
 			_fight(dt)
 		"":
 			if busy():
+				work.pause()
 				t += dt
-				if t > 1.5:
+				if Vector2(man.global_position.x - POST.x, man.global_position.z - POST.z).length() > 1.5: # from his work
+					_home()
+				elif t > 1.5:
 					_set_off()
-			else:
-				man.human.play("idle")
+			elif not work.tick(dt):
+				if Vector2(man.global_position.x - POST.x, man.global_position.z - POST.z).length() > 1.5:
+					_home()
+				else:
+					man.human.play("idle")
 		"up":
 			going = going.filter(func(g: Dictionary) -> bool: return h.guests._body(g) != null) # the player may take one along himself
 			if going.is_empty():
@@ -285,6 +325,7 @@ func _look_round() -> void:
 	foe = _down_here()
 	if foe == null:
 		return
+	work.pause()
 	way = _way_to(foe.lying_at())
 	stage = "fight"
 	knot = 0.0
@@ -310,7 +351,15 @@ static func _part(at: Vector3) -> int:
 
 
 func _way_to(at: Vector3) -> Array:
-	var from := man.global_position
+	return _between(man.global_position, at)
+
+
+## From a place to where somebody is, on both floors.
+func _from(at: Vector3, g: Dictionary) -> Array:
+	return _between(at, _route(g)[-1])
+
+
+static func _between(from: Vector3, at: Vector3) -> Array:
 	if _part(from) == _part(at):
 		return [at] if _part(at) != 3 or from.distance_to(at) < 4.0 else [Warehouse.at(Warehouse.uv(from).x, 19.0), Warehouse.at(Warehouse.uv(at).x, 19.0), at]
 	var back := _leg(from)
@@ -413,7 +462,9 @@ func _route(g: Dictionary) -> Array:
 			out.append(Warehouse.at(to.x, 19.0))
 			out.append(Warehouse.at(to.x, to.y))
 	else:
-		if at.x > Garage.PASS.position.x:
+		if at.z < -3.9: # out in the yard, in a car
+			out.append_array(DOOR)
+		elif at.x > Garage.PASS.position.x:
 			out.append(Vector3(Garage.PASS.get_center().x - 1.5, 0, Garage.PASS.get_center().y))
 			out.append(Vector3(Garage.PASS.get_center().x + 1.5, 0, Garage.PASS.get_center().y))
 		out.append(at)
@@ -613,6 +664,8 @@ func _nobody_sees(dt: float) -> void:
 	line.clear()
 	if not busy():
 		stage = ""
+		if not work.tick(dt):
+			work.at = POST
 		return
 	if stage != "away":
 		stage = "away"

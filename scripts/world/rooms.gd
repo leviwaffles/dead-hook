@@ -517,7 +517,7 @@ func _door(dt: float, p: Player) -> void:
 	var c := door.position + Vector3(0.57, 0, 0)
 	var on := p.car == null and p.global_position.distance_to(c) < 1.9
 	for n: Variant in people:
-		on = on or (is_instance_valid(n) and n.state != Npc.S.DRIVE and n.global_position.distance_to(c) < 1.5)
+		on = on or (is_instance_valid(n) and n.is_inside_tree() and n.state != Npc.S.DRIVE and n.global_position.distance_to(c) < 1.5)
 	var was := door.rotation.y
 	door.rotation.y = move_toward(was, 1.75 if on else 0.0, dt * (6.0 if on else 2.2)) # inwards, so it never blocks the pavement
 	if was == 0.0 and door.rotation.y > 0.0:

@@ -344,3 +344,16 @@ For the forty nights, a scripted player finished every night, came back from eve
 - An update from inside the game to this version.
 - A city bus on the snatch hook still doesn't hold.
 - One old test run crashed inside the engine while somebody was being hit by a car. It was never seen again.
+
+## 4.1: Danny's jobs
+
+- **His own state** (`hideout/work.gd`). `Helper.busy()` and `stop()` are still only about people. The list waits while a fight, a trip with people or a ride with the player goes on, and he goes back to the car he was on.
+- **One engine for near and away**: every job is a row of steps, each a walk and something to do. With the player near he does them; with nobody near the same steps take the same time.
+- **The parts are `chop.gd`'s**: what comes off, what it is worth, how long it takes and how the rest is hauled off are the same functions for both. A piece is written down as missing from the car in the same moment it lands on the bench, so closing the game with one in his hands puts it back on the car.
+- **A car on the road with him is in one place only**: his papers. If the game is closed then, it stands in the garage the next time.
+- He asks before cutting a car that sells for $3,000 or more new, one that was ever repaired or painted, and the crew cab. The tow trucks aren't on any page of his.
+- Taking a car apart himself warms the chop shop up half as much as when the player does it, because no player crime is running.
+- When a hot car is being cut and the player is somewhere else, the call to the police makes the garage more suspicious instead of sending cars after the player.
+- He drives cars out through the yard on a path round whatever is parked there. When there is no way through, he waits until nobody looks. Cars in the new part always go that way.
+- What he brings comes to a free space, then the yard, then the curb. It is never refused at the last moment.
+- His mistakes cost time, never money: the wrong can of paint is painted over for free.

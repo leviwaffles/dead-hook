@@ -94,6 +94,7 @@ for f in glob.glob('scripts/crimes/*.gd') + ['scripts/police/badge.gd', 'scripts
     for l, who in re.findall(r'shout\([^,]+, \[([^\]]*)\]\[\w+\], [\d.]+, "([A-Z][A-Z\' ]+)"', c): lines |= {(who, t) for t in re.findall(STR, l)}
 for f in ('sidekick', 'helper'):                                                                                    # Danny out with the player, and at his post
     for t in re.findall(r'shout\((?:hand\.)?man, ' + STR, text(f'scripts/hideout/{f}.gd')): lines.add(('DANNY', t))
+lines |= {('DANNY', t) for l in table(text('scripts/hideout/work.gd'), 'const LINES').values() for t in l}                       # and at his work
 dj = text('assets/audio/radio/announcer.txt')
 for l in dj.splitlines():
     if l and l[0] in '012': lines.add(('DJ' + l[0], l[2:].strip()))

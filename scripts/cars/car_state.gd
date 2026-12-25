@@ -13,6 +13,9 @@ static func read(v: Vehicle) -> Dictionary:
 		out.open = open
 	if v.has_meta("off"):
 		out.off = (v.get_meta("off") as Array).duplicate()
+	for q: String in ["uid", "mark", "done"]: # Danny's list knows it by this, the player wants it kept, and money went into it
+		if v.get_meta(q, false):
+			out[q] = v.get_meta(q)
 	if Tarp.on(v):
 		out.tarp = true
 	var things := []
@@ -33,6 +36,9 @@ static func read(v: Vehicle) -> Dictionary:
 ## The car itself, right after it was put down.
 static func apply(v: Vehicle, st: Dictionary) -> void:
 	var s := v.visual
+	for q: String in ["uid", "mark", "done"]:
+		if st.has(q):
+			v.set_meta(q, st[q])
 	for i in mini(4, (st.get("dents", []) as Array).size()):
 		s.dents[i] = st.dents[i]
 		s.look("dent%d" % i, s.dents[i])
