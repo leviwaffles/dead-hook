@@ -29,7 +29,7 @@ static func put(c: Vehicle) -> void:
 	t.v = c
 	c.add_child(t)
 	Hideout.data().tarp = maxi(0, int(Hideout.data().tarp) - 1)
-	Save.keep()
+	c.get_tree().create_timer(0.5).timeout.connect(Save.keep) # not in the same frame
 	Sfx.at("step_3", c.global_position, -4.0, 0.6, 5.0)
 
 
@@ -54,7 +54,7 @@ func _exit_tree() -> void: # folded up, or gone with the wind: there they are
 	_show_all()
 
 
-## One material for all of them, drawn once while the game loads: the first tarp of an evening used to stop the picture.
+## One material for all of them, drawn once while the game loads.
 static func skin() -> StandardMaterial3D:
 	if cloth == null:
 		cloth = StandardMaterial3D.new()

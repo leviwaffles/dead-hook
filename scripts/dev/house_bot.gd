@@ -6840,6 +6840,7 @@ func h_choice() -> void:
 			if text in str(r[0]) and r[1] is Callable:
 				r[1].call()
 				await secs(1.0)
+				check("the page is gone after '%s'" % text, main.menus.page == null)
 				return
 		check("row '%s'" % text, false)
 	var cash := Save.cash
@@ -6937,14 +6938,25 @@ func h_finder() -> void:
 		pages[-1].rows[n - 1][1].call()
 		pages[-1].rows[n - 2][1].call()
 		await snap("places")
-		hit.call("Another type")
+		Game.set_mode(Game.Mode.PLAY)
+		await secs(0.2)
+		check("no page over the game", main.menus.page == null)
+		H.finder.page()
 		hit.call("Supercar")
 		pages[-1].rows[0][1].call()
 		check("three marks of two types", Finder.marks().size() == 3 and Hideout.data().marks.size() == 3)
 		Game.set_mode(Game.Mode.PLAY)
 		await secs(0.6)
 		check("prompt '%s'" % p.prompt, p.prompt == "Find a car")
+		var cam := Camera3D.new()
+		main.add_child(cam)
+		cam.fov = 48.0
+		cam.look_at_from_position(up(3.2, 6.2) + Vector3.UP * 1.7, up(4.95, 7.25) + Vector3.UP * 0.9)
+		cam.make_current()
+		await secs(5.0)
 		await snap("desk")
+		cam.queue_free()
+		p.cam.make_current()
 	else:
 		check("they are back", Finder.marks().size() == 3)
 	main.map.open() if "map" in main else null
@@ -7010,12 +7022,26 @@ func h_tarp() -> void:
 		await secs(1.2)
 		p.place(v.to_global(Vector3(0.6, 0.1, float(v.d.length) * 0.5 + 1.6)), 0.0)
 		face(v.to_global(Vector3(0, 1.0, float(v.d.length) * 0.25)), -0.25)
+		var cam := Camera3D.new()
+		main.add_child(cam)
+		cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+		cam.fov = 50.0
+		cam.look_at_from_position(v.to_global(Vector3(1.7, 2.7, float(v.d.length) * 0.5 + 1.8)), v.to_global(Vector3(0, 0.8, float(v.d.length) * 0.22)))
+		cam.make_current()
+		p.place(v.to_global(Vector3(-4.0, 0.1, 0)), 0.0)
+		await secs(0.4)
 		await snap("tarp_%s_off" % kind)
 		var t0 := Time.get_ticks_usec()
 		Tarp.put(v)
 		var took := (Time.get_ticks_usec() - t0) * 0.001
 		check("%s, %d people: %.1f ms" % [kind, who.size(), took], took < 12.0 and who.size() > 0)
 		var tarp: Tarp = v.get_node("tarp")
+		var worst := 0.0
+		for f in 12:
+			var t1 := Time.get_ticks_usec()
+			await get_tree().process_frame
+			worst = maxf(worst, (Time.get_ticks_usec() - t1) * 0.001)
+		print("     HITCH the longest of the next 12 frames: %.0f ms" % worst)
 		check("nobody shows", who.all(func(n: Npc) -> bool: return not n.human.visible))
 		var top := -1e9
 		for n: Npc in who:
@@ -7033,7 +7059,12 @@ func h_tarp() -> void:
 				var on: bool = Tarp.on(v)
 				await secs(1.0)
 				check("a box as well, tarp still on %s: hidden %s" % [on, not box.visible], not on or not box.visible)
+		if kind == "crewcab":
+			v.visual.doors().swing("gate", true) if "gate" in v.visual.doors().names(["gate"]) else null
+			await secs(1.0)
+			await snap("tarp_gate")
 		Tarp.off(v)
+		cam.queue_free()
 		await secs(0.2)
 		check("off: all there", who.all(func(n: Npc) -> bool: return n.human.visible))
 		for n: Npc in who:
@@ -7100,3 +7131,52 @@ func h_floors() -> void:
 	main.session.mission.crimes.drop()
 	await secs(0.4)
 	check("and nothing at the bench under the floor: '%s'" % p.prompt, not "apart" in p.prompt and not "Upgrades" in p.prompt)
+
+
+## The tarp in a garage as full as the save it is given: how long frames take before, when it goes on, with it on, and off again.
+func h_tarp_real() -> void:
+	Save.fetch()
+	await _free_roam()
+	H = main.session.mission.house
+	H.guests.visit_cd = 1e9
+	Hideout.data().tarp = 3
+	var h := p.haul
+	p.place(Vector3(20.0, 0.1, 4.0), 0.0)
+	await secs(5.0)
+	var tr: Traffic = main.session.traffic
+	print("     cars %d, npcs %d, junk %d, garage %d" % [tr.cars.size(), main.session.crowd.npcs.size(), Junk.all.size(), Save.garage.size()])
+	var v := work_car("pickup", Vector3(18.0, 0, -14.0), 0.0)
+	for i in int(Settings.user_args.get("people", "4")):
+		var n := await bundle(v.to_global(Vector3(3.0, 0.2, i * 1.0 - 1.0)))
+		var no := h._free_place({"node": v, "where": "bed"})
+		if no >= 0:
+			h._lay(n, {"node": v, "where": "bed"}, no)
+		else:
+			main.session.crowd.npcs.erase(n)
+			n.queue_free()
+	await secs(2.0)
+	p.place(v.to_global(Vector3(0.0, 0.1, float(v.d.length) * 0.5 + 0.6)), 0.0)
+	face(v.to_global(Vector3(0, 0.9, 0)), -0.3)
+	var frames := func(what: String, n: int) -> void:
+		var all := []
+		for f in n:
+			var t1 := Time.get_ticks_usec()
+			await get_tree().process_frame
+			all.append((Time.get_ticks_usec() - t1) * 0.001)
+		var sum: float = all.reduce(func(a: float, b: float) -> float: return a + b, 0.0)
+		var at := all.find(all.max())
+		print("     LAG %s: average %.1f ms, longest %.0f ms (frame %d), over 30 ms: %d. prompt '%s'" % [what, sum / n, all.max(), at, all.filter(func(q: float) -> bool: return q > 30.0).size(), p.prompt])
+	await secs(1.0)
+	await frames.call("before", 100)
+	for round_ in 2:
+		if not Tarp.on(v):
+			var t0 := Time.get_ticks_usec()
+			Tarp.put(v)
+			print("     LAG putting it on: %.1f ms" % ((Time.get_ticks_usec() - t0) * 0.001))
+		await frames.call("going on", 20)
+		await frames.call("on", 150)
+		var t2 := Time.get_ticks_usec()
+		Tarp.off(v)
+		print("     LAG taking it off: %.1f ms" % ((Time.get_ticks_usec() - t2) * 0.001))
+		await frames.call("coming off", 20)
+		await frames.call("off", 100)
