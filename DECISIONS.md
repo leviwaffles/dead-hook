@@ -385,3 +385,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 - **Nobody sticks out** ("make it so they dont srruckthrough the tarp"; `player/tarp.gd`). Who or what lies under it isn't drawn at all while it is on; the cloth follows where the bodies really lie, and hangs down behind the tailgate so the bed doesn't look empty with it open.
 - **No hitch**: its material is drawn once while the game loads instead of being prepared at the first tarp of a session, and the shape takes half the time (2.7 ms instead of 5.3).
+
+## 4.1.2: Upstairs and downstairs
+
+- **No car can be reached through the floor** ("make it so i cvant interact with the cars downstairs while im upstairs"): beds, trunks, seats, handles, plates, Danny's mark, taking apart and the places where work starts all ask `Haul.same_floor` first. Throwing somebody down through the hole into a bed still works.

@@ -183,13 +183,14 @@ func work(dt: float) -> void:
 	var me := p()
 	var piece := me.haul.thing
 	var left := parts.filter(func(e: Dictionary) -> bool: return not e.off)
+	var level := Haul.same_floor(me.global_position, v.global_position) # not from the rooms upstairs
 	if rebuild:
 		_putting_back(dt, left)
 		return
 	var loose := parts.filter(func(e: Dictionary) -> bool: return e.off and is_instance_valid(e.get("piece")) and not e.get("in", false))
 	if piece and piece.has_meta("chop") and piece.get_meta("chop") == get_instance_id():
 		goal("Bring it to the bench (%d of %d)" % [_benched(), parts.size()], Garage.BENCH)
-		if flat(me.global_position, Garage.BENCH) < 3.0 and ask("Put the %s on the bench" % piece.tag):
+		if level and flat(me.global_position, Garage.BENCH) < 3.0 and ask("Put the %s on the bench" % piece.tag):
 			_shelve(piece)
 		return
 	if left.is_empty() and loose.is_empty():
@@ -204,6 +205,8 @@ func work(dt: float) -> void:
 			near = e
 	var to: Vector3 = v.to_global(near.at) if not near.is_empty() else loose[0].piece.global_position
 	goal("%s (%d of %d on the bench)" % [o.get("text", "Strip the %s" % v.spec.name), _benched(), parts.size()], to)
+	if not level:
+		return
 	if near.is_empty() or me.car or me.haul.thing or me.haul.who or flat(me.global_position, to) > 1.05:
 		if not story and me.car == null and not me.haul.thing and stocked + before > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
 			_finished()
@@ -411,13 +414,13 @@ func _putting_back(dt: float, _left: Array) -> void:
 			mine = e
 	if mine.is_empty():
 		goal("%s (%d pieces left)" % [o.get("back_text", "Put it back together"), off.size()], Garage.BENCH)
-		if me.car == null and piece == null and flat(me.global_position, Garage.BENCH) < 3.0 and ask("Pick up the %s" % off[0].name):
+		if me.car == null and piece == null and Haul.same_floor(me.global_position, v.global_position) and flat(me.global_position, Garage.BENCH) < 3.0 and ask("Pick up the %s" % off[0].name):
 			(off[0].piece as Junk).lies_in = null
 			me.haul.take(off[0].piece)
 		return
 	var at := v.to_global(mine.at)
 	goal("Fit the %s" % mine.name, at)
-	if flat(me.global_position, at) < 1.2 and keep_at("Hold to fit the %s" % mine.name, float(TIME[mine.kind]) * 0.55, dt):
+	if Haul.same_floor(me.global_position, at) and flat(me.global_position, at) < 1.2 and keep_at("Hold to fit the %s" % mine.name, float(TIME[mine.kind]) * 0.55, dt):
 		mine.off = false
 		me.haul.thing = null
 		me.haul.near = {}

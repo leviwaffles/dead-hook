@@ -484,13 +484,18 @@ static func pace(v: Vehicle) -> float:
 	return (Game.world.traffic.tow if v.hitched else v).linear_velocity.length()
 
 
+## Whether two places are on one floor. A car in the garage is out of reach from the rooms over it, however close it is on the plan.
+static func same_floor(a: Vector3, b: Vector3) -> bool:
+	return absf(a.y - b.y) < 2.4
+
+
 ## Where a body could go within reach: the vehicle or dumpster, which part of it, the lids over that part, and what to call them.
 func _spot() -> Dictionary:
 	var best := {}
 	var near := 1.25
 	var me := p.global_position
 	for v in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v.global_position.distance_squared_to(me) > 60.0 or pace(v) > 0.8 or (v.hitched and gear().busy()):
+		if not is_instance_valid(v) or v.global_position.distance_squared_to(me) > 60.0 or not same_floor(v.global_position, me) or pace(v) > 0.8 or (v.hitched and gear().busy()):
 			continue
 		var l := v.to_local(me)
 		var hw: float = v.d.half_width + (0.15 if v.d.dual else 0.0)

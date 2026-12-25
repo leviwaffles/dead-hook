@@ -189,7 +189,7 @@ func run(dt: float) -> bool:
 	var near := {}
 	for s in spots:
 		var reach := 8.0 if s.kind == "rip" else 4.0 if me.car else 2.6
-		if Crime.flat(s.at, me.where()) < reach and (near.is_empty() or Crime.flat(s.at, me.where()) < Crime.flat(near.at, me.where())):
+		if Crime.flat(s.at, me.where()) < reach and Haul.same_floor(s.at, me.where()) and (near.is_empty() or Crime.flat(s.at, me.where()) < Crime.flat(near.at, me.where())):
 			near = s
 	if near.is_empty() or me.haul.who or me.haul.thing:
 		return false

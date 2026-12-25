@@ -7052,3 +7052,51 @@ func h_savetime() -> void:
 		Save.keep()
 		worst = maxf(worst, (Time.get_ticks_usec() - t0) * 0.001)
 	check("the slowest of ten: %.1f ms" % worst, worst < 8.0)
+
+
+## Cars right under the rooms: nothing about them may come up through the floor, and everything still works beside them.
+func h_floors() -> void:
+	await work_with({}, 5000, {"tarp": 2, "fix": {"hand": 1, "lights": 2, "office": 2}})
+	Work.data().stop = true
+	var spots := []
+	for q: Array in [[6.5, 2.5], [4.0, 3.5], [14.0, 3.0], [24.0, 6.0], [20.0, 12.0], [10.5, 12.5]]: # u and v upstairs
+		var a := up(q[0], q[1])
+		if Garage.inside(Vector3(a.x, 0.1, a.z)):
+			spots.append(a)
+	var bad := []
+	var kinds := ["pickup", "sedan", "van"]
+	for i in spots.size():
+		var v := work_car(kinds[i % 3], Vector3(spots[i].x, 0, spots[i].z), 0.0)
+		await secs(0.6)
+		for side: Vector3 in [Vector3(0, 0, 1), Vector3(0, 0, -1), Vector3(1, 0, 0.1), Vector3(-1, 0, 0.1)]:
+			var out := Vector3(side.x * (v.d.half_width + 0.5), 0, side.z * (float(v.d.length) * 0.5 + 0.6))
+			var at := v.to_global(out)
+			p.place(Vector3(at.x, Warehouse.HIGH + 0.05, at.z), 0.0)
+			face(v.global_position + Vector3.UP * 0.8)
+			await secs(0.25)
+			if not Warehouse.upstairs(p.global_position):
+				continue
+			if not p.haul._spot().is_empty() or not p.handles.hot.is_empty() or p.focus != null or p.plates._behind() != null or Helper.me._mark_at(p):
+				bad.append([v.kind, side, p.prompt])
+		check("%s under %s: nothing through the floor" % [v.kind, spots[i].round()], bad.is_empty())
+		if not bad.is_empty():
+			print("     ", bad)
+		p.place(v.to_global(Vector3(0, 0.1, float(v.d.length) * 0.5 + 0.6)), 0.0)
+		face(v.global_position + Vector3.UP * 0.8)
+		await secs(0.4)
+		var spot := p.haul._spot()
+		check("beside it, downstairs: '%s'" % spot.get("name", ""), spot.get("node") == v)
+		main.session.traffic.remove(v)
+		await secs(0.2)
+	var c := work_car("sedan", Vector3(spots[0].x, 0, spots[0].z), 0.0)
+	await secs(0.5)
+	var crime: CrimeChop = main.session.mission.crimes.begin("chop", {"car": c})
+	var e: Dictionary = crime.parts[0]
+	var on: Vector3 = c.to_global(e.at)
+	p.place(Vector3(on.x, Warehouse.HIGH + 0.05, on.z), 0.0)
+	await secs(0.4)
+	check("no taking apart from up there: '%s'" % p.prompt, not "Hold to take" in p.prompt)
+	p.place(Vector3(Garage.BENCH.x + 3.4, Warehouse.HIGH + 0.05, Garage.BENCH.z + 0.9), 0.0)
+	main.session.mission.crimes.drop()
+	await secs(0.4)
+	check("and nothing at the bench under the floor: '%s'" % p.prompt, not "apart" in p.prompt and not "Upgrades" in p.prompt)
