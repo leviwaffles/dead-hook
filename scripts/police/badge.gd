@@ -1025,7 +1025,7 @@ static func salute(n: Npc) -> void:
 	if n.human.umbrella or n.gun != "":
 		return
 	n.human.arm("R", Vector3(0.30, 1.62, -0.24), 1.0, {"fist": 0.05, "dir": Vector3(0.1, 1.0, -0.1), "palm": Vector3(0, 0, -1), "pole": Vector3(1, -0.8, 0.1)})
-	await n.get_tree().create_timer(1.3, false, true).timeout
+	await Game.get_tree().create_timer(1.3, false, true).timeout
 	if is_instance_valid(n):
 		n.human.free_arm("R")
 
