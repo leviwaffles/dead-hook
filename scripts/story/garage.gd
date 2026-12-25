@@ -42,6 +42,7 @@ func _exit_tree() -> void:
 
 func _ready() -> void:
 	me = self
+	Work.restore()
 	var used := []
 	var over: Array = []
 	for e: Dictionary in Save.garage: # everything kept here stands in its space, whatever was out last time included
@@ -240,7 +241,7 @@ func _park_spare() -> void:
 ## A truck left behind somewhere, whole or not, is back in the yard once nobody is near it.
 func _fetch_spare() -> void:
 	var v := Game.world.traffic.spare
-	if not is_instance_valid(v) or in_yard(v.global_position, 6.0) or v.global_position.distance_to(Game.player_pos()) < 180.0 or Game.player_pos().distance_to(Mission.YARD) < 70.0:
+	if not is_instance_valid(v) or v.get_meta("job", false) or in_yard(v.global_position, 6.0) or v.global_position.distance_to(Game.player_pos()) < 180.0 or Game.player_pos().distance_to(Mission.YARD) < 70.0:
 		return
 	var wreck := v.hp < 40.0
 	v.hp = 100.0
@@ -400,6 +401,21 @@ static func note(v: Vehicle) -> void:
 		me._look_over(v) if v.has_meta("slot") or v.has_meta("yard") else null
 
 
+## Written down now, whatever changed.
+static func put_down(v: Vehicle) -> void:
+	for q: String in ["slot", "yard"]:
+		if v.has_meta(q):
+			var e: Dictionary = v.get_meta(q)
+			if q == "slot" and e.get("out", false): # it keeps its space, not the street it stands in
+				var was := [e.at, e.yaw]
+				_write(e, v)
+				e.at = was[0]
+				e.yaw = was[1]
+			else:
+				_write(e, v)
+	Save.keep()
+
+
 ## Before the game is left: every car once more, so nothing of the last few seconds is lost.
 static func last_look() -> void:
 	if me == null or not me.is_inside_tree() or Game.world == null or not Game.world.mission.roaming():
@@ -418,7 +434,7 @@ func _trucks() -> bool:
 	var out := false
 	for q: Array in [["tow", Game.world.traffic.tow], ["spare", Game.world.traffic.spare]]:
 		var v: Variant = q[1]
-		if since < 3.0 or not is_instance_valid(v) or v.driver or v.linear_velocity.length() > 0.15:
+		if since < 3.0 or not is_instance_valid(v) or v.driver or v.get_meta("job", false) or v.linear_velocity.length() > 0.15:
 			continue
 		var at := Vector3(v.global_position.x, 0.0, v.global_position.z)
 		var was: Dictionary = d.trucks.get(q[0], {})
@@ -486,6 +502,8 @@ func _mind_door() -> void:
 			told_barred = false
 		want = false
 	elif propped():
+		want = true
+	if Work.door_up():
 		want = true
 	if d.open and not want:
 		for v: Variant in Game.world.traffic.cars:

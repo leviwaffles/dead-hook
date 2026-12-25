@@ -6254,3 +6254,503 @@ func h_same() -> void:
 				if is_instance_valid(v) and v.kind in ["gt", "coupe", "pickup"] and v.has_meta("slot"):
 					await _strip_pics(v, "same_" + v.kind, float(v.d.length) * 0.5)
 	print("RESULT same: %d bad" % bad)
+
+
+# ---------------------------------------------------------------- Danny's work
+
+func work_car(kind: String, at: Vector3, yaw: float) -> Vehicle:
+	var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, yaw), at + Vector3.UP * 0.07), Color(0.25, 0.05, 0.05), {})
+	v.stolen = true
+	v.locked = false
+	v.has_alarm = false
+	return v
+
+
+## Danny at his post with this much practice: {sort: jobs done}. The save is empty but for that.
+func work_with(xp := {}, cash := 20000, more := {}) -> Work:
+	Save.fetch()
+	Save.garage = []
+	Save.yard = []
+	Save.parts = []
+	Save.heat = {}
+	Save.truck = {"second": 1, "tools": 2}
+	var d := {"own": true, "fix": {"hand": 1}, "work": {"xp": xp}}
+	d.merge(more, true)
+	await roam_with(d, cash)
+	calm(9000.0)
+	main.session.police.set_physics_process(false)
+	p.place(Vector3(20.0, 0.1, 8.0), 0.0)
+	await secs(2.0)
+	return Work.me
+
+
+## Waits until this is so, or for this long. True when it became so.
+func comes(what: Callable, most: float) -> bool:
+	var t := 0.0
+	while t < most and not what.call():
+		await secs(0.25)
+		t += 0.25
+		if fmod(t, 25.0) < 0.2:
+			var w := Work.me
+			print("     %d s: %s, step %s for %.1f, at %s, held %s, bench %d, stage '%s'" % [t, w.now.get("do", "-"), "acting" if w.acting else "walking" if not w.step.is_empty() else "none", w.t, w.at.round(), w.held.get("key", "-"), Save.parts.size(), Helper.me.stage], " driving %s" % [[w.drive.get("s"), w.drive.get("v0"), w.drive.get("hidden")]] if not w.drive.is_empty() else "")
+	return what.call()
+
+
+func pieces_of(id: int) -> int:
+	var v := Work.find(id)
+	return Work.off(v).size() if v else -1
+
+
+func h_work() -> void:
+	Work.rush = float(Settings.user_args.get("rush", "5"))
+	match int(Settings.user_args.get("opt", "0")):
+		0: await _work_near()
+		1: await _work_away()
+		2: await _work_body()
+		3: await _work_road()
+		4: await _work_calls()
+		5: await _work_shared()
+		6: await _work_never()
+		7: await _work_saved()
+		8: await _work_full()
+
+
+## One car from the first screw to the last, with somebody sent down and a ride in the middle of it.
+func _work_near() -> void:
+	var w := await work_with({"chop": 28})
+	var v := work_car("sedan", Garage.bay(10), Garage.bay_yaw(10))
+	await secs(2.5)
+	var all := CrimeChop.everything(v)
+	var sum := all.reduce(func(n: int, e: Dictionary) -> int: return n + CrimeChop.price(v, all, e), 0) as int
+	var n := await bundle(up(6.0, 19.0), "clerk")
+	H.guests.put(n, 2)
+	Work.me.hand.page()
+	w.add("chop", v)
+	Game.set_mode(Game.Mode.PLAY)
+	var id := Work.uid(v)
+	check("starts by himself", await comes(func() -> bool: return pieces_of(id) > 0, 40.0))
+	print("     status: ", Helper.status())
+	check("he walks there", Helper.me.man.global_position.distance_to(v.global_position) < 14.0)
+	check("nothing in my hands", p.haul.thing == null and main.session.mission.crimes.active == null)
+	await comes(func() -> bool: return not w.held.is_empty(), 40.0)
+	var had := pieces_of(id)
+	Helper.me.order([H.guests.list()[0]])
+	check("sent down in the middle: he goes", await comes(func() -> bool: return Helper.me.stage == "up", 30.0) and w.held.is_empty())
+	check("person paid for", await comes(func() -> bool: return not Helper.busy(), 90.0) and Save.cash > 20000)
+	check("and back at the car by himself", await comes(func() -> bool: return pieces_of(id) > had + 1, 60.0))
+	await comes(func() -> bool: return not w.held.is_empty(), 40.0)
+	had = pieces_of(id)
+	Helper.me.side.start()
+	await secs(6.0)
+	check("rides along: the car waits", pieces_of(id) == had and Helper.me.side.out)
+	Helper.me.side.home()
+	check("back again after that", await comes(func() -> bool: return pieces_of(id) > had + 1, 60.0))
+	var t0 := Game.stats.time as float
+	check("all of it", await comes(func() -> bool: return data_list().is_empty(), 420.0))
+	check("%d pieces were on it, %d on the bench" % [all.size(), Save.parts.size()], all.size() == Save.parts.size())
+	var got := Save.parts.reduce(func(q: int, e: Dictionary) -> int: return q + int(e.worth), 0) as int
+	check("worth $%d, $%d" % [sum, got], absi(sum - got) <= 5)
+	check("out of the save", Save.garage.is_empty())
+	print("     the rest of it took ", Game.stats.time - t0)
+	check("back at his post", await comes(func() -> bool: return Helper.me.man.global_position.distance_to(Helper.POST) < 1.6, 40.0))
+	var cash := Save.cash
+	var fair := Save.parts.reduce(func(q: float, e: Dictionary) -> float: return q + int(e.worth) * Work.CHEAP * (1.0 - Work.CUT), 0.0) as float
+	w.add("sell")
+	check("sold for $%d of $%d" % [Save.cash - cash, got], await comes(func() -> bool: return Save.parts.is_empty(), 40.0) and absf(Save.cash - cash - fair) < 6.0)
+
+
+func data_list() -> Array:
+	return Work.data().list
+
+
+## The same with nobody there: three in a row, one of them stripped before.
+func _work_away() -> void:
+	var w := await work_with({"chop": 28})
+	var a := work_car("sedan", Garage.bay(10), Garage.bay_yaw(10))
+	var b := work_car("hatch", Garage.bay(11), Garage.bay_yaw(11))
+	var c := work_car("coupe", Vector3(12.0, 0, -18.0), 0.0)
+	await secs(2.5)
+	var sum := 0
+	for v: Vehicle in [a, b, c]:
+		sum += CrimeChop.everything(v).size()
+	var e0: Dictionary = CrimeChop.everything(b)[0]
+	b.set_meta("off", [CrimeChop.key(e0)])
+	CrimeChop.hide(b, e0)
+	for v: Vehicle in [a, c]:
+		w.add("chop", v)
+	w.add("crush", b)
+	var rest := CrimeChop.everything(b).size()
+	p.place(Vector3(20.0, 0.1, -150.0), 0.0)
+	calm(9000.0)
+	await secs(2.0)
+	check("nobody there: %s" % [Helper.status()], not is_instance_valid(Helper.me.man))
+	check("two taken apart and one sent away", await comes(func() -> bool: return data_list().is_empty(), 700.0))
+	check("%d on the bench, %d were on the two" % [Save.parts.size(), sum - rest], Save.parts.size() == sum - rest)
+	check("nothing kept: %d and %d" % [Save.garage.size(), Save.yard.size()], Save.garage.is_empty() and Save.yard.is_empty())
+	p.place(Vector3(20.0, 0.1, 8.0), 0.0)
+	await secs(2.0)
+	check("he is there again", is_instance_valid(Helper.me.man))
+	var many := []
+	for i in 9:
+		many.append(work_car("hatch", Garage.bay(i), Garage.bay_yaw(i)))
+	await secs(2.5)
+	Work.data().stop = true
+	data_list().clear()
+	for v: Vehicle in many:
+		w.add("chop", v)
+	check("eight in a row at most: %d" % data_list().size(), data_list().size() == 8)
+	var before := Save.parts.size()
+	await secs(8.0)
+	check("told to stop, he does nothing", Save.parts.size() == before)
+
+
+## Repairs, water, paint, plates, food and the shops.
+func _work_body() -> void:
+	var w := await work_with({}, 9000, {"food": 1, "arms": ["crowbar", "revolver"], "carry": ["revolver"], "shots": {"revolver": 5}})
+	var v := work_car("sedan", Garage.bay(4), Garage.bay_yaw(4))
+	await secs(2.0)
+	v.hp = 60.0
+	v.visual.look("dirt", 0.9)
+	var cash := Save.cash
+	var cost := Garage.fix_cost(v)
+	w.add("wash", v)
+	check("washed", await comes(func() -> bool: return data_list().is_empty(), 90.0) and float(v.visual.body.get_instance_shader_parameter("dirt")) < 0.1)
+	w.add("fix", v)
+	check("repaired", await comes(func() -> bool: return data_list().is_empty(), 140.0) and v.hp >= 99.0)
+	check("for $%d" % (cash - Save.cash), cash - Save.cash == cost)
+	check("from now on he asks before cutting it: %s" % Work.dear(v), Work.dear(v) != "")
+	cash = Save.cash
+	w.add("paint", v, {"tint": "yellow"})
+	check("yellow", await comes(func() -> bool: return data_list().is_empty(), 260.0) and v.color.is_equal_approx(Work.COLORS.yellow))
+	check("paid once: $%d" % (cash - Save.cash), cash - Save.cash == Work.PAINT)
+	check("in the save too", (Save.garage[0].color as Color).is_equal_approx(Work.COLORS.yellow) and Save.garage[0].st.get("done", false))
+	var plate := v.plate
+	w.add("plate", v)
+	check("other plates", await comes(func() -> bool: return data_list().is_empty(), 60.0) and v.plate == plate + 1)
+	var who := []
+	for i in 2:
+		var n := await bundle(up(6.0, 19.0), "clerk")
+		H.guests.put(n, [2, 7][i])
+		who.append(n.get_meta("file"))
+		who[i].fed = 0.3
+	w.add("feed")
+	check("fed the one there was food for", await comes(func() -> bool: return data_list().is_empty(), 120.0) and Hideout.data().food == 0 and who.filter(func(g: Dictionary) -> bool: return g.fed > 0.9).size() == 1)
+	cash = Save.cash
+	Work.data().limits = {"shots": 40, "food": 8, "tarp": 2}
+	var c := Work._basket()
+	w.add("shop")
+	check("goes out for it", await comes(func() -> bool: return w.gone, 60.0) and not is_instance_valid(Helper.me.man))
+	check("and comes back", await comes(func() -> bool: return data_list().is_empty(), 160.0) and is_instance_valid(Helper.me.man))
+	check("food %d, tarps %d, rounds %d at home, for $%d" % [Hideout.data().food, Hideout.data().tarp, Arms.own().stock.get("revolver", 0), cash - Save.cash], Hideout.data().food == 8 and Hideout.data().tarp == 2 and Arms.own().stock.get("revolver", 0) == 35 and cash - Save.cash == c.sum)
+	print("     levels ", Work.data().xp)
+
+
+## The second truck, the docks, and what happens when they aren't there.
+func _work_road() -> void:
+	var w := await work_with({"ship": 28, "fetch": 28})
+	var tr: Traffic = main.session.traffic
+	var v := work_car("coupe", Garage.bay(4), Garage.bay_yaw(4))
+	await secs(2.5)
+	check("no container: %s" % Work.ship_no(v), Work.ship_no(v) != "")
+	Docks.data().clock = Docks.PORT
+	Docks.data().box = {"size": 3, "cars": [], "at": Vector3(Waterfront.ROWS[0], 0.0, Waterfront.PAD_Z), "row": 0, "shut": true}
+	w.add("ship", v)
+	p.place(Vector3(28.0, 0.1, 8.0), 0.0)
+	for x: float in [18.0, 21.0, 15.0, 24.0, 12.0, 9.0]:
+		var path := w._path_out(v, x)
+		var hit := []
+		for s in range(0, int(path.get_baked_length())):
+			for o: Variant in tr.cars:
+				if is_instance_valid(o) and o != v and o.kind not in hit and path.sample_baked(s).z > -31.0 and Garage.touch(path.sample_baked(s), Work._yaw_at(path, s), Garage.half_of(v.kind), o.global_position, o.global_rotation.y, Garage.half_of(o.kind)):
+					hit.append(o.kind)
+					print("     by %d: %s at %s" % [x, o.kind, o.global_position.round()])
+	check("he drives it out", await comes(func() -> bool: return w.drive.has("curve"), 40.0))
+	check("out on the street", await comes(func() -> bool: return w.gone, 40.0))
+	check("it is with him and nowhere else", Save.garage.is_empty() and data_list()[0].has("e") and Work.find(1) == null)
+	check("in the container", await comes(func() -> bool: return Docks.data().box.cars.size() == 1, 120.0))
+	check("back again", await comes(func() -> bool: return data_list().is_empty() and is_instance_valid(Helper.me.man), 90.0) and Save.garage.is_empty())
+	print("     a third less 13: ", Docks.value(Docks.data().box.cars[0]))
+	# a car left in the street
+	var far := work_car("sedan", City.cell_pos(Vector2i(2, 1)) + Vector3(0, 0.1, 36.0), PI * 0.5)
+	far.keep = true
+	far.set_meta("slot", {"out": true, "at": Garage.bay(2), "yaw": 0.0, "hp": 100.0})
+	Garage._write(far.get_meta("slot"), far)
+	far.get_meta("slot").out = true
+	Save.garage.append(far.get_meta("slot"))
+	await secs(1.0)
+	check("he finds it: %d" % Work.away_cars().size(), far in Work.away_cars())
+	check("the truck stands in the yard", is_instance_valid(tr.spare) and Garage.in_yard(tr.spare.global_position))
+	var home := tr.spare.global_position
+	w.add("fetch", far)
+	check("takes the second truck out", await comes(func() -> bool: return w.gone, 60.0) and not tr.spare.visible)
+	check("brings it back", await comes(func() -> bool: return data_list().is_empty(), 200.0))
+	var got := Work.find(int(Save.garage[0].st.uid)) if Save.garage.size() == 1 else null
+	check("one car, in the garage: %d" % Save.garage.size(), got != null and Garage.inside(got.global_position))
+	check("the truck is where it was", tr.spare.visible and tr.spare.global_position.distance_to(home) < 0.6)
+	# everything full
+	for i in Garage.spaces():
+		if Garage.bay_of(got.global_position, got.d.length) != i:
+			work_car("hatch", Garage.bay(i), Garage.bay_yaw(i))
+	await secs(3.0)
+	p.place(Vector3(20.0, 0.1, -150.0), 0.0)
+	var count := func() -> int: return tr.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and (q.has_meta("slot") or q.has_meta("yard"))).size()
+	var n0: int = count.call()
+	got.get_meta("slot").out = true
+	tr.cars.map(func(q: Variant) -> void: if q == got: main.session.mission._move_car(got, Transform3D(Basis.IDENTITY, City.cell_pos(Vector2i(-2, 1)) + Vector3(0, 0.1, 36.0))))
+	work_car("hatch", Garage.bay_of(got.get_meta("slot").at, got.d.length) * Vector3.ZERO + Garage.bay(4), 0.0)
+	await secs(2.0)
+	n0 = count.call()
+	w.add("fetch", got)
+	check("no space left: into the yard", await comes(func() -> bool: return data_list().is_empty(), 260.0) and count.call() == n0)
+	print("     %d in the garage, %d in the yard" % [Save.garage.size(), Save.yard.size()])
+	Save.truck.second = 0
+	var lost := work_car("sedan", City.cell_pos(Vector2i(2, 1)) + Vector3(0, 0.1, 36.0), PI * 0.5)
+	var no := w.why_not({"do": "fetch", "uid": Work.uid(lost), "name": ""})
+	check("no second truck: %s" % no, no == "There is no second tow truck")
+
+
+## A raid, a crime of the player's own, and the car driven off under his hands.
+func _work_calls() -> void:
+	var w := await work_with({"chop": 28})
+	var v := work_car("sedan", Garage.bay(10), Garage.bay_yaw(10))
+	await secs(2.5)
+	w.add("chop", v)
+	var id := Work.uid(v)
+	await comes(func() -> bool: return pieces_of(id) > 1, 60.0)
+	var foe: Npc = main.session.crowd.spawn_at(["denim", {}], "thug", Vector3(14.0, 0.1, 6.0))
+	foe.mine = true
+	foe.go_limp(60.0)
+	check("a fight comes first", await comes(func() -> bool: return is_instance_valid(foe) and foe.tied, 30.0))
+	var had := pieces_of(id)
+	check("then the same car again", await comes(func() -> bool: return pieces_of(id) > had + 1, 60.0))
+	Folks.file(foe)
+	main.session.mission.crimes.begin("scam", {"at": Vector3(14.4, 0.15, -9.9)})
+	had = pieces_of(id)
+	await secs(20.0)
+	check("I do a crime, he goes on: %d to %d" % [had, pieces_of(id)], pieces_of(id) > had and main.session.mission.crimes.active != null and p.haul.thing == null)
+	main.session.mission.crimes.drop()
+	var u := work_car("hatch", Garage.bay(6), Garage.bay_yaw(6))
+	await secs(2.0)
+	w.add("wash", u)
+	data_list().push_front(data_list().pop_back())
+	w.pause()
+	w.now = {}
+	await comes(func() -> bool: return w.now.get("do", "") == "wash" and w.acting, 60.0)
+	p.place(u.door_pos(-1.0) + Vector3(0, 0.05, 0), 0.0)
+	u.driver = p
+	u.is_player = true
+	await secs(1.0)
+	check("I take the car: off the list, and still mine", not data_list().any(func(j: Dictionary) -> bool: return j.do == "wash") and is_instance_valid(u) and u.has_meta("slot"))
+	u.driver = null
+	u.is_player = false
+	check("he goes on with the other one", await comes(func() -> bool: return data_list().is_empty(), 420.0))
+
+
+## Both of us at the same car.
+func _work_shared() -> void:
+	var w := await work_with({"chop": 28})
+	var v := work_car("sedan", Garage.bay(10), Garage.bay_yaw(10))
+	await secs(2.5)
+	var all := CrimeChop.everything(v).size()
+	w.add("chop", v)
+	var id := Work.uid(v)
+	await comes(func() -> bool: return pieces_of(id) > 2, 60.0)
+	main.session.mission.crimes.begin("chop", {"car": v})
+	var c: CrimeChop = main.session.mission.crimes.active
+	var mine := 0
+	while main.session.mission.crimes.active == c and mine < 40 and is_instance_valid(v):
+		var todo := c.parts.filter(func(e: Dictionary) -> bool: return not e.off and c._ready_for(e))
+		if not todo.is_empty() and p.haul.thing == null and mine < 9:
+			mine += 1
+			c._off(todo[-1])
+			await secs(1.0)
+			if p.haul.thing:
+				c._shelve(p.haul.thing)
+		await secs(1.0)
+		if data_list().is_empty():
+			break
+	print("     I took %d" % mine)
+	check("the car is done", await comes(func() -> bool: return data_list().is_empty() and main.session.mission.crimes.active == null, 420.0))
+	await secs(2.0)
+	check("%d pieces, %d on the bench" % [all, Save.parts.size()], Save.parts.size() == all)
+	check("no name twice too often", Save.parts.filter(func(e: Dictionary) -> bool: return "engine" in str(e.name)).size() == 1)
+
+
+## What he never touches, what he asks about, and what lies in a car.
+func _work_never() -> void:
+	var w := await work_with({"chop": 28})
+	var cheap := work_car("hatch", Garage.bay(0), 0.0)
+	var keep := work_car("hatch", Garage.bay(1), 0.0)
+	var done := work_car("hatch", Garage.bay(2), 0.0)
+	var dear: String = CarSpecs.ALL.keys().filter(func(k: String) -> bool: return int(CarSpecs.ALL[k].pay) >= Work.VALUE and Garage.half_of(k).y < 2.9)[0]
+	var best := work_car(dear, Garage.bay(3), 0.0)
+	var other := work_car("hatch", Garage.bay(5), 0.0)
+	await secs(2.5)
+	Work.mark(keep, true)
+	done.repair(done.color)
+	var n: Npc = main.session.crowd.spawn_at(["denim", {}], "ped", Vector3(18.0, 0.1, 3.0))
+	n.go_limp(200.0)
+	await secs(0.5)
+	p.grab.tie(n)
+	p.haul._lay(n, {"node": cheap, "where": "back"}, 0)
+	var box := Junk.make("cardboard_box_01", cheap.global_position + Vector3.UP, 0.0, "box of tapes")
+	var where := {"node": cheap, "where": "seat"}
+	var room := p.haul._room(where, box)
+	if not room.is_empty():
+		p.haul._put_in(where, room, box)
+	Work.data().spaces = [0, 1, 2, 3]
+	Work.data().auto = true
+	await secs(3.0)
+	var on := func(v: Vehicle) -> bool: return Work.queued(["chop"], v)
+	check("the cheap one only, and the dear %s waits for a word" % dear, on.call(cheap) and not on.call(keep) and not on.call(done) and not on.call(other) and on.call(best) and data_list().any(func(j: Dictionary) -> bool: return j.get("ask", false) and int(j.uid) == Work.uid(best)))
+	check("whoever lay in it is in a room", await comes(func() -> bool: return Guests.list().size() == 1 and int(Guests.list()[0].room) >= 0, 120.0))
+	check("then the car", await comes(func() -> bool: return not is_instance_valid(cheap) or pieces_of(int(cheap.get_meta("uid", 0))) > 0, 60.0))
+	check("the box stands on the floor", is_instance_valid(box) and (box.lies_in == null))
+	check("the dear one is whole", Work.off(best).is_empty())
+	var tow := Work.cars().filter(func(v: Vehicle) -> bool: return v.kind == "tow")
+	check("the trucks aren't on any list", tow.is_empty())
+	Work.mark(best, true)
+	check("kept: off the list", not on.call(best))
+	p.place(keep.to_global(Vector3(0, 0.05, -float(keep.d.length) * 0.5 - 0.6)), 0.0)
+	face(keep.global_position + Vector3.UP * 0.8)
+	await secs(0.5)
+	check("at the car: '%s'" % p.prompt, "Marked keep" in p.prompt)
+	await tap("shove")
+	await secs(0.3)
+	check("and taken back", not Work.kept(keep))
+	var pages := []
+	Game.page_opened.connect(func(d: Dictionary) -> void: pages.append(d))
+	Helper.me.page()
+	var rows: Array = pages[-1].rows.map(func(r: Array) -> String: return str(r[0]))
+	check("Work stands below the old rows", rows.find("Work") > 0 and rows[0].begins_with("Come with me"))
+	for f: Callable in [w.list_page, w.chop_page, w.car_page, w.fetch_page, w.shop_page, w.orders_page, w.level_page, w.one_page.bind(best), w.paint_page.bind(best)]:
+		f.call()
+	print("     %d pages opened" % pages.size())
+	Game.set_mode(Game.Mode.PLAY)
+
+
+## Closed in the middle of a car, and with a car on the road.
+func _work_saved() -> void:
+	var w := await work_with({"chop": 28, "ship": 5})
+	var v := work_car("sedan", Garage.bay(10), Garage.bay_yaw(10))
+	var u := work_car("hatch", Garage.bay(6), Garage.bay_yaw(6))
+	await secs(2.5)
+	var all := CrimeChop.everything(v).size()
+	Work.mark(u, true)
+	Work.data().auto = true
+	Work.data().spaces = [11]
+	w.add("chop", v)
+	await comes(func() -> bool: return Work.off(v).size() > 5 and not w.held.is_empty(), 120.0)
+	var n := Work.off(v).size()
+	check("one is in his hands: %d off, %d on the bench" % [n, Save.parts.size()], n == Save.parts.size())
+	Garage.last_look()
+	main.show_title()
+	await secs(0.5)
+	Save.fetch()
+	await _free_roam()
+	H = main.session.mission.house
+	await secs(3.0)
+	w = Work.me
+	v = Work.find(int(data_list()[0].uid)) if not data_list().is_empty() else null
+	check("still on the list, %d off" % [Work.off(v).size() if v else -1], v != null and Work.off(v).size() == n and Save.parts.size() == n)
+	var marked := Work.cars().filter(func(q: Vehicle) -> bool: return Work.kept(q))
+	check("marked car, orders and levels", marked.size() == 1 and Work.data().auto and Work.data().spaces == [11] and Work.level("chop") == 4 and Work.level("ship") == 1)
+	calm(9000.0)
+	main.session.police.set_physics_process(false)
+	p.place(Vector3(20.0, 0.1, 8.0), 0.0)
+	check("he finishes it", await comes(func() -> bool: return data_list().is_empty(), 420.0) and Save.parts.size() == all)
+	Docks.data().clock = Docks.PORT
+	Docks.data().box = {"size": 3, "cars": [], "at": Vector3(Waterfront.ROWS[0], 0.0, Waterfront.PAD_Z), "row": 0, "shut": true}
+	u = marked[0]
+	w.add("ship", u)
+	check("on the road", await comes(func() -> bool: return w.gone, 90.0) and Save.garage.is_empty())
+	Save.keep()
+	main.show_title()
+	await secs(0.5)
+	Save.fetch()
+	await _free_roam()
+	await secs(2.0)
+	check("closed meanwhile: %d in the garage, %d in the container" % [Save.garage.size(), Docks.data().box.cars.size()], Save.garage.size() == 1 and Docks.data().box.cars.is_empty() and Work.cars().size() == 1)
+
+
+## What he looks like at it.
+func h_work_look() -> void:
+	Work.rush = 1.0
+	var w := await work_with({"chop": 28, "ship": 28})
+	main.session.weather.set_physics_process(true)
+	var v := work_car("sedan", Garage.bay(3), Garage.bay_yaw(3))
+	var u := work_car("coupe", Garage.bay(5), Garage.bay_yaw(5))
+	await secs(2.5)
+	w.add("chop", v)
+	var seen := {}
+	var t := 0.0
+	while t < float(Settings.user_args.get("for", "60")) and seen.size() < 6:
+		await secs(0.2)
+		t += 0.2
+		var man := Helper.me.man
+		var what := ""
+		if w.acting and w.t > 0.5:
+			what = "low" if w.step.get("low", false) else "stand"
+		elif not w.held.is_empty() and is_instance_valid(w.held.get("node")) and w.t > 1.0:
+			what = "carry_" + str(w.held.kind)
+		if what != "" and not seen.has(what):
+			seen[what] = true
+			var side := man.global_basis * Vector3(1.3, 0, -1.9)
+			p.place(Vector3(man.global_position.x + side.x, 0.1, man.global_position.z + side.z), 0.0)
+			face(man.global_position + Vector3.UP * 1.0)
+			await get_tree().process_frame
+			await get_tree().process_frame
+			await snap("work_" + what)
+	p.place(Vector3(14.0, 0.1, 6.0), 0.0)
+	w.pause()
+	w.now = {}
+	data_list().clear()
+	Docks.data().clock = Docks.PORT
+	Docks.data().box = {"size": 3, "cars": [], "at": Vector3(Waterfront.ROWS[0], 0.0, Waterfront.PAD_Z), "row": 0, "shut": true}
+	w.add("ship", u)
+	await comes(func() -> bool: return w.drive.has("curve") and w.drive.s > 7.0, 40.0)
+	if w.drive.has("curve"):
+		face(w.drive.v.global_position + Vector3.UP)
+		await get_tree().process_frame
+		await snap("work_drives")
+	w.add("chop", v)
+	w.add("wash", v)
+	Helper.me.page()
+	await secs(0.3)
+	await snap("work_page")
+	w.one_page(v)
+	await secs(0.2)
+	await snap("work_car_page")
+	w.chop_page()
+	await secs(0.2)
+	await snap("work_chop_page")
+	Game.set_mode(Game.Mode.PLAY)
+
+
+## Not a space free in the garage, nor a place in the yard: what he brings still arrives, once.
+func _work_full() -> void:
+	var w := await work_with({"fetch": 28})
+	var tr: Traffic = main.session.traffic
+	for i in Garage.spaces():
+		work_car("hatch", Garage.bay(i), Garage.bay_yaw(i))
+	for i in Garage.YARD_ROOM:
+		var at := Garage.me._near(Vector3(17.0, 0, -17.0), func(q: Vector3) -> bool: return not tr.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and Garage.touch(q, 0.0, Garage.half_of("hatch"), o.global_position, o.global_rotation.y, Garage.half_of(o.kind))))
+		if at != Vector3.INF:
+			work_car("hatch", at, 0.0)
+	await secs(4.0)
+	print("     %d in the garage, %d in the yard" % [Save.garage.size(), Save.yard.size()])
+	var far := work_car("sedan", City.cell_pos(Vector2i(2, 1)) + Vector3(0, 0.1, 36.0), PI * 0.5)
+	far.keep = true
+	tr.left.append(far)
+	await secs(1.0)
+	var before := Save.garage.size() + Save.yard.size()
+	w.add("fetch", far)
+	var id := Work.uid(far)
+	p.place(Vector3(20.0, 0.1, -150.0), 0.0)
+	check("fetched", await comes(func() -> bool: return data_list().is_empty(), 240.0))
+	await secs(2.0)
+	var got := Work.find(id)
+	check("it is there once: %d then %d" % [before, Save.garage.size() + Save.yard.size()], got != null and tr.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.kind == "sedan" and int(v.get_meta("uid", 0)) == id).size() == 1 and Save.garage.size() + Save.yard.size() == before + 1)
+	print("     it stands at ", got.global_position.round() if got else "-")
+	print("     beside it: ", tr.cars.filter(func(o: Variant) -> bool: return is_instance_valid(o) and got and o != got and o.global_position.distance_to(got.global_position) < 6.0).map(func(o: Vehicle) -> Array: return [o.kind, o.global_position.round()]))
+	check("it touches nothing", got != null and Work._clear(got, got.global_position, got.global_rotation.y))

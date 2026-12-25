@@ -85,3 +85,15 @@ if __name__ == '__main__':
     print(f"one bank ${PAYS['bank']:.0f}, one ship ${SHIP:.0f}, one stop ${PAYS['stops']:.0f}")
     print('ok    the bank pays the most of any crime' if PAYS['bank'] > most else 'BAD   another crime pays more than the bank')
     print('ok    but not the most by the hour' if rate['bank'] < sorted(rate.values())[-3] else 'BAD   the bank is the best by the hour')
+    # Danny's work: the same car taken apart by the player and by him, at the garage's prices, everything bought for the bench left out
+    work, chop = text('scripts/hideout/work.gd'), text('scripts/crimes/chop.gd')
+    TIME = {k: float(v) for k, v in re.findall(r'"(\w+)": ([\d.]+)', re.search(r'const TIME := \{(.*?)\}', chop, re.S)[1])}
+    SMALL = re.findall(r'"(\w+)"', re.search(r'const SMALL := \[(.*?)\]', chop)[1]); COUNT = {'door': 4, 'wheel': 4, 'lamp': 4, 'glass': 3, 'fender': 2, 'mirror': 2, 'plate': 2, 'bumper': 2}
+    PACE = [float(q) for q in re.search(r'const PACE := \[(.*?)\]', work)[1].split(',')]; whole = statistics.mean(CARS[-22:]) * ALLEY * 1.6 * 1.5
+    hands = sum(t * COUNT.get(k, 1) for k, t in TIME.items()); trips = sum(COUNT.get(k, 1) for k in TIME if k not in SMALL)
+    me = (hands + trips * 2 * 15 / 4.2) / 60; mine = whole * 0.8 / me * 60
+    cut, slow, cheap = (float(re.search(rf'const {q} := ([\d.]+)', work)[1]) for q in ('CUT', 'SLOW', 'CHEAP')); him = []
+    for q in PACE: took = (hands * slow * q + trips * 15 * (1 / 3.8 + 1 / 2.8)) / 60; him.append((whole * cheap * (1 - cut) / took * 60, took))
+    print(f'one car taken apart: ${whole * 0.8:.0f} in {me:.1f} minutes by the player, ${whole * cheap * (1 - cut):.0f} in {him[0][1]:.1f} minutes by Danny, {him[-1][1]:.1f} at his best')
+    print('ok    doing it myself pays better by the hour' if mine > him[-1][0] else 'BAD   Danny earns more by the hour than the player', f'(${mine:.0f}, ${him[0][0]:.0f} to ${him[-1][0]:.0f})')
+    print(f'ok    a car left for him brings ${whole * cheap * (1 - cut):.0f}, sold whole ${whole / 2.4:.0f}, taken apart by hand ${whole * 0.8:.0f}' if whole / 2.4 < whole * cheap * (1 - cut) < whole * 0.8 else 'BAD   what he does with a car is worth too much or nothing')

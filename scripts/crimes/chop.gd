@@ -48,7 +48,7 @@ func _begin(c: Vehicle) -> void:
 	else:
 		parts = parts.filter(func(e: Dictionary) -> bool: return e.kind in o.only).slice(-int(o.get("most", 9)))
 	for e in parts: # what somebody took off it before is on the bench, or sold
-		if key(e) in v.get_meta("off", []):
+		if key(e) in v.get_meta("off", []) or key(e) in v.get_meta("out", []):
 			e.off = true
 			e.in = true
 			before += 1
@@ -141,12 +141,16 @@ func _ready_for(e: Dictionary) -> bool:
 
 
 func worth(e: Dictionary) -> int:
-	var whole: float = v.spec.pay * clampf(v.hp / 100.0, 0.3, 1.0) * Crimes.ALLEY * 1.6 * (1.0 - heat() * 0.45)
-	return maxi(5, roundi(whole * float(SHARE[e.kind]) / _sum() / 5.0) * 5)
+	return price(v, parts, e, heat())
+
+
+static func price(v: Vehicle, parts: Array, e: Dictionary, warm_ := Crimes.heat("chop")) -> int:
+	var whole: float = v.spec.pay * clampf(v.hp / 100.0, 0.3, 1.0) * Crimes.ALLEY * 1.6 * (1.0 - warm_ * 0.45)
+	return maxi(5, roundi(whole * float(SHARE[e.kind]) / _sum(parts) / 5.0) * 5)
 
 
 ## Doors, lids, wheels, seats and engine together are the price of the car. Everything else comes on top.
-func _sum() -> float:
+static func _sum(parts: Array) -> float:
 	var s := 0.0
 	for e: Dictionary in parts:
 		if e.kind not in ["door", "lid", "wheel", "seats", "engine"]:
@@ -165,6 +169,12 @@ func work(dt: float) -> void:
 	if not story:
 		home = v.global_position
 	v.hold()
+	if not story:
+		for e: Dictionary in parts: # Danny is at it too
+			if not e.off and (key(e) in v.get_meta("off", []) or key(e) in v.get_meta("out", [])):
+				e.off = true
+				e.in = true
+				before += 1
 	if knock > 0.0 and Garage.inside(v.global_position):
 		knock -= dt * (0.6 if Garage.level("tools") > 1 else 1.0)
 		if knock <= 0.0:
@@ -205,6 +215,28 @@ func work(dt: float) -> void:
 func _off(e: Dictionary) -> void:
 	e.off = true
 	var at := v.to_global(e.at) + Vector3.UP * 0.7
+	var made := piece(v, e)
+	hide(v, e)
+	if not story:
+		v.set_meta("out", v.get_meta("out", []) + [key(e)])
+	var j := Junk.pack(made[0], made[1], e.name, at, v.global_rotation.y)
+	j.set_meta("chop", get_instance_id())
+	j.goods = "crime"
+	j.hot = true
+	j.worth = worth(e)
+	e.piece = j
+	bits.append(j)
+	Sfx.at("clank", at, -2.0 if e.kind not in SMALL else -9.0, 0.8 if e.kind not in SMALL else 1.5)
+	if Garage.level("tools") == 0 and randf() < 0.25 + heat() * 0.4:
+		Game.world.crowd.startle(v.global_position, 12.0)
+	if e.kind in SMALL and not story:
+		_shelve(j)
+		return
+	p().haul.take(j)
+
+
+## A copy of it to carry: [the thing, how big it is]. Made while it is still on the car.
+static func piece(v: Vehicle, e: Dictionary) -> Array:
 	var n := Node3D.new()
 	var size_ := Vector3(0.6, 0.6, 0.3)
 	if e.has("part"):
@@ -268,21 +300,7 @@ func _off(e: Dictionary) -> void:
 			k.commit(n, "piece", true, 60.0)
 		else:
 			size_ = CarStrip.thing(e.kind, n)
-	hide(v, e)
-	var j := Junk.pack(n, size_, e.name, at, v.global_rotation.y)
-	j.set_meta("chop", get_instance_id())
-	j.goods = "crime"
-	j.hot = true
-	j.worth = worth(e)
-	e.piece = j
-	bits.append(j)
-	Sfx.at("clank", at, -2.0 if e.kind not in SMALL else -9.0, 0.8 if e.kind not in SMALL else 1.5)
-	if Garage.level("tools") == 0 and randf() < 0.25 + heat() * 0.4:
-		Game.world.crowd.startle(v.global_position, 12.0)
-	if e.kind in SMALL and not story:
-		_shelve(j)
-		return
-	p().haul.take(j)
+	return [n, size_]
 
 
 ## The corner stands on a block once its wheel is gone.
@@ -303,12 +321,19 @@ func _benched() -> int:
 	return parts.filter(func(e: Dictionary) -> bool: return e.get("in", false)).size()
 
 
+static func _gone_from(v: Vehicle, k: String) -> void:
+	var out: Array = v.get_meta("out", [])
+	out.erase(k)
+	v.set_meta("out", out)
+	v.set_meta("off", v.get_meta("off", []) + [k])
+
+
 func _shelve(j: Junk) -> void:
 	for e: Dictionary in parts:
 		if e.get("piece") == j:
 			e.in = true
 			if not story:
-				v.set_meta("off", v.get_meta("off", []) + [key(e)])
+				_gone_from(v, key(e))
 			stocked += 1
 			stock += j.worth
 	if p().haul.thing == j:
@@ -355,11 +380,18 @@ func _finished() -> void:
 
 ## What is left of it goes to the crusher.
 func _haul_off() -> void:
-	v.keep = false
 	cars.erase(v)
+	send(v)
+
+
+static func send(v: Vehicle) -> void:
+	Work.clear_up(v)
+	v.keep = false
 	Garage.gone(v)
+	v.set_meta("paid", true) # while it still stands there, neither the garage nor the yard takes it in again
+	v.set_meta("asked", true)
 	Game.world.police.board.erase(v.get_instance_id())
-	m._fade_out(v)
+	Game.world.mission._fade_out(v)
 
 
 ## Every piece back where it came from.
@@ -424,7 +456,7 @@ func quit() -> void:
 				if is_instance_valid(e.get("piece")) and (Garage.holds(e.piece.global_position) or Garage.in_yard(e.piece.global_position)):
 					_shelve(e.piece)
 				else:
-					v.set_meta("off", v.get_meta("off", []) + [key(e)])
+					_gone_from(v, key(e))
 		v.locked = not (v.get_meta("off", []) as Array).is_empty() # nobody drives a car like that
 		v.remove_meta("stripped") # the rest can come off later
 		Garage.note(v)

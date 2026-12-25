@@ -242,7 +242,7 @@ static func in_port() -> bool:
 
 static func value(e: Dictionary) -> int:
 	var s: Dictionary = CarSpecs.of(e.kind)
-	return roundi(s.pay * Crimes.ALLEY * OVERSEAS * (1.0 - TIRED * float(data().get("stale", 0.0))) * clampf(float(e.hp) / 100.0, 0.1, 1.0) * CarState.left((e.get("st", {}).get("off", []) as Array).size()) * (WANTED if e.kind in data().wants else 1.0) / 10.0) * 10
+	return roundi((1.0 - Work.CUT if e.get("by", 0) else 1.0) * s.pay * Crimes.ALLEY * OVERSEAS * (1.0 - TIRED * float(data().get("stale", 0.0))) * clampf(float(e.hp) / 100.0, 0.1, 1.0) * CarState.left((e.get("st", {}).get("off", []) as Array).size()) * (WANTED if e.kind in data().wants else 1.0) / 10.0) * 10
 
 
 ## What the whole container brings: [sum, what for].

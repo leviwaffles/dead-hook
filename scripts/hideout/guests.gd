@@ -574,6 +574,9 @@ func _body(g: Dictionary) -> Npc:
 	for w: Npc in loose_ones():
 		if int(w.get_meta("file").id) == int(g.id):
 			return w
+	for w: Variant in Game.world.crowd.npcs: # in a car that stands in the yard
+		if is_instance_valid(w) and w.lies_in is Vehicle and w.tied and w.has_meta("file") and int(w.get_meta("file").id) == int(g.id) and Garage.in_yard(w.lying_at()):
+			return w
 	return null
 
 

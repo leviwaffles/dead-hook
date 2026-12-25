@@ -356,6 +356,10 @@ func _garage_page() -> void:
 			row.add_child(Style.button("Repair, $%s" % Style.money(c), func() -> void:
 				g.fix(v)
 				_garage_page(), 30))
+		if Helper.hired():
+			row.add_child(Style.button("Kept" if Work.kept(v) else "Mark keep", func() -> void:
+				Work.mark(v, not Work.kept(v))
+				_garage_page(), 30))
 		row.add_child(Style.button("Give it up", func() -> void:
 			g.let_go(v)
 			_garage_page(), 30))
