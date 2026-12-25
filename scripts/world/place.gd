@@ -47,6 +47,7 @@ func add_pane(t: Transform3D, seed_: float, lit: float) -> void:
 	var c := _cell(t.origin); if not panes.has(c): panes[c] = []
 	panes[c].append([t, Color(seed_, lit, 0, 0)])
 func add_model(id: String, t: Transform3D, part := "") -> void:
+	Swing.beat()
 	var k := id + "|" + part; if not models.has(k): models[k] = []
 	models[k].append(t)
 func add_ac(t: Transform3D, rusted: bool) -> void: add_model("exterior_aircon_unit", t.translated_local(Vector3(-.5 if rusted else .5, 0, 0)), "exterior_aircon_unit_rusted" if rusted else "exterior_aircon_unit")
@@ -67,6 +68,7 @@ func add_poster(t: Transform3D, i: int, s := 1.) -> void:
 func add_glass(c: Vector3, b: Basis, s: Vector2) -> void:
 	late.xf = Transform3D(b, c); late.quad(Mat.glass(.16), Vector3(-s.x * .5, -s.y * .5, 0), Vector3(s.x * .5, -s.y * .5, 0), Vector3(s.x * .5, s.y * .5, 0), Vector3(-s.x * .5, s.y * .5, 0)); late.xf = Transform3D.IDENTITY
 func add_light(p: Vector3, c: Color, e: float, range_: float, fx := "", shadow := false) -> OmniLight3D:
+	Swing.beat()
 	var l := OmniLight3D.new(); l.position = p; l.light_color = c; l.light_energy = e; l.omni_range = range_; l.omni_attenuation = 1.3; l.shadow_enabled = shadow; l.light_volumetric_fog_energy = .4; l.distance_fade_enabled = true; l.distance_fade_begin = 70; l.distance_fade_length = 15; l.light_specular = .4; static_root.add_child(l)
 	lights.append({"l": l, "e": e, "fx": fx, "s": rng.randf() * 100., "m": null, "me": 0.}); return l
 func add_wall_lamp(t: Transform3D, broken: bool) -> void:
@@ -76,6 +78,7 @@ func font(n: String) -> Font:
 	if not fonts.has(n): fonts[n] = load("res://assets/fonts/%s.ttf" % n)
 	return fonts[n]
 func _text(t: Transform3D, txt: String, m: Material, h: float, maxw: float, f: String, depth: float) -> MeshInstance3D:
+	Swing.beat()
 	var tm := TextMesh.new(); tm.text = txt; tm.font = font(f); tm.font_size = 64; var sz := font(f).get_string_size(txt, HORIZONTAL_ALIGNMENT_LEFT, -1, 64); var px := minf(h / 48., maxw / maxf(sz.x, 1.)); tm.pixel_size = px; tm.depth = depth; tm.curve_step = 2.; tm.material = m
 	var mi := MeshInstance3D.new(); mi.mesh = tm; mi.transform = t; mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; mi.visibility_range_end = 110; static_root.add_child(mi); return mi
 func add_text(t: Transform3D, txt: String, c: Color, h: float, maxw: float, f := "Oswald") -> void:
@@ -218,6 +221,7 @@ func _window_meshes() -> void:
 	for y: float in [-h, h - .07, -.035]: k.box(m, Vector3(-w + .07, y, -.05), Vector3(2 * w - .14, .07, .085 if y != -.035 else .07), Color.WHITE, 16)
 	k.box(m, Vector3(-.015, .035, -.03), Vector3(.03, h - .1, .03), Color.WHITE, 16); var g := Kit.new(); g.quad(Mat.window_mat(), Vector3(-w, -h, -.02), Vector3(w, -h, -.02), Vector3(w, h, -.02), Vector3(-w, h, -.02)); win_meshes = [k.mesh(), g.mesh()]
 func _mm(mesh: Mesh, xs: Array, custom := false, shadow := true, vis := 0.) -> MultiMeshInstance3D:
+	Swing.beat()
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = custom; mm.mesh = mesh; mm.instance_count = xs.size()
 	for i in xs.size():
 		if custom: mm.set_instance_transform(i, xs[i][0]); mm.set_instance_custom_data(i, xs[i][1])

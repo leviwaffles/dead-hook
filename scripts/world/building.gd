@@ -7,6 +7,7 @@ var brick: Material; var stone: Material; var trim: Material; var tint: Color; v
 static var BRICKS := [["brickRed", 2.2, Color(.62, .50, .46)], ["brickFactory", 2.4, Color(.66, .56, .52)], ["brickRed", 2.2, Color(.42, .30, .27)], ["brickDark", 2.0, Color(.78, .74, .72)], ["brickYellow", 2.6, Color(.60, .54, .47)], ["brickFactory", 2.2, Color(.44, .39, .38)], ["brickPainted", 2.0, Color(.46, .46, .44), {"desat": .92}], ["brickPainted", 2.0, Color(.40, .30, .27), {"desat": 1.}]]
 
 func _init(c: Node3D, rc: Rect2, fl: int, seed_: int) -> void:
+	Swing.beat()
 	city = c; rect = rc; floors = fl; r = RandomNumberGenerator.new(); r.seed = seed_ * 104729 + 17; kit = c.merge if c.merge else Kit.new(); top = GH + FH * (floors - 1)
 	var b: Array = BRICKS[r.randi() % BRICKS.size()]; brick = Mat.surf(b[0], b[1], b[2], b[3] if b.size() > 3 else {}); stone = Mat.surf("concrete", 2.5, Color(.80, .74, .68), {"desat": .5}); trim = Mat.surf("greenMetal", 1.5, [Color(.35, .42, .38), Color(.28, .24, .22), Color(.5, .47, .4), Color(.2, .24, .3)][r.randi() % 4], {"desat": .5})
 

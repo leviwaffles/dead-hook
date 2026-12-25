@@ -61,6 +61,7 @@ func _lay_block(k: Vector2i) -> void:
 	cells[k] = {"node": n, "kind": kind, "fx": n.get_meta("fx")}
 
 func _lay_tile(k: Vector2i) -> void:
+	Swing.beat()
 	var n: Node3D
 	if not spare_tiles.is_empty(): n = spare_tiles.pop_back()
 	elif tile_maker == null: tile_maker = _make_tile(); n = tile_maker; add_child(n)
