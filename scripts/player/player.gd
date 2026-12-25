@@ -673,7 +673,7 @@ func _look_for_car(dt: float) -> void:
 	for v: Vehicle in Game.world.traffic.cars:
 		if not is_instance_valid(v) or v.hp <= 0.0 or v.linear_velocity.length() > 3.5:
 			continue
-		if v.global_position.distance_squared_to(global_position) > 25.0:
+		if v.global_position.distance_squared_to(global_position) > 25.0 or not Haul.same_floor(v.global_position, global_position):
 			continue
 		if v.hitched and (Game.world.traffic.tow.hitch.busy() or Game.world.traffic.tow.linear_velocity.length() > 0.8):
 			continue

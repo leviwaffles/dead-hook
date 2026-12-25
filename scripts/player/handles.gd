@@ -54,7 +54,7 @@ func run() -> bool:
 	var dir := -cam.global_basis.z
 	var best := MISS
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v.global_position.distance_squared_to(p.global_position) > 64.0 or v.hp <= 0.0 or Haul.pace(v) > 0.8:
+		if not is_instance_valid(v) or v.global_position.distance_squared_to(p.global_position) > 64.0 or not Haul.same_floor(v.global_position, p.global_position) or v.hp <= 0.0 or Haul.pace(v) > 0.8:
 			continue
 		if v.hitched and Haul.gear().busy():
 			continue

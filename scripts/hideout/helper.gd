@@ -97,7 +97,7 @@ func _mark_at(p: Player) -> bool:
 	if not hired() or p.prompt != "" or p.car or p.haul.who or p.haul.thing or not p.can_act() or h.m.crimes.active is CrimeChop:
 		return false
 	for v: Vehicle in Work.cars():
-		if v.global_position.distance_squared_to(p.global_position) > 36.0 or v.driver:
+		if v.global_position.distance_squared_to(p.global_position) > 36.0 or not Haul.same_floor(v.global_position, p.global_position) or v.driver:
 			continue
 		var l := v.to_local(p.global_position)
 		if absf(l.x) < 0.9 and l.z < -float(v.d.length) * 0.5 + 0.1 and l.z > -float(v.d.length) * 0.5 - 1.1 and (v.global_position - p.global_position).normalized().dot(p.forward()) > 0.7:
