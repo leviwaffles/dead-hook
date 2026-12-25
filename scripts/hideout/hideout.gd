@@ -17,7 +17,7 @@ const FIX := {                             # what can be paid for, one level aft
 	"bedroom": {"name": "Nick's room", "what": "a real bed", "cost": 350, "most": 2},
 	"kitchen": {"name": "Kitchen", "what": "counters, then a table", "cost": 350, "most": 2},
 	"lounge": {"name": "Lounge", "what": "a couch, then a television", "cost": 300, "most": 2},
-	"hand": {"name": "Hire Danny", "what": "he brings people down to the yard, and rides along to tie people up and load them", "cost": 1200, "most": 1},
+	"hand": {"name": "Hire Danny", "what": "he brings people down to the yard, and rides along to tie people up and load them", "cost": 5000, "most": 1},
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 }
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
