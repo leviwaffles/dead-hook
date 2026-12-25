@@ -360,7 +360,7 @@ static func bag() -> Node3D:
 	if not is_instance_valid(stock):
 		stock = Node3D.new()
 		var k := Kit.new()
-		k.lathe(Mat.surf("fabric", 0.8, Color(0.62, 0.55, 0.38), {"grime": 0.5, "expose": 0.35}), Vector3(0, -0.20, 0), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.18, 0.01), Vector2(0.215, 0.09), Vector2(0.20, 0.20), Vector2(0.12, 0.29), Vector2(0.05, 0.32), Vector2(0.085, 0.39), Vector2(0.0, 0.40)]), 12)
+		k.lathe(Mat.surf("denim", 3.0, Color(0.56, 0.48, 0.31), {"grime": 0.5, "expose": 0.0}), Vector3(0, -0.20, 0), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.18, 0.01), Vector2(0.215, 0.09), Vector2(0.20, 0.20), Vector2(0.12, 0.29), Vector2(0.05, 0.32), Vector2(0.085, 0.39), Vector2(0.0, 0.40)]), 12)
 		k.lathe(Props.red(), Vector3(0, 0.105, 0), PackedVector2Array([Vector2(0.055, 0.0), Vector2(0.065, 0.012), Vector2(0.055, 0.024)]), 10)
 		k.commit(stock, "bag", true)
 	return stock.duplicate() as Node3D

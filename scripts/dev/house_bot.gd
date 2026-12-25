@@ -6168,7 +6168,9 @@ func h_same() -> void:
 	list.space.visual.dent(Vector3(0.6, 0.6, -1.8), 0.3)
 	list.space.visual.smash(Vector3(0.6, 1.1, 0.2), 1.0)
 	list.space.visual.look("dirt", 0.93)
-	list.aisle.visual.doors().swing("door_l", true)
+	for q: Dictionary in list.aisle.visual.data.parts:
+		list.aisle.visual.doors().swing(q.name, true)
+	print("     open on the coupe: %s" % [list.aisle.visual.doors().goal])
 	p.place(Vector3(20.0, 0.1, 3.0), 0.0)
 	var box := Junk.make("cardboard_box_01", list.bed.global_position + Vector3.UP, 0.0, "box of tapes")
 	box.worth = 45
@@ -6212,6 +6214,7 @@ func h_same() -> void:
 	var tarps := int(Hideout.data().tarp)
 	var a: Dictionary = seen.call()
 	check("%d kept before" % a.size(), a.size() == 6)
+	check("its doors stand open", "open" in str(a.coupe))
 	await snap("same_before")
 	for round_ in 2:
 		print("     out before %s, folk %s" % [Hideout.data().out.map(func(g: Dictionary) -> Variant: return [g.id, g.has("lay")]), Save.garage.map(func(e: Dictionary) -> Variant: return e.st.get("folk"))])
@@ -6244,5 +6247,10 @@ func h_same() -> void:
 		check("the tow truck at %s" % at.round(), Vector2(at.x - 22.0, at.z + 20.0).length() < 0.3)
 		var folk: int = main.session.crowd.npcs.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.lies_in is Vehicle).size()
 		check("one person, still in the trunk: %d" % folk, folk == 1 and Guests.list().is_empty())
-		await snap("same_after%d" % round_)
+		if round_ == 1 and Settings.user_args.has("pics"):
+			p.place(Vector3(20.0, 0.1, 3.0), 0.0)
+			await secs(1.5)
+			for v: Variant in main.session.traffic.cars.duplicate():
+				if is_instance_valid(v) and v.kind in ["gt", "coupe", "pickup"] and v.has_meta("slot"):
+					await _strip_pics(v, "same_" + v.kind, float(v.d.length) * 0.5)
 	print("RESULT same: %d bad" % bad)
