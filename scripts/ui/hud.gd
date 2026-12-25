@@ -164,6 +164,9 @@ func _draw() -> void:
 	if Game.world.mission.waypoint != Vector3.INF and p.where().distance_to(Game.world.mission.waypoint) < 14.0:
 		Game.world.mission.waypoint = Vector3.INF
 	_draw_marker(p, Game.world.mission.waypoint, Style.COP_BLUE)
+	for e: Dictionary in Finder.marks(): # close to a car that was marked: that one
+		if p.where().distance_squared_to(e.at) < 4900.0:
+			_draw_marker(p, e.at + Vector3.UP * 1.9, Finder.TINT)
 	_draw_marker(p, Game.world.mission.aside, Style.PALE)
 	_draw_marker(p, Game.world.mission.marker, Style.SODIUM)
 	if p.arrest > 0.02:

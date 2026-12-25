@@ -38,6 +38,12 @@ func fill() -> void:
 	var tow := w.traffic.tow
 	if is_instance_valid(tow) and w.player.car != tow and tow.global_position.distance_to(Mission.YARD) > 45.0:
 		add.call("Your truck", "where you left it", tow.global_position, Style.SODIUM)
+	var cars := Finder.marks()
+	if not cars.is_empty():
+		rows.append({"head": "Cars you marked"})
+		cars.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.at.distance_squared_to(me) < b.at.distance_squared_to(me))
+		for e: Dictionary in cars:
+			add.call(CarSpecs.of(e.kind).name, "", e.at, Finder.TINT)
 	rows.append({"head": "Stores"})
 	for id: String in Rooms.LIST:
 		add.call(Rooms.LIST[id].name, FOR[id], Vector3(float(Rooms.LIST[id].door) + 0.57, 0, Rooms.FRONT + 2.5), Color(Rooms.LIST[id].light))

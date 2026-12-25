@@ -13,6 +13,7 @@ const FIX := {                             # what can be paid for, one level aft
 	"cots": {"name": "Beds for the rooms", "what": "instead of a mat", "cost": 450, "most": 2},
 	"shake": {"name": "Shakedown room", "what": "a file cabinet, then a clock that ticks", "cost": 350, "most": 2},
 	"office": {"name": "Office", "what": "a desk worth sitting at", "cost": 400, "most": 2},
+	"computer": {"name": "Office computer", "what": "finds any type of car and marks it on your map", "cost": 2500, "most": 1},
 	"armory": {"name": "Weapons room", "what": "a cabinet, and room to stand", "cost": 400, "most": 1},
 	"bedroom": {"name": "Nick's room", "what": "a real bed", "cost": 350, "most": 2},
 	"kitchen": {"name": "Kitchen", "what": "counters, then a table", "cost": 350, "most": 2},
@@ -24,7 +25,7 @@ const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
 const FRESH := {"own": false, "barred": false, "propped": false, "wagon": [], "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
-	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0, "bag": 0, "docks": {}, "trucks": {}}
+	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0, "bag": 0, "docks": {}, "trucks": {}, "marks": []}
 const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
 const BENCH := Vector2(-1.1, 8.3)
 const COOK := Vector2(15.3, 3.9)
@@ -52,6 +53,7 @@ var riding := false
 var goods_out := false                     # the goods stand on the floor now
 var guests: Guests
 var leads: Tips
+var finder: Finder
 static var loan := {}                      # what a lent warehouse has in it, apart from the player's own
 
 
@@ -121,6 +123,8 @@ func _ready() -> void:
 	add_child(guests)
 	leads = Tips.new(self)
 	add_child(leads)
+	finder = Finder.new(self)
+	add_child(finder)
 	add_child(Helper.new(self))
 	add_child(Badge.new())
 	if m.roaming():
@@ -453,6 +457,7 @@ func _things() -> Array[Dictionary]:
 		{"at": PHONE, "up": true, "words": func() -> String: return "Use the phone" if m.roaming() else "", "act": phone_page},
 		{"at": SAFE, "up": true, "words": func() -> String: return "Open the safe" if m.roaming() else "", "act": safe_page},
 		{"at": Cameras.STAND, "up": true, "r": 1.7, "words": func() -> String: return "Watch the cameras", "act": func() -> void: Cameras.me.watch()},
+		{"at": Finder.STAND, "up": true, "r": 1.0, "words": finder.words, "act": finder.use},
 		{"at": DESK, "up": true, "words": func() -> String: return "Read old papers" if not data().papers.is_empty() else "", "act": papers_page},
 		{"at": COOK, "up": true, "words": func() -> String: return "Cook something", "act": cook},
 		{"at": BED, "up": true, "r": 1.6, "words": func() -> String: return "Sleep" if m.roaming() else "", "act": sleep},
