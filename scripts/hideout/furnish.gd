@@ -380,7 +380,7 @@ func _computer() -> void:
 	_open("computer", true)
 	if lv("computer") == 0:
 		return
-	var beige := Mat.surf("plaster", 1.0, Color(0.52, 0.48, 0.38), {"expose": 0.0, "grime": 0.25})
+	var beige := paper(Color(0.60, 0.56, 0.45))
 	var dark := iron(Color(0.03, 0.032, 0.035))
 	b(beige, 4.86, 6.86, 0.46, 0.46, 0.78, 0.13)
 	b(dark, 4.852, 6.90, 0.012, 0.16, 0.84, 0.025)

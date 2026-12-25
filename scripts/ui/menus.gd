@@ -14,6 +14,10 @@ var on_change := Callable()                # what redraws the page that is open,
 
 
 func _ready() -> void:
+	Game.mode_changed.connect(func(m: int) -> void: # whatever was picked, a page never stays up over the game
+		if m == Game.Mode.PLAY and page:
+			clear()
+			back_to = Callable())
 	news = Updates.new()
 	add_child(news)
 	news.changed.connect(func() -> void: if on_change.is_valid(): on_change.call())
