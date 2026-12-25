@@ -747,7 +747,7 @@ func hit_by_car(v: Vehicle) -> void:
 	Sfx.at(Sfx.rand("crash", 4), global_position, -12.0, 0.7)
 	var at := v.to_local(global_position + Vector3.UP * 0.7)
 	v.visual.dent(at, 0.08)
-	if vel.length() > 8.0 and at.z < 0.0 and float(v.d.belt) < 1.25: # over the hood and into the windshield
+	if vel.length() > 8.0 and at.z < 0.0 and float(v.d.belt) < 1.25 and not v is Bike: # over the hood and into the windshield
 		v.visual.smash(v.visual.pane(at, clampf(vel.length() * 0.028, 0.2, 0.75)), clampf(vel.length() / 32.0, 0.25, 0.85))
 		Sfx.at(Sfx.rand("glass", 2), v.global_position, -5.0)
 	v.apply_central_impulse(-vel.normalized() * 75.0 * minf(vel.length(), 12.0))
@@ -949,6 +949,9 @@ func step_out(v: Vehicle, side: float) -> void:
 	var spot := v.door_pos(clampf(side, -1.0, 1.0)) + (v.global_basis.z * 1.0 if seat >= 2.0 else Vector3.ZERO)
 	if v.driver == self:
 		v.driver = null
+	if v is Bike:
+		(v as Bike).drop_rider(human)
+		human.transform = Transform3D.IDENTITY
 	v.remove_child(self)
 	crowd.add_child(self)
 	human.position = Vector3.ZERO
@@ -967,6 +970,28 @@ func step_out(v: Vehicle, side: float) -> void:
 	state = S.WALK
 	human.play("idle")
 	crowd.nearest_goal(self)
+
+
+## Thrown off a motorcycle. It takes the breath out of anybody, and in a minute they are up again. Danny lands on his feet.
+func come_off(v: Bike, vel: Vector3) -> void:
+	step_out(v, 1.0)
+	global_position.y = v.global_position.y + 0.05
+	reset_physics_interpolation()
+	if Sidekick.is_him(self):
+		knock = vel.limit_length(6.0)
+		stun = 0.8
+		return
+	if vel.length() < 4.0:
+		knock = vel.limit_length(3.0)
+		stun = 1.0
+		moves = Brawler.new(human)
+		moves.hit(global_transform.basis.x, 0.7, "shove")
+		car = v
+		if role == "ped":
+			panic(0.4)
+		return
+	_knock_out(vel * 0.9 + Vector3.UP * clampf(vel.length() * 0.18, 0.6, 2.6), Vector3.ZERO, "Pelvis")
+	then = "flee"
 
 
 func pulled_out(v: Vehicle, side: float) -> void:

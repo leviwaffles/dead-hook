@@ -96,6 +96,8 @@ func _plan(here: Vector3, target: Vector3, active: bool) -> void:
 		if beat == Vector3.INF or here.distance_to(beat) < 25.0:
 			beat = City.held(Vector3(City.avenue_x(here.x) + randi_range(-2, 2) * City.PX, 0, City.street_z(here.z) + randi_range(-2, 2) * City.PZ))
 		target = beat
+	if v is Bike and active and not clear_run and _trail(here):
+		return
 	path = police.get_parent().traffic.route(here, target)
 	var g := Vector3(Waterfront.GATE, 0, Waterfront.WALL)
 	if (here.z > Waterfront.WALL) != (target.z > Waterfront.WALL): # in and out of the docks by the gate
@@ -107,8 +109,28 @@ func _plan(here: Vector3, target: Vector3, active: bool) -> void:
 		path.remove_at(0)
 
 
+## On two wheels he goes the way the player went, through alleys and between parked cars.
+func _trail(here: Vector3) -> bool:
+	var c := police.crumbs
+	var best := -1
+	var near := 16.0
+	for i in c.size():
+		var gap := c[i].distance_to(here)
+		if gap < near and absf(c[i].y - here.y) < 1.5:
+			near = gap
+			best = i
+	if best < 0 or best >= c.size() - 1:
+		return false
+	path = c.slice(best + 1)
+	while path.size() > 1 and path[0].distance_to(here) < 3.5:
+		path.remove_at(0)
+	return true
+
+
 ## How close counts as reaching a waypoint. Turning into the alley needs a late, square entry.
 func _near(p: Vector3) -> float:
+	if v is Bike:
+		return 3.0
 	return 3.5 if absf(p.x) < 7.0 and absf(p.z) < 41.0 and path.size() > 1 and absf(path[1].x) < 1.0 and absf(path[1].z - p.z) > 1.0 else 7.0
 
 
@@ -185,8 +207,10 @@ func _step_out() -> void:
 	if n == null:
 		return
 	n.step_out(v, -1.0)
-	Sfx.at("door_open", v.global_position, -3.0)
 	n.state = Npc.S.PURSUE
+	if v is Bike: # he came alone
+		return
+	Sfx.at("door_open", v.global_position, -3.0)
 	if Game.wanted >= 2:
 		var partner := Game.world.crowd.spawn_at(Crowd.COP, "cop", v.door_pos(1.0))
 		partner.state = Npc.S.PURSUE
@@ -211,8 +235,11 @@ func _wait_for_officer() -> void:
 		if (leaving or Game.wanted == 0) and n.global_position.distance_to(v.global_position) < 30.0:
 			var to := v.door_pos(-1.0) - n.global_position
 			if to.length() < 1.6 or not leaving:
+				if v is Bike and (v as Bike).fallen:
+					(v as Bike).pick_up()
 				n.ride(v)
-				Sfx.at("door_close", v.global_position, -3.0)
+				if not v is Bike:
+					Sfx.at("door_close", v.global_position, -3.0)
 			else:
 				n.state = Npc.S.WALK
 				n.pace = 5.2

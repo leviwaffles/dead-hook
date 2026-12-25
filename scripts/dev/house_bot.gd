@@ -1446,7 +1446,7 @@ func h_move() -> void:
 	var old := {"color": Color(0.3, 0.05, 0.05), "opts": {}, "hp": 90.0, "hall": 2}
 	for i in 5:
 		Save.garage.append(old.merged({"kind": six[i], "at": Garage.bay(i * 3), "yaw": Garage.bay_yaw(i * 3)}))
-	for i in 6:
+	for i in 26:
 		Save.garage.append(old.merged({"kind": six[i], "at": Vector3(0.6 + 3.55 + (i + 0.5) * 3.5, 0.16, -72.1), "yaw": PI}))
 	var goods := []
 	for i in 30:
@@ -7278,3 +7278,678 @@ func h_desk() -> void:
 		await snap("desk")
 	check("there it is", Hideout.fixed("computer") == 1)
 
+
+
+# ---------------------------------------------------------------- 4.2: motorcycles
+
+func bike_at(kind: String, at: Vector3, yaw: float) -> Bike:
+	var b: Bike = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, yaw), at), BikeSpots.PAINT[kind][0], {"age": 0.1, "police": kind == "policebike"})
+	b.keep = true
+	b.locked = false
+	b.stolen = true
+	return b
+
+
+func clear_road() -> void:
+	main.session.traffic.set_process(false)
+	for v: Variant in main.session.traffic.cars.duplicate():
+		if is_instance_valid(v) and v != main.session.traffic.tow:
+			main.session.traffic.remove(v)
+	calm(400.0)
+
+
+func keys_up() -> void:
+	for a: String in ["gas", "brake", "left", "right", "handbrake", "sprint", "fwd", "back", "interact", "punch", "shove"]:
+		Input.action_release(a)
+
+
+## What one kind does on the road. --kind=
+func h_bike_ride() -> void:
+	await roam_with({}, 5000)
+	await secs(0.5)
+	var kind: String = Settings.user_args.get("kind", "sport")
+	Weather.wet = 0.0
+	main.session.weather.set_process(false)
+	clear_road()
+	var z := City.CZ + 2.0
+	var b := bike_at(kind, Vector3(-52, 0.05, z), -PI * 0.5)
+	await secs(1.0)
+	check("stands: up %.3f at %.2f, moved %.2f" % [b.global_basis.y.y, b.global_position.y, b.global_position.distance_to(Vector3(-52, 0.05, z))], b.global_basis.y.y > 0.995 and absf(b.global_position.y) < 0.12 and not b.fallen)
+	p.place(b.door_pos(-1.0) + Vector3.UP * 0.1, -PI * 0.5)
+	p._enter(b)
+	await secs(1.0)
+	check("on it, engine on", p.car == b and b.engine_on and b.rider(0) == p.body)
+	var t := 0.0
+	var tilt := 0.0
+	var sixty := -1.0
+	Input.action_press("gas")
+	while b.global_position.x < 60.0 and t < 12.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		tilt = maxf(tilt, 1.0 - b.global_basis.y.y)
+		if sixty < 0.0 and b.speed > 26.8:
+			sixty = t
+	Input.action_release("gas")
+	print("  .    %s: 0-60 mph %.1f s, %.1f m/s after 112 m, %.1f s" % [kind, sixty, b.speed, t])
+	check("straight on: %.2f m off, tilt %.3f" % [absf(b.global_position.z - z), tilt], absf(b.global_position.z - z) < 0.6 and tilt < 0.06 and not b.fallen)
+	var at := b.speed
+	var from := b.global_position
+	Input.action_press("brake")
+	t = 0.0
+	while b.speed > 0.3 and t < 8.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+	Input.action_release("brake")
+	check("dry road, straight: brakes from %.1f in %.1f m" % [at, from.distance_to(b.global_position)], not b.fallen and from.distance_to(b.global_position) < at * at / 10.0 + 4.0)
+	# a circle
+	b.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-52, 0.05, z))
+	b.linear_velocity = Vector3(11, 0, 0)
+	b.reset_physics_interpolation()
+	Input.action_press("left")
+	var most := 0.0
+	var yaw := 0.0
+	var way := 0.0
+	for i in 45:
+		Input.action_press("gas", 0.3)
+		await get_tree().physics_frame
+		most = maxf(most, absf(b.lean))
+		yaw += b.angular_velocity.y / 60.0
+		way += b.speed / 60.0
+	print("  .    turn at %.1f m/s: %.0f degrees in 0.75 s, radius %.1f m, leaned %.0f degrees" % [b.speed, rad_to_deg(yaw), way / maxf(yaw, 0.01), rad_to_deg(most)])
+	check("leans into it, and turns", b.lean > 0.3 and yaw > 0.3 and most < 1.05 and not b.fallen)
+	keys_up()
+	# round on the spot, slowly
+	b.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-30, 0.05, z))
+	b.linear_velocity = Vector3(3, 0, 0)
+	Input.action_press("left")
+	yaw = 0.0
+	way = 0.0
+	for i in 60:
+		Input.action_press("gas", 0.12)
+		await get_tree().physics_frame
+		yaw += b.angular_velocity.y / 60.0
+		way += b.speed / 60.0
+	check("tight when slow: radius %.1f m" % (way / maxf(yaw, 0.01)), way / maxf(yaw, 0.01) < 3.6)
+	keys_up()
+	# back wheel out and in again
+	b.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-52, 0.05, z - 2.0))
+	b.linear_velocity = Vector3(13, 0, 0)
+	Input.action_press("handbrake")
+	Input.action_press("left")
+	var slip := 0.0
+	for i in 40:
+		await get_tree().physics_frame
+		slip = maxf(slip, absf(b.linear_velocity.dot(b.global_basis.x)))
+	keys_up()
+	await secs(0.8)
+	check("slides %.1f m/s sideways and is caught again" % slip, slip > 1.0 and not b.fallen and absf(b.linear_velocity.dot(b.global_basis.x)) < 0.8)
+	# wheelie
+	b.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-52, 0.05, z))
+	b.linear_velocity = Vector3(8, 0, 0)
+	Input.action_press("gas")
+	Input.action_press("sprint")
+	await secs(1.0)
+	var up := b.lift
+	keys_up()
+	await secs(0.6)
+	check("the front comes up (%.2f) and down" % up, up > 0.8 and b.lift < 0.05 and not b.fallen)
+	# backwards
+	Input.action_press("brake")
+	await secs(1.0)
+	while b.speed > 0.2:
+		await get_tree().physics_frame
+	await secs(1.2)
+	check("pushed back: %.1f m/s" % b.speed, b.speed < -0.7 and b.speed > -3.0)
+	keys_up()
+	await secs(1.0)
+	check("a foot down", b.foot > 0.95 and absf(b.speed) < 0.2)
+
+
+## Rain, paint, a wall, coming off, picking it up, being hit while parked. --kind=
+func h_bike_fall() -> void:
+	await roam_with({}, 5000)
+	await secs(0.5)
+	var kind: String = Settings.user_args.get("kind", "courier")
+	main.session.weather.set_process(false)
+	clear_road()
+	var line := City.CZ
+	for wet: float in [0.0, 1.0]:
+		Weather.wet = wet
+		for on_line: bool in [false, true]:
+			var b := bike_at(kind, Vector3(-52, 0.05, line + (0.0 if on_line else 2.2)), -PI * 0.5)
+			p._enter(b)
+			await secs(0.2)
+			b.linear_velocity = Vector3(16, 0, 0)
+			Input.action_press("brake")
+			for i in 70:
+				await get_tree().physics_frame
+				if b.fallen:
+					break
+			keys_up()
+			check("hard on the brake, %s, %s: %s" % ["wet" if wet > 0.0 else "dry", "on the line" if on_line else "beside it", "down" if b.fallen else "up"], b.fallen == (on_line and wet > 0.0))
+			await secs(0.6)
+			if p.car == b:
+				p._exit_car()
+			await secs(2.2)
+			p.hp = 100.0
+			main.session.traffic.remove(b)
+	Weather.wet = 0.0
+	# into something solid
+	var b := bike_at(kind, Vector3(-40, 0.05, line + 2.0), -PI * 0.5)
+	var wall: Vehicle = main.session.traffic.spawn("van", Transform3D(Basis(Vector3.UP, 0.0), Vector3(-12, 0.05, line + 2.0)), Color.GRAY)
+	p._enter(b)
+	await secs(0.3)
+	b.linear_velocity = Vector3(17, 0, 0)
+	Input.action_press("gas")
+	for i in 200:
+		await get_tree().physics_frame
+		if p.car == null:
+			break
+	keys_up()
+	check("thrown off at %.1f m/s" % p.knock.length(), p.car == null and b.fallen and p.state == Player.State.FOOT)
+	await secs(3.0)
+	check("alive with %.0f, on the street at %.2f" % [p.hp, p.global_position.y], p.hp > 5.0 and p.hp < 95.0 and p.global_position.y > -0.1 and p.global_position.y < 0.6)
+	check("the bike lies there: up %.2f, %.2f m/s, at %.2f" % [b.global_basis.y.y, b.linear_velocity.length(), b.global_position.y], b.global_basis.y.y < 0.6 and b.linear_velocity.length() < 0.6 and b.global_position.y > -0.3 and b.global_position.y < 0.8)
+	for ride in p.body.pose.pegs:
+		check("his feet are his own again", false)
+	p.place(b.door_pos(-1.0) + Vector3.UP * 0.1, 0.0)
+	var to := b.global_position - p.global_position
+	p.cam.yaw = atan2(-to.x, -to.z)
+	await secs(0.3)
+	check("prompt '%s'" % p.prompt, p.prompt == "Hold to pick it up")
+	Input.action_press("interact")
+	for i in 150:
+		await get_tree().physics_frame
+		if not b.fallen:
+			break
+	keys_up()
+	await secs(1.0)
+	check("stands again: up %.3f at %.2f" % [b.global_basis.y.y, b.global_position.y], not b.fallen and b.global_basis.y.y > 0.99 and absf(b.global_position.y) < 0.15)
+	p.hp = 100.0
+	b.hp = 90.0
+	p._enter(b)
+	await secs(0.3)
+	check("and is ridden on", p.car == b)
+	# off it at speed: it rolls on, wavers and falls over
+	b.global_transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, line - 2.0))
+	b.linear_velocity = Vector3(-10, 0, 0)
+	await secs(0.1)
+	p._exit_car()
+	await secs(3.5)
+	check("rolled on without him and lay down", b.fallen and p.car == null)
+	b.pick_up()
+	# a car runs into a parked one
+	b.global_transform = Transform3D(Basis(Vector3.UP, 0.0), Vector3(-20, 0.05, line + 2.0))
+	b.linear_velocity = Vector3.ZERO
+	await secs(1.2)
+	wall.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-34, 0.05, line + 2.0))
+	wall.freeze = false
+	wall.linear_velocity = Vector3(9, 0, 0)
+	wall.coast()
+	await secs(2.5)
+	check("knocked over where it stood", b.fallen)
+
+
+## Which gaps it goes through that a car does not: an alley, a door, between two parked cars, up and down steps.
+func h_bike_gaps() -> void:
+	await roam_with({}, 5000)
+	await secs(0.5)
+	Weather.wet = 0.0
+	main.session.weather.set_process(false)
+	clear_road()
+	var b := bike_at("cruiser", Vector3(-40, 0.05, City.CZ + 2.0), -PI * 0.5)
+	for z: float in [City.CZ + 1.45, City.CZ + 2.55]:
+		pass
+	for side: float in [-1.0, 1.0]: # 1.1 m between them
+		main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, City.CZ + 2.0 + side * (0.55 + float(Mat.car_data.sedan.half_width)))), Color.GRAY)
+	await secs(0.5)
+	p._enter(b)
+	await secs(0.3)
+	b.linear_velocity = Vector3(6, 0, 0)
+	Input.action_press("gas", 0.4)
+	await secs(3.0)
+	keys_up()
+	check("between two cars, %.1f %.2f %.1f" % [b.global_position.x, b.global_position.z - City.CZ, b.speed], b.global_position.x > -15.0 and not b.fallen and p.car == b)
+	# onto the pavement and off again
+	b.global_transform = Transform3D(Basis(Vector3.UP, PI), Vector3(-6, 0.05, City.CZ - 5.0))
+	b.linear_velocity = Vector3(0, 0, -5)
+	b.global_transform = Transform3D(Basis(Vector3.UP, 0.0), Vector3(-26, 0.05, City.CZ - 4.0))
+	Input.action_press("gas", 0.4)
+	await secs(0.7)
+	keys_up()
+	check("up the kerb: at %.2f" % b.global_position.y, b.global_position.y > 0.08 and not b.fallen and p.car == b)
+
+
+func h_bike_tip() -> void:
+	await roam_with({}, 5000)
+	main.session.weather.set_process(false)
+	clear_road()
+	var b := bike_at("cruiser", Vector3(-40, 0.05, City.CZ + 2.0), -PI * 0.5)
+	await secs(1.5)
+	b.go_down(1.0)
+	for i in 12:
+		await secs(0.15)
+		print("  .    up %.2f y %.2f w %s tipped %.2f freeze %s contacts %d" % [b.global_basis.y.y, b.global_position.y, b.angular_velocity, b.tipped, b.freeze, b.get_contact_count()])
+	check("over", b.global_basis.y.y < 0.4)
+
+
+## A motorcycle in everything built round the cars. --part=garage|chop|tow|truck|lift|across
+func h_bike_things() -> void:
+	match str(Settings.user_args.get("part", "garage")):
+		"garage": await _bikes_kept()
+		"chop": await _bike_apart()
+		"tow": await _bike_towed()
+		"truck": await _bike_in_truck()
+		"lift": await _bike_lifted()
+		"across": await _bike_across()
+
+
+func _bikes_kept() -> void:
+	var before := Settings.user_args.has("again")
+	if before:
+		Save.fetch()
+		await _free_roam()
+		await secs(3.0)
+		var back: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike and v.has_meta("slot"))
+		check("three of them are back: %d" % back.size(), back.size() == 3)
+		for b: Bike in back:
+			check("%s in space %d, up %.2f at %.2f, colour %s" % [b.kind, Garage.bay_of(b.global_position) + 1, b.global_basis.y.y, b.global_position.y, b.color.to_html(false)], Garage.bay_of(b.global_position) == 4 and b.global_basis.y.y > 0.99 and absf(b.global_position.y) < 0.12)
+		check("the dent is still in it", back.any(func(b: Bike) -> bool: return b.visual.dents[0].w > 0.01))
+		check("one in the yard", main.session.traffic.cars.any(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike and v.has_meta("yard")))
+		return
+	await roam_with({"own": true}, 9000)
+	Save.garage = []
+	Save.yard = []
+	calm(400.0)
+	var i := 0
+	for k: String in ["scooter", "sport", "cruiser"]:
+		var b := bike_at(k, Garage.bay(4) + Vector3((i - 1) * 1.05, 0.05, 0), Garage.bay_yaw(4))
+		b.keep = false
+		if k == "sport":
+			b.visual.dent(Vector3(0.1, 0.8, -0.2), 0.1)
+		i += 1
+	bike_at("courier", Vector3(12, 0.05, -14), 0.4)
+	await secs(5.0)
+	check("three in the garage, one in the yard: %d and %d" % [Save.garage.size(), Save.yard.size()], Save.garage.size() == 3 and Save.yard.size() == 1)
+	check("they take one space", Garage.counted(Save.garage) == 1)
+	check("still standing", main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike and v.fallen).is_empty())
+	var s: Bike = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike and v.kind == "sport")[0]
+	s.hp = 40.0
+	var cost := Garage.fix_cost(s)
+	Garage.me.fix(s)
+	check("mended for $%d" % cost, s.hp == 100.0 and cost > 0)
+	s.visual.dent(Vector3(0.1, 0.8, -0.2), 0.1)
+	check("the docks take it for $%d" % main.session.mission.jobs.pay_for(s) if main.session.mission.jobs.has_method("pay_for") else "worth something", s.spec.pay > 0)
+	var list := Finder.places("scooter")
+	check("the computer knows %d scooters" % list.size(), list.size() >= 4)
+	Finder.mark(list[0], true)
+	check("marked on the map", Finder.marks().size() == 1 and Hideout.data().marks[0][3] == "scooter")
+	Garage.last_look()
+	Save.keep()
+
+
+func _bike_apart() -> void:
+	var w := await work_with({"chop": 28})
+	Work.rush = 5.0
+	var b := bike_at("cruiser", Garage.bay(10) + Vector3(0, 0.05, 0), Garage.bay_yaw(10))
+	b.keep = false
+	await secs(2.5)
+	var all := CrimeChop.everything(b)
+	var sum: int = all.reduce(func(n: int, e: Dictionary) -> int: return n + CrimeChop.price(b, all, e), 0)
+	print("  .    ", all.map(func(e: Dictionary) -> String: return "%s $%d" % [e.name, CrimeChop.price(b, all, e)]), " together $%d, whole $%d" % [sum, b.spec.pay])
+	check("worth less in parts than twice the bike", sum > b.spec.pay * 0.3 and sum < b.spec.pay * 1.3)
+	w.add("chop", b)
+	Game.set_mode(Game.Mode.PLAY)
+	await comes(func() -> bool: return Save.parts.size() >= all.size(), 55.0)
+	check("Danny took it apart: %d of %d" % [Save.parts.size(), all.size()], Save.parts.size() == all.size())
+
+
+func _bike_towed() -> void:
+	await roam_with({}, 5000)
+	main.session.weather.set_process(false)
+	clear_road()
+	var tow: Vehicle = main.session.traffic.tow
+	main.session.mission._move_car(tow, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-30, 0.1, City.CZ + 2.0)))
+	var b := bike_at("courier", Vector3(-30 - tow.d.length * 0.5 - 2.4, 0.05, City.CZ + 2.0), -PI * 0.5)
+	b.stolen = false
+	await secs(1.0)
+	p.place(tow.door_pos(-1.0), 0.0)
+	p._enter(tow)
+	await secs(1.6)
+	check("prompt '%s'" % p.prompt, p.prompt == "Hook it up")
+	Input.action_press("shove")
+	await secs(0.1)
+	Input.action_release("shove")
+	var t := 0.0
+	while tow.hitch.state != TowHitch.S.HELD and t < 12.0:
+		await secs(0.2)
+		t += 0.2
+	check("on the hook after %.1f s, nose at %.2f" % [t, (b.global_transform * Vector3(0, 0, b.d.axles[0])).y], tow.hitch.load == b and tow.hitch.state == TowHitch.S.HELD)
+	Input.action_press("gas")
+	await secs(3.0)
+	keys_up()
+	var gap := b.global_position.distance_to(tow.global_position)
+	check("comes along: %.1f m behind, up %.2f" % [gap, b.global_basis.y.y], gap < tow.d.length * 0.5 + 3.5 and b.global_basis.y.y > 0.9)
+	Input.action_press("brake")
+	await secs(1.5)
+	keys_up()
+	await secs(0.6)
+	Input.action_press("shove")
+	await secs(0.1)
+	Input.action_release("shove")
+	await secs(3.0)
+	check("set down, and it stands: up %.3f at %.2f" % [b.global_basis.y.y, b.global_position.y], tow.hitch.load == null and not b.fallen and b.global_basis.y.y > 0.99 and absf(b.global_position.y) < 0.15)
+
+
+func _bike_in_truck() -> void:
+	await roam_with({}, 5000)
+	main.session.weather.set_process(false)
+	clear_road()
+	for k: String in ["pickup", "van"]:
+		var truck: Vehicle = main.session.traffic.spawn(k, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-20, 0.07, City.CZ + 2.0)), Color.GRAY)
+		truck.locked = false
+		truck.stolen = true
+		truck.keep = true
+		var b := bike_at("courier", Vector3(-20 - truck.d.length * 0.5 - 1.6, 0.05, City.CZ + 2.0), -PI * 0.5)
+		await secs(0.8)
+		p._enter(b)
+		await secs(0.9)
+		check("%s: prompt '%s'" % [k, p.prompt], p.prompt == "Roll it in the back")
+		await tap("shove")
+		await secs(1.8)
+		var l: Vector3 = truck.to_local(b.global_position)
+		check("in the back at %s" % l.snapped(Vector3.ONE * 0.01), b.aboard == truck and p.car == null and absf(l.z) < truck.d.length * 0.5 and l.y > 0.3)
+		p.place(truck.door_pos(-1.0), 0.0)
+		p._enter(truck)
+		await secs(0.5)
+		Input.action_press("gas")
+		await secs(2.5)
+		keys_up()
+		check("rides along at %.1f m/s" % truck.speed, truck.to_local(b.global_position).distance_to(l) < 0.12 and truck.speed > 4.0 and not b.fallen)
+		Input.action_press("brake")
+		while truck.speed > 0.2:
+			await get_tree().physics_frame
+		keys_up()
+		await secs(0.3)
+		p._exit_car()
+		p.place(truck.to_global(Vector3(0, 0.1, truck.d.length * 0.5 + 0.9)), truck.global_rotation.y)
+		await secs(0.4)
+		check("prompt '%s'" % p.prompt, p.prompt == "Roll the motorcycle out")
+		await tap("shove")
+		await secs(1.5)
+		check("out again, standing: %.2f" % b.global_position.y, b.aboard == null and not b.fallen and absf(b.global_position.y) < 0.12 and b.global_basis.y.y > 0.99)
+		main.session.traffic.remove(truck)
+		main.session.traffic.remove(b)
+		await secs(0.2)
+
+
+func _bike_lifted() -> void:
+	await roam_with({"own": true, "fix": {"lift": 1, "lights": 1}}, 5000)
+	calm(400.0)
+	Hideout.me.lift_to = Warehouse.LOW
+	H.w.platform.position.y = Warehouse.LOW
+	var mid := Warehouse.LIFT.get_center()
+	var b := bike_at("cruiser", Warehouse.at(mid.x, mid.y, Warehouse.LOW) + Vector3.UP * 0.05, 0.0)
+	p.place(Warehouse.at(mid.x + 1.0, mid.y, Warehouse.LOW) + Vector3.UP * 0.1, 0.0)
+	await secs(1.5)
+	H.call_lift()
+	await secs(8.0)
+	check("up with it: %.2f of %.2f" % [b.global_position.y, Warehouse.HIGH], absf(b.global_position.y - Warehouse.HIGH) < 0.12 and not b.fallen and b.global_basis.y.y > 0.99)
+	p._enter(b)
+	await secs(1.0)
+	check("ridden off up there", p.car == b)
+	H.call_lift()
+	await secs(8.0)
+	check("and down: %.2f" % b.global_position.y, absf(b.global_position.y - Warehouse.LOW) < 0.12 and p.car == b)
+
+
+func _bike_across() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}}, 5000)
+	main.session.weather.set_process(false)
+	main.session.police.set_physics_process(false)
+	clear_road()
+	var b := bike_at("cruiser", Vector3(-20, 0.05, City.CZ + 2.0), -PI * 0.5)
+	await secs(1.0)
+	var n := somebody(b.global_position + Vector3(-1.0, 0.1, 1.6), 0.0)
+	n.go_limp(500.0)
+	p.grab.tie(n)
+	await secs(1.0)
+	p.haul.pick(n)
+	p.place(b.to_global(Vector3(0.95, 0.1, b.d.pillion[2])), b.global_rotation.y + PI * 0.5)
+	await secs(1.0)
+	check("prompt '%s'" % p.prompt, p.prompt.begins_with("Lay across the back"))
+	await tap("interact")
+	await secs(1.2)
+	check("lies across it", n.lies_in == b and b.burden() == n)
+	var hips := n.human.lying_or(Vector3.ZERO)
+	var there := b.to_local(hips)
+	check("hips over the seat: %s" % b.to_local(hips).snapped(Vector3.ONE * 0.01), absf(b.to_local(hips).x) < 0.25 and b.to_local(hips).y > 0.7)
+	check("no seat left for Danny", Helper.me.side._seat(b) == 0.0)
+	p.place(b.door_pos(-1.0), 0.0)
+	p._enter(b)
+	await secs(0.4)
+	Input.action_press("gas")
+	await secs(2.0)
+	keys_up()
+	check("carried along at %.1f m/s, heavier to steer %.1f" % [b.speed, b.weight], b.speed > 5.0 and b.weight == 1.0 and b.to_local(n.human.lying_or(Vector3.ZERO)).distance_to(there) < 0.5)
+	b.go_down(1.0)
+	await secs(1.5)
+	check("and in the road when it falls", n.lies_in == null and b.burden() == null and n.lying_at().distance_to(b.global_position) < 15.0 and n.state == Npc.S.DOWN)
+	b.pick_up()
+	check("free for Danny again", Helper.me.side._seat(b) == 1.0)
+	var man := Helper.me.man
+	man.ride(b, 1.0)
+	await secs(0.5)
+	check("Danny sits behind", b.rider(1) == man.human and man.state == Npc.S.DRIVE)
+	man.step_out(b, 1.0)
+	await secs(0.3)
+	check("and gets off", b.rider(1) == null and man.human.position.length() < 0.01 and man.human.pose.pegs.is_empty())
+
+
+## Who else rides: placed about town, one in traffic, two of the police that come down the alley too. --part=town|road|police|fight
+func h_bike_others() -> void:
+	match str(Settings.user_args.get("part", "town")):
+		"town": await _bikes_about()
+		"road": await _bike_traffic()
+		"police": await _bike_police()
+		"fight": await _bike_fight()
+
+
+func _bikes_about() -> void:
+	await roam_with({}, 5000)
+	var cars_: int = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not v is Bike).size()
+	await secs(9.0)
+	var on: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike)
+	print("  .    %d bikes near the start, %d cars: %s" % [on.size(), cars_, on.map(func(b: Bike) -> String: return "%s at %s" % [b.kind, b.global_position.round()])])
+	check("a few of them", on.size() >= 3 and on.size() < 22)
+	check("all on their wheels", on.all(func(b: Bike) -> bool: return not b.fallen and b.global_basis.y.y > 0.98))
+	check("one outside the bar", on.any(func(b: Bike) -> bool: return b.global_position.distance_to(BikeSpots.BAR) < 1.0))
+	var b: Bike = on[0]
+	var was := b.global_position
+	await secs(6.0)
+	check("they stay put", b.global_position.distance_to(was) < 0.1)
+
+
+func _bike_traffic() -> void:
+	await roam_with({}, 5000)
+	clear_road()
+	main.session.traffic.set_process(false)
+	var b := bike_at("courier", Vector3(-54, 0.05, City.CZ + 1.8), -PI * 0.5)
+	b.keep = false
+	b.ai = TrafficDriver.new()
+	b.ai.setup(b, main.session.traffic, Vector3.RIGHT)
+	b.add_child(b.ai)
+	b.engine_on = true
+	await secs(1.0)
+	main.session.crowd.fill(b) if main.session.crowd.has_method("fill") else null
+	if b.driver == null:
+		var n := somebody(b.global_position + Vector3(2, 0, 2))
+		n.ride(b)
+	var far := 0.0
+	var last := b.global_position
+	var worst := 0.0
+	for i in 340:
+		await secs(0.1)
+		if not is_instance_valid(b) or b.fallen:
+			break
+		far += b.global_position.distance_to(last)
+		last = b.global_position
+		var side := minf(absf(absf(last.z - City.street_z(last.z)) - 1.8), absf(absf(last.x - City.avenue_x(last.x)) - 1.8))
+		if absf(last.x - City.avenue_x(last.x)) > 14.0 or absf(last.z - City.street_z(last.z)) > 14.0:
+			worst = maxf(worst, side)
+	check("rode %.0f m in traffic without falling, at most %.1f m off its lane" % [far, worst], is_instance_valid(b) and not b.fallen and far > 120.0 and worst < 1.6)
+
+
+func _bike_police() -> void:
+	await roam_with({}, 5000)
+	main.session.weather.set_process(false)
+	Weather.wet = 0.4
+	await secs(0.5)
+	clear_road()
+	p.place(Vector3(0.0, 0.1, 36.0), 0.0)
+	Game.add_heat(5.0)
+	var pol: Police = main.session.police
+	var got := false
+	for i in 200:
+		p.hp = 100.0
+		p.arrest = 0.0
+		await secs(0.1)
+		if pol.units.any(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike):
+			got = true
+			break
+	check("one comes at %d badges" % Game.wanted, got)
+	if not got:
+		return
+	var b: Bike = pol.units.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike)[0]
+	check("lights on, somebody on it", b.is_police and b.driver is Npc and b.rider(0) != null)
+	# down the alley from south to north
+	pol.crumbs.clear()
+	pol.set_physics_process(false)
+	for z in range(38, -30, -4):
+		pol.crumbs.append(Vector3(0.0, 0.0, z))
+	pol.sees_player = false
+	pol.last_seen = Vector3(0, 0, -36)
+	p.place(Vector3(3.0, 0.1, -37.0), 0.0)
+	b.global_transform = Transform3D(Basis(Vector3.UP, 0.0), Vector3(0.0, 0.05, 40.0))
+	b.linear_velocity = Vector3(0, 0, -6)
+	b.freeze = false
+	var deep := 99.0
+	for i in 110:
+		p.hp = 100.0
+		p.arrest = 0.0
+		await secs(0.1)
+		if is_instance_valid(b):
+			deep = minf(deep, b.global_position.z) if absf(b.global_position.x) < 4.0 else deep
+	check("follows down the alley: as far as %.0f" % deep, deep < -10.0)
+
+
+func _bike_fight() -> void:
+	await roam_with({}, 5000)
+	main.session.weather.set_process(false)
+	main.session.police.set_physics_process(false)
+	clear_road()
+	var b := bike_at("sport", Vector3(-30, 0.05, City.CZ + 2.0), -PI * 0.5)
+	await secs(0.5)
+	p._enter(b)
+	p.saddle.weapon = "crowbar"
+	await secs(0.5)
+	for side: float in [1.0, -1.0]:
+		b.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-30, 0.05, City.CZ + 2.0))
+		b.linear_velocity = Vector3(8, 0, 0)
+		var n := somebody(b.to_global(Vector3(1.3 * side, 0.1, -7.0)), 0.0)
+		var hp := n.hp
+		var done := false
+		for i in 90:
+			await get_tree().physics_frame
+			if not done and p.saddle.who == n:
+				done = true
+				Input.action_press("punch")
+			elif done:
+				Input.action_release("punch")
+		check("hit in passing on the %s: %.0f to %.0f" % ["right" if side > 0 else "left", hp, n.hp], done and (n.state == Npc.S.DOWN or n.hp < hp))
+		check("still riding", p.car == b and not b.fallen)
+		await secs(0.4)
+	var cash := Save.cash
+	b.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-30, 0.05, City.CZ + 2.0))
+	b.linear_velocity = Vector3(5, 0, 0)
+	var m: Npc = null
+	for i in 12:
+		m = somebody(b.to_global(Vector3(1.2, 0.1, -5.0)), 0.0)
+		if Saddle.bag(m):
+			break
+		main.session.crowd.npcs.erase(m)
+		m.queue_free()
+	var words := ""
+	for i in 90:
+		await get_tree().physics_frame
+		if p.prompt == "Grab their bag":
+			words = p.prompt
+			Input.action_press("shove")
+		else:
+			Input.action_release("shove")
+	check("'%s' for $%d" % [words, Save.cash - cash], Save.cash > cash)
+	var o := bike_at("policebike", b.to_global(Vector3(1.4, 0, 0)), b.global_rotation.y)
+	somebody(o.global_position + Vector3(0, 0, 3)).ride(o)
+	o.linear_velocity = b.linear_velocity
+	await secs(0.05)
+	await tap("punch")
+	await secs(0.5)
+	check("knocked off the one beside me", o.fallen and o.driver == null)
+
+
+## Pictures of every kind: parked, ridden, leaning, with somebody behind. --kind=
+func h_bike_look() -> void:
+	await roam_with({}, 5000)
+	main.session.weather.set_process(false)
+	Weather.wet = 0.6
+	clear_road()
+	main.set_process(false)
+	var kind: String = Settings.user_args.get("kind", "cruiser")
+	var b := bike_at(kind, Vector3(20, 0.05, City.CZ + 2.0), -PI * 0.5)
+	p.place(Vector3(20, 0.1, City.CZ + 5.0), 0.0)
+	var c := Camera3D.new()
+	main.session.add_child(c)
+	c.fov = 34.0
+	c.top_level = true
+	var shot := func(at: Vector3, to: Vector3, name_: String) -> void:
+		c.global_position = b.to_global(at)
+		c.look_at(b.to_global(to))
+		c.make_current()
+		await get_tree().process_frame
+		await snap(name_)
+	await secs(1.0)
+	await shot.call(Vector3(-2.6, 1.3, -1.9), Vector3(0, 0.55, 0), "parked")
+	p._enter(b)
+	await secs(0.8)
+	await shot.call(Vector3(-2.7, 1.3, -1.8), Vector3(0, 0.8, 0), "still")
+	var n := somebody(b.global_position + Vector3(0, 0, 3))
+	n.ride(b, 1.0)
+	b.lean = 0.0
+	b.linear_velocity = -b.global_basis.z * 13.0
+	Input.action_press("gas", 0.5)
+	await secs(0.5)
+	await shot.call(Vector3(2.9, 1.1, 0.2), Vector3(0, 0.8, 0), "ride")
+	b.global_position = Vector3(20, 0.05, City.CZ + 2.0)
+	b.global_rotation = Vector3(0, -PI * 0.5, 0)
+	b.linear_velocity = -b.global_basis.z * 13.0
+	Input.action_press("left")
+	await secs(0.35)
+	await shot.call(Vector3(-0.6, 0.8, -3.6), Vector3(0, 0.75, 0), "lean")
+	keys_up()
+	p.cam.make_current()
+	n.step_out(b, 1.0)
+	n.global_position = Vector3(0, 0, 0)
+	b.global_position = Vector3(-20, 0.05, City.CZ + 2.0)
+	b.global_rotation = Vector3(0, -PI * 0.5, 0)
+	b.linear_velocity = -b.global_basis.z * 12.0
+	p.cam.set_shot(3)
+	await secs(0.5)
+	await snap("eyes")
+	b.go_down(1.0)
+	await secs(1.8)
+	await shot.call(Vector3(-2.2, 2.2, -1.9), Vector3(0, 0.2, 0), "down")
+	b.global_basis = b.global_basis
+	c.global_position = b.global_position + Vector3(2.4, 1.6, 2.4)
+	c.look_at(b.global_position + Vector3.UP * 0.2)
+	await get_tree().process_frame
+	await snap("lying")

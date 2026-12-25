@@ -47,11 +47,13 @@ static func _book(k: Vector2i, i: int, kind: String, t: Transform3D) -> Dictiona
 
 ## How many of a kind it can find: the common ones are everywhere, a supercar isn't.
 static func _many(kind: String) -> int:
-	return clampi(2 + roundi(float(CarSpecs.ALL[kind].parked) * 0.6), 3, 9)
+	return clampi(2 + roundi(float(CarSpecs.of(kind).parked) * 0.6), 3, 9)
 
 
 ## Where cars of this kind stand, the nearest first.
 static func places(kind: String) -> Array:
+	if CarSpecs.BIKES.has(kind):
+		return BikeSpots.me.places(kind) if BikeSpots.me else []
 	var tr := Game.world.traffic
 	for k: Vector2i in tr.parked: # the ones that stand there now
 		var list := _spots(k)
@@ -89,7 +91,7 @@ static func places(kind: String) -> Array:
 static func marks() -> Array:
 	if Game.world == null or Game.world.traffic == null or Game.world.mission == null or not Game.world.mission.roaming():
 		return []
-	return Game.world.traffic.booked.values().filter(func(e: Dictionary) -> bool: return e.mark)
+	return (Game.world.traffic.booked.values() + (BikeSpots.me.booked.values() if BikeSpots.me else [])).filter(func(e: Dictionary) -> bool: return e.mark)
 
 
 static func _write() -> void:
@@ -126,6 +128,13 @@ func _mind() -> void:
 				e.mark = false
 				_no_arrows(e)
 				gone = true
+	if BikeSpots.me:
+		for e: Dictionary in BikeSpots.me.booked.values():
+			if e.mark and BikeSpots.me.put.get(e.id, e) == null and not BikeSpots.me.fresh.has(e.id):
+				BikeSpots.me.booked.erase(e.id)
+				e.mark = false
+				_no_arrows(e)
+				gone = true
 	if gone:
 		_write()
 
@@ -133,7 +142,11 @@ func _mind() -> void:
 func _restore() -> void:
 	var tr := Game.world.traffic
 	for q: Variant in Hideout.data().get("marks", []):
-		if not q is Array or q.size() < 4 or not CarSpecs.ALL.has(q[3]):
+		if not q is Array or q.size() < 4 or not CarSpecs.knows(q[3]):
+			continue
+		if CarSpecs.BIKES.has(q[3]):
+			if BikeSpots.me:
+				BikeSpots.me.remember(Vector3i(int(q[0]), int(q[1]), int(q[2])), q[3])
 			continue
 		var k := Vector2i(int(q[0]), int(q[1]))
 		var list := _spots(k)
@@ -180,16 +193,17 @@ func page(at := "") -> void:
 			_write()
 			page()])
 	var kinds := CarSpecs.weights("parked").keys()
-	kinds.sort_custom(func(a: String, b: String) -> bool: return CarSpecs.ALL[a].type < CarSpecs.ALL[b].type)
+	kinds.append_array(BikeSpots.KINDS.keys())
+	kinds.sort_custom(func(a: String, b: String) -> bool: return CarSpecs.of(a).type < CarSpecs.of(b).type)
 	for k: String in kinds:
-		var s: Dictionary = CarSpecs.ALL[k]
+		var s: Dictionary = CarSpecs.of(k)
 		var n := on.filter(func(e: Dictionary) -> bool: return e.kind == k).size()
 		rows.append(["%s: %s, sells for up to $%s%s" % [s.type, s.name, Style.money(roundi(s.pay * Crimes.ALLEY) * h.m.jobs.pay_for_kind(k)), ", %d marked" % n if n > 0 else ""], kind_page.bind(k)])
 	Hideout.page("Which type of car?", "It knows where they are parked tonight. Mark up to %d of them, of any type" % MOST, rows, at)
 
 
 func kind_page(kind: String, at := "") -> void:
-	var s: Dictionary = CarSpecs.ALL[kind]
+	var s: Dictionary = CarSpecs.of(kind)
 	var rows := []
 	var list := places(kind)
 	for e: Dictionary in list:

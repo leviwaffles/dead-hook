@@ -243,6 +243,8 @@ func _chase(dt: float) -> Transform3D:
 	var turn_by := look.x + (PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0)
 	var dir := chase_dir.rotated(Vector3.UP, turn_by)
 	var len := car.d.length as float
+	if car is Bike: # stands off as far as from a small car: the rider is in the picture too
+		len = 3.1
 	var pivot := xf.origin + Vector3(0, car.d.height * 0.78, 0)
 	if car.d.has("cargo"): # see over the load
 		pivot.y = maxf(pivot.y, xf.origin.y + car.d.cargo[4] * 0.86)
@@ -281,9 +283,22 @@ func _dash(dt: float) -> Transform3D:
 	car.last_cam_v = car.last_cam_v.lerp(car.linear_velocity, 1.0 - exp(-dt * 6.0))
 	var lg := xf.basis.inverse() * g
 	bob = bob.lerp(Vector3(clampf(-lg.x * 0.0012, -0.04, 0.04), 0.0, clampf(-lg.z * 0.0011, -0.05, 0.05)), 1.0 - exp(-dt * 7.0))
+	if car is Bike:
+		return _saddle_eye(xf)
 	var back := PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0
 	var b := Basis(Vector3.UP, look.x + back + car.steer_now * 0.22) * Basis(Vector3.RIGHT, look.y - 0.075)
 	return xf * Transform3D(b, eye + bob)
+
+
+## From the saddle: over the bars, leaning with the machine but less than it does, so the road stays readable.
+func _saddle_eye(xf: Transform3D) -> Transform3D:
+	var b := car as Bike
+	var seat: Array = b.d.driver
+	var stoop: float = maxf(0.0, b.spec.stoop)
+	var at := b.visual.transform * Vector3(0, float(seat[1]) + 0.80 - stoop * 0.22, float(seat[2]) - 0.04 - stoop * 0.40) if b.visual else Vector3.UP
+	var back := PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0
+	var tilt := Basis(Vector3.BACK, b.lean * 0.62) * Basis(Vector3.RIGHT, b.lift * Bike.LIFT * 0.5)
+	return xf * Transform3D(tilt * Basis(Vector3.UP, look.x + back + b.bar * 0.3) * Basis(Vector3.RIGHT, look.y - 0.24), at + bob)
 
 
 ## Cameras bolted to the body: bonnet, front bumper, and beside the front wheel.
@@ -300,6 +315,10 @@ func _mount(dt: float) -> Transform3D:
 	elif shot == 6:
 		at = Vector3(-d.half_width - 0.62, d.wheel_radius + 0.42, d.axles[0] + 1.75)
 		turn_by -= 0.16
+	if car is Bike: # on the tank, on the fender, beside the front wheel
+		at = [Vector3(0, float(d.belt) + 0.42, -0.35), Vector3(0, 0.62, float(d.axles[0]) - 0.42), Vector3(-0.62, 0.42, float(d.axles[0]) + 1.35)][clampi(shot - 4, 0, 2)]
+		if shot == 4:
+			xf = xf * Transform3D(Basis(Vector3.BACK, (car as Bike).lean * 0.6), Vector3.ZERO)
 	if Input.is_action_pressed("look_back") and Game.playing():
 		turn_by += PI
 	return xf * Transform3D(Basis(Vector3.UP, turn_by) * Basis(Vector3.RIGHT, tilt), at)

@@ -203,6 +203,8 @@ func _riders(v: Vehicle) -> Array:
 func _seat(v: Vehicle) -> float:
 	var haul := Game.world.player.haul
 	var used := _riders(v).map(func(n: Npc) -> float: return n.seat)
+	if v is Bike: # behind the player, unless somebody lies there
+		return 1.0 if used.is_empty() and (v as Bike).burden() == null and not (v as Bike).fallen else 0.0
 	if v.d.has("passenger") and haul._aboard(v, "front").is_empty() and not 1.0 in used:
 		return 1.0
 	if v.d.has("bench") and haul._aboard(v, "seat").is_empty():

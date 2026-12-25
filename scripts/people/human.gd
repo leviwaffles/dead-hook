@@ -199,8 +199,13 @@ func ragdoll(vel: Vector3, impulse := Vector3.ZERO, at_bone := "Spine2") -> void
 	for i in rag.size(): # it meets other people, but not itself
 		for k in i: rag[i].add_collision_exception_with(rag[k])
 	if by.has(at_bone): by[at_bone].apply_central_impulse(impulse)
+## Hands that are doing something else on a motorcycle: swinging, reaching.
+var busy := {}
+func busy_hand(s: String) -> bool: return busy.get(s, false)
+func pelvis_at() -> Vector3: return root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Pelvis")).origin)
 ## Sits this person in a car's driver seat (sx = 1 for the passenger side).
 func sit_in(v: Vehicle, sx := -1.) -> void:
+	if v is Bike: (v as Bike).take_on(self, 0 if sx < 0. else 1); return
 	play("sit", .6, 0.); ap.advance(0.); pose.sit = 1.; pose.lean = Vector3(-.16, 0, 0); rotation = Vector3.ZERO
 	var hip := root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Pelvis")).origin) if sk.get_parent() == root else to_local(bone_pos("Pelvis"))
 	if absf(sx) >= 2.: # 2 and 3: in the back, left and right; 4: between them
@@ -214,6 +219,7 @@ func sit_in(v: Vehicle, sx := -1.) -> void:
 
 ## Hands on the wheel, following the steering; or fumbling under the column while hot-wiring.
 func drive_pose(v: Vehicle, wiring := false) -> void:
+	if v is Bike: return # it poses whoever sits on it
 	var c: Array = v.d.steering; var hub := Vector3(c[0], c[1], c[2]) - position; var tilt := Basis(Vector3.RIGHT, -.42); var turn := clampf(v.visual.steering.rotation.z, -1.15, 1.15)
 	for s: String in ["L", "R"]:
 		var o := 1. if s == "R" else -1.; var a := (.42 if o > 0 else PI - .42) + turn; var r := .185

@@ -60,7 +60,7 @@ func car(part: String, kind: String) -> Material:
 	var m: Material
 	match part:
 		"paint":
-			if car_data.is_empty(): car_data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/cars.json"))
+			if car_data.is_empty(): car_data = JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/cars.json")); car_data.merge(JSON.parse_string(FileAccess.get_file_as_string("res://assets/cars/bikes.json")))
 			var d: Dictionary = car_data[kind]; var s := ShaderMaterial.new(); s.shader = load("res://shaders/carpaint.gdshader"); s.set_shader_parameter("t_scr", tex("scratches_c"))
 			var dr: Array = d.doors; s.set_shader_parameter("doors", Vector4(dr[0], dr[1], dr[2] if dr.size() > 2 else 99.0, dr[3] if dr.size() > 3 else 99.0)); s.set_shader_parameter("hood_z", d.hood[0]); s.set_shader_parameter("deck_z", 50.0)
 			s.set_shader_parameter("belt", d.belt); s.set_shader_parameter("rock", d.rock); s.set_shader_parameter("half_w", d.half_width); s.set_shader_parameter("axles", Vector2(d.axles[0], d.axles[1])); s.set_shader_parameter("arch_r", d.wheel_radius + .075); m = s

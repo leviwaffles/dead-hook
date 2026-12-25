@@ -100,6 +100,7 @@ func reach() -> float:
 
 
 func _look() -> void:
+	_crumb()
 	var far := reach()
 	sees_player = false
 	if Game.wanted == 0:
@@ -134,8 +135,11 @@ func _dispatch() -> void:
 	for v in units:
 		if v.ai is PoliceDriver and v.ai.post:
 			continue
+		if v is Bike: # they come on top of the cars
+			continue
 		if v.driver or officers().any(func(n: Npc) -> bool: return n.car == v):
 			manned += 1
+	_riders()
 	if manned < Game.wanted and (sees_player or units.is_empty()):
 		var sort := next_sort()
 		if spawn_unit(62.0, sort, sort != "marked"):
@@ -164,9 +168,37 @@ func next_sort() -> String:
 	return "marked"
 
 
+## From two badges up in Free Roam: one or two on motorcycles. They fit where the cars don't.
+var rider_cd := 6.0
+var crumbs: PackedVector3Array = []        # where the player has been, for whoever can follow him there
+func _riders() -> void:
+	if Game.wanted < 2 or Game.world.mission == null or not Game.world.mission.roaming() or not sees_player and not units.is_empty() and crumbs.is_empty():
+		rider_cd = 6.0
+		return
+	rider_cd -= 2.5
+	var on := units.filter(func(v: Vehicle) -> bool: return v is Bike and v.driver != null).size()
+	if rider_cd > 0.0 or on >= Game.wanted - 1:
+		return
+	if spawn_unit(58.0, "bike"):
+		rider_cd = 22.0
+
+
+func _crumb() -> void:
+	if Game.wanted < 2:
+		crumbs.clear()
+		return
+	var at := Game.player_pos()
+	if sees_player and (crumbs.is_empty() or crumbs[-1].distance_to(at) > 3.0):
+		crumbs.append(at)
+		if crumbs.size() > 40:
+			crumbs.remove_at(0)
+
+
 func make_unit(sort: String, t: Transform3D) -> Vehicle:
 	var tr := Game.world.traffic
 	match sort:
+		"bike":
+			return tr.spawn("policebike", t, BikeSpots.PAINT.policebike[0], {"police": true, "age": 0.12})
 		"ram":
 			return tr.spawn("armored", t, Color(0.02, 0.03, 0.06), {"police": "ram", "age": 0.2, "color2": Color(0.02, 0.03, 0.06)})
 		"unmarked":
