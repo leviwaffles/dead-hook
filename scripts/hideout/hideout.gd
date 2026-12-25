@@ -25,7 +25,7 @@ const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
 const FRESH := {"own": false, "barred": false, "propped": false, "wagon": [], "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
-	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0, "bag": 0, "docks": {}, "trucks": {}, "marks": []}
+	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0, "bag": 0, "docks": {}, "trucks": {}, "marks": [], "bikes": 0}
 const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
 const BENCH := Vector2(-1.1, 8.3)
 const COOK := Vector2(15.3, 3.9)
@@ -251,6 +251,10 @@ func _elevator(dt: float) -> void:
 		var q := Warehouse.uv(n.global_position)
 		if Warehouse.LIFT.has_point(q) and absf(n.global_position.y - y) < 0.7:
 			n.global_position.y += by
+	for v: Variant in Game.world.traffic.cars: # a motorcycle fits on it
+		if is_instance_valid(v) and v is Bike and Warehouse.LIFT.has_point(Warehouse.uv(v.global_position)) and absf(v.global_position.y - y) < 0.7:
+			v.freeze = true
+			v.global_position.y += by
 	for n: Variant in Game.world.crowd.npcs: # and whoever was left lying on it
 		if is_instance_valid(n) and n.state == Npc.S.DOWN and not n.held and n.rising < 0.0 and n != Game.world.player.haul.who:
 			var at: Vector3 = n.lying_at()

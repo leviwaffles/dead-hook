@@ -135,6 +135,8 @@ func attach(v: Vehicle, s: float, at_once := false, on_the_move := false) -> voi
 		v.ai = null
 	own = v.linear_velocity * Vector3(1, 0, 1)
 	slack = rolling and (own - truck.linear_velocity).length() > 2.0
+	if v is Bike and (v as Bike).fallen:
+		(v as Bike).pick_up()
 	load = v
 	end = s
 	v.hitched = true
@@ -346,7 +348,7 @@ func _physics_process(dt: float) -> void:
 		pose = (truck.global_transform * start if rolling else start).interpolate_with(pose, smoothstep(0.0, 1.0, pull))
 	v.global_transform = pose
 	var step := (pose * Vector3(0, 0, free) - was).dot(-pose.basis.z) / float(v.d.wheel_radius)
-	for i in ([0, 1, 2, 3] if raise == 0.0 else [2, 3] if end < 0.0 else [0, 1]):
+	for i in ([0, 1] if raise == 0.0 else [1] if end < 0.0 else [0]) if v is Bike else ([0, 1, 2, 3] if raise == 0.0 else [2, 3] if end < 0.0 else [0, 1]):
 		(v.visual.wheels[i].get_child(0) as Node3D).rotation.x -= step
 	truck.apply_central_force(-truck.linear_velocity * minf(v.mass, 5200.0) * 0.05)
 	v.last_v = truck.linear_velocity

@@ -60,9 +60,23 @@ const ALL := {
 	"bus": {"name": "Ironside Scholar", "type": "School bus", "kg": 7800.0, "push": 36000.0, "top": 36.0, "grip": 0.92, "hurt": 0.25, "ram": 2.6, "pay": 1200, "parked": 0, "driven": 2},
 }
 
+## Motorcycles have a list of their own, so that no street, order or ship that draws from the cars changes.
+## turn: how quickly it drops into a corner. stoop: how far the rider leans forward. extra: what is strapped to the back.
+const BIKES := {
+	"scooter": {"name": "Moreau Cigale", "type": "Scooter", "kg": 105.0, "push": 330.0, "top": 24.0, "grip": 0.98, "hurt": 1.5, "ram": 0.15, "pay": 180, "parked": 0, "driven": 0, "turn": 6.5, "stoop": 0.04, "engine": "moped", "lot": 10},
+	"courier": {"name": "Tamura Dart 200", "type": "Courier bike", "kg": 128.0, "push": 720.0, "top": 37.0, "grip": 1.08, "hurt": 1.4, "ram": 0.18, "pay": 320, "parked": 0, "driven": 0, "turn": 7.5, "stoop": 0.12, "engine": "single", "extra": "courier box", "lot": 7},
+	"cruiser": {"name": "Ironside Sovereign", "type": "Cruiser", "kg": 295.0, "push": 2050.0, "top": 47.0, "grip": 0.98, "hurt": 0.9, "ram": 0.32, "pay": 1150, "parked": 0, "driven": 0, "turn": 3.9, "stoop": -0.08, "engine": "twin", "extra": "saddlebags", "lot": 5},
+	"sport": {"name": "Tamura Hayate 750", "type": "Sport bike", "kg": 205.0, "push": 3100.0, "top": 68.0, "grip": 1.16, "hurt": 1.4, "ram": 0.25, "pay": 1900, "parked": 0, "driven": 0, "turn": 5.6, "stoop": 0.62, "engine": "race", "lot": 3},
+	"policebike": {"name": "Halloran Patrolman", "type": "Police motorcycle", "kg": 285.0, "push": 2700.0, "top": 56.0, "grip": 1.10, "hurt": 0.8, "ram": 0.34, "pay": 1300, "parked": 0, "driven": 0, "turn": 4.6, "stoop": 0.0, "engine": "twin", "extra": "panniers", "lot": 0},
+}
+
 
 static func of(kind: String) -> Dictionary:
-	return ALL.get(kind, ALL.sedan)
+	return BIKES[kind] if BIKES.has(kind) else ALL.get(kind, ALL.sedan)
+
+
+static func knows(kind: String) -> bool:
+	return ALL.has(kind) or BIKES.has(kind)
 
 
 ## How much harder than an ordinary car it brakes: 1 up to about 60 m/s of top speed, then more the faster it is.

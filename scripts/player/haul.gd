@@ -498,6 +498,13 @@ func _spot() -> Dictionary:
 		if not is_instance_valid(v) or v.global_position.distance_squared_to(me) > 60.0 or not same_floor(v.global_position, me) or pace(v) > 0.8 or (v.hitched and gear().busy()):
 			continue
 		var l := v.to_local(me)
+		if v is Bike: # one, tied, across the back of it
+			var g := Vector2(maxf(0.0, absf(l.x) - 0.30), maxf(0.0, absf(l.z - float(v.d.pillion[2])) - 0.45)).length()
+			var there := v.to_global(Vector3(0, 0, v.d.pillion[2])) - me
+			if g < near and not (v as Bike).fallen and v.driver == null and v.kind != "scooter" and (who == null and not _aboard(v, "pillion").is_empty() or who and who.tied) and Vector3(there.x, 0, there.z).normalized().dot(p.forward()) > 0.25:
+				near = g
+				best = {"node": v, "where": "pillion", "parts": [], "name": "pillion"}
+			continue
 		var hw: float = v.d.half_width + (0.15 if v.d.dual else 0.0)
 		var end: float = v.d.length * 0.5
 		var list: Array[Dictionary] = []
@@ -552,6 +559,8 @@ func _spot() -> Dictionary:
 
 ## A hard knock throws things out of an open bed, or out of the back of a truck that was left open.
 func jolted(v: Vehicle, force: float) -> void:
+	if v is Bike and force > 5.0:
+		(v as Bike).shed()
 	if force > 6.5 and v.d.has("bed"):
 		_spill(v, "bed")
 
@@ -586,6 +595,8 @@ func _aboard(v: Node3D, where: String) -> Array[Npc]:
 
 ## The room in there: half the width, the floor, the front and back end, and how high it can be filled.
 static func box_of(v: Node3D, where: String) -> Array[float]:
+	if where == "pillion":
+		return [0.2, float(v.d.pillion[1]), float(v.d.pillion[2]) - 0.2, float(v.d.pillion[2]) + 0.2, 0.2]
 	if where == "front":
 		return [0.3, float(v.d.passenger[1]), float(v.d.passenger[2]) - 0.3, float(v.d.passenger[2]) + 0.3, 0.5]
 	if where == "seat":
@@ -603,6 +614,8 @@ static func box_of(v: Node3D, where: String) -> Array[float]:
 ## Every place for a body in there, the lowest layer first: how they lie, where the hips go, and which way they are turned.
 static func places(v: Node3D, where: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
+	if where == "pillion":
+		return [{"how": "drape", "hip": Vector3(0.10, float(v.d.pillion[1]) + 0.13, float(v.d.pillion[2]) + 0.10), "yaw": -PI * 0.5, "flip": false}]
 	if where == "seat":
 		var b: Array = v.d.bench
 		var ledge: float = float(b[1]) - 0.26 # the front edge of the seat
@@ -668,6 +681,7 @@ func _load_words(at: Dictionary) -> String:
 	if _free_place(at) < 0:
 		return "No room in there"
 	match at.name:
+		"pillion": return "Lay across the back"
 		"bed": return "Lay in the bed"
 		"rear door": return "Put on the back seat"
 		"passenger door": return "Put in the front seat" if at.where == "front" else "Put on the back seat"
@@ -840,6 +854,8 @@ func _lay(n: Npc, at: Dictionary, no: int) -> void:
 
 ## The walls a body has to stay inside of: where they are at the belt line and, with a t in front, under the roof.
 static func room_of(v: Node3D, where: String) -> Dictionary:
+	if where == "pillion": # nothing round them but air
+		return {"x0": -2.0, "x1": 2.0, "z0": -2.0, "z1": 2.0, "y0": 0.2, "y1": 9.0}
 	var b := box_of(v, where)
 	if v is Wagon:
 		return {"x0": -b[0], "x1": b[0], "z0": b[2], "z1": b[3], "y0": b[1], "y1": 9.0}
@@ -877,6 +893,7 @@ static func pose_at(n: Npc, e: Dictionary, no: int) -> Dictionary:
 		"curl": pose = Limp.curled(e.hip, no)
 		"well": pose = Limp.flat(e.hip, no, true)
 		"slump": pose = Limp.slumped(e.hip, no, e.low)
+		"drape": pose = Limp.shoulder(e.hip, 0.0, 0.0)
 		_: pose = Limp.on_seat(e.hip, no)
 	if e.flip: # the other way round on the seat, still facing forward
 		for k: String in Limp.PARTS:

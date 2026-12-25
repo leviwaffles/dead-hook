@@ -53,7 +53,7 @@ func ordinary(kind: String, t: Transform3D, r: RandomNumberGenerator) -> Vehicle
 		if r.randf() < .3: v.visual.smash(v.visual.pane(Vector3(r.randf_range(-.8, .8), 0., -9. if r.randf() < .7 else 9.), r.randf_range(.1, .8)), r.randf_range(.2, .7))
 	return v
 func spawn(kind: String, t: Transform3D, c: Color, opts := {}) -> Vehicle:
-	idc += 1; var v := Vehicle.new(); var no: int = opts.get("seed", idc); v.setup(kind, c, no, opts); v.set_meta("seed", no); add_child(v); v.global_transform = t; v.reset_physics_interpolation(); cars.append(v); return v
+	idc += 1; var v: Vehicle = Bike.new() if CarSpecs.BIKES.has(kind) else Vehicle.new(); var no: int = opts.get("seed", idc); v.setup(kind, c, no, opts); v.set_meta("seed", no); add_child(v); v.global_transform = t; v.reset_physics_interpolation(); cars.append(v); return v
 
 ## Road graph for the streets around the origin. The grid looks the same everywhere, so routes elsewhere are looked up shifted.
 const GX := 5; const GZ := 6
@@ -145,7 +145,7 @@ func _process(dt: float) -> void:
 	for v in cars.duplicate():
 		if not is_instance_valid(v): cars.erase(v); continue
 		if v.ai is TrafficDriver:
-			n += 1; if v.global_position.distance_to(pp) > 185.: remove(v)
+			n += int(not v is Bike); if v.global_position.distance_to(pp) > 185.: remove(v)
 		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and not v.hitched and v.global_position.distance_to(pp) > 120.: remove(v)
 	target = [7, 11, 14][Settings.quality]
 	if n < target: _spawn_traffic(pp)

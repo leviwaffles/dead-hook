@@ -420,6 +420,10 @@ static func put_down(v: Vehicle) -> void:
 static func last_look() -> void:
 	if me == null or not me.is_inside_tree() or Game.world == null or not Game.world.mission.roaming():
 		return
+	for v: Variant in Game.world.traffic.cars: # what was still in the back of a truck stands beside it
+		if is_instance_valid(v) and v is Bike and is_instance_valid(v.aboard) and (holds(v.global_position) or in_yard(v.global_position)):
+			v.roll_out(true)
+			me._in_hall(v, true) if inside(v.global_position) or over_there(v.global_position) else me._in_yard(v, true)
 	var changed := me._trucks()
 	for v: Variant in Game.world.traffic.cars:
 		if is_instance_valid(v) and (v.has_meta("slot") or v.has_meta("yard")) and me._look_over(v):
@@ -566,7 +570,7 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 	Save.yard.append(e)
 	v.set_meta("yard", e)
 	v.keep = true
-	if Save.yard.size() > YARD_ROOM: # full: the one that has stood there longest goes to the crusher
+	if counted(Save.yard) > YARD_ROOM: # full: the one that has stood there longest goes to the crusher
 		var old: Dictionary = Save.yard[0]
 		Save.yard.erase(old)
 		for o: Variant in Game.world.traffic.cars.duplicate():
@@ -612,11 +616,17 @@ func take(v: Vehicle) -> void:
 	v.set_meta("slot", e)
 
 
+## How many spaces a list of cars takes. Three motorcycles share one.
+static func counted(list: Array, next: Vehicle = null) -> int:
+	var bikes := list.filter(func(e: Dictionary) -> bool: return CarSpecs.BIKES.has(e.kind)).size()
+	return list.size() - bikes + (bikes / 3 if next is Bike else ceili(bikes / 3.0))
+
+
 ## Why this car can't be kept here, or "" when it can.
 func refuses(v: Vehicle) -> String:
 	if v.hp <= 0.0:
 		return "Nobody can save that one"
-	if Save.garage.size() >= spaces() + AISLE:
+	if counted(Save.garage, v) >= spaces() + AISLE:
 		return "There is no room left for another car"
 	return ""
 

@@ -1099,11 +1099,17 @@ func _bring(e: Dictionary) -> void:
 	for i in Garage.spaces():
 		var yaw := Garage.bay_yaw(i)
 		var to := Garage.bay(i) + Vector3(0, 0, -maxf(0.0, half.y - Garage.BAY.y * 0.5)).rotated(Vector3.UP, yaw)
+		if CarSpecs.BIKES.has(e.kind): # three to a space: the first gap between the ones that stand there
+			for x: float in [-1.05, 0.0, 1.05]:
+				var gap := to + Vector3(x, 0, 0).rotated(Vector3.UP, yaw)
+				if not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and Garage.touch(gap, yaw, half, o.global_position, o.global_rotation.y, Garage.half_of(o.kind))):
+					to = gap
+					break
 		if not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and Garage.touch(to, yaw, half, o.global_position, o.global_rotation.y, Garage.half_of(o.kind))) and not Garage.touch(to, yaw, half, Game.player_pos(), 0.0, Vector2(0.5, 0.5)):
 			_stand(e, to, yaw, Save.garage, "slot")
 			return
 	var spot := Garage.me._near(Vector3(17.0, 0, -17.0), func(q: Vector3) -> bool: return not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and Garage.touch(q, 0.0, half, o.global_position, o.global_rotation.y, Garage.half_of(o.kind))))
-	if spot != Vector3.INF and Save.yard.size() < Garage.YARD_ROOM:
+	if spot != Vector3.INF and Garage.counted(Save.yard) < Garage.YARD_ROOM:
 		_stand(e, spot, 0.0, Save.yard, "yard")
 		return
 	var curb := Vector3(38.0, 0.0, -35.4)

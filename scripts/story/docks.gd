@@ -323,7 +323,7 @@ func _restore() -> void:
 	var b: Dictionary = data().box
 	if b.is_empty():
 		return
-	b.cars = b.cars.filter(func(e: Dictionary) -> bool: return CarSpecs.ALL.has(e.kind))
+	b.cars = b.cars.filter(func(e: Dictionary) -> bool: return CarSpecs.knows(e.kind))
 	_put_box(b)
 
 

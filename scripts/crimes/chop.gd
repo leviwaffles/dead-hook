@@ -58,6 +58,8 @@ func _begin(c: Vehicle) -> void:
 
 
 static func _parts(c: Vehicle) -> Array:
+	if c is Bike:
+		return (c as Bike).strip_list()
 	var out := []
 	var d := c.d
 	var hw: float = d.half_width
@@ -96,6 +98,8 @@ static func bare(c: Vehicle, off: Array) -> void:
 
 
 static func everything(v: Vehicle) -> Array:
+	if v is Bike:
+		return (v as Bike).strip_list()
 	var parts: Array = _parts(v).filter(func(e: Dictionary) -> bool: return e.kind not in ["seats", "engine"])
 	parts.append_array(CarStrip.list(v))
 	var end: float = float(v.d.length) * 0.5 + 0.7

@@ -26,7 +26,7 @@ func _process_modification() -> void:
 			return
 		for b in bodies: if is_instance_valid(bodies[b]): sk.set_bone_global_pose(b, inv * (bodies[b] as Node3D).get_global_transform_interpolated())
 		return
-	if sit > 0.: _sit(sk)
+	if sit > 0.: _sit(sk); if not pegs.is_empty(): _ride(sk)
 	elif stand > 0.: _stand(sk)
 	if lean != Vector3.ZERO or twist != 0.: for n in ["Spine", "Spine1", "Spine2"]: _rot(sk, bones[n], Quaternion.from_euler(Vector3(lean.x, lean.y + twist, lean.z) / 3.))
 	if head_look != Vector2.ZERO: _rot(sk, bones.Neck, Quaternion.from_euler(Vector3(head_look.x, head_look.y, 0) * .4)); _rot(sk, bones.Head, Quaternion.from_euler(Vector3(head_look.x, head_look.y, 0) * .6))
@@ -53,6 +53,12 @@ func _leg(sk: Skeleton3D, s: String, goal: Vector3, turn: float) -> void:
 	var v := goal - a; var len := clampf(v.length(), .2, l1 + l2 - .006); var dir := v.normalized(); goal = a + dir * len
 	var pole := Vector3(signf(a.x) * .10, 0, 1.).rotated(Vector3.UP, turn * .7 + hip_turn * .2); pole = (pole - dir * pole.dot(dir)).normalized(); var cosa := clampf((l1 * l1 + len * len - l2 * l2) / (2. * l1 * len), -1., 1.); var knee := a + dir * cosa * l1 + pole * sqrt(1. - cosa * cosa) * l1
 	_rot(sk, th, Quaternion((b - a).normalized(), (knee - a).normalized())); b = sk.get_bone_global_pose(ca).origin; c = sk.get_bone_global_pose(fo).origin; _rot(sk, ca, Quaternion((c - b).normalized(), (goal - b).normalized()))
+## On a motorcycle: both feet where they belong, knees along the tank.
+var pegs := {} # side -> where the ankle goes, in skeleton space
+func _ride(sk: Skeleton3D) -> void:
+	for s: String in pegs:
+		_leg(sk, s, pegs[s], 0.)
+		var b := sk.get_bone_global_pose(bones[s + " Foot"]); b.basis = Basis(Vector3.RIGHT, .12) * (foot_rest[s] as Basis); sk.set_bone_global_pose(bones[s + " Foot"], b)
 func _sit(sk: Skeleton3D) -> void:
 	for s in ["L", "R"]:
 		var sx := 1. if sk.get_bone_global_pose(bones[s + " Thigh"]).origin.x > 0 else -1.; _aim(sk, bones[s + " Thigh"], bones[s + " Calf"], Vector3(sx * .16, -.12, 1.), sit); _aim(sk, bones[s + " Calf"], bones[s + " Foot"], Vector3(0, -.86, .5), sit)

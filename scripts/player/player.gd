@@ -60,6 +60,7 @@ var torch: Goods.Torch
 var numb := 0.0             # a drink takes the edge off for a while
 var haul: Haul              # someone over the shoulder
 var plates: Plates
+var saddle: Saddle            # what he does on a motorcycle
 var grab: Grab
 var handles: Handles
 var armed := false          # something is in his hand that isn't a fist
@@ -108,6 +109,8 @@ func setup() -> void:
 	add_child(grab)
 	plates = Plates.new(self)
 	add_child(plates)
+	saddle = Saddle.new(self)
+	add_child(saddle)
 	handles = Handles.new()
 	add_child(handles)
 	handles.setup(self)
@@ -204,6 +207,9 @@ func _physics_process(dt: float) -> void:
 				grab.run(dt, busy)
 				focus = null
 				progress = progress if busy else grab.part
+			elif saddle.unload():
+				focus = null
+				progress = 0.0
 			elif Badge.busy(self):
 				focus = null
 				progress = 0.0
@@ -675,6 +681,8 @@ func _look_for_car(dt: float) -> void:
 			continue
 		if v.global_position.distance_squared_to(global_position) > 25.0 or not Haul.same_floor(v.global_position, global_position):
 			continue
+		if v is Bike and v.aboard != null:
+			continue
 		if v.hitched and (Game.world.traffic.tow.hitch.busy() or Game.world.traffic.tow.linear_velocity.length() > 0.8):
 			continue
 		for sx: float in [-1.0, 1.0]:
@@ -687,16 +695,22 @@ func _look_for_car(dt: float) -> void:
 	if focus == null:
 		progress = 0.0
 		return
+	if focus is Bike and (focus as Bike).fallen:
+		saddle.lift(focus, dt)
+		focus = null
+		return
 	if int(focus.get_meta("wheels_off", 0)) > 0: # it goes nowhere like that
-		prompt = "No driving that, it has %s" % ("no wheels" if focus.get_meta("wheels_off") == 4 else "wheels missing")
+		prompt = "No driving that, it has %s" % ("no wheels" if focus.get_meta("wheels_off") == focus.visual.wheels.size() else "wheels missing")
 		prompt_action = ""
 		focus = null
 		progress = 0.0
 		return
 	if focus.driver:
-		prompt = "Hold to drag the driver out"
+		prompt = "Hold to drag the driver out" if not focus is Bike else "Hold to pull them off it"
 	elif focus.locked:
-		prompt = "Hold to break in"
+		prompt = "Hold to break in" if not focus is Bike else "Hold to break the lock"
+	elif focus is Bike and not focus.hitched:
+		prompt = "Get on"
 	else:
 		prompt = "Get in and take it off the hook" if focus.hitched else "Get in"
 	var click := handles.on_driver(focus) and Input.is_action_just_pressed("punch")
@@ -723,9 +737,9 @@ func _break_in(dt: float) -> void:
 		progress = 0.0
 		return
 	var occupied := focus.driver != null
-	prompt = "Dragging the driver out" if occupied else "Forcing the lock"
+	prompt = ("Dragging the driver out" if not focus is Bike else "Pulling them off it") if occupied else "Forcing the lock"
 	var before := progress
-	progress += dt / (1.15 if occupied else minf(0.5 if Goods.has("picks") else 9.0, arms.stat("open") if weapon != "" else 2.3)) # the crowbar makes short work of a lock
+	progress += dt / (1.15 if occupied else minf(0.5 if Goods.has("picks") else 9.0, arms.stat("open") if weapon != "" else 2.3)) * (2.0 if focus is Bike and not occupied else 1.0) # there is only the one on the fork of a motorcycle; the crowbar makes short work of a lock
 	if int(before * 5.0) != int(progress * 5.0):
 		Sfx.at("lock", focus.door_pos(break_side), -9.0, randf_range(0.85, 1.2), 3.0)
 		cam.shake(0.1)
@@ -740,7 +754,10 @@ func _break_in(dt: float) -> void:
 		Sfx.at("door_open", global_position, -3.0)
 		Game.crime(0.8, global_position)
 	else:
-		Sfx.at(Sfx.rand("glass", 2), focus.door_pos(break_side), -2.0)
+		if focus is Bike:
+			Sfx.at("clank", focus.door_pos(break_side), -6.0, 1.5)
+		else:
+			Sfx.at(Sfx.rand("glass", 2), focus.door_pos(break_side), -2.0)
 		focus.locked = false
 		if focus.has_alarm:
 			focus.start_alarm()
@@ -757,9 +774,12 @@ func _enter(v: Vehicle) -> void:
 	focus = null
 	action = ""
 	charge = 0.0
+	var held := weapon
 	draw_bar(false)
 	blocking = false
 	velocity = Vector3.ZERO
+	if v is Bike:
+		saddle.mount(v, held)
 	if v.ai:
 		v.ai.queue_free()
 		v.ai = null
@@ -781,7 +801,7 @@ func _enter(v: Vehicle) -> void:
 	collision_mask = 0
 	if v == Game.world.traffic.spare and is_instance_valid(v):
 		Game.world.traffic.swap_trucks()
-	hotwire = 0.0 if v.engine_on or v.stolen or v == Game.world.traffic.tow else 1.7
+	hotwire = 0.0 if v.engine_on or v.stolen or v == Game.world.traffic.tow else (1.7 if not v is Bike else 0.6)
 	if v == Game.world.traffic.tow or v.stolen:
 		_start_engine()
 	if not v.stolen and v != Game.world.traffic.tow:
@@ -792,6 +812,9 @@ func _enter(v: Vehicle) -> void:
 	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
 	body.sit_in(v)
 	cam.enter_car(v)
+	if v is Bike: # nothing to shut, and no radio
+		Sfx.at("clank", v.global_position, -16.0, 0.8, 4.0)
+		return
 	Sfx.at("door_close", v.global_position, -2.0)
 	_tune_radio(randi() % 3 if radio_i < 0 else radio_i)
 
@@ -829,7 +852,8 @@ func _exit_car() -> void:
 	collision_mask = 1 | 2 | 4 | UNDER
 	state = State.FOOT
 	cam.leave_car(v)
-	Sfx.at("door_open", v.global_position, -3.0)
+	if not v is Bike:
+		Sfx.at("door_open", v.global_position, -3.0)
 	if not rolling:
 		return
 	var out := (global_position - v.global_position) * Vector3(1, 0, 1)
@@ -846,6 +870,8 @@ func _exit_car() -> void:
 func release_car() -> void:
 	var v := car
 	car = null
+	if v is Bike:
+		saddle.unmount(v)
 	v.driver = null
 	v.is_player = false
 	v.hold()
@@ -902,7 +928,11 @@ func _drive(dt: float) -> void:
 			Game.world.crowd.startle(car.global_position, 9.0)
 	if Input.is_action_just_pressed("camera"):
 		cam.toggle_view()
-	if Input.is_action_just_pressed("radio"):
+	if car is Bike:
+		saddle.ride(car, dt)
+		if car == null:
+			return
+	elif Input.is_action_just_pressed("radio"):
 		_tune_radio((radio_i + 1) % 4)
 		Game.notice.emit(Radio.STATIONS[radio_i].name if radio_i < 3 else "Radio off")
 	for i in PlayerCamera.SHOTS:
@@ -932,7 +962,7 @@ func _on_crash(force: float) -> void:
 		Badge.me.crashed(force)
 	cam.shake(clampf(force / 9.0, 0.15, 1.2))
 	cam.kick(Vector3(0.05, 0, 0.04) * clampf(force / 6.0, 0.2, 1.5))
-	if force > 5.5:
+	if force > 5.5 and not car is Bike: # coming off one of those has its own price
 		hurt((force - 5.0) * 2.0)
 
 
@@ -1163,4 +1193,6 @@ func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
 
 func _hands_in_car(_dt: float) -> void:
 	body.drive_pose(car, hotwire > 0.0)
+	if car is Bike:
+		saddle.arm(car)
 	body.pose.hide_head = cam.view == PlayerCamera.View.DASH
