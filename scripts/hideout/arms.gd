@@ -16,9 +16,9 @@ const LIST := {
 	"hockey": {"like": "bat", "name": "Hockey stick", "size": "big", "price": 75, "hit": 0.28, "time": 0.70, "hurt": 1.70, "far": 2.45, "tire": 0.10, "open": 1.6, "life": 40, "two": Vector3(0, -0.22, 0), "about": "Two minutes for this, at least"},
 	"shovel": {"like": "bat", "name": "Shovel", "size": "big", "price": 130, "hit": 0.36, "time": 0.92, "hurt": 2.25, "far": 2.40, "tire": 0.14, "open": 1.2, "two": Vector3(0, -0.24, 0), "about": "Slow, flat and very loud"},
 	"metal": {"like": "bat", "name": "Aluminum bat", "size": "big", "price": 260, "hit": 0.27, "time": 0.68, "hurt": 1.85, "far": 2.25, "tire": 0.09, "open": 1.4, "two": Vector3(0, -0.10, 0), "about": "The one that never breaks"},
-	"revolver": {"name": "Revolver", "size": "small", "price": 600, "gun": true, "holds": 5, "gap": 0.55, "load": 3.4, "hurt": 40.0, "good": 22.0, "gone": 60.0, "sway": 0.017, "kick": 0.075, "two": Vector3(0.015, -0.035, 0.0), "shot": 4, "about": "Five shots, then a long wait"},
-	"pump": {"name": "Pump shotgun", "size": "big", "price": 1100, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 95.0, "good": 5.0, "gone": 14.0, "sway": 0.022, "kick": 0.15, "wide": 0.075, "two": Vector3(0, 0.035, -0.40), "shot": 7, "about": "Three shells. Useless across the street"},
-	"beanbag": {"name": "Beanbag shotgun", "size": "big", "price": 900, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 62.0, "good": 24.0, "gone": 40.0, "sway": 0.019, "kick": 0.11, "wide": 0.02, "two": Vector3(0, 0.035, -0.40), "shot": 5, "about": "Puts them to sleep from further off"},
+	"revolver": {"name": "Revolver", "size": "small", "price": 600, "gun": true, "holds": 5, "gap": 0.55, "load": 3.4, "hurt": 40.0, "good": 22.0, "gone": 60.0, "kick": 0.075, "two": Vector3(0.015, -0.035, 0.0), "shot": 4, "about": "Five shots, then a long wait"},
+	"pump": {"name": "Pump shotgun", "size": "big", "price": 1100, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 95.0, "good": 5.0, "gone": 14.0, "kick": 0.15, "wide": 0.075, "two": Vector3(0, 0.035, -0.40), "shot": 7, "about": "Three shells. Useless across the street"},
+	"beanbag": {"name": "Beanbag shotgun", "size": "big", "price": 900, "gun": true, "holds": 3, "gap": 1.05, "load": 0.95, "each": true, "hurt": 62.0, "good": 24.0, "gone": 40.0, "kick": 0.11, "wide": 0.02, "two": Vector3(0, 0.035, -0.40), "shot": 5, "about": "Puts them to sleep from further off"},
 }
 const MOST := 60
 const BELT := 120                          # with the shell belt
@@ -64,10 +64,10 @@ const TAKES := {
 const FALLS := {"bat": [120., 90., 40.], "bat2": [120., -90., 40.], "chain": [40., 150., 10.], "chain2": [40., -150., 10.], "sledge": [70., 0., -60.], "sledge2": [150., 110., 30.], "shot": [130., 20., 25.]}
 var p: Player
 var last := "crowbar"
-var aim := Vector2.ZERO                    # how far off the middle it points, in radians
 var steady := 0.0                          # 0 from the hip, 1 along the barrel
 var cool := 0.0
 var loading := 0.0
+var went := Vector3.FORWARD                # the way of the last shot
 var kick := 0.0
 var held := 0.0                            # the key that changes weapons
 var wheel := false                         # everything on the player is laid out in a ring: see WeaponWheel
@@ -261,9 +261,6 @@ func run(dt: float) -> bool:
 	p.blocking = false
 	p.combat = maxf(p.combat, 0.4)
 	steady = move_toward(steady, 1.0 if p.can_act() and Input.is_action_pressed("block") and loading <= 0.0 else 0.0, dt * 5.0)
-	# out of breath, hurt or on the move, it points everywhere
-	var bad: float = float(g.sway) * (1.0 - 0.18 * level(p.weapon)) * (1.0 + (1.0 - p.hp / 100.0) * 1.6 + (1.0 - p.stamina) * 1.8 + minf(1.6, Vector3(p.velocity.x, 0, p.velocity.z).length() * 0.35)) * lerpf(1.7, 1.0, steady)
-	aim = Vector2(sin(clock * 1.7) + sin(clock * 2.9 + 1.0) * 0.6, sin(clock * 2.3 + 0.5) + sin(clock * 1.1) * 0.7) * bad * 0.62 + Vector2(0, -kick * 0.6)
 	if loading > 0.0:
 		loading -= dt
 		if loading <= 0.0:
@@ -318,15 +315,17 @@ func pull() -> void:
 	cool = float(g.gap)
 	var b := p.cam.eye.basis if not p.cam.outside() else p.cam.global_basis
 	var from := p.cam.eye.origin
-	var way := (b * Basis.from_euler(Vector3(aim.y, -aim.x, 0)) * Vector3.FORWARD).normalized()
+	var way := (b * Vector3.FORWARD).normalized() # right on the crosshair, which stays in the middle whatever his feet do
 	if p.cam.outside(): # what the middle of the screen is on, seen from his own eyes
 		var far := p.cam.global_position + way * 60.0
 		var q := PhysicsRayQueryParameters3D.create(p.cam.global_position, far, 1 | 2 | 4, [p.get_rid()])
 		var h := p.get_world_3d().direct_space_state.intersect_ray(q)
 		way = ((h.position if h else far) - from).normalized()
-	kick = float(g.kick) * 3.0
-	p.cam.kick(Vector3(float(g.kick) * 1.4, randf_range(-0.02, 0.02), randf_range(-0.02, 0.02)))
+	var jump := float(g.kick) * (1.0 - 0.3 * level(id))
+	kick = jump * 3.0
+	p.cam.kick(Vector3(jump * 1.4, randf_range(-0.02, 0.02), randf_range(-0.02, 0.02)))
 	p.cam.shake(0.25)
+	went = way
 	flash(muzzle(p.body), way, id)
 	_land(from, way, id)
 	heard(p.global_position)
@@ -609,9 +608,9 @@ func hands(dt: float) -> bool:
 	if gun(id):
 		var small := id == "revolver"
 		r = Vector3(0.11, 1.42, 0.42).lerp(Vector3(0.0, 1.475, 0.46), steady) if small else Vector3(0.14, 1.36, 0.16).lerp(Vector3(0.0, 1.475, 0.17), steady)
-		r += Vector3(aim.x * 0.25, aim.y * 0.25 - (0.10 if loading > 0.0 else 0.0), -kick * 0.12)
+		r += Vector3(0.0, -0.10 if loading > 0.0 else 0.0, -kick * 0.12)
 		s = Vector3(0.0 if loading <= 0.0 else -0.35, 1.0, -kick * 0.5 + (0.35 if loading > 0.0 else 0.0))
-		f = Vector3(aim.x, aim.y, 1.0)
+		f = Vector3(0.0, 0.0, 1.0)
 	elif p.moves.w > 0.05:
 		busy = move_toward(busy, 1.0 if p.action != "" or p.blocking or not SEEN.has(way_) else 0.0, dt * 9.0)
 		r = r.lerp(p.moves.now.R, p.moves.w * busy)
@@ -893,7 +892,7 @@ static func bench_page() -> void:
 
 static func _better(id: String) -> String:
 	if gun(id):
-		return "steadier, and quicker to load" if id == "revolver" else "steadier, and one more shell"
+		return "kicks less, and quicker to load" if id == "revolver" else "kicks less, and one more shell"
 	return {"bat": "a harder one that lasts twice as long", "knuckles": "heavier", "iron": "a better edge", "chain": "bigger links", "sledge": "a longer handle"}.get(id, "a harder one that lasts twice as long" if LIST[id].has("life") else "heavier")
 
 

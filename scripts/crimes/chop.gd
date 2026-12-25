@@ -15,7 +15,7 @@ var queue: Array = []
 var rebuild := false
 var hot := false
 var knock := -1.0
-var stands: Node3D
+var before := 0                           # pieces that were gone when this began
 var under := {}                           # what stands in the engine bay
 
 
@@ -37,13 +37,21 @@ func _begin(c: Vehicle) -> void:
 	v.lights_on = false
 	v.set_meta("asked", true)
 	v.set_meta("stripped", true)
-	Garage.gone(v)
+	if story:
+		Garage.gone(v)
+	else:
+		m.garage.take(v)
 	v.keep = true
 	parts = _parts(v)
 	if not o.has("only"):
 		_more()
 	else:
 		parts = parts.filter(func(e: Dictionary) -> bool: return e.kind in o.only).slice(-int(o.get("most", 9)))
+	for e in parts: # what somebody took off it before is on the bench, or sold
+		if key(e) in v.get_meta("off", []):
+			e.off = true
+			e.in = true
+			before += 1
 	hot = hot or bool(o.get("hot", false))
 	knock = randf_range(70.0, 110.0) / (1.0 + heat()) if hot else -1.0
 	go("strip")
@@ -70,21 +78,62 @@ static func _parts(c: Vehicle) -> Array:
 
 ## Everything else that has a price. The hood has to go before what is under it, and the engine before the gearbox.
 func _more() -> void:
-	parts = parts.filter(func(e: Dictionary) -> bool: return e.kind not in ["seats", "engine"])
+	parts = everything(v)
+	under = v.get_meta("under", {})
+
+
+## The name a piece has in the save.
+static func key(e: Dictionary) -> String:
+	return str(e.get("part", e.get("bit", "wheel%d" % e.wheel if e.has("wheel") else e.kind)))
+
+
+## A car that comes back out of the save with pieces missing.
+static func bare(c: Vehicle, off: Array) -> void:
+	c.set_meta("off", off.duplicate())
+	for e in everything(c):
+		if key(e) in off:
+			hide(c, e)
+
+
+static func everything(v: Vehicle) -> Array:
+	var parts: Array = _parts(v).filter(func(e: Dictionary) -> bool: return e.kind not in ["seats", "engine"])
 	parts.append_array(CarStrip.list(v))
 	var end: float = float(v.d.length) * 0.5 + 0.7
 	var hw: float = float(v.d.half_width) + 0.7
 	parts.append({"name": "steering wheel", "kind": "steering", "at": Vector3(-hw, 0, float(v.d.driver[2]) - 0.35), "off": false})
 	var first := "hood" if parts.any(func(e: Dictionary) -> bool: return e.kind == "hood") else ""
-	if first != "":
+	if first != "" and not v.has_meta("under"):
 		var n := Node3D.new()
 		v.visual.add_child(n)
-		under = CarStrip.bay(v, n)
+		v.set_meta("under", CarStrip.bay(v, n))
 	parts.append({"name": "battery", "kind": "battery", "after": first, "at": Vector3(0.35, 0, -end), "off": false})
 	parts.append({"name": "radiator", "kind": "radiator", "after": first, "at": Vector3(0, 0, -end), "off": false})
 	parts.append({"name": "engine", "kind": "engine", "after": first, "at": Vector3(0, 0, -end), "off": false})
 	parts.append({"name": "gearbox", "kind": "gearbox", "after": "engine", "at": Vector3(-0.35, 0, -end), "off": false})
 	parts.append({"name": "exhaust", "kind": "exhaust", "at": Vector3(0.35, 0, end), "off": false})
+	return parts
+
+
+## It isn't on the car any more.
+static func hide(v: Vehicle, e: Dictionary) -> void:
+	if e.has("part"):
+		var c := v.visual.doors()
+		if c.shell == null:
+			c._take_apart()
+		c.hinges[e.part].visible = false
+	elif e.has("bit"):
+		v.visual.doors().bits[e.bit].visible = false
+	elif e.kind == "steering":
+		v.visual.steering.visible = false
+	elif e.has("wheel"):
+		var w: Node3D = v.visual.wheels[e.wheel]
+		w.visible = false
+		v.set_meta("wheels_off", int(v.get_meta("wheels_off", 0)) + 1)
+		_jack(v, w.position)
+	else:
+		var u: Dictionary = v.get_meta("under", {})
+		if u.has(e.kind):
+			u[e.kind].visible = false
 
 
 func _ready_for(e: Dictionary) -> bool:
@@ -146,7 +195,7 @@ func work(dt: float) -> void:
 	var to: Vector3 = v.to_global(near.at) if not near.is_empty() else loose[0].piece.global_position
 	goal("%s (%d of %d on the bench)" % [o.get("text", "Strip the %s" % v.spec.name), _benched(), parts.size()], to)
 	if near.is_empty() or me.car or me.haul.thing or me.haul.who or flat(me.global_position, to) > 1.05:
-		if not story and me.car == null and not me.haul.thing and stocked > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
+		if not story and me.car == null and not me.haul.thing and stocked + before > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
 			_finished()
 		return
 	if keep_at("Hold to take the %s %s" % [near.name, "out" if near.kind in ["seats", "engine", "battery", "radiator", "gearbox", "radio", "dash"] else "off"], float(TIME[near.kind]) * [1.0, 0.8, 0.6, 0.45][Garage.level("bench")], dt):
@@ -181,7 +230,6 @@ func _off(e: Dictionary) -> void:
 		for k in n.get_children():
 			k.position -= box.get_center()
 		size_ = box.size.max(Vector3.ONE * 0.08)
-		h.visible = false
 	elif e.has("bit"):
 		var h: Node3D = v.visual.doors().bits[e.bit]
 		var box := AABB()
@@ -197,13 +245,11 @@ func _off(e: Dictionary) -> void:
 			box = mi.mesh.get_aabb()
 			k.position = -box.get_center()
 		size_ = box.size.max(Vector3.ONE * 0.06)
-		h.visible = false
 	elif e.kind == "steering":
 		for mi in v.visual.steering.find_children("*", "MeshInstance3D", true, false):
 			var k := (mi as MeshInstance3D).duplicate() as MeshInstance3D
 			n.add_child(k)
 		size_ = Vector3(0.38, 0.38, 0.12)
-		v.visual.steering.visible = false
 	elif e.has("wheel"):
 		var w: Node3D = v.visual.wheels[e.wheel]
 		for mi in w.find_children("*", "MeshInstance3D", true, false):
@@ -212,9 +258,6 @@ func _off(e: Dictionary) -> void:
 			k.transform = Transform3D.IDENTITY
 		var r: float = float(v.d.wheel_radius) * 2.0
 		size_ = Vector3(0.24, r, r)
-		w.visible = false
-		v.set_meta("wheels_off", int(v.get_meta("wheels_off", 0)) + 1)
-		_jack(w.position)
 	else:
 		var k := Kit.new()
 		if e.kind == "seats":
@@ -225,8 +268,7 @@ func _off(e: Dictionary) -> void:
 			k.commit(n, "piece", true, 60.0)
 		else:
 			size_ = CarStrip.thing(e.kind, n)
-			if under.has(e.kind):
-				under[e.kind].visible = false
+	hide(v, e)
 	var j := Junk.pack(n, size_, e.name, at, v.global_rotation.y)
 	j.set_meta("chop", get_instance_id())
 	j.goods = "crime"
@@ -244,9 +286,11 @@ func _off(e: Dictionary) -> void:
 
 
 ## The corner stands on a block once its wheel is gone.
-func _jack(at: Vector3) -> void:
+static func _jack(v: Vehicle, at: Vector3) -> void:
+	var stands: Node3D = v.get_node_or_null("stands")
 	if stands == null:
 		stands = Node3D.new()
+		stands.name = "stands"
 		v.add_child(stands)
 	var k := Kit.new()
 	var h: float = v.d.get("rock", 0.25)
@@ -263,6 +307,8 @@ func _shelve(j: Junk) -> void:
 	for e: Dictionary in parts:
 		if e.get("piece") == j:
 			e.in = true
+			if not story:
+				v.set_meta("off", v.get_meta("off", []) + [key(e)])
 			stocked += 1
 			stock += j.worth
 	if p().haul.thing == j:
@@ -274,6 +320,7 @@ func _shelve(j: Junk) -> void:
 	else:
 		if not story:
 			Save.parts.append({"name": "%s, %s" % [v.spec.name, j.tag], "worth": j.worth})
+			Garage.note(v)
 			Save.keep()
 		bits.erase(j)
 		j.queue_free()
@@ -350,9 +397,10 @@ func _putting_back(dt: float, _left: Array) -> void:
 		elif mine.has("wheel"):
 			v.visual.wheels[mine.wheel].visible = true
 			v.set_meta("wheels_off", int(v.get_meta("wheels_off", 1)) - 1)
-			if stands and parts.all(func(e: Dictionary) -> bool: return not (e.has("wheel") and e.off)):
+			if v.has_node("stands") and parts.all(func(e: Dictionary) -> bool: return not (e.has("wheel") and e.off)):
+				var stands := v.get_node("stands")
+				v.remove_child(stands)
 				stands.queue_free()
-				stands = null
 		Sfx.at("clank", at, -4.0, 1.2)
 
 
@@ -371,9 +419,13 @@ func _fetch() -> void:
 
 func quit() -> void:
 	if not over and not story and is_instance_valid(v):
-		if parts.any(func(e: Dictionary) -> bool: return e.off): # nobody drives a car like that
-			cars.append(v)
-			v.locked = true
-		else:
-			v.remove_meta("stripped")
+		for e in parts: # a piece that never reached the bench goes there now, unless it was taken away
+			if e.off and not e.get("in", false):
+				if is_instance_valid(e.get("piece")) and (Garage.holds(e.piece.global_position) or Garage.in_yard(e.piece.global_position)):
+					_shelve(e.piece)
+				else:
+					v.set_meta("off", v.get_meta("off", []) + [key(e)])
+		v.locked = not (v.get_meta("off", []) as Array).is_empty() # nobody drives a car like that
+		v.remove_meta("stripped") # the rest can come off later
+		Garage.note(v)
 	super()

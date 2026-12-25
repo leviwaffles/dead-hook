@@ -317,6 +317,15 @@ func _lying(dt: float) -> void:
 		Save.keep()
 
 
+## The kept car somebody was in when the game was closed: [where it stands, which part of it, the place in there].
+func _car_of(id: int) -> Array:
+	for e: Dictionary in Save.garage + Save.yard:
+		for q: Array in e.get("st", {}).get("folk", []):
+			if int(q[0]) == id and not e.get("out", false):
+				return [e.at, q[1], int(q[2])]
+	return []
+
+
 func _lay_down(g: Dictionary) -> void:
 	var look: Array = g.look.duplicate(true)
 	(look[1] as Dictionary).erase("umbrella")
@@ -329,6 +338,12 @@ func _lay_down(g: Dictionary) -> void:
 	n.go_limp(randf_range(4.0, 40.0))
 	if g.lay.has("as"): # exactly as they lay, piles and all
 		n.human.lie_as(g.lay["as"])
+	if g.lay.has("in"):
+		for v: Variant in Game.world.traffic.cars:
+			if is_instance_valid(v) and (v.has_meta("slot") or v.has_meta("yard")) and v.global_position.distance_to(at) < 1.0:
+				Game.world.player.haul._lay(n, {"node": v, "where": g.lay.in}, int(g.lay.no))
+				break
+		return
 	if int(g.lay.on) >= 0 and Wagon.mine:
 		Game.world.player.haul._lay(n, {"node": Wagon.mine, "where": "back"}, int(g.lay.on))
 
@@ -338,6 +353,12 @@ func bring_in() -> void:
 	var keep: Array = []
 	for g: Dictionary in Hideout.data().out.duplicate():
 		if g.has("lay"):
+			keep.append(g)
+			lain.append(g)
+			continue
+		var car := _car_of(int(g.id))
+		if not car.is_empty(): # in a car that stands here: they stay in it
+			g.lay = {"at": car[0], "tied": true, "on": -1, "in": car[1], "no": car[2]}
 			keep.append(g)
 			lain.append(g)
 			continue

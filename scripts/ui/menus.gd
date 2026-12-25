@@ -340,7 +340,7 @@ func _garage_page() -> void:
 	_gap(box, 14)
 	box.add_child(Style.label("Your cars, %d of %d spaces" % [Save.garage.size(), Garage.spaces()], 32, "BarlowCondBold", Style.SODIUM))
 	if Save.garage.is_empty():
-		box.add_child(Style.label("Park a car in a numbered space and it stays here", 30, "BarlowCond", Style.DIM))
+		box.add_child(Style.label("Park a car in here and it stays", 30, "BarlowCond", Style.DIM))
 	for v: Vehicle in g.out_now():
 		var e: Dictionary = v.get_meta("slot")
 		var c := Garage.fix_cost(v)
@@ -349,7 +349,10 @@ func _garage_page() -> void:
 		row.add_theme_constant_override("separation", 26)
 		box.add_child(row)
 		row.add_child(Style.label("%s, %s, %d%% sound" % [v.spec.name, where, roundi(v.hp)], 30, "BarlowCond", Style.DIM))
-		if c > 0 and not e.out and Save.cash >= c:
+		var off: int = (v.get_meta("off", []) as Array).size()
+		if off > 0:
+			row.add_child(Style.label("%d pieces off" % off, 30, "BarlowCond", Style.SODIUM))
+		elif c > 0 and not e.out and Save.cash >= c:
 			row.add_child(Style.button("Repair, $%s" % Style.money(c), func() -> void:
 				g.fix(v)
 				_garage_page(), 30))

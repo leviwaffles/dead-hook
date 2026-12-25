@@ -192,7 +192,7 @@ func _draw_arms(p: Player) -> void:
 	if Arms.gun(id):
 		if p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT:
 			var per := size.y * 0.5 / tan(deg_to_rad(p.cam.fov) * 0.5)
-			var c := size * 0.5 + a.aim * per
+			var c := size * 0.5
 			var gap := (3.0 + float(Arms.LIST[id].get("wide", 0.004)) * per) * (1.25 - 0.25 * a.steady)
 			for w: Array in [[Color(0, 0, 0, 0.45), 4.0, 1.0], [Style.PALE, 2.0, 0.0]]:
 				for d: Vector2 in [Vector2.UP, Vector2.DOWN, Vector2.LEFT, Vector2.RIGHT]:

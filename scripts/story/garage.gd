@@ -12,6 +12,7 @@ const YARD_ROOM := 14
 const SPACES := 16
 const LEVER := Vector3(23.6, 0.0, -3.0)     # where one stands to lock the big door
 const PASS := Rect2(39.5, -3.47, 0.62, 4.24)      # the way through to the part that can be bought
+const AISLE := 10                           # how many more may stand between them
 const ROOM := SPACES + Warehouse.BAYS     # the ones in that part included
 const BACK := 10                          # spaces along the back wall; three more stand against each side wall
 const SIDE_Z := 1.0                       # where the side rows begin
@@ -28,7 +29,19 @@ const UPGRADES := {
 }
 
 
+var waiting: Array = []                    # cars whose load still has to be put in: [car, how it was]
+var since := 0.0                           # how long this has been running
+var turn := 0                              # whose turn it is to be looked over
+static var me: Garage
+
+
+func _exit_tree() -> void:
+	if me == self:
+		me = null
+
+
 func _ready() -> void:
+	me = self
 	var used := []
 	var over: Array = []
 	for e: Dictionary in Save.garage: # everything kept here stands in its space, whatever was out last time included
@@ -64,6 +77,7 @@ func _ready() -> void:
 	for e: Dictionary in Save.yard:
 		var v := _stand(e)
 		v.set_meta("yard", e)
+	_truck_back("tow", Game.world.traffic.tow)
 
 
 static func bay(i: int) -> Vector3:
@@ -140,6 +154,10 @@ func _stand(e: Dictionary) -> Vehicle:
 	v.has_alarm = false
 	v.stolen = true
 	v.keep = true
+	if e.has("st"):
+		CarState.apply(v, e.st)
+		waiting.append([v, e.st])
+		return v
 	for i in clampi(int((95.0 - v.hp) / 18.0), 0, 4): # what it had been through still shows
 		v.visual.dent(Vector3(v.d.half_width * (1.0 if i % 2 else -1.0), 0.6, (0.42 if i < 2 else -0.44) * v.d.length), 0.10)
 	return v
@@ -200,7 +218,8 @@ func _second() -> void:
 	tr.tow.set_meta("mine", true)
 	fit(v)
 	tr.spare = v
-	_park_spare()
+	if not _truck_back("spare", v):
+		_park_spare()
 
 
 func _park_spare() -> void:
@@ -311,14 +330,22 @@ func run() -> bool:
 
 var look := 0.0
 func _physics_process(dt: float) -> void:
+	since += dt
 	look -= dt
 	if look > 0.0 or Game.world == null:
 		return
 	look = 0.2
 	_mind_door()
 	_fetch_spare()
-	var changed := false
+	_unpack()
+	var changed := _trucks()
+	turn += 1
+	var one := 0
 	for v: Variant in Game.world.traffic.cars.duplicate():
+		if is_instance_valid(v) and (v.has_meta("slot") or v.has_meta("yard")): # one car a turn is looked over closely
+			one += 1
+			if one == turn and _look_over(v):
+				changed = true
 		if not is_instance_valid(v) or v == Game.world.traffic.tow or v.has_meta("mine"):
 			continue
 		if v.hp <= 0.0 and (v.has_meta("slot") or v.has_meta("yard")):
@@ -337,8 +364,87 @@ func _physics_process(dt: float) -> void:
 			if v.has_meta("asked"):
 				v.remove_meta("asked")
 			changed = _in_yard(v, still) or changed
+	if turn > one:
+		turn = 0
 	if changed:
 		Save.keep()
+
+
+## Loads go back into the cars, then the tarps over them.
+func _unpack() -> void:
+	if waiting.is_empty():
+		return
+	if since > 0.5:
+		for e: Array in waiting:
+			if e.size() == 2 and is_instance_valid(e[0]):
+				e.append(true)
+				CarState.load_up(e[0], e[1])
+	if since > 3.5:
+		for e: Array in waiting:
+			if is_instance_valid(e[0]) and e[1].get("tarp", false):
+				CarState.cover(e[0])
+		waiting.clear()
+
+
+## True when something about it is different from what was written down.
+func _look_over(v: Vehicle) -> bool:
+	var e: Dictionary = v.get_meta("slot") if v.has_meta("slot") else v.get_meta("yard")
+	if not waiting.is_empty() or v.hitched or v.driver or v.linear_velocity.length() > 0.15 or not (holds(v.global_position) or in_yard(v.global_position)) or e.get("st") == CarState.read(v):
+		return false
+	_write(e, v)
+	return true
+
+
+static func note(v: Vehicle) -> void:
+	if me and me.waiting.is_empty():
+		me._look_over(v) if v.has_meta("slot") or v.has_meta("yard") else null
+
+
+## Before the game is left: every car once more, so nothing of the last few seconds is lost.
+static func last_look() -> void:
+	if me == null or not me.is_inside_tree() or Game.world == null or not Game.world.mission.roaming():
+		return
+	var changed := me._trucks()
+	for v: Variant in Game.world.traffic.cars:
+		if is_instance_valid(v) and (v.has_meta("slot") or v.has_meta("yard")) and me._look_over(v):
+			changed = true
+	if changed:
+		Save.keep()
+
+
+## Where the two tow trucks stand, as long as that is here.
+func _trucks() -> bool:
+	var d := Hideout.data()
+	var out := false
+	for q: Array in [["tow", Game.world.traffic.tow], ["spare", Game.world.traffic.spare]]:
+		var v: Variant = q[1]
+		if since < 3.0 or not is_instance_valid(v) or v.driver or v.linear_velocity.length() > 0.15:
+			continue
+		var at := Vector3(v.global_position.x, 0.0, v.global_position.z)
+		var was: Dictionary = d.trucks.get(q[0], {})
+		if not in_yard(at) and not holds(at):
+			if not was.is_empty():
+				d.trucks.erase(q[0])
+				out = true
+		elif was.is_empty() or (was.at as Vector3).distance_to(at) > 0.1:
+			d.trucks[q[0]] = {"at": at, "yaw": v.global_rotation.y}
+			out = true
+	return out
+
+
+## Puts a tow truck where it was left, if nothing stands there now.
+func _truck_back(what: String, v: Vehicle) -> bool:
+	var was: Dictionary = Hideout.data().trucks.get(what, {}) if holds(Garage.BENCH) else {}
+	if was.is_empty():
+		return false
+	var half := Vector2(float(v.d.half_width), float(v.d.length) * 0.5)
+	for o: Variant in Game.world.traffic.cars:
+		if is_instance_valid(o) and o != v and touch(was.at, was.yaw, half - Vector2(0.08, 0.08), o.global_position, o.global_rotation.y, half_of(o.kind) - Vector2(0.08, 0.08)):
+			return false
+	if touch(was.at, was.yaw, half, Game.player_pos(), 0.0, Vector2(0.5, 0.5)):
+		return false
+	Game.world.mission._move_car(v, Transform3D(Basis(Vector3.UP, was.yaw), (was.at as Vector3) + Vector3.UP * 0.1))
+	return true
 
 
 ## Whoever is left lying in here stays, until the player carries them off. The nights have rules of their own.
@@ -411,16 +517,13 @@ func _in_hall(v: Vehicle, still: bool) -> bool:
 		Game.notice.emit(no)
 		return false
 	var i := bay_of(v.global_position, v.d.length)
-	if i < 0:
-		Game.notice.emit("Park it in a numbered space and it stays here")
-		return false
 	var e := {"out": false}
 	_write(e, v)
 	Save.garage.append(e)
 	v.set_meta("slot", e)
 	v.keep = true
 	v.locked = false
-	Game.notice.emit("Space %d. The %s is yours, and it will be here next time" % [i + 1, v.spec.name])
+	Game.notice.emit("Space %d. The %s is yours, and it will be here next time" % [i + 1, v.spec.name] if i >= 0 else "The %s is yours. It stays right there, in the aisle" % v.spec.name)
 	Sfx.ui("ui", -8.0, 1.3)
 	return true
 
@@ -463,7 +566,9 @@ static func _write(e: Dictionary, v: Vehicle) -> void:
 	e.opts = v.opts.duplicate()
 	e.opts.age = v.visual.body.get_instance_shader_parameter("age")
 	e.hp = v.hp
-	e.hall = 3
+	e.hall = 4
+	e.opts.seed = int(v.get_meta("seed", 1))
+	e.st = CarState.read(v)
 	e.at = Vector3(v.global_position.x, 0.0, v.global_position.z)
 	e.yaw = v.global_rotation.y
 
@@ -472,12 +577,22 @@ func out_now() -> Array:
 	return Game.world.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.has_meta("slot"))
 
 
+## Kept from now on without a word: somebody is working on it.
+func take(v: Vehicle) -> void:
+	if v.has_meta("slot") or v.has_meta("yard") or v.has_meta("mine") or refuses(v) != "":
+		return
+	var e := {"out": false}
+	_write(e, v)
+	Save.garage.append(e)
+	v.set_meta("slot", e)
+
+
 ## Why this car can't be kept here, or "" when it can.
 func refuses(v: Vehicle) -> String:
 	if v.hp <= 0.0:
 		return "Nobody can save that one"
-	if Save.garage.size() >= spaces():
-		return "All %d spaces belong to a car already" % spaces()
+	if Save.garage.size() >= spaces() + AISLE:
+		return "There is no room left for another car"
 	return ""
 
 

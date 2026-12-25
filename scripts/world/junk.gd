@@ -185,6 +185,8 @@ static func lift(root: Node, world: Transform3D, e: Dictionary) -> Junk:
 	var j := Junk.new()
 	j.id = e.id
 	var t: Transform3D = e.t
+	if Garage.inside(world * (e.at as Vector3)): # belongs to the hall, and is back in its corner the next time
+		j.set_meta("native", true)
 	var scale_ := t.basis.get_scale().x
 	j.size = (KINDS[j.id].size as Vector3) * scale_
 	var turn := t.basis.orthonormalized()

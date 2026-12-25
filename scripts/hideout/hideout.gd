@@ -24,7 +24,7 @@ const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
 const FRESH := {"own": false, "barred": false, "propped": false, "wagon": [], "fix": {}, "goods": [], "guests": [], "tips": [], "safe": 0, "tarp": 0, "food": 0, "arms": ["crowbar"], "carry": [], "shots": {}, "stock": {}, "gear": {}, "clothes": ["work"], "wear": "work",
-	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0, "bag": 0, "docks": {}}
+	"papers": [], "heads": [], "trouble": 0.0, "out": [], "known": {}, "seen_in": {}, "plan": -1, "missing": 0, "serial": 0, "night_no": 1, "asked": 0.0, "bag": 0, "docks": {}, "trucks": {}}
 const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: in the hall, by the shutter
 const BENCH := Vector2(-1.1, 8.3)
 const COOK := Vector2(15.3, 3.9)
@@ -300,7 +300,7 @@ func _goods() -> void:
 	elif goods_out and Game.player_pos().distance_to(Warehouse.at(14, 13)) > 110.0:
 		goods_out = false
 		for j: Variant in Junk.all.duplicate():
-			if is_instance_valid(j) and j.has_meta("stored") and Warehouse.inside(j.global_position):
+			if is_instance_valid(j) and j.has_meta("stored") and Garage.holds(j.global_position):
 				if j.body:
 					j.body.queue_free()
 				else:
@@ -312,7 +312,7 @@ func _goods() -> void:
 	for j: Variant in Junk.all:
 		if not is_instance_valid(j) or j.lies_in != null or j.goods != "" or not j.is_inside_tree() or not Junk.KINDS.has(j.id) or j.id == "part" or Game.world.player.haul.thing == j:
 			continue
-		if not Warehouse.inside(j.global_position) or list.size() >= 40:
+		if not Garage.holds(j.global_position) or list.size() >= 80 or (j.has_meta("native") and not Warehouse.inside(j.global_position)):
 			continue
 		j.set_meta("stored", true)
 		var at: Vector3 = j.global_position - Vector3(0, j.size.y * 0.5, 0)
