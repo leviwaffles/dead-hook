@@ -380,3 +380,8 @@ For the forty nights, a scripted player finished every night, came back from eve
 - Three to nine places a type, more for common cars. Only parked cars: buses and heavy trucks are never parked, so they aren't listed.
 - Twelve marks at once, of any types. They show on the map with the car's name, in its list at the right, and in the street within 70 m. A mark goes when its car is taken.
 - Marks are saved, and the cars stand there again the next time.
+
+## 4.1.2: The tarp
+
+- **Nobody sticks out** ("make it so they dont srruckthrough the tarp"; `player/tarp.gd`). Who or what lies under it isn't drawn at all while it is on; the cloth follows where the bodies really lie, and hangs down behind the tailgate so the bed doesn't look empty with it open.
+- **No hitch**: its material is drawn once while the game loads instead of being prepared at the first tarp of a session, and the shape takes half the time (2.7 ms instead of 5.3).

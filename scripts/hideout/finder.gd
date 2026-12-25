@@ -59,7 +59,7 @@ static func places(kind: String) -> Array:
 			var v: Variant = tr.parked[k][i]
 			if is_instance_valid(v) and v.kind == kind and not v.stolen and v.driver == null and i < list.size():
 				_book(k, i, kind, list[i])
-	var out := tr.booked.values().filter(func(e: Dictionary) -> bool: return e.kind == kind)
+	var out := tr.booked.values().filter(func(e: Dictionary) -> bool: return e.kind == kind and not tr.taken.has([e.k, e.i]))
 	var r := RandomNumberGenerator.new()
 	r.randomize()
 	var long: float = Garage.half_of(kind).y * 2.0
@@ -118,13 +118,14 @@ static func _no_arrows(e: Dictionary) -> void:
 func _mind() -> void:
 	var tr := Game.world.traffic
 	var gone := false
-	for e: Dictionary in marks():
+	for e: Dictionary in tr.booked.values():
 		var here: Dictionary = tr.parked.get(e.k, {})
 		if tr.taken.has([e.k, e.i]) or (here.has(e.i) and not is_instance_valid(here[e.i]) and not tr.park_queue.any(func(q: Array) -> bool: return q[0] == e.k and q[1] == e.i)):
-			e.mark = false
-			_no_arrows(e)
 			tr.booked.erase([e.k, e.i])
-			gone = true
+			if e.mark:
+				e.mark = false
+				_no_arrows(e)
+				gone = true
 	if gone:
 		_write()
 

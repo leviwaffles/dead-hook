@@ -116,6 +116,11 @@ func _warm_up() -> void:
 		var puff := Weather.smoke(22, 2.6, 1.5, Color(0.16, 0.17, 0.18, 0.42), 1.4)
 		stage.add_child(puff)
 		i += 1
+	var tarp := MeshInstance3D.new()
+	tarp.mesh = Tarp.sample()
+	tarp.material_override = Tarp.skin()
+	tarp.position = Vector3(0, 1.2, 4.0)
+	stage.add_child(tarp)
 	var all := stage.get_children().filter(func(n: Node) -> bool: return n is Node3D and n != cam)
 	for n: Node3D in all:
 		n.visible = false

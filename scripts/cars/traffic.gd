@@ -83,7 +83,7 @@ func route(a: Vector3, b: Vector3) -> PackedVector3Array:
 const REST := 900.; var taken := {}
 var booked := {} # places the computer in the office has named, [block, number]: what stands there is settled. See Finder
 func _took(k: Vector2i, i: int) -> void:
-	chosen.erase([k, i]); booked.erase([k, i]); taken[[k, i]] = {"at": Time.get_ticks_msec() * .001, "n": taken.get([k, i], {"n": 0}).n + 1}
+	chosen.erase([k, i]); taken[[k, i]] = {"at": Time.get_ticks_msec() * .001, "n": taken.get([k, i], {"n": 0}).n + 1}
 ## Parked cars come and go with the blocks they stand in.
 const PARK_IN := 118.; const PARK_OUT := 165.
 func _park_cars(pp: Vector3, at_once := false) -> void:

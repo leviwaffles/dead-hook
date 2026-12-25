@@ -6984,3 +6984,71 @@ func h_finder() -> void:
 		if not (is_instance_valid(u) and u.kind == o.kind):
 			print("     missing: ", o.kind, " ", o.k, " ", o.i, " ", o.at)
 	check("%d of 10 stand where it says" % good, good == 10)
+
+
+## A tarp over two people and a box, in every bed: how long it takes, that nothing shows, and that everybody is back when it comes off. --kinds
+func h_tarp() -> void:
+	await roam_with({"own": true, "tarp": 2})
+	main.session.mission.set_physics_process(false)
+	main.session.traffic.set_process(false)
+	var h := p.haul
+	calm(9000.0)
+	for kind: String in str(Settings.user_args.get("kinds", "pickup,minitruck,crewcab,flatbed,offroad,dually")).split(","):
+		var v: Vehicle = main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-20, 0.05, 36.5)), Color(0.20, 0.03, 0.02), {"age": 0.1})
+		v.locked = false
+		await secs(0.4)
+		var who := []
+		for i in 2:
+			var n := await bundle(v.to_global(Vector3(3.0, 0.2, i * 1.5)))
+			var no := h._free_place({"node": v, "where": "bed"})
+			if no >= 0:
+				h._lay(n, {"node": v, "where": "bed"}, no)
+				who.append(n)
+			else:
+				main.session.crowd.npcs.erase(n)
+				n.queue_free()
+		await secs(1.2)
+		p.place(v.to_global(Vector3(0.6, 0.1, float(v.d.length) * 0.5 + 1.6)), 0.0)
+		face(v.to_global(Vector3(0, 1.0, float(v.d.length) * 0.25)), -0.25)
+		await snap("tarp_%s_off" % kind)
+		var t0 := Time.get_ticks_usec()
+		Tarp.put(v)
+		var took := (Time.get_ticks_usec() - t0) * 0.001
+		check("%s, %d people: %.1f ms" % [kind, who.size(), took], took < 12.0 and who.size() > 0)
+		var tarp: Tarp = v.get_node("tarp")
+		check("nobody shows", who.all(func(n: Npc) -> bool: return not n.human.visible))
+		var top := -1e9
+		for n: Npc in who:
+			for q: Transform3D in (n.human.parts_in(v.global_transform) as Dictionary).values():
+				top = maxf(top, q.origin.y)
+		check("the cloth lies above them: %.2f over %.2f" % [tarp.mesh.get_aabb().end.y, top], tarp.mesh.get_aabb().end.y > top)
+		await secs(0.4)
+		await snap("tarp_%s_on" % kind)
+		if kind == "pickup": # one more under it, then somebody gets out
+			var box := Junk.make("cardboard_box_01", v.global_position + Vector3.UP * 2.0, 0.0, "box of tapes")
+			var where := {"node": v, "where": "bed"}
+			var room := h._room(where, box)
+			if not room.is_empty():
+				h._put_in(where, room, box)
+				var on: bool = Tarp.on(v)
+				await secs(1.0)
+				check("a box as well, tarp still on %s: hidden %s" % [on, not box.visible], not on or not box.visible)
+		Tarp.off(v)
+		await secs(0.2)
+		check("off: all there", who.all(func(n: Npc) -> bool: return n.human.visible))
+		for n: Npc in who:
+			main.session.crowd.npcs.erase(n)
+			n.queue_free()
+		main.session.traffic.remove(v)
+		await secs(0.2)
+
+
+## How long writing the save takes, with whatever file it is given.
+func h_savetime() -> void:
+	Save.fetch()
+	var worst := 0.0
+	for i in 10:
+		var t0 := Time.get_ticks_usec()
+		Save.keep()
+		worst = maxf(worst, (Time.get_ticks_usec() - t0) * 0.001)
+	check("the slowest of ten: %.1f ms" % worst, worst < 8.0)
