@@ -206,6 +206,10 @@ func enter(s: Dictionary) -> void:
 	wave = 0
 	opened = {}
 	last_hit = 0.0
+	Badge.lent = s.get("cop", false) # in uniform for this part of the night
+	if Badge.lent and Game.world.player.state == Player.State.FOOT:
+		Game.world.player.dress("cop", {})
+	Docks.lent = s.get("pier", false)
 	for id: String in s.get("goods", []): # and things
 		cargo(id, true)
 	for id: String in s.get("bring", []): # people who have to be there from the start of a step
@@ -548,6 +552,11 @@ func _surprise(e: Dictionary, s: Dictionary) -> void:
 			w.crowd.npcs.erase(n)
 			n.queue_free()
 		folk[e.gone_man] = null
+	if e.has("mate"): # Danny is in the truck already
+		m._make_danny()
+		if m.mate and m.mate.state != Npc.S.DRIVE:
+			m.mate.led = false
+			m.mate.ride(w.traffic.tow, 1.0)
 	if e.has("ring") and m.ring == null:
 		m.ring = Sfx.loop3d("phone_ring", m, 0.0, 9.0, 120.0)
 		m.ring.global_position = w.city.payphone_pos + Vector3.UP * 1.4

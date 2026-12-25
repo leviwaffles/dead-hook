@@ -1,6 +1,6 @@
 # Dead Hook
 
-A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe. That's the first of forty nights.
+A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe. That's the first of forty-five nights.
 
 A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
@@ -14,7 +14,7 @@ The game looks on GitHub for a newer version when it starts. If there is one, th
 
 ## Two ways to play
 
-- **Story**: forty nights in three chapters. Ten to pay Sal, fifteen working for Costa, and fifteen to get rid of him. Each night turns on a different job, and halfway through, something goes wrong that nobody mentioned. Every hard part has a checkpoint: lose, and you wake up there with the same car, cargo and passengers. Progress saves at the end of each night, and you can replay any night you've reached. From night 26 the pay goes into your own pocket.
+- **Story**: forty-five nights in four chapters. Ten to pay Sal, fifteen working for Costa, fifteen to get rid of him, and five to empty his bank. Each night turns on a different job, and halfway through, something goes wrong that nobody mentioned. Every hard part has a checkpoint: lose, and you wake up there with the same car, cargo and passengers. Progress saves at the end of each night, and you can replay any night you've reached. From night 26 the pay goes into your own pocket.
 - **Free Roam**: the whole city with nobody calling. Drive any car into the alley by Delancey Auto Glass to sell it, or tow one back to the yard for cash: let it down and the yard pays and takes it away. For $400, the payphone calls off the police.
 
 Eight kinds of crime and smuggling runs are on the map from the start, each with its own marker, and you can switch markers off by kind:
@@ -22,12 +22,13 @@ Eight kinds of crime and smuggling runs are on the map from the start, each with
 - **Tow scam**: tow legally parked cars, then name a price when the owners turn up.
 - **Protection**: collect from the shops of a block, by talking or by breaking something. Blocks you look after keep paying.
 - **Insurance**: wreck a car for its owner, make it look like an accident, and walk away unseen.
-- **Chop shop**: take a stolen car apart in the garage and sell the pieces. A car with wheels off can't be driven until they are back on.
+- **Chop shop**: take a stolen car apart in the garage, down to the bare shell, and sell the pieces: about 30 to 35 of them, from the plates and the radio to the hood, the glass, the engine and the gearbox. Small things go straight to the bench. Stop whenever you like and send the rest away. A car with wheels off can't be driven until they are back on.
 - **Rip and run**: pull a cash machine or a store gate out of the wall with the tow truck. Too hard and the cable snaps.
 - **Getaway**: drive for three men who all shout different directions.
 - **Hijacking**: take a cargo truck. You find out what's in it when you open it.
 - **Armored car**: ram it, hook it, bring it home and open it before the police arrive.
 - **Smuggling**: a trunk, a van or a box truck full, past the police checkpoints.
+- **The bank** (after night 45): look round inside, plan it on the wall in the office (the front door, the roof or the back wall, and what Danny and Ruth do), then come back and do it. Twelve bags at most, carried by hand. Afterward it rests for 45 minutes, and the next time the guards, cameras and lock are different.
 
 They pay more the riskier they are, and less each time you repeat one too soon. If you do nothing about it, that wears off.
 
@@ -42,6 +43,12 @@ Other things to do in Free Roam:
 - At the fight ring you can fight, bet on others, get patched up, drink, ask around, or take on a man with a crowbar.
 - City buses stop on every block, and cargo trucks do their rounds.
 
+## The uniform, the roofs and the pier
+
+- **Pass for a cop** (Free Roam): the uniform is in the laundry cart behind the 7th Precinct, or on an officer who is down. In uniform and in a police car nobody gives you a second look. Turn on the siren behind a car and it pulls over: check the papers, look in the trunk, take the bribe, let them go, or cuff them and put them in the back. Real officers up close wear the act down. Know the sergeant's name and the word of the night.
+- **The rooftops**: fire escapes, ladders, planks and stair houses lead up, alleys can be jumped with a run, and a jump that falls short catches the edge. Somebody who is tied can be let down on a rope to Danny. A fall hurts, but never kills.
+- **South Pier**: rent a container for 3, 5 or 8 cars, drive them in, shut the doors, and get paid when the ship sails. Each ship asks for three kinds and pays nearly double for them. Ship too much in a row and the price drops for a while. Customs and thieves come by. The crane is yours to use, and anything that rolls off the quay is gone.
+
 ## The rest of the garage
 
 In Free Roam, the rest of the garage's building is for sale for $5,000: at the shutter inside the hall, or on the garage page. Downstairs that adds four spaces for vehicles and shelves for stolen goods. Upstairs are the holding rooms, a chair under a lamp, and a place for Nick to live.
@@ -55,7 +62,7 @@ In Free Roam, the rest of the garage's building is for sale for $5,000: at the s
 - **Ask them**: take somebody to the chair and talk, bluff, threaten, wait, break something or offer a deal. Everybody has a nerve, some money, a secret and a tell. Too little and they stall, too much and they lie. Some have friends who pay to have them back, and some of those meetings are a trap.
 - **Mind the noise**: missing people and noise bring patrols, then a raid, with plenty of warning. The roof is the way out, with a ladder down to the yard. Knock out all four officers and nobody is freed. Otherwise the police free everybody, but your weapons, the safe, vehicles and upgrades stay.
 - **Fix it up**: sixteen things to buy, from better light to a freight elevator and a neon sign. Each shows up at once. One of them is Danny, who stands by the small door. Talk to him, pick who goes back, and he brings them all down to the yard and collects the money. He also puts loose people in rooms. Ask him along and he rides with you: stop near anybody you knocked out, and he ties them up and loads them. When there is a fight at the garage, he ties up whoever you put down.
-- **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. Guns are loud: every shot that is heard brings two badges. Nick carries 21 shots at most, or 33 with a shell belt.
+- **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. One hit from any gun knocks somebody out. Guns are loud: every shot that is heard brings two badges. Nick carries 21 shots at most, or 33 with a shell belt.
 
 **Hold up a store** (Free Roam): walk in and point a weapon at whoever is behind the counter. Hold E to empty the register, or press F to get them out from behind it and take them hostage. Each store is different: the diner has customers with wallets and a cook who objects, the clothing store has something else to wear on the way out, the pawnshop locks its door, nobody at the Rookery calls the police but nobody sits still either, and the man in the gun store has a gun. A store you robbed won't serve you until the next night.
 
@@ -123,6 +130,8 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Accelerate / brake and reverse | W / S | RT / LT |
 | Hard brake (add A or D to drift) | Space | A |
 | Tow truck: hook a car, or drop it (even on the move; with the snatch hook, also grab a moving one) | F | X |
+| Police car: headlights, then blue lights and siren, then off | L | D-pad left |
+| On a roof: jump, climb down backward | Space, hold S at the edge | A, hold the left stick back |
 | City map | M | D-pad up |
 | Headlights on or off | L | D-pad left |
 | Horn | H | B |

@@ -5,7 +5,7 @@ const ALLEY := 0.35                       # what the garage pays for a stolen ca
 const COOL := 1.0 / 2100.0                # heat lost each second: gone after 35 minutes
 const STIR := 0.40                        # heat from one job
 const NIGHT := 600.0                      # seconds between payments from the blocks
-const PAYS := {"scam": 150, "protection": 150, "insurance": 250, "chop": 400, "rip": 490, "getaway": 640, "hijack": 880, "armored": 1500, "smuggle": 330, "shakedown": 180}
+const PAYS := {"scam": 150, "protection": 150, "insurance": 250, "chop": 400, "rip": 490, "getaway": 640, "hijack": 880, "armored": 1500, "smuggle": 330, "shakedown": 180, "bank": 4000}
 const TALK := {
 	"insurance": ["MAN IN A HURRY", "I have a car. I'd like not to have a car."],
 	"getaway": ["MAN WITH A PLAN", "You drive? You look like you drive."],
@@ -88,8 +88,10 @@ func _place_all() -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = roll
 	spots = [{"kind": "scam", "at": Vector3(14.4, 0.15, -9.9), "cell": Vector2i.ZERO}, {"kind": "chop", "at": Garage.BENCH + Vector3(3.4, 0, 0.9), "cell": Vector2i.ZERO}]
+	if CrimeBank.known():
+		spots.append({"kind": "bank", "at": Bank.at(12.0, -1.4), "out": Bank.way(0, -1), "cell": Halls.BANK})
 	var here := City.cell_of(Game.player_pos())
-	var used := []
+	var used := [Halls.BANK]
 	var want := ["rip", "rip", "rip", "rip", "protection", "protection", "protection", "insurance", "insurance", "getaway", "getaway", "hijack", "hijack", "armored", "smuggle", "smuggle", "smuggle"]
 	for kind: String in want:
 		for tries in 30:
@@ -109,7 +111,7 @@ func _place_all() -> void:
 func _move(s: Dictionary) -> void:
 	_forget(s)
 	spots.erase(s)
-	if s.cell == Vector2i.ZERO:
+	if s.cell == Vector2i.ZERO or s.kind == "bank":
 		spots.append(s)
 		return
 	var here := City.cell_of(Game.player_pos())
@@ -161,6 +163,7 @@ func run(dt: float) -> bool:
 	for k: String in Save.heat:
 		Save.heat[k] = maxf(0.0, float(Save.heat[k]) - dt * COOL)
 	rest = maxf(0.0, rest - dt)
+	CrimeBank.wait(dt)
 	Save.armored_rest = rest
 	pay_cd -= dt
 	if pay_cd <= 0.0:
@@ -212,6 +215,8 @@ func _offer(me: Player, s: Dictionary) -> bool:
 	var kind: String = s.kind
 	if kind == "chop":
 		return _offer_chop(me, s)
+	if kind == "bank":
+		return CrimeBank.offer(self, me, s)
 	if me.car and kind != "rip":
 		return false
 	if Game.wanted > 0:

@@ -116,6 +116,8 @@ func _restore(i: int) -> void:
 		if c.has("near"):
 			var o: Vector3 = (specs[c.near].at as Transform3D).origin
 			_move_car(v, Transform3D(Basis(Vector3.UP, PI * 0.5), o + Vector3(-34, 0.05, -3.6)))
+		if c.has("to"): # [where, which way along the street, or 0 for across it]
+			_move_car(v, Transform3D(Basis(Vector3.UP, -PI * 0.5 * c.to[1] if c.to[1] != 0 else PI), c.to[0] as Vector3))
 		_drive_off(v)
 	elif c.has("truck"):
 		var truck := w.traffic.tow
@@ -510,7 +512,7 @@ func _tick(s: Dictionary, dt: float) -> void:
 					mate.ride(v, s.get("seat", 1.0))
 					Sfx.at("door_close", v.global_position, -3.0)
 					_next()
-				elif gap < 22.0:
+				elif gap < 34.0:
 					mate.state = Npc.S.WALK
 					mate.pace = 4.0
 					mate.goal = door
@@ -726,6 +728,9 @@ func _phone_call(lines: Array) -> void:
 	_next()
 
 
+var last_thing: Node3D                     # what the last shot of a night is about, when it isn't the car
+
+
 func _ending(lines: Array) -> void:
 	over = true
 	chatter.clear()
@@ -735,7 +740,16 @@ func _ending(lines: Array) -> void:
 	var car := w.player.car
 	if car:
 		car.hold()
-		_look_at_car(car)
+		if is_instance_valid(last_thing): # it stops first, or the camera would look at an empty street
+			for i in 180:
+				if absf(car.speed) < 0.4 and i > 20:
+					break
+				await get_tree().physics_frame
+			if last_thing is RigidBody3D:
+				(last_thing as RigidBody3D).freeze = true
+			_look_at_thing(car, last_thing)
+		else:
+			_look_at_car(car)
 	else:
 		w.player.velocity = Vector3.ZERO
 	await get_tree().create_timer(1.0).timeout
@@ -746,6 +760,37 @@ func _ending(lines: Array) -> void:
 	Save.night_done(night)
 	finished.emit()
 	Game.set_mode(Game.Mode.ENDED)
+
+
+## From close to the ground behind what hangs on the hook, with the truck beyond it.
+func _look_at_thing(car: Vehicle, thing: Node3D) -> void:
+	var cam := Game.world.player.cam
+	var at := thing.to_global(Vector3(0, 0.9, 0)) + Vector3.UP * 0.2
+	var back := at - car.global_position
+	back.y = 0.0
+	back = back.normalized() if back.length() > 0.5 else car.global_basis.z
+	var best := at + back * 2.0 + Vector3.UP * 1.2
+	var space := get_world_3d().direct_space_state
+	var most := 0.0
+	for turn: float in [0.45, -0.45, 0.8, -0.8, 0.15, 1.2, -1.2]:
+		var way := back.rotated(Vector3.UP, turn)
+		var to := at + way * 5.0 + Vector3.UP * 0.9
+		var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.6, to + way * 0.4, 1 | 2, [car.get_rid(), (thing as CollisionObject3D).get_rid()])
+		var hit := space.intersect_ray(q)
+		var far := 6.0 if hit.is_empty() else (hit.position as Vector3).distance_to(q.from)
+		if far > most + 0.2:
+			most = far
+			best = to if hit.is_empty() else q.from.lerp(hit.position, 0.85)
+	cam.view = PlayerCamera.View.CINE
+	cam.global_transform = Transform3D(Basis.IDENTITY, best).looking_at(at.lerp(car.global_position + Vector3.UP * 1.0, 0.12))
+	cam.fov = 44.0
+	var l := OmniLight3D.new() # a street lamp that happens to be there
+	l.light_color = Color(1.0, 0.82, 0.58)
+	l.light_energy = 2.2
+	l.omni_range = 5.0
+	l.light_volumetric_fog_energy = 0.0
+	thing.get_parent().add_child(l)
+	l.global_position = best.lerp(at, 0.45) + Vector3.UP * 2.0
 
 
 ## A low, long-lens view of the car from whichever side has room.
@@ -786,6 +831,7 @@ func free_roam() -> void:
 	Garage.lent = false
 	house.free()
 	Hideout.lent = false
+	Badge.lent = false
 	Hideout.loan = {}
 	house = Hideout.new(self)
 	add_child(house)

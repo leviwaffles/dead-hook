@@ -237,6 +237,8 @@ func _chase(dt: float) -> Transform3D:
 	if v.length() > 4.0 and car.speed > 0.0:
 		want = nose.lerp(v.normalized(), 0.55)
 	want.y = 0.0
+	if chase_dir.normalized().dot(want.normalized()) < -0.995: # exactly turned about: either way round will do
+		chase_dir = chase_dir.rotated(Vector3.UP, 0.15)
 	chase_dir = chase_dir.normalized().slerp(want.normalized(), 1.0 - exp(-dt * (4.2 + absf(car.speed) * 0.06))).normalized()
 	var turn_by := look.x + (PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0)
 	var dir := chase_dir.rotated(Vector3.UP, turn_by)

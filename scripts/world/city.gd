@@ -9,7 +9,7 @@ const EDGE := 6                                                      # blocks ea
 const EX := CX + PX * EDGE; const EZ := CZ + PZ * EDGE              # centre lines of the outermost streets
 const NX := 2; const NZ := 3                                        # blocks kept loaded each way
 const AVENUES := ["PIKE ST", "ORCHARD AV", "LUDLOW AV", "CLINTON AV", "BAYARD AV", "DOYER AV", "TILLARY AV", "SUTTER AV", "RIDGE AV", "COLUMBIA AV", "MARKET AV", "HARLAN AV"]
-var signals := {}; var signal_time := 0.; var spots := {}; var payphone_pos := Vector3.ZERO
+var signals := {}; var signal_time := 0.; var spots := {}; var payphone_pos := Vector3.ZERO; var payphone: Node3D; var payphone_box: CollisionShape3D
 var cells := {}; var pool := {}; var makers: Array[Block] = []; var tiles := {}; var spare_tiles: Array[Node3D] = []; var here := Vector2i(9999, 9999); var skyline: MeshInstance3D; var floor_body: StaticBody3D
 var roaming: Array[ReflectionProbe] = []; var probe_at := {}; var probe_cd := 0.
 
@@ -28,14 +28,14 @@ func build() -> void:
 	warehouse = Warehouse.new(); add_child(warehouse); warehouse.build()
 	for d in drips: static_root.add_child(Weather.make_drip(d))
 	for s in steam_spots: static_root.add_child(Weather.make_steam(s, 1.))
-	for i in Block.KINDS: var b := Block.new(); add_child(b); b.make(i); makers.append(b); remove_child(b)
-	for m in makers: pool[m.kind] = []; for i in 3: var n: Node3D = m.copy(); n.visible = false; add_child(n); n.position = Vector3(0, -400, 0); pool[m.kind].append(n)
+	for i in Block.ALL: var b := Block.new(); add_child(b); b.make(i); makers.append(b); remove_child(b)
+	for m in makers: pool[m.kind] = []; for i in 3 if m.kind < Block.KINDS else 1: var n: Node3D = m.copy(); n.visible = false; add_child(n); n.position = Vector3(0, -400, 0); pool[m.kind].append(n)
 	_closures(); pier = Waterfront.new(); add_child(pier); pier.build(); stream(Vector3.ZERO)
 
 ## Which block type stands where: a lattice, so equal blocks are never neighbours, with some turned round.
 static func kind_at(c: Vector2i) -> int:
 	if absi(c.x) > EDGE or absi(c.y) > EDGE: return [0, 2, 3, 10, 11, 12, 1][posmod(c.x * 3 + c.y * 2, 7)] # beyond the closures: unbroken fronts
-	return posmod(c.x * 5 + c.y * 3, Block.KINDS)
+	return 13 if c == Halls.STATION else 14 if c == Halls.BANK else posmod(c.x * 5 + c.y * 3, Block.KINDS)
 
 func stream(p: Vector3) -> void:
 	if skyline: skyline.position = Vector3(p.x, 0, p.z)
@@ -305,11 +305,24 @@ func _street_lamps() -> void:
 		for x: float in [-40., 0., 40.]: _lamp(Vector3(x, y, s * 113.4), Vector3(0, 0, s))
 		for z: float in [66., 94.]: _lamp(Vector3(59.4, y, s * z), Vector3(1, 0, 0)); _lamp(Vector3(-59.4, y, s * z), Vector3(-1, 0, 0))
 
+## The one that rings. It stands by itself, because one night somebody takes it along.
+func _payphone(fm: Material) -> void:
+	payphone = Node3D.new(); payphone.transform = Transform3D(Basis(Vector3.UP, PI), payphone_pos); static_root.add_child(payphone); make_phone(payphone, fm)
+	add_box(payphone_pos + Vector3(0, 1.2, 0), Vector3(1, 2.4, .5)); payphone_box = phys.get_child(phys.get_child_count() - 1) as CollisionShape3D
+
+static func make_phone(n: Node3D, fm: Material) -> void:
+	var k := Kit.new(); k.box(fm, Vector3(-.45, 0, -.25), Vector3(.05, 2.25, .55)); k.box(fm, Vector3(.40, 0, -.25), Vector3(.05, 2.25, .55)); k.box(fm, Vector3(-.45, .6, -.27), Vector3(.9, 1.65, .04)); k.box(fm, Vector3(-.5, 2.25, -.32), Vector3(1.0, .30, .66)); var bl := Mat.emissive(Color(.35, .6, 1.), 2.2); k.quad(bl, Vector3(-.46, 2.29, .345), Vector3(.46, 2.29, .345), Vector3(.46, 2.51, .345), Vector3(-.46, 2.51, .345)); k.commit(n, "phone", true)
+	var tm := TextMesh.new(); tm.text = "TELEPHONE"; tm.font = load("res://assets/fonts/Overpass.ttf"); tm.font_size = 64; var sz := tm.font.get_string_size(tm.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64); tm.pixel_size = minf(.16 / 48., .8 / maxf(sz.x, 1.)); tm.depth = .02; tm.curve_step = 2.
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(.95, .95, 1.); m.roughness = .5; tm.material = m; var mi := MeshInstance3D.new(); mi.mesh = tm; mi.position = Vector3(0, 2.4, .35); mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF; n.add_child(mi)
+	var s: Node3D = load("res://assets/models/korean_public_payphone_01/korean_public_payphone_01.gltf").instantiate(); s.position = Vector3(.06, 1.05, -.12); n.add_child(s)
+	var l := OmniLight3D.new(); l.position = Vector3(0, 2.1, .35); l.light_color = Color(.55, .75, 1.); l.light_energy = 1.6; l.omni_range = 4.5; l.omni_attenuation = 1.3; l.light_volumetric_fog_energy = .4; l.distance_fade_enabled = true; l.distance_fade_begin = 70; l.distance_fade_length = 15; n.add_child(l)
+
 func _furniture() -> void:
 	var y := KERB; var R := func(a: float) -> Basis: return Basis(Vector3.UP, a)
 	# payphone kiosk near the yard
 	payphone_pos = Vector3(2.4 + 3.2, y, -31.2); var fm := Mat.surf("shutter", 1., Color(.42, .45, .48), {"metal": .8, "normal_power": .15})
-	for q: Vector3 in [payphone_pos, Vector3(-37.5, y, 46.9)]:
+	_payphone(fm)
+	for q: Vector3 in [Vector3(-37.5, y, 46.9)]:
 		var s := -1. if q.z < 0 else 1.; late.xf = Transform3D(R.call(PI if s < 0 else 0.), q); late.box(fm, Vector3(-.45, 0, -.25), Vector3(.05, 2.25, .55)); late.box(fm, Vector3(.40, 0, -.25), Vector3(.05, 2.25, .55)); late.box(fm, Vector3(-.45, .6, -.27), Vector3(.9, 1.65, .04)); late.box(fm, Vector3(-.5, 2.25, -.32), Vector3(1.0, .30, .66)); var bl := Mat.emissive(Color(.35, .6, 1.), 2.2); late.quad(bl, Vector3(-.46, 2.29, .345), Vector3(.46, 2.29, .345), Vector3(.46, 2.51, .345), Vector3(-.46, 2.51, .345)); var t := late.xf; late.xf = Transform3D.IDENTITY; add_text(t * Transform3D(Basis.IDENTITY, Vector3(0, 2.4, .35)), "TELEPHONE", Color(.95, .95, 1.), .16, .8, "Overpass"); add_model("korean_public_payphone_01", t * Transform3D(Basis.IDENTITY, Vector3(.06, 1.05, -.12))); add_light(t * Vector3(0, 2.1, .35), Color(.55, .75, 1.), 1.6, 4.5, "hum"); add_box(q + Vector3(0, 1.2, 0), Vector3(1, 2.4, .5))
 	# hydrants, utility boxes, mailboxes, newspaper boxes, meters
 	for h in [Vector3(-29, y, 33.2), Vector3(44, y, 46.8), Vector3(-16, y, -46.8), Vector3(59.2, y, 6)]: add_model("fire_hydrant", Transform3D(R.call(rng.randf() * TAU), h) * Transform3D(Basis.IDENTITY, Vector3(.30, 0, 0)), "new"); add_box(h + Vector3(0, .4, 0), Vector3(.3, .8, .3))

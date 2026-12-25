@@ -10,6 +10,9 @@ const WATCH := 90
 const MOVE := 60
 const ABOARD := 9                          # the row for a container that already is on the ship
 const OVERSEAS := 1.6                      # of what the alley pays
+const TIRED := 0.75                        # how much of the price goes when they have had all they can use
+const EACH := 0.20                         # what one car does about that
+const FRESH := 5400.0                      # seconds until they want everything again
 const WANTED := 1.9                        # and of that, for a car on the list
 const SHIPS := ["ELLEN MARSH", "SANTA RITA", "BALTIC PEARL", "OTTO HAHNE", "LADY CONSTANCE", "KESTREL BAY", "ANNA KRISTINA", "MONROVIA STAR"]
 const RENT := {3: [250, 0], 5: [450, 1], 8: [700, 3]}   # how many cars: what it costs until the ship sails, and how many must have sailed before
@@ -161,6 +164,7 @@ class Box extends AnimatableBody3D:
 
 static var me: Docks
 static var lent := false                   # a night of the story has the gate open
+var sail := 500.0                          # and its own ship, that waits for it
 var m: Mission
 var boxes: Array = []                      # everything the crane can lift: the rented one and a few others
 var mine: Box
@@ -226,6 +230,8 @@ static func fits(kind: String) -> bool:
 
 
 static func ship_name(no: int) -> String:
+	if lent:
+		return "DOROTHEA"
 	return SHIPS[posmod(no, SHIPS.size())]
 
 
@@ -236,7 +242,7 @@ static func in_port() -> bool:
 
 static func value(e: Dictionary) -> int:
 	var s: Dictionary = CarSpecs.of(e.kind)
-	return roundi(s.pay * Crimes.ALLEY * OVERSEAS * clampf(float(e.hp) / 100.0, 0.1, 1.0) * (WANTED if e.kind in data().wants else 1.0) / 10.0) * 10
+	return roundi(s.pay * Crimes.ALLEY * OVERSEAS * (1.0 - TIRED * float(data().get("stale", 0.0))) * clampf(float(e.hp) / 100.0, 0.1, 1.0) * (WANTED if e.kind in data().wants else 1.0) / 10.0) * 10
 
 
 ## What the whole container brings: [sum, what for].
@@ -439,7 +445,7 @@ func on_deck(p: Vector3) -> bool:
 
 ## Where she lies: alongside, on her way in, or on her way out.
 func _place_ship() -> void:
-	var c := float(data().clock)
+	var c := sail if lent else float(data().clock)
 	var x := -30.0
 	if c <= 0.0:
 		var gone := -c
@@ -672,6 +678,10 @@ func _physics_process(dt: float) -> void:
 	_place_ship()
 	if not open():
 		return
+	if leaf and open(): # a night of the story has got to the part with the pier
+		leaf.queue_free()
+		leaf = null
+		active = false
 	_mind_gate(p, dt)
 	_rounds(p, dt)
 	_mind_box(p, dt)
@@ -693,6 +703,8 @@ func _clock(dt: float) -> void:
 		return
 	var was := float(d.clock)
 	d.clock = was - dt
+	if d.get("stale", 0.0) > 0.0:
+		d.stale = maxf(0.0, float(d.stale) - dt / FRESH)
 	if was > 0.0:
 		var t := PORT - float(d.clock)
 		if was > 60.0 and d.clock <= 60.0 and not d.box.is_empty() and not d.box.cars.is_empty():
@@ -735,6 +747,7 @@ func _sail() -> void:
 		return
 	var sum := total()
 	d.sent = int(d.sent) + 1
+	d.stale = minf(1.0, float(d.get("stale", 0.0)) + EACH * b.cars.size())
 	d.earned = int(d.earned) + int(sum[0])
 	d.box = {}
 	if mine:
@@ -1050,6 +1063,8 @@ func page() -> void:
 	if not in_port():
 		rows.append(["The %s is due in %s" % [ship_name(int(d.no) + 1).capitalize(), minutes(AWAY + float(d.clock))], null])
 	else:
+		if float(d.get("stale", 0.0)) > 0.12:
+			rows.append(["They've had a lot of your cars lately: %d%% off. It wears off" % roundi(TIRED * float(d.stale) * 100.0), null])
 		rows.append(["She wants: %s. %s times the money" % [", ".join(d.wants.map(func(k: String) -> String: return CarSpecs.of(k).name)), str(WANTED)], null])
 		var t := CHECK - (PORT - float(d.clock))
 		rows.append(["Customs looks into row %s in %s" % ["ABC"[int(d.check)], minutes(t)] if not d.checked else "Customs has been through. Row %s" % "ABC"[int(d.check)], null])

@@ -81,6 +81,8 @@ var seat := -1.0             # which seat they ride in: -1 driver, 1 beside him,
 var led := false              # somebody else moves them, a step at a time
 var guest := false            # kept in the warehouse: Guests moves them
 var mine := false            # put down by the player
+var him := false              # Danny: nothing puts him down, and he sees every car coming
+var struck := false          # and with a car, which takes a while to stop
 var way_out: Array = []      # out of the yard first, then wherever they like
 var push := 0.0              # caught on something: straight on for a moment
 var tied := false             # hands and feet
@@ -140,6 +142,12 @@ func eye() -> Vector3:
 
 func lying_at() -> Vector3:
 	return human.pose.frame.global_transform * (human.pose.in_frame.values()[0] as Transform3D).origin if is_instance_valid(human.pose.frame) and not human.pose.in_frame.is_empty() else human.rag_pos()
+
+
+## In the player's hands.
+func grabbed() -> bool:
+	var p := Game.world.player
+	return p != null and p.grab.who == self
 
 
 func dist_to_player() -> float:
@@ -647,11 +655,18 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 	var dir := global_position - from
 	dir.y = 0.0
 	dir = dir.normalized()
-	if state == S.DRIVE or (by == null and Sidekick.is_him(self)): # nobody hits his own partner
+	if state == S.DRIVE:
+		return
+	if Sidekick.is_him(self): # nobody hits his own partner, and nobody else hits him either: he isn't there when it lands
+		if by and human:
+			if moves == null:
+				moves = Brawler.new(human)
+			moves.duck([-1.0, 1.0].pick_random())
+			Sfx.at(Sfx.rand("punch", 10), eye(), -17.0, 1.9)
 		return
 	if moves == null:
 		moves = Brawler.new(human)
-	if moves.slip > 0.06 and not shove: # it goes past his ear
+	if moves.slip > 0.06 and not shove and kind != "shot": # it goes past his ear
 		Sfx.at(Sfx.rand("punch", 10), eye(), -17.0, 1.9)
 		return
 	if cover > 0.0 and not shove and not heavy: # caught on the forearms
@@ -724,6 +739,9 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 func hit_by_car(v: Vehicle) -> void:
 	if state == S.DOWN or state == S.DRIVE:
 		return
+	if Sidekick.is_him(self):
+		crowd.jump_clear(self, v)
+		return
 	var vel := v.linear_velocity
 	Sfx.at(Sfx.rand("punch", 10), global_position, 3.0, 0.55, 8.0)
 	Sfx.at(Sfx.rand("crash", 4), global_position, -12.0, 0.7)
@@ -741,6 +759,7 @@ func hit_by_car(v: Vehicle) -> void:
 	human.tool(false)
 	_let_go(v)
 	mine = v.is_player
+	struck = mine
 	if v.is_player:
 		Game.player().cam.shake(0.6)
 		if role == "cop":
@@ -777,8 +796,11 @@ func _let_go(v: Vehicle) -> void:
 
 
 func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
+	if Sidekick.is_him(self): # never, whatever it was
+		return
 	state = S.DOWN
 	mine = false
+	struck = false
 	if has_meta("loaded"):
 		remove_meta("loaded")
 	awake = false
@@ -798,6 +820,8 @@ func _knock_out(vel: Vector3, impulse: Vector3, bone: String) -> void:
 
 ## Goes limp without a blow, in somebody's arms or under a rope.
 func go_limp(seconds: float) -> void:
+	if Sidekick.is_him(self):
+		return
 	state = S.DOWN
 	awake = false
 	restless = 0.0

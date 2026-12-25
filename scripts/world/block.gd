@@ -1,6 +1,8 @@
 class_name Block extends Place
 ## Builds one of the generated block types around its own centre. City copies the result and slides the copies about.
 const KINDS := 13
+const ALL := 15 # and two that stand in one place only: 13 is the block of the precinct, 14 that of the bank
+const LIKE := {13: 12, 14: 2}
 const S := "street"
 const N := ""
 const SHOPS := {
@@ -18,8 +20,8 @@ func pick() -> Dictionary: shop_i += 1; return shop_list[shop_i % shop_list.size
 func _fl() -> int: return rng.randi_range(lo, hi)
 
 func make(k: int) -> void:
-	kind = k; open_site(400 + k * 31); merge = Kit.new(); bseed = 1000 + k * 60; shop_list = SHOPS[["mixed", "neon", "homes", "works", "mixed", "homes", "mixed", "works", "homes", "homes", "market", "market", "neon"][k]]
-	if Alleys.MOUTHS.has(k): gap_s = Alleys.MOUTHS[k][0]; gap_n = Alleys.MOUTHS[k][1]
+	kind = k; var like: int = LIKE.get(k, k); open_site(400 + k * 31); merge = Kit.new(); bseed = 1000 + k * 60; shop_list = SHOPS[["mixed", "neon", "homes", "works", "mixed", "homes", "mixed", "works", "homes", "homes", "market", "market", "neon"][like]]
+	if Alleys.MOUTHS.has(like): gap_s = Alleys.MOUTHS[like][0]; gap_n = Alleys.MOUTHS[like][1]
 	match k:
 		0: _full()
 		1: lo = 4; hi = 5; _full(); _cinema()
@@ -33,6 +35,8 @@ func make(k: int) -> void:
 		9: _towers(); Alleys.place(self, "dice", Vector3(-13., KERB, 4.4)); Alleys.fire(self, Vector3(-15.4, KERB, 5.6)); Alleys.people(self, Vector3(-13., KERB, 4.4), 4, 1.7, .6, 3.6)
 		10: lo = 8; hi = 12; _full(20.)
 		11: _full()
+		13: lo = 4; hi = 6; _full(); _blade(Vector3(-24.4, 12.5, 30.1), "HOTEL", Color(1, .3, .12))
+		14: lo = 4; hi = 5; _full()
 		12: lo = 6; hi = 8; _full(); _blade(Vector3(-24.4, 12.5, 30.1), "HOTEL", Color(1, .3, .12)); _scaffold(Vector3(12, KERB, 28.4), 16.)
 	_kerbs(); _flush(); merge = null
 	for d in drips: static_root.add_child(Weather.make_drip(d))
@@ -52,6 +56,15 @@ func _line(a: float, b: float, wide: float, put: Callable) -> void:
 ## A row of houses, with the alley left out of it.
 func _split(gap: float, wide: float, put: Callable) -> void:
 	if gap == INF: _line(-56, 56, wide, put); return
+	var s := gap == gap_s
+	if (kind == 14 and s) or (kind == 13 and not s): # a house of its own in the longer half
+		var hl := [0]; var x0 := Halls.BANK_X if kind == 14 else Halls.STATION_X - Halls.WIDE; var x1 := x0 + Halls.WIDE; var west := gap > x1
+		var a0 := -56. if west else gap + 4.; var a1 := gap - 4. if west else 56.
+		if west: _line(a0, x0, wide, func(a, b, f): put.call(a, b, f)); _line(x1, a1, wide, func(a, b, f): hl[0] = f; put.call(a, b, f)); _line(gap + 4., 56, wide, func(a, b, f): put.call(a, b, hl[0]))
+		else: _line(-56, gap - 4., wide, func(a, b, f): hl[0] = f; put.call(a, b, f)); var first := [true]; _line(a0, x0, wide, func(a, b, f): put.call(a, b, hl[0] if first[0] else f); first[0] = false); _line(x1, a1, wide, func(a, b, f): put.call(a, b, f))
+		if kind == 14: Halls.build_bank(self)
+		else: _b(x0, -30, x1, -16, 3, ["alley", S, N, N], {1: {"type": "station", "sign": "7TH PRECINCT", "style": "box", "color": Color(.86, .92, .82), "ink": Color(.03, .07, .14), "glass": [4.5, 19.5], "door": 11.4, "frame": Color(.16, .22, .20)}, "hollow": true})
+		return
 	var last := [0]; var right := [true] # both sides of the alley are the same height, so it can be jumped either way
 	_line(-56, gap - 4., wide, func(a, b, f): last[0] = f; put.call(a, b, f))
 	_line(gap + 4., 56, wide, func(a, b, f): put.call(a, b, last[0] if right[0] else f); right[0] = false)

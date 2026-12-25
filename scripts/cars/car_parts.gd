@@ -8,6 +8,7 @@ var amount := {}                           # name -> 0 shut, 1 open
 var goal := {}
 var whole: Mesh
 var shell: Node3D                          # the body without its pieces
+var bits := {}                             # what else has been cut out of the shell, once the car is for the crusher (CarStrip)
 var moved: Array = []                      # lettering that rides on an open door: [label, where it was]
 static var halves := {}                    # bolted-on mesh and the car it is on -> [what stays, {tag: what rides on that piece}]
 
@@ -163,7 +164,7 @@ func slam() -> void:
 
 
 func _put_back() -> void:
-	if shell == null or hinges.values().any(func(h: Node3D) -> bool: return not h.visible): # a piece of it lies on the bench
+	if shell == null or not bits.is_empty() or hinges.values().any(func(h: Node3D) -> bool: return not h.visible): # a piece of it lies on the bench
 		return
 	for e: Array in moved:
 		if is_instance_valid(e[0]):
@@ -203,7 +204,7 @@ func _show(under: Node3D, list: Array, at: Vector3, src: MeshInstance3D = vis.bo
 func look(what: String, v: Variant) -> void:
 	if shell == null:
 		return
-	for h: Node in [shell] + hinges.values():
+	for h: Node in [shell] + hinges.values() + bits.values():
 		for mi in h.get_children():
 			if mi is MeshInstance3D:
 				mi.set_instance_shader_parameter(what, v)

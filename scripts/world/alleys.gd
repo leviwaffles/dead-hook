@@ -17,7 +17,8 @@ static func build(b: Block) -> void:
 		3: _warehouse(b)
 		10: _canyon(b)
 		11: _market(b)
-		12: _hotel(b)
+		12, 13: _hotel(b)
+		14: _body_shop(b)
 
 # ---- the alleys themselves -------------------------------------------------------------------------------
 static func _mouth(b: Block, x: float, s: float) -> void:
@@ -148,7 +149,9 @@ static func _body_shop(b: Block) -> void: # gardens at one end, a garage that as
 	for i in 3: for j in 2: bed(b, Rect2(-39. + i * 5.4, 6.6 + j * 4., 4.2, 2.6))
 	b.add_fence(Vector3(-41.8, 0, 5.4), Vector3(-26.5, 0, 5.4), 1.6); for q: Vector3 in [Vector3(-36, Y, -11), Vector3(-28, Y, -12.5), Vector3(-9., Y, 12.)]: b._tree(q, b.rng.randf_range(7., 10.))
 	for i in 3: washing(b, Vector3(-14. + i * 9., 4.6 + i, 15.9), Vector3(-16. + i * 9., 5. + i, -15.9))
-	b._bench(Vector3(-32., Y, -7.), PI); b._bench(Vector3(-5., Y, 14.4), 0.); cars(b, 4., 5, 12.8, 0., .55); junk(b, Vector3(36.5, Y, 13.6), 7); b._pole(Vector3(-23.6, Y, -13.6), Color(1, .74, .45), 50.); b._pole(Vector3(22., Y, 14.), Color(1, .74, .45), 50.)
+	b._bench(Vector3(-32., Y, -7.), PI); b._bench(Vector3(-5., Y, 14.4), 0.)
+	if b.kind == 14: b._pole(Vector3(-23.6, Y, -13.6), Color(1, .74, .45), 50.); junk(b, Vector3(38.5, Y, 13.6), 5); return # room to turn a truck behind the bank
+	cars(b, 4., 5, 12.8, 0., .55); junk(b, Vector3(36.5, Y, 13.6), 7); b._pole(Vector3(-23.6, Y, -13.6), Color(1, .74, .45), 50.); b._pole(Vector3(22., Y, 14.), Color(1, .74, .45), 50.)
 
 static func _warehouse(b: Block) -> void: # containers, loading docks and a fight ring
 	island(b, -4., -3.4, 14., 4.4, 2, "PIER 9 SALVAGE", Color(.35, .75, 1.)); annex(b, 34., -11., 42., 6., 3)

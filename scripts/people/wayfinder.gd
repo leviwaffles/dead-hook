@@ -131,6 +131,34 @@ func _is_free(n: Npc, c: Vector2i) -> bool:
 	return free[c]
 
 
+## Room for him to stand here, on the ground he is on, with nothing between him and where he was but what he is caught in.
+func fits(n: Npc, at: Vector3) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	q.shape = shape
+	q.collision_mask = 1 | 2
+	q.exclude = [n.get_rid()]
+	q.transform.origin = at + Vector3.UP * 0.98
+	if not _space(n).intersect_shape(q, 1).is_empty():
+		return false
+	var hit := _space(n).intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.5, at + Vector3.DOWN * 0.6, 1, [n.get_rid()]))
+	return not hit.is_empty()
+
+
+## The nearest place round here where he can stand, or INF.
+func room_near(n: Npc, at: Vector3, most := 3.6, towards := Vector3.INF) -> Vector3:
+	var r := 0.3
+	while r <= most:
+		var best := Vector3.INF
+		for i in 12:
+			var o := at + Vector3(cos(i * TAU / 12.0), 0, sin(i * TAU / 12.0)) * r
+			if fits(n, o) and (best == Vector3.INF or towards != Vector3.INF and o.distance_to(towards) < best.distance_to(towards)):
+				best = o
+		if best != Vector3.INF:
+			return best
+		r += 0.35
+	return Vector3.INF
+
+
 func _search(n: Npc) -> void:
 	for i in STEP:
 		if heap.is_empty() or closed.size() > MOST:

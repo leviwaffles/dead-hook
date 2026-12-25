@@ -226,8 +226,34 @@ func fetch(g: Dictionary) -> void:
 	Save.keep()
 
 
+static var gone: Array = []                 # who went free in the last few seconds, for one line in the corner
+static var gone_at := -99999
+
+
+## One line in the corner for everybody who goes free, whoever let them. Several at once share it.
+static func tell_free(g: Dictionary, how: String, seen := "") -> void:
+	if Time.get_ticks_msec() - gone_at > 5000:
+		gone.clear()
+	gone_at = Time.get_ticks_msec()
+	gone.append([Folks.first(g), seen])
+	if gone.size() == 1:
+		Game.notice.emit((how if how != "" else "%s is free") % Folks.first(g) + (". They won't tell anybody" if seen == "" else ". They'll describe you: " + seen))
+		return
+	var talk := gone.filter(func(q: Array) -> bool: return q[1] != "")
+	var end := ". They won't tell anybody" if talk.is_empty() else ". %d of them will describe you" % talk.size()
+	Game.notice.emit("%s free%s" % [names_of(gone.map(func(q: Array) -> String: return q[0])) + " are", end])
+
+
+static func names_of(who: Array) -> String:
+	if who.size() == 1:
+		return who[0]
+	if who.size() <= 3:
+		return ", ".join(who.slice(0, -1)) + " and " + str(who[-1])
+	return "%s, %s and %d others" % [who[0], who[1], who.size() - 2]
+
+
 ## What somebody does once they are out. Far from here and treated well, they keep quiet.
-static func let_go(g: Dictionary, at: Vector3) -> bool:
+static func let_go(g: Dictionary, at: Vector3, how := "") -> bool:
 	var d := Hideout.data()
 	list().erase(g)
 	d.out.erase(g)
@@ -236,13 +262,13 @@ static func let_go(g: Dictionary, at: Vector3) -> bool:
 	Regulars.back(g, quiet_ > 0.5)
 	var kept := randf() < quiet_
 	if kept:
-		Game.notice.emit("%s won't tell anybody" % Folks.first(g))
+		tell_free(g, how)
 	else:
 		d.seen_in[g.wear] = minf(1.0, float(d.seen_in.get(g.wear, 0.0)) + 0.5)
 		Save.known = minf(1.0, Save.known + 0.10)
 		if int(g.nights) > 0 or bool(g.get("inside", false)):
 			d.trouble = minf(1.0, float(d.trouble) + (0.06 if far else 0.16))
-		Game.notice.emit("%s will describe you: %s%s" % [Folks.first(g), Closet.OUTFITS[g.wear].seen, ", and the garage" if not far else ""])
+		tell_free(g, how, "%s%s" % [Closet.OUTFITS[g.wear].seen, ", and the garage" if not far else ""])
 	Game.stats.freed = int(Game.stats.get("freed", 0)) + 1
 	Save.keep()
 	return kept
@@ -942,6 +968,7 @@ func _storm(n: Npc, dt: float) -> void:
 
 func _free_all() -> void:
 	var n := list().size()
+	var who_ := names_of(list().map(func(g: Dictionary) -> String: return Folks.first(g))) if n > 0 else ""
 	for g: Dictionary in list().duplicate():
 		Regulars.back(g, false)
 		var who: Variant = live.get(int(g.id))
@@ -958,7 +985,7 @@ func _free_all() -> void:
 	h._floors()
 	Save.keep()
 	if n > 0:
-		Game.notice.emit("The police freed %d people. Everything else is still here" % n)
+		Game.notice.emit("The police freed %s. Everything else is still here" % who_)
 
 
 ## Another night in here: they get hungrier, and a bit more used to it.

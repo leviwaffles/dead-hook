@@ -333,10 +333,21 @@ func ask(n: Npc, what := "") -> void:
 	Hints.tell("badge")
 
 
+## Somebody else has a question, with answers of their own.
+func put(n: Npc, rows: Array, done: Callable) -> void:
+	quiz = {"who": n, "what": "", "right": "", "rows": rows, "t": 1e9, "done": done}
+	pick = 0
+	Game.world.player.locked_input = true
+	Hints.tell("badge")
+
+
 func _answer(i: int) -> void:
 	var q := quiz
 	quiz = {}
 	Game.world.player.locked_input = stop.get("state", "") == "talk"
+	if q.has("done"):
+		q.done.call(i)
+		return
 	if not is_instance_valid(q.who):
 		return
 	var good: bool = i >= 0 and q.rows[i] == q.right
@@ -353,6 +364,10 @@ func _answer(i: int) -> void:
 ## The list on the screen: [words, whether it can be done, whether it is picked].
 func choices() -> Array:
 	var out := []
+	if quiz.has("done"):
+		for i in quiz.rows.size():
+			out.append([quiz.rows[i], true, i == pick])
+		return out
 	if not quiz.is_empty():
 		for i in 3:
 			var q: String = quiz.rows[i]
@@ -371,7 +386,7 @@ func _can(what: String) -> bool:
 
 ## The numbers pick, so do up, down and the usual key. Called while on foot; true when it has the player's attention.
 static func busy(p: Player) -> bool:
-	if not here():
+	if not here() and (not is_instance_valid(me) or me.quiz.is_empty()):
 		return false
 	return me._busy(p)
 
@@ -383,7 +398,7 @@ func _busy(p: Player) -> bool:
 			_face(p, quiz.who.eye())
 			if quiz.who.state == Npc.S.WAIT:
 				quiz.who._turn_to(p.global_position, get_physics_process_delta_time())
-		_menu(3, _answer)
+		_menu(quiz.rows.size(), _answer)
 		return true
 	if _riders_out(p):
 		return true
@@ -451,7 +466,7 @@ func drive(p: Player, dt: float) -> void:
 	if not v.is_police or Game.wanted > 0 and stop.is_empty() and radio_cd > 0.0:
 		return
 	if not quiz.is_empty(): # asked through the window
-		_menu(3, _answer)
+		_menu(quiz.rows.size(), _answer)
 		return
 	if stop.is_empty() and Game.wanted == 0 and uniform() and not known(v):
 		var o := _before(v)
@@ -1061,7 +1076,7 @@ func check_talk(c: Checkpoint, v: Vehicle, gap: float, a: float, dt: float) -> v
 
 
 ## The 7th Precinct, the cell it stands in, and what hangs out behind it.
-const PRECINCT := Vector2i(5, 0)
+const PRECINCT := Halls.STATION
 var post := {}                            # what stands there now
 var post_cd := 0.0
 
@@ -1071,7 +1086,7 @@ static func ground(cell: Vector2i, at: Vector3) -> Vector3:
 
 
 static func laundry() -> Vector3:
-	return ground(PRECINCT, Vector3(6.4, 0.15, 14.6))
+	return ground(PRECINCT, Halls.station(6.4, 15.4, 0.15))
 
 
 func _precinct(dt: float) -> void:
@@ -1091,7 +1106,7 @@ func _precinct(dt: float) -> void:
 	elif gap < 130.0 and post.is_empty():
 		var turn := PI if City.turned(PRECINCT) else 0.0
 		var men := []
-		for e: Array in [[Vector3(3.2, 0.15, 31.9), PI * 0.6], [Vector3(4.7, 0.15, 32.3), -PI * 0.55]]:
+		for e: Array in [[Halls.station(8.2, -1.9, 0.15), PI * 1.6], [Halls.station(6.7, -2.3, 0.15), PI * 0.45]]:
 			var n := Game.world.crowd.spawn_at(Crowd.COP, "cop", ground(PRECINCT, e[0]))
 			n.state = Npc.S.WAIT
 			n.timer = 1e9
@@ -1100,7 +1115,7 @@ func _precinct(dt: float) -> void:
 			n.rotation.y = n.facing
 			men.append(n)
 		var car: Vehicle = null
-		var at := ground(PRECINCT, Vector3(-2.0, 0.05, 36.4))
+		var at := ground(PRECINCT, Halls.station(15.0, -6.4, 0.05))
 		if not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o.global_position.distance_to(at) < 5.0):
 			car = Game.world.police.make_unit("marked", Transform3D(Basis(Vector3.UP, PI * 0.5 + turn), at))
 			car.locked = true
@@ -1139,7 +1154,7 @@ func _rack() -> void:
 	l.distance_fade_begin = 45.0
 	rack.add_child(l)
 	Game.world.add_child(rack)
-	rack.global_transform = Transform3D(Basis(Vector3.UP, PI if City.turned(PRECINCT) else 0.0), laundry())
+	rack.global_transform = Transform3D(Basis(Vector3.UP, 0.0 if City.turned(PRECINCT) else PI), laundry())
 
 
 ## Behind the precinct: a cart of clean uniforms. True when it has the player's attention.

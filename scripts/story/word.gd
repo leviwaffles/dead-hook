@@ -95,7 +95,7 @@ func _wants() -> bool:
 	if Save.reached < AFTER and not Settings.user_args.has("costa"):
 		return false
 	if m.roaming():
-		if (Save.reached >= TRUCE[0] and Save.reached < TRUCE[1]) or Save.reached > Nights.count(): # working for him, or he is gone
+		if (Save.reached >= TRUCE[0] and Save.reached < TRUCE[1]) or Save.reached > 40: # working for him, or he is gone
 			return false
 		return m.jobs != null and m.jobs.job.get("kind", "") != "fights"
 	return ((m.night >= AFTER and m.night <= 9) or (m.night >= TRUCE[1] and m.night in [27, 30, 33, 35])) and not sent and m.now().get("do", "") in ["goto", "steal"]

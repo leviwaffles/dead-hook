@@ -13,6 +13,7 @@ var beat := Vector3.INF       # where a quiet patrol is heading
 var post := false             # part of a roadblock, waiting for the player to reach it
 var born := 0
 var curious := 0.0            # seconds left to have a look at somebody who turned round
+var halt := 0.0               # seconds he has something better to do
 var search := Vector3.INF     # where to look once the trail goes cold
 
 
@@ -26,6 +27,10 @@ func _physics_process(dt: float) -> void:
 		return
 	if v.driver == null:
 		_wait_for_officer()
+		return
+	if halt > 0.0:
+		halt -= dt
+		v.hold()
 		return
 	if v.hp <= 0.0:
 		v.hold()

@@ -84,6 +84,7 @@ const ROAM := [
 	["robbed", "POLICE SURROUND STORE, ALSO LAUNDRY", "They would like to thank the public for standing exactly in the way."],
 	["shots", "LOUD NOISE EXPLAINED BY LOUDER NOISE", "Shots were heard on the avenue. Then a great deal of running was heard."],
 	["shots", "THUNDER, SAYS MAN HOLDING THUNDER", "Residents counted %(shots). The weather service counted none."],
+	["crime:bank", "BANK EMPTIED, FLOOR LEFT CLEAN", "'They held the door for each other,' says a guard. The money belonged to a Mr. Costa, who isn't available."],
 	["crime:rip", "GATE, WALL, PART OF SHOP STOLEN", "'They left the bell,' says the owner. 'It still rings.'"],
 	["crime:hijack", "TRUCK STOLEN, CONTENTS ALSO SURPRISED", "The driver was left at the curb with his sandwich. He describes the thieves as considerate."],
 	["crime:getaway", "ROBBERS ESCAPE, SEATBELTS FASTENED", "Three men and a bag left at speed. A child waved. One waved back."],

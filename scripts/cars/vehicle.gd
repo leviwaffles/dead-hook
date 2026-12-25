@@ -103,8 +103,10 @@ func _physics_process(dt: float) -> void:
 	hit_cd -= dt; clock += dt; var xf := global_transform; var fwd := -xf.basis.z; var v := linear_velocity; speed = v.dot(fwd); var on := engine_on and hp > 0
 	if driver == null and ai == null and v.length_squared() < .02 and angular_velocity.length_squared() < .01:
 		idle_frames += 1
-		if idle_frames > 90 and not freeze: freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; freeze = true
+		if (idle_frames > 90 or idle_frames > 8 and global_position.distance_squared_to(Game.player_pos()) > 40000.) and not freeze: freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; freeze = true
 	else: idle_frames = 0
+	if not freeze and driver == null and ai == null and not hitched and v.y < -3. and global_position.y < -1. and global_position.y > -20. and not Harbor.wet(global_position): # the street under it went away with its block
+		linear_velocity = Vector3.ZERO; angular_velocity = Vector3.ZERO; global_position.y = .05; reset_physics_interpolation(); freeze_mode = RigidBody3D.FREEZE_MODE_STATIC; freeze = true
 	if freeze and not hitched and (driver != null or ai != null) and global_position.distance_squared_to(Game.player_pos()) < 24000.0: freeze = false # on the hook, the gear moves it
 	if freeze and alarm <= 0. and clock > 1.: return # parked and settled: nothing to simulate
 	# lock is limited to what wet tyres can use at this speed, plus a little to let the nose push wide

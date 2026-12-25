@@ -376,6 +376,8 @@ static func let_go(n: Npc) -> void:
 	Game.shout(n, Folks.ALL.loose.pick_random(), 2.2)
 	if n.has_meta("file"):
 		Guests.let_go(n.get_meta("file"), n.lying_at())
+	else:
+		Game.notice.emit("You let them go")
 	n.awake = false
 	n.lies_in = null
 	n.rise(Game.world.sleepers._floor(n.lying_at()), "flee")

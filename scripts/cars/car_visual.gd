@@ -87,6 +87,9 @@ func _materials(mi: MeshInstance3D) -> void:
 				"beacon": beacon_mat = m
 		mi.set_surface_override_material(i, m)
 
+## The name of the material the body was given at this place.
+func whole_name(i: int) -> String: return doors().whole.surface_get_material(i).resource_name
+
 func set_lights(on: bool, brake: float, turn := 0.0, reverse := false) -> void:
 	if head_mat: head_mat.set_shader_parameter("glow", 9.0 if on else 0.0)
 	if tail_mat: tail_mat.set_shader_parameter("glow", (1.6 if on else 0.0) + brake * 7.0)

@@ -94,7 +94,8 @@ func say(who: String, text: String, seconds := 3.6, there := false) -> void:
 
 ## Somebody on the street says something.
 func shout(n: Npc, text: String, seconds: float, who := "") -> void:
-	var long := Sfx.speak_at(who if who != "" and Sfx.line_stream(who, text) != null else ("f" if n.voice >= 4 else "m"), text, n)
+	var by := "DANNY" if who == "" and Sidekick.is_him(n) else who # his name isn't written over it, but it is his voice
+	var long := Sfx.speak_at(by if by != "" and Sfx.line_stream(by, text) != null else ("f" if n.voice >= 4 else "m"), text, n)
 	subtitle.emit(who, text, maxf(seconds, long + 0.2))
 
 

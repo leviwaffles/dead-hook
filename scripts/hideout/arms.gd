@@ -355,8 +355,7 @@ func _land(from: Vector3, way: Vector3, id: String) -> void:
 			best = n
 			at = along
 	if best:
-		var fade := clampf(1.0 - (at - float(g.good)) / (float(g.gone) - float(g.good)), 0.0, 1.0)
-		best.take_hit(float(g.hurt) * (0.25 + 0.75 * fade) * randf_range(0.9, 1.1) * (1.0 + 0.10 * level(id)), from, false, true, false, "shot")
+		best.take_hit(maxf(float(g.hurt), best.hp + 1.0), from, false, true, false, "shot") # one is enough, from any of them
 		return
 	if not h:
 		return

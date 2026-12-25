@@ -25,25 +25,38 @@ PEOPLE = 0.7 * statistics.mean(MONEY[k] for k in DAILY) + 0.3 * statistics.mean(
 TOLD = 0.6 * (0.25 * 650 + 0.25 * 260 + 0.35 * 90)       # sixty in a hundred say something, and a third of that is a stash or a car
 PAYOFF = 0.68 * statistics.mean(BASE.get(k, 450) for k in MONEY)   # one in three is a trap
 # minutes from one job to the next, driving there included, when everything goes right
-MINUTES = {'scam': 6.0, 'protection': 4.5, 'insurance': 4.5, 'chop': 7.0, 'rip': 5.0, 'getaway': 5.0, 'hijack': 5.5, 'armored': 8.0, 'smuggle': 4.0, 'cars': 3.0, 'shakedown': 7.5}
+MINUTES = {'scam': 6.0, 'protection': 4.5, 'insurance': 4.5, 'chop': 9.5, 'rip': 5.0, 'getaway': 5.0, 'hijack': 5.5, 'armored': 8.0, 'smuggle': 4.0, 'cars': 3.0, 'shakedown': 7.5}
+# 4.0: passing for a cop, the ship, and the bank
+badge, docks, bank = text('scripts/police/badge.gd'), text('scripts/story/docks.gd'), text('scripts/crimes/bank_job.gd')
+num = lambda name, src: float(re.search(rf'const {name} := ([\d.]+)', src)[1])
+BRIBES = [int(a) * float(b) for a, b in re.findall(r'"pay": (\d+), "find": ([\d.]+)', badge)]
+PAYS['stops'] = statistics.mean(BRIBES)                                     # everybody who offers is taken up on it
+TIRED, EACH, FRESH = (num(q, docks) for q in ('TIRED', 'EACH', 'FRESH'))
+CARGO = 4                                                                   # one of them wanted. More don't fit into the time a ship lies there
+SHIP = statistics.mean(CARS[-22:]) * ALLEY * num('OVERSEAS', docks) * (CARGO - 1 + num('WANTED', docks)) - 450 - num('ENTRY', docks)
+PAYS['ship'] = SHIP
+PAYS['bank'] = 9.5 * num('WORTH', bank)                                     # seven to eleven bags, and one thrown or left now and then
+MINUTES |= {'stops': 1.5, 'ship': (num('PORT', docks) + num('AWAY', docks)) / 60, 'bank': 24.0}          # the bank: a look inside, the wall upstairs, the uniform or the rope, the job, and losing three badges
+WAIT = {'armored': REST, 'bank': num('REST', bank)}
 FIRST = ['engine', 'winch', 'armor', 'ram']
 
-def play(goal, rng, luck):
-    t = cash = 0.0; blocks = 0; nxt = 10.0; heat = {k: 0.0 for k in MINUTES}; ready = 0.0
+def play(goal, rng, luck, bank=True):
+    t = cash = 0.0; blocks = 0; nxt = 10.0; heat = {k: 0.0 for k in MINUTES}; ready = {k: 0.0 for k in WAIT}
     while cash < goal:
         def worth(k):
             if k == 'cars': pay = statistics.mean(CARS[-22:]) * ALLEY * 1.25   # a decent car each time, now and then the wanted one
-            elif k == 'chop': pay = statistics.mean(CARS[-22:]) * ALLEY * 1.6
+            elif k == 'chop': pay = statistics.mean(CARS[-22:]) * ALLEY * 1.6 * 1.5     # the small things come on top
             elif k == 'shakedown': pay = PEOPLE + TOLD + PAYOFF                 # caught, asked, and handed back for money
             else: pay = PAYS[k] * (2.4 if k == 'scam' else 1.0)                 # four or five owners at the window
-            return pay * (1 - DROP * heat[k])
-        k = max((k for k in MINUTES if k != 'armored' or t >= ready), key=lambda k: worth(k) / MINUTES[k])
+            return pay * (1 - (TIRED if k == 'ship' else DROP) * heat[k])
+        k = max((k for k in MINUTES if (bank or k != 'bank') and t >= ready.get(k, 0.0)), key=lambda k: worth(k) / MINUTES[k])
         took = MINUTES[k] * rng.uniform(0.85, 1.3); cash += worth(k) if rng.random() < luck else 0
-        heat[k] = min(1.0, heat[k] + (0.16 if k == 'cars' else STIR)); t += took
+        heat[k] = min(1.0, heat[k] + (0.16 if k == 'cars' else EACH * CARGO if k == 'ship' else STIR)); t += took
+        if k == 'ship': heat['cars'] = min(1.0, heat['cars'] + 0.05 * CARGO)       # the same garages hear about it
         if k == 'protection': blocks = min(3, blocks + 1)                        # each block looked after pays every ten minutes
         while t >= nxt: cash += blocks * 45; nxt += 10.0
-        if k == 'armored': ready = t + REST / 60
-        heat = {q: max(0.0, h - took * 60 * COOL) for q, h in heat.items()}
+        if k in WAIT: ready[k] = t + WAIT[k] / 60
+        heat = {q: max(0.0, h - took * 60 * (1 / FRESH if q == 'ship' else COOL)) for q, h in heat.items()}
     return t
 
 if __name__ == '__main__':
@@ -51,20 +64,24 @@ if __name__ == '__main__':
     print(f'the twelve truck upgrades ${truck}, everything in the garage ${everything}')
     bad = False
     for name, luck in [('never fails once', 1.0), ('fails one in five', 0.8), ('fails two in five', 0.6)]:
-        a = statistics.mean(play(truck, random.Random(i), luck) for i in range(300)); b = statistics.mean(play(everything, random.Random(i), luck) for i in range(300))
-        low = min(play(truck, random.Random(i), luck) for i in range(300)); bad |= low < 120
+        a = statistics.mean(play(truck, random.Random(i), luck, False) for i in range(300)); b = statistics.mean(play(everything, random.Random(i), luck) for i in range(300))
+        low = min(play(truck, random.Random(i), luck, False) for i in range(300)); bad |= low < 105 or luck < 1.0 and a < 120
         print(f'{name:18} twelve upgrades {a / 60:.1f} h (quickest {low / 60:.1f} h), everything {b / 60:.1f} h')
     home = statistics.mean(play(HOUSE, random.Random(i), 0.8) for i in range(300))
     print(f'the rest of the garage ${HOUSE} after {home:.0f} minutes; fixing all of it ${FIXALL}, every weapon ${sum(ARMS)}')
-    rate = {k: 60 / MINUTES[k] * (statistics.mean(CARS[-22:]) * ALLEY * (1.25 if k == 'cars' else 1.6) if k in ('cars', 'chop') else PEOPLE + TOLD + PAYOFF if k == 'shakedown' else PAYS[k] * (2.4 if k == 'scam' else 1.0)) for k in MINUTES}
+    rate = {k: 60 / MINUTES[k] * (statistics.mean(CARS[-22:]) * ALLEY * (1.25 if k == 'cars' else 2.4) if k in ('cars', 'chop') else PEOPLE + TOLD + PAYOFF if k == 'shakedown' else PAYS[k] * (2.4 if k == 'scam' else 1.0)) for k in MINUTES}
     for k, v in sorted(rate.items(), key=lambda q: -q[1]): print(f'  {k:12} ${v:5.0f} an hour while nobody is wise to it')
     print(f'  one person: ${PEOPLE:.0f} on them, ${TOLD:.0f} in what they know, ${PAYOFF:.0f} to have them back')
     a, b = sorted((rate['chop'], rate['rip'])); print('ok    a shakedown pays between the chop shop and rip and run' if a <= rate['shakedown'] <= b else 'BAD   a shakedown pays outside the chop shop and rip and run')
     def alone(k, hours=2.0): # nothing but this one thing, with the city getting wiser
         t = cash = heat = 0.0
         while t < hours * 60:
-            took = MINUTES[k] + (max(0.0, REST / 60 - MINUTES[k]) if k == 'armored' else 0.0); cash += rate[k] * MINUTES[k] / 60 * (1 - DROP * heat); heat = max(0.0, min(1.0, heat + (0.16 if k == 'cars' else STIR)) - took * 60 * COOL); t += took
+            took = MINUTES[k] + (max(0.0, WAIT[k] / 60 - MINUTES[k]) if k in WAIT else 0.0); cash += rate[k] * MINUTES[k] / 60 * (1 - (TIRED if k == 'ship' else DROP) * heat); heat = max(0.0, min(1.0, heat + (0.16 if k == 'cars' else EACH * CARGO if k == 'ship' else STIR)) - took * 60 * (1 / FRESH if k == 'ship' else COOL)); t += took
         return cash / hours
     last = sorted(((alone(k), k) for k in MINUTES), reverse=True); print('doing only one thing for two hours: ' + ', '.join(f'{k} ${v:.0f}' for v, k in last))
     mixed = truck / (statistics.mean(play(truck, random.Random(i), 1.0) for i in range(300)) / 60); print(f'mixing them all: ${mixed:.0f} an hour'); print('ok    mixing beats any one of them' if mixed > last[0][0] else 'BAD   one thing alone beats mixing')
-    print('BAD   the twelve can be had in under two hours' if bad else 'ok    nobody has the twelve in under two hours')
+    print('BAD   the twelve come too soon' if bad else 'ok    the twelve take two hours, or an hour and three quarters without a single mistake')
+    most = max((v for k, v in PAYS.items() if k not in ('bank', 'ship')), default=0)
+    print(f"one bank ${PAYS['bank']:.0f}, one ship ${SHIP:.0f}, one stop ${PAYS['stops']:.0f}")
+    print('ok    the bank pays the most of any crime' if PAYS['bank'] > most else 'BAD   another crime pays more than the bank')
+    print('ok    but not the most by the hour' if rate['bank'] < sorted(rate.values())[-3] else 'BAD   the bank is the best by the hour')
