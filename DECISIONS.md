@@ -393,3 +393,8 @@ For the forty nights, a scripted player finished every night, came back from eve
 ## 4.1.2: Menus
 
 - Whatever row is picked, the page goes when the game goes on. Rows that only set the mode (Danny's "Come with me", and the new page in the yard) left it on the screen.
+
+## 4.2.0: Small things first
+
+- **Bought furniture keeps out of doorways** ("make it so futniture i buy dosen block doorways"): the record player and the rubber plant stood in the way from the lounge into the office, the globe in the way out of it. They stand along the lounge wall and under the map in the office now. `h_doorways` walks a person's width through all 26 openings with everything bought.
+- **The list beside the map folds away** ("minimize the map key and it stays minimized"): H, Y on a gamepad, or a click on its title. Kept with the settings, so it is still folded another day.

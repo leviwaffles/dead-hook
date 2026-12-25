@@ -638,19 +638,19 @@ func _extras() -> void:
 	var black := iron(Color(0.03, 0.03, 0.035))
 	var gold := Props.steel(Color(0.62, 0.45, 0.18))
 	if Goods.has("records"):
-		b(wd, 6.15, 4.22, 0.95, 0.46, 0.0, 0.70, true)
-		b(wd, 6.38, 4.26, 0.50, 0.38, 0.70, 0.10, false, 0.012)
-		k.lathe(black, Warehouse.loc(6.60, 4.45, y + 0.80), PackedVector2Array([Vector2(0.155, 0.0), Vector2(0.155, 0.006), Vector2(0.0, 0.006)]), 26)
-		k.lathe(cloth(Color(0.55, 0.12, 0.05)), Warehouse.loc(6.60, 4.45, y + 0.806), PackedVector2Array([Vector2(0.05, 0.0), Vector2(0.05, 0.002), Vector2(0.0, 0.002)]), 16)
-		rod(Props.steel(), Vector3(6.82, 4.33, 0.83), Vector3(6.69, 4.40, 0.82), 0.005, 5)
+		b(wd, 3.05, 4.22, 0.95, 0.46, 0.0, 0.70, true)
+		b(wd, 3.28, 4.26, 0.50, 0.38, 0.70, 0.10, false, 0.012)
+		k.lathe(black, Warehouse.loc(3.50, 4.45, y + 0.80), PackedVector2Array([Vector2(0.155, 0.0), Vector2(0.155, 0.006), Vector2(0.0, 0.006)]), 26)
+		k.lathe(cloth(Color(0.55, 0.12, 0.05)), Warehouse.loc(3.50, 4.45, y + 0.806), PackedVector2Array([Vector2(0.05, 0.0), Vector2(0.05, 0.002), Vector2(0.0, 0.002)]), 16)
+		rod(Props.steel(), Vector3(3.72, 4.33, 0.83), Vector3(3.59, 4.40, 0.82), 0.005, 5)
 		for i in 9:
-			b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.35, 0.28, 0.12)][i % 3]), 6.93, 4.27 + i * 0.024, 0.14, 0.018, 0.70, 0.29, false, 0.002)
+			b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.35, 0.28, 0.12)][i % 3]), 3.83, 4.27 + i * 0.024, 0.14, 0.018, 0.70, 0.29, false, 0.002)
 	if Goods.has("plant"):
-		k.lathe(iron(Color(0.30, 0.12, 0.06)), Warehouse.loc(7.45, 4.40, y), PackedVector2Array([Vector2(0.13, 0.0), Vector2(0.19, 0.34), Vector2(0.17, 0.34), Vector2(0.15, 0.28), Vector2(0.0, 0.28)]), 18)
-		rod(wd, Vector3(7.45, 4.40, 0.28), Vector3(7.43, 4.38, 1.35), 0.012, 6)
+		k.lathe(iron(Color(0.30, 0.12, 0.06)), Warehouse.loc(2.55, 4.38, y), PackedVector2Array([Vector2(0.13, 0.0), Vector2(0.19, 0.34), Vector2(0.17, 0.34), Vector2(0.15, 0.28), Vector2(0.0, 0.28)]), 18)
+		rod(wd, Vector3(2.55, 4.38, 0.28), Vector3(2.53, 4.36, 1.35), 0.012, 6)
 		var leaf := Mat.surf("plaster", 0.7, Color(0.03, 0.13, 0.04), {"expose": 0.0, "grime": 0.0})
 		for i in 16:
-			var base := Warehouse.loc(7.445 - i * 0.001, 4.395 - i * 0.001, y + 0.50 + i * 0.056)
+			var base := Warehouse.loc(2.545 - i * 0.001, 4.375 - i * 0.001, y + 0.50 + i * 0.056)
 			var out := Vector3(cos(i * 2.4), 0.35 + i * 0.05, sin(i * 2.4)).normalized() * (0.30 - i * 0.007)
 			var side := out.cross(Vector3.UP).normalized() * 0.055
 			k.quad(leaf, base, base + out * 0.55 - side, base + out, base + out * 0.55 + side)
@@ -692,14 +692,14 @@ func _extras() -> void:
 			rod(gold, Vector3(q.x, 13.33, q.y), Vector3(q.x + 0.008, 13.19, q.y + 0.015), 0.005, 5)
 	if Goods.has("globe"):
 		for i in 3:
-			rod(wd, Vector3(7.2 + cos(i * 2.1) * 0.2, 9.2 + sin(i * 2.1) * 0.2, 0.0), Vector3(7.2, 9.2, 0.52), 0.014, 6)
+			rod(wd, Vector3(2.55 + cos(i * 2.1) * 0.2, 7.5 + sin(i * 2.1) * 0.2, 0.0), Vector3(2.55, 7.5, 0.52), 0.014, 6)
 		var ball := PackedVector2Array()
 		for i in 13:
 			var a := -PI * 0.5 + PI * i / 12.0
 			ball.append(Vector2(cos(a) * 0.19, sin(a) * 0.19))
-		k.lathe(cloth(Color(0.10, 0.22, 0.30)), Warehouse.loc(7.2, 9.2, y + 0.75), ball, 26)
-		k.lathe(gold, Warehouse.loc(7.2, 9.2, y + 0.74), PackedVector2Array([Vector2(0.205, 0.0), Vector2(0.23, 0.0), Vector2(0.23, 0.015), Vector2(0.205, 0.015)]), 26)
-		block(7.0, 9.0, 0.4, 0.4, 0.0, 0.95)
+		k.lathe(cloth(Color(0.10, 0.22, 0.30)), Warehouse.loc(2.55, 7.5, y + 0.75), ball, 26)
+		k.lathe(gold, Warehouse.loc(2.55, 7.5, y + 0.74), PackedVector2Array([Vector2(0.205, 0.0), Vector2(0.23, 0.0), Vector2(0.23, 0.015), Vector2(0.205, 0.015)]), 26)
+		block(2.35, 7.3, 0.4, 0.4, 0.0, 0.95)
 	if Goods.has("clock"):
 		b(wd, 8.7, 13.07, 0.52, 0.30, 0.0, 0.42, true, 0.02)
 		b(wd, 8.77, 13.11, 0.38, 0.26, 0.42, 1.10, true, 0.015)
