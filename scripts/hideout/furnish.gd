@@ -218,7 +218,7 @@ func shade(u: float, v: float, top_: float, e: float, far: float, c := Color(1.0
 # ---------------------------------------------------------------- putting it all up
 
 func all() -> void:
-	for n: String in ["lights", "ground", "shelves", "office", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart", "corners", "extras"]:
+	for n: String in ["lights", "ground", "shelves", "office", "computer", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart", "corners", "extras"]:
 		put(n)
 
 
@@ -373,6 +373,29 @@ func _office() -> void:
 		b(wood(Color(0.24, 0.14, 0.08)), 3.0, 9.54, 1.7, 0.3, 1.45, 0.04)
 		for i in 9:
 			b(cloth([Color(0.30, 0.08, 0.06), Color(0.08, 0.14, 0.22), Color(0.12, 0.20, 0.10), Color(0.35, 0.28, 0.12)][i % 4]), 3.1 + i * 0.12, 9.58, 0.09, 0.2, 1.49, 0.24 + 0.03 * (i % 3))
+
+
+## On the desk, turned to the chair: a beige box, a picture tube on it and a keyboard.
+func _computer() -> void:
+	_open("computer", true)
+	if lv("computer") == 0:
+		return
+	var beige := Mat.surf("plaster", 1.0, Color(0.52, 0.48, 0.38), {"expose": 0.0, "grime": 0.25})
+	var dark := iron(Color(0.03, 0.032, 0.035))
+	b(beige, 4.86, 6.86, 0.46, 0.46, 0.78, 0.13)
+	b(dark, 4.852, 6.90, 0.012, 0.16, 0.84, 0.025)
+	b(beige, 4.90, 6.90, 0.10, 0.38, 0.92, 0.36)
+	b(beige, 4.99, 6.93, 0.30, 0.32, 0.94, 0.30)
+	b(dark, 4.893, 6.925, 0.012, 0.33, 0.965, 0.27)
+	b(beige, 4.64, 6.88, 0.17, 0.42, 0.78, 0.022)
+	for i in 4:
+		b(dark, 4.655 + i * 0.037, 6.90, 0.028, 0.38, 0.80, 0.008)
+	b(Mat.emissive(Color(0.04, 0.16, 0.10), 0.7), 4.886, 6.945, 0.008, 0.29, 0.985, 0.23)
+	var green := Color(0.45, 1.0, 0.68)
+	for q: Array in [["CAR FINDER", 1.175, 0.034], ["> TYPE", 1.125, 0.026], ["> PLACE", 1.085, 0.026], ["> MARK _", 1.045, 0.026]]:
+		text(q[0], 4.880, 7.09, q[1], -PI * 0.5, q[2], green, "BarlowCondBold")
+		(root.get_child(root.get_child_count() - 1) as Label3D).shaded = false
+	light(4.6, 7.09, 1.1, green, 0.25, 1.6)
 
 
 func _wall() -> void:

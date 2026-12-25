@@ -38,7 +38,11 @@ func hot_name() -> String:
 
 
 func pay_for(v: Vehicle) -> int:
-	return 2 if v.kind == hot else 1
+	return pay_for_kind(v.kind)
+
+
+func pay_for_kind(kind: String) -> int:
+	return 2 if kind == hot else 1
 
 
 func sold(v: Vehicle) -> void:

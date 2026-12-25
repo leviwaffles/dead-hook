@@ -180,6 +180,11 @@ func _mark(at: Vector2) -> void:
 	if m.waypoint != Vector3.INF and to_screen(Vector2(m.waypoint.x, m.waypoint.z)).distance_to(at) < 22.0:
 		m.waypoint = Vector3.INF
 		return
+	for e: Dictionary in Finder.marks(): # a car that was marked: right to it
+		if to_screen(Vector2(e.at.x, e.at.z)).distance_to(at) < 16.0:
+			m.waypoint = Vector3(e.at.x, 1.6, e.at.z)
+			Sfx.ui("ui", -12.0, 1.4)
+			return
 	var q := to_world(at)
 	var ax := clampf(City.avenue_x(q.x), -City.EX, City.EX)
 	var az := clampf(City.street_z(q.y), -City.EZ, City.EZ)
@@ -401,6 +406,8 @@ func _draw_pins() -> void:
 				if zoom > 1.5:
 					pins.draw_string_outline(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, 5, Color(INK, 0.85))
 					pins.draw_string(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, Style.PALE)
+	for e: Dictionary in Finder.marks():
+		_place_pin(Vector2(e.at.x, e.at.z), CarSpecs.of(e.kind).name, Finder.TINT, frame, true)
 	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing and garage", Style.PALE, frame)
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
 	if m.roaming() and not Hideout.owned():

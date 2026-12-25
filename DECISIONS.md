@@ -372,3 +372,11 @@ For the forty nights, a scripted player finished every night, came back from eve
 - Closing the page keeps the car: a wrong key never loses one.
 - No question for tow orders and broken-down cars, which somebody is waiting for, for wrecks, for cars that are the player's already, and inside the garage, where whatever is let down is kept.
 - A car can now be taken apart in the yard by the player too, not only by Danny. A hot one can bring a call to the police there as well.
+
+## 4.1.2: The computer in the office
+
+- **It finds cars by type** (`hideout/finder.gd`; "a computer where i can find where a certian type of car is located in the city, and i can mark multiple locations on my map"). $2,500, at the desk or on the bench's list.
+- **What it says is true.** The streets far away hold no cars until somebody comes near, so a place it names is booked: `Traffic` puts exactly that kind there, and its neighbours make room.
+- Three to nine places a type, more for common cars. Only parked cars: buses and heavy trucks are never parked, so they aren't listed.
+- Twelve marks at once, of any types. They show on the map with the car's name, in its list at the right, and in the street within 70 m. A mark goes when its car is taken.
+- Marks are saved, and the cars stand there again the next time.

@@ -6895,3 +6895,92 @@ func h_choice() -> void:
 	m.dropped(order)
 	await secs(1.5)
 	check("a tow order: no question, paid %+d" % (Save.cash - cash), pages.is_empty() and Save.cash > cash and order.has_meta("paid"))
+
+
+## The computer in the office: buying it, finding a kind, several marks, and whether the cars really stand there. --again: what was marked last time.
+func h_finder() -> void:
+	var again := Settings.user_args.has("again")
+	var had: Array = []
+	if again:
+		Save.fetch()
+		had = Save.house.get("marks", []).duplicate(true)
+		check("%d marks in the save" % had.size(), had.size() == 3)
+	await roam_with({"own": true, "fix": {"lights": 2, "office": 1, "computer": 1} if again else {"lights": 2, "office": 1}, "marks": had}, 5000)
+	calm()
+	main.session.police.set_physics_process(false)
+	var m: Mission = main.session.mission
+	var tr: Traffic = main.session.traffic
+	var pages := []
+	Game.page_opened.connect(func(d: Dictionary) -> void: pages.append(d))
+	var hit := func(text: String) -> bool:
+		for r: Array in pages[-1].rows:
+			if text in str(r[0]) and r[1] is Callable:
+				r[1].call()
+				return true
+		return false
+	await secs(1.5)
+	if not again:
+		p.place(up(4.05, 7.05), 0.0)
+		face(up(5.0, 7.09), -0.25)
+		await secs(0.6)
+		check("prompt '%s'" % p.prompt, p.prompt == "Buy a computer for $2,500")
+		await tap("interact")
+		await secs(0.3)
+		check("bought", hit.call("Buy it") and Save.cash == 2500 and Hideout.fixed("computer") == 1)
+		check("the list of types: %d rows" % pages[-1].rows.size(), pages[-1].title == "Which type of car?" and pages[-1].rows.size() > 25)
+		await snap("types")
+		check("hatchbacks", hit.call("Hatchback"))
+		var n: int = pages[-1].rows.size() - 2
+		for r: Array in pages[-1].rows:
+			print("     - ", r[0])
+		check("%d places" % n, n >= 3)
+		pages[-1].rows[n - 1][1].call()
+		pages[-1].rows[n - 2][1].call()
+		await snap("places")
+		hit.call("Another type")
+		hit.call("Supercar")
+		pages[-1].rows[0][1].call()
+		check("three marks of two types", Finder.marks().size() == 3 and Hideout.data().marks.size() == 3)
+		Game.set_mode(Game.Mode.PLAY)
+		await secs(0.6)
+		check("prompt '%s'" % p.prompt, p.prompt == "Find a car")
+		await snap("desk")
+	else:
+		check("they are back", Finder.marks().size() == 3)
+	main.map.open() if "map" in main else null
+	await secs(0.4)
+	await snap("map")
+	Game.set_mode(Game.Mode.PLAY)
+	var list := Finder.marks()
+	for e: Dictionary in list:
+		p.place(e.at + Vector3(0, 0.3, 0) + (e.t as Transform3D).basis.x * 9.0 + Vector3(60, 0, 0), 0.0)
+		m.waypoint = Vector3(e.at.x, 1.6, e.at.z)
+		await comes(func() -> bool: return tr.parked.get(e.k, {}).has(e.i) and is_instance_valid(tr.parked[e.k][e.i]), 12.0)
+		var v: Variant = tr.parked.get(e.k, {}).get(e.i)
+		check("a %s stands at %s, %s" % [e.kind, e.at.round(), v.global_position.distance_to(e.at) if is_instance_valid(v) else -1.0], is_instance_valid(v) and v.kind == e.kind and v.global_position.distance_to(e.at) < 1.0)
+	if not again:
+		return
+	var e: Dictionary = list[-1]
+	var v: Vehicle = tr.parked[e.k][e.i]
+	m.waypoint = Vector3(e.at.x, 1.6, e.at.z)
+	v.stolen = true
+	await secs(2.0)
+	check("taken: the mark and the arrows go", Finder.marks().size() == 2 and Hideout.data().marks.size() == 2 and m.waypoint == Vector3.INF)
+	# every type once: many of them asked for, no two on one place
+	for k: String in CarSpecs.weights("parked"):
+		var q := Finder.places(k)
+		check("%s: %d" % [k, q.size()], q.size() >= 3 and q.all(func(o: Dictionary) -> bool: return o.kind == k))
+	for i in 14:
+		Finder.mark(tr.booked.values().filter(func(o: Dictionary) -> bool: return not o.mark)[0], true)
+	check("twelve at most", Finder.marks().size() == 12)
+	var out := tr.booked.values()
+	out.shuffle()
+	var good := 0
+	for o: Dictionary in out.slice(0, 10):
+		p.place(o.at + Vector3(62, 0.3, 0), 0.0)
+		await comes(func() -> bool: return tr.parked.get(o.k, {}).has(o.i) and is_instance_valid(tr.parked[o.k][o.i]), 8.0)
+		var u: Variant = tr.parked.get(o.k, {}).get(o.i)
+		good += 1 if is_instance_valid(u) and u.kind == o.kind else 0
+		if not (is_instance_valid(u) and u.kind == o.kind):
+			print("     missing: ", o.kind, " ", o.k, " ", o.i, " ", o.at)
+	check("%d of 10 stand where it says" % good, good == 10)
