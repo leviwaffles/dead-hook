@@ -33,6 +33,7 @@ func build(kinds: Array, shop := {}) -> void:
 	kit.xf = Transform3D.IDENTITY; if not loft: _roof()
 	if not city.merge: kit.commit(city.static_root, "building")
 	if _carved(): _carve(); return
+	if shop.has("hollow"): Halls.hollow_station(city, rect, top); return
 	if city is City and Rooms.under(rect).has_area(): # a shop with a way in
 		city.solid.append(AABB(Vector3(rect.position.x + .3, GH, rect.position.y + .3), Vector3(rect.size.x - .6, top - GH, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, (3.5 + top) * .5, rect.get_center().y), Vector3(rect.size.x, top - 3.5, rect.size.y)); _around(rect, 3.5); return
 	city.solid.append(AABB(Vector3(rect.position.x + .3, 0, rect.position.y + .3), Vector3(rect.size.x - .6, top, rect.size.y - .6))); city.add_box(Vector3(rect.get_center().x, top * .5, rect.get_center().y), Vector3(rect.size.x, top, rect.size.y))

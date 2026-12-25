@@ -267,11 +267,87 @@ func send_owner(v: Vehicle) -> Npc:
 	return n
 
 
+# ---------------------------------------------------------------- Danny and cars
+
+const LEAP := 0.34                         # seconds from one side of a bumper to the other
+var leaps := {}                            # him: {from, to, t}
+
+
+## Whoever can't be run over sees them coming, and is somewhere else by the time they arrive.
+func _leaps(dt: float) -> void:
+	for n: Variant in npcs:
+		if not is_instance_valid(n) or not Sidekick.is_him(n):
+			continue
+		if n.state in [Npc.S.DOWN, Npc.S.DRIVE] or not n.human:
+			leaps.erase(n)
+			continue
+		for v: Vehicle in Game.world.traffic.cars:
+			if not is_instance_valid(v) or v.freeze or v.linear_velocity.length() < 0.8 or v.global_position.distance_squared_to(n.global_position) > 2500.0:
+				continue
+			var l: Vector3 = v.to_local(n.global_position)
+			var lv := v.global_basis.inverse() * v.linear_velocity
+			if absf(l.y) > 1.6:
+				continue
+			var hw := float(v.d.half_width) + 0.42
+			var hl := float(v.d.length) * 0.5 + 0.42
+			var hits := false
+			for k in 8: # where the car is over the next moments, seen from it
+				var q := l - lv * (k * 0.09)
+				hits = hits or (absf(q.x) < hw and absf(q.z) < hl)
+			if hits:
+				var on: Dictionary = leaps.get(n, {})
+				if on.is_empty() or on.v != v or absf(l.x) < hw and absf(l.z) < hl and on.t > 0.2:
+					jump_clear(n, v)
+	for n: Variant in leaps.keys():
+		if not is_instance_valid(n):
+			leaps.erase(n)
+			continue
+		var j: Dictionary = leaps[n]
+		j.t += dt
+		var k := smoothstep(0.0, 1.0, minf(1.0, j.t / j.long))
+		var at: Vector3 = (j.from as Vector3).lerp(j.to, k)
+		n.global_position = Vector3(at.x, n.global_position.y, at.z)
+		n.velocity = Vector3.ZERO
+		n.human.position.y = sin(PI * minf(1.0, j.t / j.long)) * 0.28
+		n.human.pose.lean = Vector3(-0.25 * sin(PI * minf(1.0, j.t / j.long)), 0, 0)
+		if j.t >= j.long:
+			n.human.position.y = 0.0
+			n.human.pose.lean = Vector3.ZERO
+			leaps.erase(n)
+
+
+## Out from in front of it, to whichever side has room.
+func jump_clear(n: Npc, v: Vehicle) -> void:
+	var l := v.to_local(n.global_position)
+	var space := get_tree().root.get_world_3d().direct_space_state
+	var side := signf(l.x) if absf(l.x) > 0.05 else 1.0
+	var best := Vector3.INF
+	var least := 1e9
+	var hw := float(v.d.half_width) + 0.95
+	var hl := float(v.d.length) * 0.5 + 0.95
+	var lv := v.global_basis.inverse() * v.linear_velocity
+	var spots: Array[Vector3] = [Vector3(side * hw, l.y, l.z), Vector3(-side * hw, l.y, l.z), Vector3(side * hw, l.y, clampf(-signf(lv.z) * hl, -hl, hl)), Vector3(l.x, l.y, -signf(lv.z) * hl)] # the last two are behind it, when there are walls on both sides
+	for i in spots.size():
+		var to := v.to_global(spots[i])
+		to.y = n.global_position.y
+		var from := n.global_position + Vector3.UP * 0.7
+		var skip: Array[RID] = [n.get_rid(), v.get_rid()]
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, to + Vector3.UP * 0.7 + (to - n.global_position).normalized() * 0.3, 1 | 2, skip))
+		var cost := n.global_position.distance_to(to) + i * 0.8 + (0.0 if hit.is_empty() else 50.0)
+		if cost < least:
+			least = cost
+			best = to
+	leaps[n] = {"from": n.global_position, "to": best, "t": 0.0, "v": v, "long": clampf(LEAP, 0.12, maxf(0.12, 6.0 / maxf(1.0, v.linear_velocity.length())))}
+	if v.linear_velocity.length() > 6.0:
+		Sfx.at(Sfx.rand("step", 6), n.global_position, -3.0, 0.8, 5.0)
+
+
 # ---------------------------------------------------------------- upkeep
 
 func _physics_process(_dt: float) -> void:
 	if not Game.playing():
 		return
+	_leaps(_dt)
 	pp = Game.player_pos()
 	var p := Game.player()
 	for v: Vehicle in Game.world.traffic.cars:
@@ -289,7 +365,9 @@ func _physics_process(_dt: float) -> void:
 				continue
 			var l := inv * n.global_position
 			if absf(l.x) < hw and absf(l.z) < hl and l.y < 1.0 and Vector2(l.x, l.z).dot(Vector2(lv.x, lv.z)) > 0.0:
-				if (n.role == "mate" and speed < 7.0) or Sidekick.is_him(n): # he sees his ride coming, and steps out of its way. Danny does that with every car
+				if Sidekick.is_him(n): # sees to himself, below
+					continue
+				if n.role == "mate" and speed < 7.0: # he sees his ride coming, and steps out of its way
 					n._clear_of(v)
 					continue
 				n.hit_by_car(v)
@@ -313,15 +391,17 @@ func _process(dt: float) -> void:
 			continue
 		var gap := player_gap(n.global_position)
 		if n.tied: # somebody finds them, sooner or later, but not in the garage
-			if gap > 170.0 and not Garage.inside(n.lying_at()) and not Warehouse.inside(n.lying_at()) and n.lies_in != Game.world.traffic.tow and n.lies_in != Game.world.traffic.spare:
+			if gap > 170.0 and not Garage.inside(n.lying_at()) and not Warehouse.inside(n.lying_at()) and (n.lies_in == null or n.lies_in not in [Game.world.traffic.tow, Game.world.traffic.spare]):
 				if n.has_meta("file"):
-					Guests.let_go(n.get_meta("file"), n.lying_at())
+					Guests.let_go(n.get_meta("file"), n.lying_at(), "Somebody found %s and untied them")
 				npcs.erase(n)
 				n.queue_free()
 			continue
 		if n.state == Npc.S.DOWN and Garage.holds(n.lying_at()):
 			continue
-		var limit := 45.0 if n.state == Npc.S.DOWN else 90.0
+		if Sidekick.me and Sidekick.me.job.get("n") == n: # Danny is on his way to them
+			continue
+		var limit := 90.0 if n.state != Npc.S.DOWN else 120.0 if n.struck and n.down_age < 90.0 else 45.0 # whoever the car hit is still there when it has stopped
 		if gap > limit and not _visible(n.global_position) and n.role != "cop":
 			npcs.erase(n)
 			n.queue_free()

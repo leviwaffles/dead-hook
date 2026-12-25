@@ -11,8 +11,11 @@ const KINDS := {
 	"hijack": {"name": "Truck hijacking", "tint": Color(0.85, 0.38, 0.30), "about": "Take a truck, find out what it carries"},
 	"armored": {"name": "Armored car", "tint": Color(0.88, 0.22, 0.42), "about": "The heaviest thing there is to tow"},
 	"smuggle": {"name": "Smuggling run", "tint": Color(0.52, 0.56, 0.95), "about": "Marked goods across town"},
+	"bank": {"name": "The Mercer Savings Bank", "tint": Color(0.92, 0.80, 0.30), "about": "Twelve bags, three ways in, one truck. Plan it here first"},
 	"shakedown": {"name": "Shakedown", "tint": Color(0.90, 0.88, 0.80), "about": "A chair, a lamp and a question"},
 }
+static var key_at := -9                    # when one of these last wanted the key for itself
+var own_key := false                       # nothing else may use the key while this asks for it: nobody is picked up instead of a bag
 var m: Mission
 var o := {}                               # settings from the story, or from the place in Free Roam
 var kind := ""
@@ -44,6 +47,13 @@ static func of(kind_: String, mission: Mission, opts: Dictionary) -> Crime:
 		"chop": c = CrimeChop.new()
 		"insurance": c = CrimeInsurance.new()
 		"protection": c = CrimeProtection.new()
+		"bank": c = CrimeBank.new()
+		"plan": c = CrimePrep.Plan.new()
+		"phone": c = CrimePhone.new()
+		"scout": c = CrimePrep.Scout.new()
+		"blue": c = CrimePrep.Blue.new()
+		"high": c = CrimePrep.High.new()
+		"boat": c = CrimePrep.Boat.new()
 		"getaway": c = CrimeGetaway.new()
 		"shakedown": c = CrimeShakedown.new()
 		_: c = CrimeSmuggle.new()
@@ -167,6 +177,8 @@ func tell(text: String) -> void:
 
 ## One press of the key.
 func ask(text: String) -> bool:
+	if own_key:
+		key_at = Engine.get_physics_frames()
 	p().prompt = text
 	p().prompt_action = "shove"
 	prompted = true
@@ -175,6 +187,8 @@ func ask(text: String) -> bool:
 
 ## True once, when the key has been held long enough.
 func keep_at(text: String, seconds: float, dt: float) -> bool:
+	if own_key:
+		key_at = Engine.get_physics_frames()
 	p().prompt = text
 	p().prompt_action = "shove"
 	prompted = true

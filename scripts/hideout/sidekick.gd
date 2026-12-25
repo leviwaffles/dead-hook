@@ -1,6 +1,7 @@
 class_name Sidekick extends Node
 ## Danny out with the player: he rides along, follows on foot, and ties up whoever the player puts down and lays them in the car.
 const REACH := 28.0                        # how far from the player he looks for somebody to load
+const FAR := 95.0                         # and somebody the car hit: it takes a while to stop
 const TIE := 1.8
 static var me: Sidekick
 var hand: Helper
@@ -15,6 +16,13 @@ var still := 0.0
 var chase := 0.0
 var push := 0.0                            # straight on for a moment, whatever he is caught on
 var moving := false
+var mark := Vector3.INF                    # where he was when he last got somewhere, and for how long that is ago
+var caught := 0.0
+var tried := 0
+var astray := 0.0
+var aim := Vector3.INF                     # where he is going, how near he has been, and since when it hasn't become any nearer
+var nearest := 1e9
+var vain := 0.0
 var ways := Wayfinder.new()              # round fences and whatever else stands about
 var full: Vehicle                          # he has said there is no room in this one
 var no_seat: Vehicle
@@ -38,6 +46,9 @@ func _exit_tree() -> void:
 		me = null
 
 
+var lent := false
+
+
 static func along() -> bool:
 	return me != null and me.out
 
@@ -49,7 +60,7 @@ static func has(n: Npc) -> bool:
 
 ## Danny, wherever he is: at his post, out with the player, or in one of the nights. Nothing the player does hurts him.
 static func is_him(n: Npc) -> bool:
-	return n.nick == "danny" or (Helper.me != null and Helper.me.man == n)
+	return n.him or n.nick == "danny" or (Helper.me != null and Helper.me.man == n)
 
 
 ## The front seat of the car they are out in is his.
@@ -106,6 +117,10 @@ func home() -> void:
 
 func tick(dt: float) -> void:
 	var p := Game.world.player
+	if lent: # a job has him
+		if is_instance_valid(hand.man) and hand.man.state == Npc.S.DOWN:
+			lent = false
+		return
 	if p.car:
 		car = p.car
 	if not is_instance_valid(car):
@@ -120,6 +135,7 @@ func tick(dt: float) -> void:
 		_let_down()
 		hand.man = Game.world.crowd.spawn_at(Helper.LOOK.duplicate(true), "mate", p.global_position - p.forward() * 1.6)
 		hand.man.keep = true
+		hand.man.him = true
 		_mine()
 		return
 	if man.state == Npc.S.DOWN:
@@ -286,8 +302,10 @@ func _follow(p: Player, man: Npc, dt: float) -> void:
 	moving = true
 	var to := _after(man, p.global_position) if gap > 3.0 else p.global_position
 	var lost := gap > 45.0 or absf(to.y - man.global_position.y) > 1.5 or (gap > 14.0 and man.stuck > 1.0)
+	astray = astray + dt if lost else 0.0
 	if lost:
-		if not Game.world.crowd._visible(man.global_position) or gap > 60.0:
+		if not Game.world.crowd._visible(man.global_position) or gap > 60.0 or astray > 3.0:
+			astray = 0.0
 			man.global_position = p.global_position - p.forward() * 1.4
 			man.velocity = Vector3.ZERO
 			man.stuck = 0.0
@@ -309,6 +327,8 @@ func _go(man: Npc, to: Vector3, speed: float, dt: float, near := 0.5) -> bool:
 	var flat := (to - man.global_position) * Vector3(1, 0, 1)
 	if flat.length() < near:
 		return true
+	if ways.over <= 0.0 and _caught(man, to, dt):
+		return false
 	if ways.over > 0.0: # on the fence
 		man.human.position.y = ways.lift(dt)
 		man.march(to, dt, 1.5)
@@ -344,6 +364,68 @@ func _go(man: Npc, to: Vector3, speed: float, dt: float, near := 0.5) -> bool:
 		man.stuck = 0.0
 		push = 0.7
 	return false
+
+
+## Never stuck for long: he looks for another way, then climbs over whatever it is, and in the end he simply is on the other side of it.
+func _caught(man: Npc, to: Vector3, dt: float) -> bool:
+	var at := man.global_position
+	var left := Vector2(at.x - to.x, at.z - to.z).length()
+	if aim.distance_to(to) > 3.0 or left < nearest - 1.0:
+		aim = to
+		nearest = left
+		vain = 0.0
+	vain += dt
+	if vain > (6.0 if not Game.world.crowd._visible(at) else 9.0): # walking up and down without getting there
+		vain = 0.0
+		nearest = 1e9
+		var by := ways.room_near(man, to, 3.6)
+		_put(man, by if by != Vector3.INF else to)
+		return true
+	if mark == Vector3.INF or Vector2(at.x - mark.x, at.z - mark.z).length() > 0.8:
+		mark = at
+		caught = 0.0
+		tried = 0
+		return false
+	caught += dt
+	if caught > 1.0 and tried == 0:
+		tried = 1
+		ways.reset()
+		if not ways.fits(man, at): # in the middle of something
+			var out := ways.room_near(man, at, 2.6, to)
+			if out != Vector3.INF:
+				_put(man, out)
+				return true
+	elif caught > 2.4 and tried == 1:
+		tried = 2
+		push = 0.0
+		return ways.climb(man, to)
+	elif caught > 5.0:
+		var gap := (to - at) * Vector3(1, 0, 1)
+		for far: float in [1.6, 2.6, 4.0, 6.0, 9.0]: # further along, past whatever it is
+			if far > gap.length():
+				break
+			var on := at + gap.normalized() * far
+			if ways.fits(man, on):
+				_put(man, on)
+				return true
+		var by := ways.room_near(man, Vector3(to.x, to.y, to.z), 3.6)
+		_put(man, by if by != Vector3.INF else to)
+		return true
+	return false
+
+
+func _put(man: Npc, at: Vector3) -> void:
+	man.global_position = at
+	man.floor_y = at.y
+	man.velocity = Vector3.ZERO
+	man.stuck = 0.0
+	man.reset_physics_interpolation()
+	push = 0.0
+	ways.over = 0.0
+	ways.reset()
+	mark = at
+	caught = 0.0
+	tried = 0
 
 
 ## The next corner to walk to, or the place itself when the car isn't in between.
@@ -400,7 +482,7 @@ func _target(p: Player) -> Npc:
 			continue
 		var at: Vector3 = n.lying_at()
 		var gap := at.distance_to(mid)
-		if gap > REACH or absf(at.y - mid.y) > 1.8 or n.human.speed() > 0.7 or p.grab.who == n or (n.tied and _at_home(at)):
+		if gap > (FAR if n.struck else REACH) or absf(at.y - mid.y) > 1.8 or n.human.speed() > 0.7 or p.grab.who == n or (n.tied and _at_home(at)):
 			continue
 		if n.tied and _place(at).is_empty(): # tied already, and nowhere to put them
 			continue
@@ -412,7 +494,9 @@ func _target(p: Player) -> Npc:
 
 
 func _begin(n: Npc) -> void:
-	job = {"n": n, "stage": "go", "t": 0.0, "age": 0.0}
+	job = {"n": n, "stage": "go", "t": 0.0, "age": 0.0, "far": n.lying_at().distance_to(car.global_position) if car else 0.0}
+	if n.struck and not n.tied:
+		Game.shout(hand.man, "I'll get them.", 2.2)
 	push = 0.0
 	ways.reset()
 	hand.man.stuck = 0.0
@@ -420,7 +504,7 @@ func _begin(n: Npc) -> void:
 
 ## Where they fit: the bed, the trunk or the back seat.
 func _place(at: Vector3) -> Dictionary:
-	if car == null or car.global_position.distance_to(at) > 40.0:
+	if car == null or car.global_position.distance_to(at) > FAR + 10.0:
 		return {}
 	var haul := Game.world.player.haul
 	var parts: Array = car.visual.data.parts.map(func(q: Dictionary) -> String: return q.name)
@@ -462,12 +546,12 @@ func _work(p: Player, man: Npc, dt: float) -> void:
 	if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.guest or (n.held and not mine):
 		_done()
 		return
-	if p.car and p.car.global_position.distance_to(man.global_position) > 38.0: # the player has driven off: he gets it done and is in the car
+	if p.car and p.car.global_position.distance_to(man.global_position) > maxf(38.0, float(job.far) + 15.0): # the player has driven off: he gets it done and is in the car
 		_hurry(p, n)
 		return
 	match job.stage:
 		"go":
-			if _go(man, n.lying_at(), 4.8, dt, 0.35 if not ways.reach(man, man.global_position, n.lying_at()) else 0.85 if job.age < 6.0 else 1.6):
+			if _go(man, n.lying_at(), 5.8 if job.far > REACH else 4.8, dt, 0.35 if not ways.reach(man, man.global_position, n.lying_at()) else 0.85 if job.age < 6.0 else 1.6):
 				job.t = 0.0
 				job.stage = "tie"
 			elif job.age > 40.0:
@@ -497,7 +581,7 @@ func _work(p: Player, man: Npc, dt: float) -> void:
 			if not is_instance_valid(car):
 				_done()
 				return
-			if _go(man, _stand_at(job.at), 3.5, dt) or job.t > 25.0:
+			if _go(man, _stand_at(job.at), 4.2 if job.far > REACH else 3.5, dt) or job.t > 25.0 + float(job.far) * 0.5:
 				if Haul.pace(car) < 1.0:
 					job.stage = "open"
 					job.t = 0.0

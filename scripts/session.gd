@@ -36,6 +36,7 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	sleepers = Sleepers.new()
 	add_child(sleepers)
 	add_child(Rooftops.new())
+	add_child(Bank.new())
 	mission = Mission.new()
 	add_child(mission)
 	mission.begin(checkpoint)

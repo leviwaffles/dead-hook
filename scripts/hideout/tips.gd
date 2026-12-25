@@ -144,6 +144,8 @@ static func entries() -> Array:
 			var e := {"id": "job_%s" % s.kind, "at": s.at, "title": Crime.KINDS[s.kind].name, "right": "$%d" % pay, "place": "", "tint": Crime.KINDS[s.kind].tint, "about": Crime.KINDS[s.kind].about,
 				"facts": [["Pays", "about $%d" % pay], ["Heat", "none. It pays in full" if hot < 0.05 else "%s. It pays %d%% less until things cool down" % ["a little" if hot < 0.35 else "a lot" if hot < 0.7 else "far too much", roundi(65.0 * hot)]]],
 				"steps": ["Follow the blue arrows on the street", "Press %s where they end" % Controls.label("shove")], "act": go_to.bind(s), "go": "Do this next"}
+			if s.kind == "bank":
+				CrimeBank.on_wall(e)
 			_place(e, me)
 			work.append(e)
 	return [{"name": "Tips", "none": "Nothing yet. The people you keep upstairs know things", "rows": tips}, {"name": "Work", "none": "Nothing tonight", "rows": work}, {"name": "People you've followed", "none": "Nobody yet. Follow one of the regulars for a while", "rows": Regulars.cards()}]
@@ -238,7 +240,7 @@ static func phone_page() -> void:
 	rows.append(["Take a job", null, true])
 	var seen := []
 	for s: Dictionary in Hideout.me.m.crimes.spots:
-		if s.kind in seen or s.kind in ["chop", "scam", "protection"]:
+		if s.kind in seen or s.kind in ["chop", "scam", "protection", "bank"]:
 			continue
 		seen.append(s.kind)
 		rows.append(["%s: about $%d, by %s" % [Crime.KINDS[s.kind].name, roundi(Crimes.PAYS[s.kind] * Crimes.worth(s.kind) / 10.0) * 10, Crime.where(s.at)], ring_for.bind(s)])
@@ -476,7 +478,7 @@ func paid(who: Npc, deal: Dictionary) -> void:
 		Hideout.me.stuff.put("board")
 	Regulars.back(g, true)
 	Hideout.data().trouble = maxf(0.0, float(Hideout.data().trouble) - 0.05)
-	Game.notice.emit("%s$%d for %s. That makes $%s" % ["%s got " % deal.by if deal.has("by") else "", deal.pay, Folks.first(g), Style.money(Save.cash)])
+	Game.notice.emit("%s is free. %s$%d for them. That makes $%s" % [Folks.first(g), "%s got " % deal.by if deal.has("by") else "", deal.pay, Style.money(Save.cash)])
 	Newspaper.note("payoff", {"name": g.name, "sum": deal.pay})
 	Save.keep()
 

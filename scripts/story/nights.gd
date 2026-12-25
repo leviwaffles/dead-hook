@@ -1,9 +1,9 @@
 class_name Nights
-## The story as data: forty nights in three chapters, each night a list of steps that Mission plays in order. The nights themselves are in
-## ChapterOne, ChapterTwo and ChapterThree.
+## The story as data: forty-five nights in four chapters, each night a list of steps that Mission plays in order. The nights themselves are in
+## ChapterOne to ChapterFour.
 ## Places are given as a block (x, z) plus an offset from its centre. The kerb lanes run at z = +-35.25, street centres at +-40.
 const DEBTS := [["Sal", 36000, 1, 10], ["Costa", 55000, 14, 24]] # to whom, how much, and the nights that pay it off
-const CHAPTERS := [["Sal", 1, 10], ["Costa", 11, 25], ["The long tow", 26, 40]]
+const CHAPTERS := [["Sal", 1, 10], ["Costa", 11, 25], ["The long tow", 26, 40], ["One more call", 41, 45]]
 const PAID_UP := [10, 24, 40]                 # the nights that end with it
 const CASH_FROM := 26                         # from here on a night pays into the player's own pocket, the first time
 const KERB_Z := 35.25
@@ -49,7 +49,7 @@ static func chapter(night: int) -> Array:
 
 
 static func _of(night: int) -> GDScript:
-	return ChapterOne if night <= 10 else ChapterTwo if night <= 25 else ChapterThree
+	return ChapterOne if night <= 10 else ChapterTwo if night <= 25 else ChapterThree if night <= 40 else ChapterFour
 
 
 static func cars(night: int) -> Dictionary:
@@ -118,4 +118,9 @@ const LIST: Array[Dictionary] = [
 	{"title": "Carry", "pay": 2000, "weather": "rain", "card": "You carried him before. He was nine.", "over": "Two ribs and a lump."},
 	{"title": "The Long Tow", "pay": 2500, "weather": "storm", "card": "The one in the middle.", "over": "He always thought he was in the middle.", "lend": true},
 	{"title": "Closing Time", "pay": 3000, "weather": "rain", "card": "One last car.", "over": "It rang for a while. Then it stopped."},
+	{"title": "One More Call", "pay": 2000, "weather": "after", "card": "It rang again. This time he picked it up.", "over": "Three guards. Nobody ever counts the manager."},
+	{"title": "Blue Suit", "pay": 2200, "weather": "drizzle", "card": "The alarm plans are in a drawer. The drawer is in the 7th Precinct.", "over": "He told you about both knees."},
+	{"title": "High Street", "pay": 2400, "weather": "fog", "card": "Over the roofs. Danny is fine with heights.", "over": "Danny is not fine with heights."},
+	{"title": "Slow Boat", "pay": 2500, "weather": "storm", "card": "One container, no questions. Well, two questions.", "over": "The Dorothea sails on Friday. She isn't in a hurry."},
+	{"title": "The Big Tow", "pay": 5000, "weather": "rain", "card": "Twelve bags, three ways in, one truck.", "over": "Still ringing.", "house": true},
 ]

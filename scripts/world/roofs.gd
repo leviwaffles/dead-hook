@@ -208,6 +208,9 @@ static func _planks(b: Place, k: Kit) -> void:
 # ---------------------------------------------------------------- what stands about
 
 static func _things(b: Place, k: Kit, r: Dictionary, no: int) -> void:
+	if r.has("bank"):
+		Halls.on_roof(k, r)
+		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(r.seed) * 7 + 3
 	var q: Rect2 = r.rect

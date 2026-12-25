@@ -1014,6 +1014,9 @@ func story() -> void:
 					var v: Variant = m.cars[id]
 					if is_instance_valid(v):
 						print("     auto %s at %s hp %.0f driver %s speed %.1f locked %s asleep %s" % [id, v.global_position.round(), v.hp, v.driver, v.speed, v.locked, v.freeze])
+		if Game.mode == Game.Mode.DEAD:
+			var t_: Vehicle = main.session.traffic.tow
+			print("     failed with the truck at %s hp %.0f, me %s" % [t_.global_position.round(), t_.hp, p.where().round()])
 		print("  [night %s] %s after %.0f s at step %d of %d %s" % [n, "FINISHED" if Game.mode == Game.Mode.ENDED else "FAILED mode %d" % Game.mode, Game.stats.time, m.step, m.steps.size() - 1, m.fail_text])
 		await secs(0.5)
 		if Settings.user_args.has("shots"):
@@ -1204,6 +1207,10 @@ func _play_step(m: Mission, s: Dictionary) -> void:
 				_jump(v, Vector3(0, 0, 22), Vector3.FORWARD)
 				await secs(0.4)
 				await drive_to(s.at, 20.0, 8.0)
+			elif s.at.z > Waterfront.WALL: # straight in through the gate
+				_jump(v, Vector3(Waterfront.GATE, 0, Waterfront.WALL - 24.0), Vector3.BACK)
+				await secs(0.5)
+				await drive_to(s.at, 14.0, 9.0)
 			else:
 				await _go(Vector3(s.at.x, 0, City.street_z(s.at.z)))
 				if m.now() == s:
@@ -1274,7 +1281,7 @@ func _play_step(m: Mission, s: Dictionary) -> void:
 			Input.action_press("brake")
 			await secs(4.0)
 			Input.action_release("brake")
-			print("     Danny is %.1f m away, state %d" % [m.mate.global_position.distance_to(p.where()), m.mate.state])
+			print("     Danny is %.1f m away, state %d at %s goal %s stuck %.1f me %s" % [m.mate.global_position.distance_to(p.where()), m.mate.state, m.mate.global_position.round(), m.mate.goal.round(), m.mate.stuck, p.where().round()])
 		"tail", "ram":
 			Game.set_wanted(0)
 			var v := m._car(s.car)
@@ -1313,10 +1320,408 @@ func _play_step(m: Mission, s: Dictionary) -> void:
 			if Engine.get_physics_frames() % 600 < 45 or p.car == null:
 				print("     gap %.0f, his speed %.0f, his car %.0f, trouble %.1f, mine %s at %s" % [gap, v.speed, v.hp, m.trouble, p.car, p.where().round()])
 		"end":
+			if m.last_thing and p.cam.view == PlayerCamera.View.CINE and not m.last_thing.has_meta("seen"):
+				m.last_thing.set_meta("seen", true)
+				await secs(0.6)
+				await snap("last")
 			await tap("interact")
 			await secs(0.1)
 		_:
 			await _play_task(m, s)
+
+
+## A camera of its own, for pictures: from here, looking there.
+var lens: Camera3D
+func look_from(at: Vector3, to: Vector3, fov := 55.0) -> void:
+	if lens == null:
+		lens = Camera3D.new()
+		main.add_child(lens)
+		lens.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
+	lens.fov = fov
+	lens.make_current()
+	lens.look_at_from_position(at, to)
+
+
+func hold(a: String, t: float) -> void:
+	Input.action_press(a)
+	await secs(t)
+	Input.action_release(a)
+
+
+func look_at_it(at: Vector3) -> void:
+	var d := at - p.cam.eye.origin
+	p.cam.yaw = atan2(-d.x, -d.z)
+	p.cam.pitch = atan2(d.y, Vector2(d.x, d.z).length())
+
+
+## Answers whatever is asked: rightly, or wrongly with --worst.
+func answer(right: Array) -> bool:
+	var q := Badge.me.quiz
+	if q.is_empty():
+		return false
+	var worst := Settings.user_args.has("worst")
+	for i in q.rows.size():
+		if (q.rows[i] in right) != worst:
+			await secs(0.3)
+			await tap("view%d" % (i + 1))
+			await secs(0.3)
+			return true
+	await tap("view1")
+	await secs(0.3)
+	return true
+
+
+## The nights around the bank, and the bank itself.
+func play_heist(c: Crime) -> void:
+	var tow: Vehicle = main.session.traffic.tow
+	var worst := Settings.user_args.has("worst")
+	match c.kind:
+		"plan":
+			await _afoot(Warehouse.at(Hideout.PLAN.x + 1.0, Hideout.PLAN.y, Warehouse.HIGH))
+			await tap("shove")
+			await secs(0.4)
+			await snap("plan")
+			c.pick(str(Settings.user_args.get("way", "front")))
+			await secs(0.3)
+		"scout":
+			for q: Array in c._things():
+				if c.seen.has(q[0]) or c.over or c.done or (worst and c.seen.size() >= 2):
+					continue
+				var to := Bank.uv(q[1])
+				var from := Vector2(3.4, 6.7) if q[0] == "g2" else Vector2(12.0, 5.0) if q[0] == "v" else Vector2(clampf(to.x, 4.0, 20.0), 6.4 if to.y < 4.0 else 2.6)
+				await _afoot(Bank.at(from.x, from.y))
+				for i in 25:
+					look_at_it(c._things().filter(func(e: Array) -> bool: return e[0] == q[0])[0][1])
+					await secs(0.1)
+					if i == 8:
+						await snap("scout")
+				print("     looked at %s: %s" % [q[0], c.seen.has(q[0])])
+			await _afoot(Bank.at(12.0, -4.0))
+			await secs(0.3)
+			await tap("shove")
+			await secs(0.3)
+		"blue":
+			match c.stage:
+				"cart":
+					await _afoot(Badge.laundry() + Vector3(0.9, 0, 0))
+					await hold("shove", 2.0)
+				"door":
+					await _afoot(c._at(12.0, 0.8))
+					face(c._at(12.0, 4.0))
+					await hold("fwd", 1.2)
+				"desk":
+					if not await answer(c.KNEES.map(func(q: Array) -> String: return q[1][0])):
+						if not c.asked:
+							await _afoot(c._at(11.6, 3.9))
+							face(c.desk.global_position)
+							await secs(0.6)
+							await snap("desk")
+						await secs(0.5)
+				"file":
+					for i in 5:
+						if c.stage == "file" and i not in c.tried:
+							await _afoot(c._at(14.29 + i * 0.62, 12.2))
+							face(c._at(14.29 + i * 0.62, 13.4))
+							await hold("shove", 2.0)
+							if i == 1:
+								await snap("records")
+				"out":
+					if not await answer(["It's raining, Sarge"]):
+						if c.asked:
+							await _afoot(c._at(12.0, -3.0))
+						else:
+							await _afoot(c._at(12.0, 4.4))
+						await secs(1.4)
+		"high":
+			match c.stage:
+				"climb", "mark":
+					await _afoot(Bank.at(12.0, Halls.HOLE.position.y - 1.2, Halls.TOP))
+					face(Bank.at(12.0, 9.0))
+					await secs(0.4)
+					await snap("roof")
+					await hold("shove", 2.2)
+				"line":
+					if not await answer(["The green one"]):
+						await _afoot(Bank.at(20.5, 11.6, Halls.TOP))
+						face(Bank.at(20.5, 13.0))
+						await tap("shove")
+						await secs(0.5)
+				"quiet":
+					await secs(1.0)
+				"down":
+					await snap("line")
+					await _afoot(Bank.at(12.0, 22.0, 0.0))
+					await secs(0.5)
+		"boat":
+			match c.stage:
+				"desk":
+					if not await answer(["Four. And you never saw it", "Accordions"]):
+						await _afoot(Waterfront.DESK + Vector3(0, 0, -0.8))
+						face(Waterfront.DESK + Vector3(0, 0, 3))
+						await secs(1.0)
+						await tap("shove")
+						await secs(0.5)
+				"crane":
+					if worst:
+						if Crane.me.job.is_empty() and Crane.me.load != c.box:
+							await secs(2.2)
+							await _afoot(Waterfront.DESK + Vector3(0, 0, -0.8))
+							await tap("shove")
+						await secs(1.0)
+					else:
+						Crane.me.carry_at_once(c.box, CrimeBank.PAD)
+						await secs(0.5)
+				"car":
+					var v: Vehicle = c.m._car("spare", true)
+					var mouth: Vector3 = c.box.to_global(Vector3(0, 0, -c.box.size.z * 0.5 - 9.0))
+					var into: Vector3 = c.box.global_basis.z
+					if p.car != v and absf(c.box.to_local(v.global_position).x) > 1.6:
+						await secs(2.5)
+						await _get_in(v)
+						_jump(v, mouth, into)
+						await secs(0.5)
+						for i in 480:
+							var l: Vector3 = c.box.to_local(v.global_position)
+							if l.z > -1.0 or p.car == null:
+								break
+							_axis("gas", "brake", 0.5 if v.speed < 4.0 else 0.0)
+							await get_tree().physics_frame
+						release()
+						Input.action_press("brake")
+						await secs(0.8)
+						Input.action_release("brake")
+						await snap("boxed")
+					elif p.car == v:
+						await tap("interact")
+						await secs(1.0)
+						print("     out of the car at ", c.box.to_local(p.global_position), " the car is at ", c.box.to_local(v.global_position))
+					else:
+						await _afoot(c.box.to_global(Vector3(0, 0, -c.box.size.z * 0.5 - 1.6)))
+						await tap("shove")
+						await secs(0.4)
+				_:
+					await secs(0.5)
+		"bank":
+			await play_bank(c)
+
+
+func play_bank(c: CrimeBank) -> void:
+	var tow: Vehicle = main.session.traffic.tow
+	var b := Bank.me
+	var worst := Settings.user_args.has("worst")
+	c = main.session.mission.tasks.crime if c.story else c
+	match c.stage:
+		"bell":
+			await _afoot(Bank.at(22.3, 15.2))
+			face(Bank.at(22.3, 13.0))
+			await hold("shove", 1.9)
+		"drive":
+			var v: Vehicle = c.unit if is_instance_valid(c.unit) else Badge.wheels()
+			await _get_in(v)
+			_jump(v, Bank.at(2.0, -7.0, 0.0), Bank.way(1, 0))
+			await secs(0.6)
+		"knock", "real":
+			if not await answer(CrimeBank.ASK.map(func(q: Array) -> String: return q[1][0]) + [CrimeBank.REAL[1][0]]):
+				if c.stage == "knock" and c.asked >= 0:
+					await _afoot(Bank.at(12.0, -0.6))
+					face(Bank.at(12.0, 3.0))
+				elif c.stage == "real" and is_instance_valid(c.real_):
+					if p.global_position.distance_to(c.real_.global_position) > 2.4 and c.asked != -2:
+						p.place(c.real_.global_position + Bank.way(0, 1) * 1.7 + Vector3.UP * 0.2, 0.0)
+						face(c.real_.global_position)
+				await secs(0.5)
+				if c.t < 1.5:
+					await snap("front")
+		"herd":
+			await _afoot(Bank.at(5.0, 8.9))
+			face(Bank.at(5.0, 12.0))
+			await secs(0.6)
+			await tap("shove")
+			if c.t > 25.0:
+				print("     not in yet: ", b.up().map(func(n: Npc) -> String: return "%s %s %s" % [Bank.uv(n.global_position), Npc.S.keys()[n.state], b.routes[n].path]))
+				await secs(4.0)
+		"climb", "sky":
+			await _afoot(Bank.at(12.0, Halls.HOLE.position.y - 0.9, Halls.TOP))
+			face(Bank.at(12.0, 9.0))
+			await secs(0.3)
+			await hold("shove", 7.4)
+		"rope":
+			await snap("rope")
+			if Settings.user_args.has("climb"):
+				await _afoot(Bank.at(12.0, Halls.HOLE.position.y - 0.7, Halls.TOP))
+				face(Bank.at(12.0, 9.0))
+				await secs(0.2)
+				print("     prompt on the edge: '%s' '%s'" % [p.prompt, p.prompt_action])
+				await tap("interact")
+				await hold("back", 5.0)
+				print("     down at ", Bank.uv(p.global_position), " y ", p.global_position.y)
+			else:
+				await _afoot(Bank.at(12.0, 8.9))
+				await secs(0.3)
+		"sneak":
+			if worst: # straight into the light
+				var seen := b.up()
+				if not seen.is_empty():
+					var g: Npc = seen[-1]
+					p.place(g.global_position - g.global_basis.z * 2.0 + Vector3.UP * 0.1, 0.0)
+				await secs(1.0)
+				return
+			for n: Npc in b.up():
+				if n.state == Npc.S.WAIT:
+					p.place(n.global_position + n.global_basis.z * 1.0 + Vector3.UP * 0.1, n.rotation.y)
+					face(n.global_position)
+					await secs(0.1)
+					print("     behind a guard: '%s' cover %.2f" % [p.prompt, c.cover])
+					n.take_hit(500.0, p.global_position, false, true)
+					await secs(0.4)
+			await _afoot(Bank.at(6.1, 12.6))
+			await tap("shove")
+			await secs(0.3)
+		"wall":
+			if c.plate.stage == "pull" and c.brake:
+				if p.car != tow:
+					await _get_in(tow)
+				await hold("shove", 1.3)
+			else:
+				var was := c.kind
+				c.plate.kind = "rip"
+				await play_crime(c.plate)
+		"fight":
+			var up := c._awake()
+			if up.size() > 0:
+				if p.car:
+					await tap("interact")
+					await secs(0.6)
+				var n: Npc = up[0]
+				if n.dist_to_player() > 3.0:
+					p.place(n.global_position + Vector3(1.6, 0.2, 0), 0.0)
+				await snap("guards")
+				await fight(5.0)
+				if is_instance_valid(c) and c.t > 40.0 and is_instance_valid(n):
+					n.take_hit(500.0, p.global_position, false, true)
+			await secs(0.2)
+		"vault":
+			await _afoot(Bank.at(12.0, 9.3))
+			face(Bank.at(12.0, 12.0))
+			await secs(0.3)
+			await tap("shove")
+			await secs(1.4)
+			if Settings.user_args.has("nights") == false:
+				await hold("shove", 14.0)
+			await snap("vault")
+			await _afoot(Bank.at(12.0, 11.4))
+			await secs(0.3)
+		"load":
+			if c.t < 8.0 or (not c.story and c.left > 0 and c.clock > 25.0):
+				if c.t > 8.0:
+					await secs(3.0) # as long as the walk takes somebody
+				await _afoot(Bank.at(12.0, 12.4))
+				face(Bank.at(12.0, 16.0))
+				await tap("shove")
+				await secs(0.6)
+				await snap("bag")
+				await _afoot(c._tail())
+				face(tow.global_position)
+				await secs(0.2)
+				await tap("shove")
+				await secs(0.3)
+				print("     bags on the truck: %d, clock %.0f" % [c.bags, c.clock])
+			elif c.bags < (4 if worst else 11) and c.t < 70.0:
+				await secs(2.0)
+				if int(c.t) % 12 < 2:
+					look_from(Bank.at(16.5, 20.0, 2.6), Bank.at(12.0, 13.0, 1.0), 60.0)
+					await snap("crew")
+					p.cam.make_current()
+			else:
+				print("     leaving with %d after %.0f s, clock %.0f" % [c.bags, c.t, c.clock])
+				await _get_in(tow)
+				await secs(0.4)
+				_jump(tow, Bank.at(2.0, 40.0 - 6.0, 0.0), Bank.way(1, 0))
+				await secs(0.6)
+		"run":
+			await _in_car(tow)
+			if c.t < 1.0:
+				await secs(1.0)
+				look_from(tow.to_global(Vector3(4.6, 3.6, 5.2)), tow.to_global(Vector3(0, 1.2, 0.6)), 50.0)
+				await snap("load")
+				p.cam.make_current()
+			p.arrest = 0.0
+			tow.hp = maxf(tow.hp, 50.0)
+			if c.t < 22.0:
+				var x := City.street_z(p.where().z)
+				if c.t < 1.5:
+					_jump(tow, Vector3(p.where().x, 0, x + 1.8), Vector3.RIGHT)
+				await drive_to(Vector3(p.where().x + 80.0, 0, x + 1.8), 3.0, 24.0)
+				if p.prompt.begins_with("Throw") and (c.story or not c.has_meta("threw")):
+					c.set_meta("threw", true)
+					await tap("shove")
+					print("     threw one: %d left, speed %.1f" % [c.bags, tow.speed])
+					look_from(tow.global_position + Vector3(9, 3.0, 5), tow.global_position + Vector3(-7, 0.5, 0), 70.0)
+					await secs(0.5)
+					await snap("throw")
+					p.cam.make_current()
+			elif c.story:
+				_jump(tow, Vector3(Waterfront.GATE, 0, Waterfront.WALL - 26.0), Vector3.BACK)
+				await secs(0.4)
+				await drive_to(Vector3(Waterfront.GATE, 0, Waterfront.WALL + 16.0), 12.0, 10.0)
+			else:
+				Game.set_wanted(0)
+				await secs(0.4)
+		"home":
+			Game.set_wanted(0)
+			_jump(tow, Vector3(17, 0, -19), Vector3.FORWARD)
+			await secs(1.0)
+		"back":
+			await _in_car(tow)
+			_jump(tow, c._mouth(8.0), -c.box.global_basis.z)
+			await secs(1.0)
+		"fill":
+			await _afoot(c._mouth(0.8))
+			face(c.box.global_position)
+			while c.stage == "fill" and not c.over:
+				await hold("shove", 0.65)
+				await secs(0.05)
+			await snap("fill")
+		"trick":
+			await _afoot(c._mouth(1.8) + c.box.global_basis.x * 1.2)
+			face(c.box.global_position)
+			for i in 40:
+				if not worst and p.prompt.begins_with("Shut"):
+					await snap("trick")
+					await tap("shove")
+					break
+				await secs(0.5)
+				if c.stage != "trick":
+					break
+		"scrap":
+			var s := c.m.tasks.who("sal")
+			if s and s.state != Npc.S.DOWN:
+				if s.dist_to_player() > 3.0:
+					p.place(s.global_position + Vector3(1.6, 0.2, 0), 0.0)
+				await snap("scrap")
+				await fight(5.0)
+				if c.t > 30.0:
+					s.take_hit(500.0, p.global_position, false, true)
+			elif s:
+				await _afoot(c._mouth(0.8))
+				await secs(0.6)
+				if p.prompt.begins_with("Roll"):
+					await tap("shove")
+				else:
+					print("     Sal lies at ", c.box.to_local(s.lying_at()), " prompt ", p.prompt)
+					s.global_position = c._mouth(1.5)
+					await secs(1.0)
+		"shut":
+			await _afoot(c._mouth(4.0))
+			await secs(1.0)
+			await tap("shove")
+		"lift", "sail":
+			look_from(c.box.global_position + Vector3(-16, 7, -20), c.box.global_position + Vector3(0, 4, 4), 65.0)
+			await snap("ship")
+			p.cam.make_current()
+			await secs(4.0)
+		_:
+			await secs(0.5)
 
 
 ## Out of the car, standing still, near a place.
@@ -1847,7 +2252,9 @@ func play_crime(c: Crime) -> void:
 			elif not c.choices().is_empty():
 				await tap("view%d" % ([6, 2, 3, 4][c.turn % 4]))
 			await secs(0.3)
-		"rip":
+		"bank", "plan", "scout", "blue", "high", "boat":
+			await play_heist(c)
+		"rip", "phone":
 			match c.stage:
 				"hook":
 					if tow.global_position.distance_to(c.o.at) > 25.0 or c.hook_at().distance_to(c.anchor()) > 6.5:
@@ -1884,6 +2291,10 @@ func play_crime(c: Crime) -> void:
 					Game.set_wanted(0)
 					_jump(tow, Vector3(City.held(c.o.at + Vector3(150, 0, 0)).x, 0, City.street_z(c.o.at.z) + 1.8), Vector3.RIGHT)
 					await secs(0.4)
+				"drag" when c.kind == "phone":
+					await _in_car(tow)
+					await drive_to(Vector3(p.where().x + 60.0, 0, City.street_z(p.where().z) + 1.8), 10.0, 14.0)
+					await snap("phone")
 				"drag":
 					Game.set_wanted(0)
 					await _go(Vector3(18, 0, -40), 60.0)
@@ -2474,13 +2885,15 @@ const SPOILS := [
 	[1, 4, "scrap", "THE CAR IS SCRAP"], [1, 4, "dent", "YOU WRECKED THE CAR"], [2, 3, "down:owner", "OWNER'S DOWN"], [2, 4, "truck", "YOUR TRUCK IS DEAD"], [3, 3, "late", "HIS TRAIN LEFT"],
 	[3, 3, "lid:mark", "YOU LOOKED IN THE TRUNK"], [3, 3, "dent", "TOO MANY DENTS"], [4, 3, "late", "THE PATROL CAR FOUND THEM"], [4, 3, "leave:lefty", "ONE OF THEM GOT AWAY", 2], [5, 3, "near", "DANNY SAW YOU"],
 	[5, 3, "far", "YOU LOST HIM"], [5, 3, "tow", "HE KNOWS THAT TRUCK"], [7, 6, "far", "HE GOT AWAY"], [8, 4, "far", "HE GOT AWAY"], [8, 7, "leave:bagman", "BAGMAN GOT OUT", 4],
-	[10, 5, "down:danny", "DANNY'S DOWN"], [11, 6, "down:messenger", "MESSENGER'S DOWN"], [13, 2, "drop:pages", "YOU LOST THE BOOK"], [14, 3, "leave:vince", "VINCE GOT OUT", 2],
+	[11, 6, "down:messenger", "MESSENGER'S DOWN"], [13, 2, "drop:pages", "YOU LOST THE BOOK"], [14, 3, "leave:vince", "VINCE GOT OUT", 2],
 	[15, 2, "snap", "THE LAST CABLE SNAPPED"], [16, 3, "sit", "THEY FOUND YOU SITTING IN IT"], [16, 3, "seen", "SOMEBODY SAW YOU WALK AWAY"], [16, 3, "wrong", "IT DIED IN THE WRONG PLACE"], [17, 2, "late", "THE MANAGER CAME BACK"],
 	[17, 3, "drop:crates", "TOO MUCH FELL OFF", 2], [18, 2, "wreck", "NOBODY PAYS FOR A WRECK"], [19, 2, "drop:cake", "THE CAKE IS ON THE STREET"], [20, 2, "gone", "THE CAR IS GONE"], [23, 2, "wreck", "THE LOAD IS ALL OVER THE STREET"],
-	[23, 2, "spoil", "YOU CAN SMELL IT FROM HERE"], [23, 2, "far", "HE GOT AWAY"], [24, 4, "near", "DANNY SAW YOU"], [24, 4, "down:danny", "DANNY'S DOWN"], [25, 3, "hurt", "YOU HURT HIM"], [25, 3, "far", "HE GOT AWAY"],
-	[25, 4, "down:danny", "YOU HURT HIM"], [25, 4, "far", "HE GOT AWAY"], [26, 2, "idle", "THEY TOOK THE PLACE APART"], [28, 3, "rough", "RUTH GOT OUT AND WALKED"], [29, 2, "bus", "THEY TOOK THE BUS"], [29, 2, "gang", "ONE OF THEM WENT DOWN"],
+	[23, 2, "spoil", "YOU CAN SMELL IT FROM HERE"], [23, 2, "far", "HE GOT AWAY"], [24, 4, "near", "DANNY SAW YOU"], [25, 3, "hurt", "YOU HURT HIM"], [25, 3, "far", "HE GOT AWAY"],
+	[25, 4, "far", "HE GOT AWAY"], [26, 2, "idle", "THEY TOOK THE PLACE APART"], [28, 3, "rough", "RUTH GOT OUT AND WALKED"], [29, 2, "bus", "THEY TOOK THE BUS"], [29, 2, "gang", "ONE OF THEM WENT DOWN"],
 	[29, 2, "waste", "NOBODY GETS AWAY IN THAT"], [29, 2, "bump", "THEY KEPT YOUR SHARE"], [29, 2, "walk", "YOU LEFT THEM IN THE CAR"], [29, 2, "roll", "THEY GAVE UP ON YOU"], [30, 2, "idle", "THE GARBAGE TRUCK GOT THERE FIRST"], [33, 2, "idle", "HE BEAT YOU"], [34, 2, "far", "IT GOT AWAY"],
-	[34, 2, "clock", "THE POLICE GOT THERE FIRST"], [35, 3, "late", "THE RAID GOT THERE FIRST"], [38, 4, "rough", "DANNY NEEDED A GENTLER DRIVER"], [40, 4, "rough", "DANNY'S RIBS DISAGREED"], [23, 2, "gone", "THE TRUCK IS GONE"]]
+	[34, 2, "clock", "THE POLICE GOT THERE FIRST"], [35, 3, "late", "THE RAID GOT THERE FIRST"], [38, 4, "rough", "DANNY NEEDED A GENTLER DRIVER"], [40, 4, "rough", "DANNY'S RIBS DISAGREED"], [23, 2, "gone", "THE TRUCK IS GONE"],
+	[41, 2, "cover", "THEY'LL REMEMBER YOU NOW"], [41, 4, "far", "YOU LOST HIM"], [42, 2, "cover", "THAT'S NOT KOWALSKI"], [42, 4, "scrap", "THE CAR IS SCRAP"], [44, 3, "scrap", "THE CAR IS SCRAP"], [44, 6, "scrap", "THE CAR IS SCRAP"],
+	[44, 7, "swim", "THAT WAS THE CONTAINER"], [45, 3, "truck", "YOUR TRUCK IS DEAD"], [45, 5, "truck", "YOUR TRUCK IS DEAD"], [45, 6, "truck", "YOUR TRUCK IS DEAD"], [45, 6, "broke", "THERE'S NO MONEY LEFT"]]
 
 
 ## Does each of them, or one in every few with --of=4 --part=1, and checks the night ends with its own line and its own reason.
@@ -2532,6 +2945,22 @@ func _spoil(m: Mission, how: String, whom: String, go: int) -> void:
 			v.hp = 20.0
 		"truck":
 			tow.hp = 0.0
+		"cover":
+			if go == 0:
+				await _afoot(Bank.at(12.0, 3.0) if m.night == 41 else Halls.station(12.0, 3.0))
+			if m.night == 41 and Bank.inside(p.global_position) != "":
+				Bank.me.men[0]._start_fight()
+			c.cover = 0.0
+		"broke":
+			c.bags = 0
+		"swim":
+			if c.stage != "crane":
+				await play_crime(c)
+			elif not Crane.me.falling.has(c.box):
+				Crane.me.job = {}
+				Crane.me.load = null
+				c.box.global_position = Vector3(20.0, 4.0, Waterfront.QUAY + 14.0)
+				Crane.me.falling[c.box] = 0.0
 		"late":
 			m.clock = minf(m.clock, 0.3) if m.clock > 0.0 else 0.0
 		"lid":

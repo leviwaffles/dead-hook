@@ -615,6 +615,10 @@ const WHY := {
 	"YOU WRECKED THE CAR": "Nobody pays for a car in that state.",
 	"THE CAR IS SCRAP": "Nobody pays for a car in that state.",
 	"YOUR TRUCK IS DEAD": "No truck, no job.",
+	"THEY'LL REMEMBER YOU NOW": "Three guards, and every one of them could draw you.",
+	"THAT'S NOT KOWALSKI": "Kowalski is five foot six. Somebody was bound to notice.",
+	"THAT WAS THE CONTAINER": "It went down with the doors open. So did the plan.",
+	"THERE'S NO MONEY LEFT": "You threw all of it. It worked, in a way.",
 	"TOO LATE": "He didn't wait.",
 	"YOU LOST HIM": "One wrong light and he was gone.",
 	"DANNY SAW YOU": "He knows your headlights better than anyone.",
@@ -693,8 +697,9 @@ func ended() -> void:
 	var box := _new_page(0.72)
 	var night := Game.night
 	var last := night >= Nights.count()
+	var name_ := night in [40, Nights.count()] # the end of a story, not only of a night
 	var owed := Nights.owed(night + 1)
-	var head: String = "Dead Hook" if last else "$%s to go" % Style.money(owed) if owed > 0 else "Paid in full" if night in Nights.PAID_UP else Nights.LIST[night - 1].title
+	var head: String = "Dead Hook" if name_ else "$%s to go" % Style.money(owed) if owed > 0 else "Paid in full" if night in Nights.PAID_UP else Nights.LIST[night - 1].title
 	box.add_child(Style.label(head, 120, "Oswald", Style.SODIUM))
 	if night == 10:
 		box.add_child(Style.label("End of the first part. Sal is paid. Somebody else has been counting.", 34, "BarlowCondBold"))
@@ -710,7 +715,7 @@ func ended() -> void:
 		box.add_child(h)
 	_gap(box, 40)
 	if last:
-		box.add_child(Style.label("Paid in full. Thanks for playing. The city is still out there in Free Roam.", 28, "BarlowCond", Style.DIM))
+		box.add_child(Style.label("Thanks for playing. The city is still out there in Free Roam. So is the bank, and so is the phone.", 28, "BarlowCond", Style.DIM))
 		_gap(box, 12)
 	else:
 		box.add_child(Style.button("Next night: %s" % Nights.LIST[night].title, func() -> void: choose.emit(night + 1)))

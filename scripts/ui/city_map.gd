@@ -251,7 +251,7 @@ func _draw_pier() -> void:
 ## One block as it looks from the air, turned the way it stands. Past the closures the city goes on in the dark.
 func _draw_photo(c: Vector2i) -> void:
 	var hand := City.by_hand(c)
-	var n := 14 + c.y if hand else City.kind_at(c)
+	var n := 14 + c.y if hand else int(Block.LIKE.get(City.kind_at(c), City.kind_at(c)))
 	var turned := posmod(c.x * 7 + c.y * 11 + c.x * c.y, 2) == 1 and not hand
 	var tile := Vector2(photo.get_width() / float(PHOTO_COLS), photo.get_height() / 4.0)
 	var from := Rect2(Vector2(n % PHOTO_COLS, n / PHOTO_COLS) * tile, tile).grow(-1.0)
@@ -298,7 +298,7 @@ func _draw_block(c: Vector2i) -> void:
 	sheet.draw_rect(whole, PAVE.lightened(0.10))
 	sheet.draw_rect(whole.grow(-City.SW), PAVE)
 	var hand := City.by_hand(c)
-	var kind := -1 if hand and c == Vector2i.ZERO else City.kind_at(c)
+	var kind := -1 if hand and c == Vector2i.ZERO else int(Block.LIKE.get(City.kind_at(c), City.kind_at(c)))
 	var turned := posmod(c.x * 7 + c.y * 11 + c.x * c.y, 2) == 1 and not hand
 	var flip := -1.0 if turned else 1.0
 	var open := Rect2()
@@ -493,6 +493,11 @@ func _crime_icon(at: Vector2, kind: String, r: float) -> void:
 		"getaway": # two arrowheads
 			line.call([Vector2(-0.8, -0.8), Vector2(0, 0), Vector2(-0.8, 0.8)])
 			line.call([Vector2(0.0, -0.8), Vector2(0.8, 0), Vector2(0.0, 0.8)])
+		"bank": # a roof on columns
+			line.call([Vector2(-0.95, -0.25), Vector2(0, -0.95), Vector2(0.95, -0.25), Vector2(-0.95, -0.25)])
+			for x: float in [-0.6, 0.0, 0.6]:
+				line.call([Vector2(x, -0.2), Vector2(x, 0.7)])
+			line.call([Vector2(-0.95, 0.85), Vector2(0.95, 0.85)])
 		"shakedown": # a chair under a lamp
 			line.call([Vector2(-0.5, -0.9), Vector2(-0.5, 0.9)])
 			line.call([Vector2(-0.5, 0.1), Vector2(0.5, 0.1), Vector2(0.5, 0.9)])

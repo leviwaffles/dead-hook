@@ -3878,7 +3878,8 @@ func h_along() -> void:
 			check("driving off with him still at it", true)
 			main.session.mission._move_car(v, Transform3D(v.global_basis, v.global_position + Vector3(-60, 0.1, 0)))
 			await secs(1.5)
-			check("he is in the car all the same, and so is the one he carried", danny.state == Npc.S.DRIVE and danny.car == v and down.any(func(n: Npc) -> bool: return n.lies_in == v))
+			print("     danny %s, state %d, car %s; %s; job %s; p.car %s" % [danny.global_position.round(), danny.state, v.global_position.round(), down.map(func(n: Npc) -> String: return "tied %s in %s held %s" % [n.tied, n.lies_in, n.held]), side.job, p.car])
+			check("he is in the car all the same, and so is the one he carried, or he is off for the next one", (danny.state == Npc.S.DRIVE and danny.car == v or side.job.get("stage", "") == "go") and down.any(func(n: Npc) -> bool: return n.lies_in == v))
 			return
 		if int(t * 10.0) % 20 == 0 and Settings.user_args.has("trace"):
 			var l := v.to_local(danny.global_position)
@@ -4615,18 +4616,6 @@ func h_fences() -> void:
 
 
 var snaps := 0
-
-
-## A camera of its own, for pictures: from here, looking there.
-var lens: Camera3D
-func look_from(at: Vector3, to: Vector3, fov := 55.0) -> void:
-	if lens == null:
-		lens = Camera3D.new()
-		main.add_child(lens)
-		lens.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	lens.fov = fov
-	lens.make_current()
-	lens.look_at_from_position(at, to)
 
 
 func h_cop_pics() -> void:
@@ -5584,3 +5573,527 @@ func h_perf_out() -> void:
 		await get_tree().process_frame
 		p.cam.yaw += TAU / 420.0
 	measure(false, "out " + at)
+
+
+# ---------------------------------------------------------------- the bank and the precinct
+
+## A place in the bank or the precinct, in the city.
+func bk(u: float, v: float, y := 0.0) -> Vector3:
+	return Badge.ground(Halls.BANK, Halls.bank(u, v, y))
+
+
+func st(u: float, v: float, y := 0.0) -> Vector3:
+	return Badge.ground(Halls.STATION, Halls.station(u, v, y))
+
+
+func h_halls() -> void:
+	await _roofs()
+	var part := str(Settings.user_args.get("part", "0"))
+	var shots: Array = []
+	if part == "0":
+		p.place(bk(12.0, -9.0, 0.2), 0.0)
+		shots = [["front", bk(4.0, -17.0, 2.2), bk(13.0, 0.0, 4.0)], ["door", bk(12.0, -5.0, 1.8), bk(12.0, 0.0, 2.6)], ["hall", bk(3.0, 1.4, 1.8), bk(14.0, 8.0, 2.0)], ["hall2", bk(22.5, 2.0, 1.8), bk(8.0, 8.0, 2.2)], ["counter", bk(2.4, 8.4, 1.8), bk(14.0, 9.4, 1.5)], ["vault", bk(12.0, 8.0, 1.8), bk(12.0, 13.0, 1.2)]]
+	elif part == "1":
+		p.place(bk(12.0, 19.0, 0.2), 0.0)
+		shots = [["guards", bk(5.5, 11.0, 1.8), bk(1.5, 13.0, 1.2)], ["staff", bk(17.5, 11.0, 1.8), bk(22.5, 13.0, 1.2)], ["back", bk(4.0, 24.0, 2.4), bk(14.0, 14.0, 2.0)], ["roof", bk(2.0, 2.0, 10.5), bk(14.0, 11.0, 7.3)], ["office", bk(18.0, 9.2, 1.8), bk(23.0, 7.0, 1.2)], ["air", bk(12.0, 34.0, 26.0), bk(12.0, 8.0, 5.0)]]
+	else:
+		p.place(st(12.0, -9.0, 0.2), 0.0)
+		shots = [["front", st(4.0, -15.0, 2.2), st(12.0, 0.0, 3.6)], ["desk", st(12.0, 0.8, 1.8), st(11.6, 6.0, 1.4)], ["hall", st(18.8, 1.0, 1.8), st(8.0, 6.0, 1.2)], ["records", st(16.8, 8.8, 1.8), st(16.0, 13.0, 1.0)], ["squad", st(6.6, 8.8, 1.8), st(10.0, 13.0, 1.0)], ["back", st(18.0, 22.0, 2.2), st(12.0, 14.0, 3.0)]]
+	await secs(2.0)
+	for s: Array in shots:
+		look_from(s[1], s[2], 70.0)
+		await secs(0.35)
+		await snap(s[0])
+
+
+## The bank in Free Roam, from a look inside to the money in the yard: --way=front/roof/wall --danny=carry/engine/watch --ruth=plans/phone --seed=N.
+func h_bank() -> void:
+	var a := Settings.user_args
+	a["bank"] = "1"
+	var way := str(a.get("way", "front"))
+	await roam_with({"own": true, "fix": all_fixed(), "clothes": ["work", "uniform"], "wear": "uniform" if way == "front" else "work", "bank": {"prep": {}, "way": "front", "seed": int(a.get("seed", "7")), "until": 0.0, "danny": "carry", "ruth": "phone", "looked": {}, "done": 0}})
+	calm(900.0)
+	main.session.police.checks.clear()
+	Badge.me.quiz_cd = 1e9
+	var c: Crimes = main.session.mission.crimes
+	c._place_all()
+	var d := CrimeBank.data()
+	var cash := Save.cash
+	await _afoot(Bank.at(12.0, -1.6))
+	face(Bank.at(12.0, 3.0))
+	await secs(1.0)
+	check("at the door: '%s'" % p.prompt, p.prompt == "Have a look round inside first")
+	p.place(Bank.at(12.0, 4.0), 0.0)
+	await secs(6.5)
+	check("looked round: %s, it is open: %s" % [d.looked, Bank.me.is_open()], d.looked.has("in"))
+	await snap("public")
+	await _afoot(Bank.at(12.0, -1.6))
+	await secs(0.5)
+	check("still no plan: '%s'" % p.prompt, "Plan it first" in p.prompt)
+	var e := {}
+	for g: Dictionary in Tips.entries():
+		for q: Dictionary in g.rows:
+			if q.id == "job_bank":
+				e = q
+	check("on the wall: %s" % [e.get("facts")], not e.is_empty())
+	CrimeBank.page()
+	await secs(0.3)
+	await snap("page")
+	d.way = way
+	d.set = true
+	d.danny = str(a.get("danny", "carry"))
+	d.ruth = str(a.get("ruth", "phone"))
+	main.menus.clear()
+	Game.set_mode(Game.Mode.PLAY)
+	await secs(0.5)
+	print("     tonight: ", CrimeBank.tonight(), " prompt '", p.prompt, "'")
+	var tow: Vehicle = main.session.traffic.tow
+	_jump(tow, Bank.at(-14.0, -6.5, 0.0), Bank.way(1, 0))
+	await tap("shove")
+	await secs(0.5)
+	check("started: %s" % c.active, c.active is CrimeBank)
+	var t := 0
+	var began: float = Game.stats.time
+	while c.active and t < 400:
+		t += 1
+		p.hp = 100.0
+		p.arrest = 0.0
+		if c.active.failed != "":
+			print("     failed: ", c.active.failed)
+		var b := c.active as CrimeBank
+		if b.stage == "load" and way != "wall" and d.danny != "engine" and Crime.flat(tow.global_position, Bank.at(12, 17)) > 24.0:
+			await _in_car(tow)
+			_jump(tow, Bank.at(Halls.PLATE, 14.0 + 2.0 + tow.d.length * 0.5, 0.0), Bank.way(0, 1))
+			await secs(0.6)
+			await _afoot(Bank.at(12.0, 12.4))
+		await play_crime(c.active)
+	print("     took %.0f s of play, wanted %d" % [Game.stats.time - began, Game.wanted])
+	check("paid $%d" % (Save.cash - cash), Save.cash - cash > 1000)
+	check("shut now for %.0f s" % float(d.until), not CrimeBank.rested() and Bank.me.shut and Bank.me.job == null)
+	check("nothing left on the truck", CrimeBank._shown(tow).is_empty())
+	check("new plan needed", not d.looked.has("in"))
+	print("     Danny: out %s lent %s man %s" % [Sidekick.along(), Helper.me.side.lent, Helper.me.man])
+	await _afoot(Bank.at(12.0, -1.6))
+	await secs(0.8)
+	check("come back later: '%s'" % p.prompt, "counting" in p.prompt)
+	d.until = 1.0
+	await secs(2.0)
+	check("open again: %s, '%s'" % [Bank.me.is_open(), p.prompt], "look round" in p.prompt)
+	print("RESULT bank %s: %d bad" % [way, bad])
+
+
+## Hit somebody at speed, stop a good way on, and stay in the car: Danny goes back for them. --far=metres --kind=sedan/tow
+func h_struck() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(600.0)
+	main.session.police.set_physics_process(false)
+	var side: Sidekick = Helper.me.side
+	var danny := Helper.me.man
+	var kind := str(Settings.user_args.get("kind", "sedan"))
+	var far := float(Settings.user_args.get("far", "60"))
+	side.start()
+	var z := -36.8
+	var v: Vehicle = main.session.traffic.tow if kind == "tow" else main.session.traffic.spawn(kind, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(60.0, 0.05, z)), Color(0.12, 0.1, 0.2), {})
+	main.session.mission._move_car(v, Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(60.0, 0.3, z)))
+	v.locked = false
+	await _in_car(v)
+	side._get_in(v, 1.0)
+	await secs(1.0)
+	var n := somebody(v.global_position + Vector3(-9.0, 0.1, 0.0), 0.0)
+	n.keep = false
+	var hit := Vector3.ZERO
+	for i in 100:
+		v.linear_velocity = Vector3(-15, v.linear_velocity.y, 0)
+		await get_tree().physics_frame
+		if n.state == Npc.S.DOWN:
+			hit = n.global_position
+			break
+	Game.set_wanted(0)
+	check("hit with the car", hit != Vector3.ZERO and n.mine and n.struck)
+	for i in 900: # on to where the car comes to a stop
+		if v.global_position.x < hit.x - far:
+			break
+		v.linear_velocity = Vector3(-15, v.linear_velocity.y, 0)
+		await get_tree().physics_frame
+	v.linear_velocity = Vector3.ZERO
+	v.hold()
+	await secs(0.5)
+	print("     lies %.0f m behind the car" % n.lying_at().distance_to(v.global_position))
+	var t := 0.0
+	var stage := ""
+	while t < 75.0 and not (n.lies_in == v and danny.state == Npc.S.DRIVE):
+		await secs(0.1)
+		t += 0.1
+		v.linear_velocity *= Vector3(0, 1, 0)
+		if int(t * 10.0) % 20 == 0 and is_instance_valid(n) and n.human.rag and side.job.is_empty():
+			var by: Array = main.session.traffic.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.global_position.distance_to(n.lying_at()) < 6.0).map(func(q: Vehicle) -> String: return "%s %.1f m %.1f m/s" % [q.kind, q.global_position.distance_to(n.lying_at()), q.linear_velocity.length()])
+			print("     . lies at %s, moving %.1f, car %.1f m/s, still %.1f, near %s" % [n.lying_at().round(), n.human.speed(), v.linear_velocity.length(), side.still, by])
+		var now := str(side.job.get("stage", "ride" if danny.state == Npc.S.DRIVE else "walk"))
+		if now != stage:
+			stage = now
+			print("     %.1f s: %s, %.0f m from the car" % [t, stage, danny.global_position.distance_to(v.global_position)])
+	check("Danny brought them in %.0f s, tied %s, lies %s" % [t, n.tied, n.lies_at], n.lies_in == v and n.tied)
+	check("and sits beside me again, me still at the wheel", danny.state == Npc.S.DRIVE and p.car == v)
+	print("RESULT struck: %d bad" % bad)
+
+
+## One hit from any gun is enough: whoever it is, near and far, with his guard up, and halfway through a dodge.
+func h_one_shot() -> void:
+	await roam_with({"own": true, "arms": ["crowbar", "revolver", "pump", "beanbag"], "carry": ["revolver", "pump", "beanbag"]})
+	main.session.police.set_physics_process(false)
+	var at := Vector3(-24.0, 0.1, 36.5)
+	for id: String in ["revolver", "pump", "beanbag"]:
+		for q: Array in [["near", 3.0], ["guard up", 4.0], ["dodging", 4.0], ["big", 5.0], ["far", float(Arms.LIST[id].gone) - 2.0]]:
+			Arms.own().shots = {id: 9}
+			p.place(at, PI * 0.5)
+			p.draw(id)
+			var n := somebody(at + Vector3(-float(q[1]), 0.0, 0.0), 0.0)
+			n.hp = 250.0 if q[0] == "big" else 100.0
+			await secs(0.3)
+			for i in 600:
+				if Arms.loaded(id) > 0 and p.arms.loading <= 0.0:
+					break
+				if p.arms.loading <= 0.0:
+					p.arms.reload()
+				await secs(0.1)
+			if n.moves == null:
+				n.moves = Brawler.new(n.human)
+			var had := Arms.loaded(id)
+			var tries := 0
+			while is_instance_valid(n) and n.state != Npc.S.DOWN and tries < 1:
+				tries += 1
+				n.cover = 5.0 if q[0] == "guard up" else 0.0
+				n.moves.slip = 0.5 if q[0] == "dodging" else 0.0
+				var from := p.cam.eye.origin # straight at them: aiming is not what this is about
+				p.arms._land(from, (n.global_position + Vector3.UP * 1.05 - from).normalized(), id)
+				await secs(0.1)
+			check("%s, %s, %.0f m: down after %d" % [id, q[0], q[1], tries], is_instance_valid(n) and n.state == Npc.S.DOWN and n.mine)
+			Game.set_wanted(0)
+			if is_instance_valid(n):
+				Game.world.crowd.npcs.erase(n)
+				n.queue_free()
+	print("RESULT one_shot: %d bad" % bad)
+
+
+## Danny stays on his feet: police and others hitting him, a shot, a rope round his neck, and cars from every side, at every speed, in the open and between walls.
+func h_unhurt() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}, "arms": ["crowbar", "pump"], "carry": ["pump"]}, 9000)
+	calm(900.0)
+	main.session.police.set_physics_process(false)
+	var side: Sidekick = Helper.me.side
+	var danny := Helper.me.man
+	var tr: Traffic = main.session.traffic
+	var up := func() -> bool: return is_instance_valid(danny) and danny.state != Npc.S.DOWN and danny.human.rag.is_empty()
+	check("it is him", Sidekick.is_him(danny))
+	for role: String in ["cop", "thug", "ped"]:
+		var n := somebody(danny.global_position + Vector3(1.2, 0, 0))
+		n.role = role
+		for i in 30:
+			danny.take_hit(60.0, n.global_position, false, true, true, "bar", n)
+		danny.take_hit(400.0, n.global_position, false, true, false, "shot", n)
+		await secs(0.4)
+		check("thirty blows and a shot from a %s" % role, up.call())
+		main.session.crowd.npcs.erase(n)
+		n.queue_free()
+	danny.go_limp(20.0)
+	danny._knock_out(Vector3.UP, Vector3.ZERO, "Head")
+	check("nor any other way", up.call())
+	side.start()
+	var worst := 9.0
+	var spots := [["street", Vector3(60.0, 0.15, -37.5)], ["sidewalk", Vector3(60.0, 0.2, -32.0)], ["yard", Vector3(19.0, 0.1, -20.0)]]
+	for s: Array in spots:
+		if str(Settings.user_args.get("spot", s[0])) != s[0]:
+			continue
+		for speed: float in [2.0, 8.0, 16.0, 28.0]:
+			for from: int in 4:
+				var at: Vector3 = s[1]
+				p.place(at + (Vector3(8.0, 0.1, 8.0) if s[0] == "yard" else Vector3(0.0, 0.1, 6.0 if s[0] != "sidewalk" else -7.0)), 0.0)
+				p.hp = 100.0
+				side.trail.clear()
+				side.lent = true # stands there, minding nothing
+				danny.global_position = at
+				await secs(0.05)
+				var way: Vector3 = [Vector3.LEFT, Vector3.RIGHT, Vector3.FORWARD, Vector3.BACK][from]
+				if s[0] != "yard" and from > 1:
+					way = way.rotated(Vector3.UP, 1.1) # slantwise over the curb
+				var gap := minf(13.0, 5.0 + speed * 0.4)
+				var v: Vehicle = tr.spawn(["sedan", "van", "garbage", "coupe"][from], Transform3D(Basis.looking_at(way), at - way * gap + Vector3.UP * 0.1), Color(0.2, 0.1, 0.1), {})
+				var least := 9.0
+				for i in int((gap + 5.0) / speed * 60.0):
+					v.linear_velocity = Vector3(way.x * speed, v.linear_velocity.y, way.z * speed)
+					v.angular_velocity = Vector3.ZERO
+					await get_tree().physics_frame
+					var l := v.to_local(danny.global_position)
+					least = minf(least, maxf(absf(l.x) - float(v.d.half_width), absf(l.z) - float(v.d.length) * 0.5))
+				worst = minf(worst, least)
+				if not up.call() or least < 0.0:
+					check("%s, %.0f m/s, way %d: nearest %.2f m" % [s[0], speed, from, least], false)
+				tr.remove(v)
+		check("%s: every car missed him" % s[0], up.call())
+	side.lent = false
+	print("     nearest any car came: %.2f m" % worst)
+	side.home()
+	await secs(0.5)
+	check("still him on the walk back", Sidekick.is_him(danny))
+	print("RESULT unhurt: %d bad" % bad)
+
+
+## Danny left in awkward places all over the city, and the player some way off: how long until he is there? --seed=N --n=how many
+func h_stuck() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(9000.0)
+	main.session.police.set_physics_process(false)
+	var side: Sidekick = Helper.me.side
+	var danny := Helper.me.man
+	side.start()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(Settings.user_args.get("seed", "1"))
+	var space := p.get_world_3d().direct_space_state
+	var ground := func(at: Vector3) -> Vector3: # the street, a sidewalk, a yard: not a roof
+		var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 2.2, at + Vector3.DOWN * 1.0, 1))
+		return hit.position if hit and hit.normal.y > 0.9 and hit.position.y < 0.4 and hit.position.y > -0.2 else Vector3.INF
+	var times := []
+	var slow := []
+	var cell := Vector2i(-99, -99)
+	for i in int(Settings.user_args.get("n", "24")):
+		if i % 6 == 0: # another block
+			cell = Vector2i(rng.randi_range(-4, 4), rng.randi_range(-3, 3))
+			p.place(City.cell_pos(cell) + Vector3(0, 0.3, 36.0), 0.0)
+			danny.global_position = p.global_position + Vector3(1, 0, 0)
+			await secs(1.0)
+		var a := Vector3.INF
+		var b := Vector3.INF
+		for k in 200:
+			if a == Vector3.INF:
+				a = ground.call(City.cell_pos(cell) + Vector3(rng.randf_range(-44, 44), 0.2, rng.randf_range(-40, 40)))
+			if a != Vector3.INF:
+				b = ground.call(a + Vector3(rng.randf_range(-22, 22), 0.2, rng.randf_range(-22, 22)))
+				if b != Vector3.INF and a.distance_to(b) > 9.0 and side.ways.fits(danny, b):
+					break
+				b = Vector3.INF
+		if a == Vector3.INF or b == Vector3.INF:
+			continue
+		if i % 3 == 0: # in the middle of a parked car
+			var near: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.driver == null and v.global_position.distance_to(b) < 30.0 and v.global_position.distance_to(b) > 6.0)
+			if near:
+				a = near[rng.randi() % near.size()].global_position
+		p.place(b + Vector3.UP * 0.05, 0.0)
+		side.trail.clear()
+		side.job = {}
+		danny.global_position = a
+		danny.reset_physics_interpolation()
+		side.ways.over = 0.0
+		side.ways.reset()
+		var t := 0.0
+		while t < 30.0 and danny.global_position.distance_to(b) > 3.8:
+			await secs(0.1)
+			t += 0.1
+		times.append(t)
+		print("     %d: %.1f s for %.0f m%s" % [i, t, a.distance_to(b), ", out of a car" if i % 3 == 0 else ""])
+		if t >= 14.0:
+			slow.append("%.0f s from %s to %s, at %s" % [t, a.round(), b.round(), danny.global_position.round()])
+	times.sort()
+	print("     %d trips: middle %.1f s, longest %.1f s" % [times.size(), times[times.size() / 2], times[-1]])
+	for q: String in slow:
+		print("     slow: ", q)
+	check("he always gets there", times[-1] < 22.0)
+	print("RESULT stuck: %d bad" % bad)
+
+
+## Can the bank's roof be reached on foot, and can the truck get into its yard and out again?
+func h_reach() -> void:
+	await _roofs()
+	for k: Vector2i in [Halls.BANK, Halls.STATION]:
+		await _to_block(k)
+		var got := {}
+		var open: Array = []
+		for c: Dictionary in R.climbs:
+			if int(c.low) < 0 and not got.has(int(c.high)):
+				got[int(c.high)] = str(c.kind)
+				open.append(int(c.high))
+		while not open.is_empty():
+			var i: int = open.pop_front()
+			var a: Dictionary = R.roofs[i]
+			for j in R.roofs.size():
+				if got.has(j):
+					continue
+				var b: Dictionary = R.roofs[j]
+				var gap := Vector2(maxf(0.0, maxf(b.rect.position.x - a.rect.end.x, a.rect.position.x - b.rect.end.x)), maxf(0.0, maxf(b.rect.position.y - a.rect.end.y, a.rect.position.y - b.rect.end.y)))
+				var how := ""
+				if R.climbs.any(func(c: Dictionary) -> bool: return (c.low == i and c.high == j) or (c.high == i and c.low == j)):
+					how = "ladder from %d" % i
+				elif j in a.next:
+					how = "steps over from %d" % i
+				elif gap.length() < 8.1 and b.top < a.top + 0.6 and b.top > a.top - 9.0:
+					how = "jump of %.1f m, %.1f down, from %d" % [gap.length(), a.top - b.top, i]
+				if how != "":
+					got[j] = how
+					open.append(j)
+		for i in R.roofs.size():
+			print("     %s roof %d %s top %.1f%s: %s" % [k, i, R.roofs[i].rect, R.roofs[i].top, " BANK" if R.roofs[i].has("bank") else "", got.get(i, "no way")])
+		check("%s: every roof can be reached" % k, got.size() == R.roofs.size())
+	# the tow truck, from the yard behind the bank to the streets
+	await _to_block(Halls.BANK)
+	var q := PhysicsShapeQueryParameters3D.new()
+	var s := BoxShape3D.new()
+	s.size = Vector3(3.2, 1.4, 3.2)
+	q.shape = s
+	q.collision_mask = 1
+	var space := p.get_world_3d().direct_space_state
+	var from := Vector2i(0, 0)
+	var at0 := Bank.at(12.0, 19.0)
+	var seen := {from: true}
+	var todo: Array[Vector2i] = [from]
+	var outs := {}
+	while not todo.is_empty() and seen.size() < 9000:
+		var c: Vector2i = todo.pop_front()
+		var here := at0 + Vector3(c.x, 1.3, c.y)
+		var z := here.z - City.cell_pos(Halls.BANK).z
+		if absf(z) > 38.0:
+			outs["south at x %.0f" % (here.x - City.cell_pos(Halls.BANK).x) if z > 0.0 else "north at x %.0f" % (here.x - City.cell_pos(Halls.BANK).x)] = true
+			continue
+		for o: Vector2i in [Vector2i(1, 0), Vector2i(-1, 0), Vector2i(0, 1), Vector2i(0, -1)]:
+			var n: Vector2i = c + o
+			if seen.has(n):
+				continue
+			seen[n] = true
+			q.transform = Transform3D(Basis.IDENTITY, at0 + Vector3(n.x, 1.3, n.y))
+			if space.intersect_shape(q, 1).is_empty():
+				todo.append(n)
+	print("     room for the truck: %d m2, out %s" % [seen.size(), outs.keys()])
+	check("the truck gets out of the bank's yard", not outs.is_empty())
+	print("RESULT reach: %d bad" % bad)
+
+
+## Everybody who goes free is told about in the corner, by name, whichever way it came about.
+func h_gone() -> void:
+	await roam_with({"own": true})
+	main.session.police.set_physics_process(false)
+	var said: Array[String] = []
+	Game.notice.connect(func(t: String) -> void: said.append(t))
+	p.place(Vector3(City.PX * 2.0, 0.3, 32.0), 0.0) # well away from the garage
+	await secs(1.0)
+	var all: Array[Npc] = []
+	for i in 4:
+		var n: Npc = main.session.crowd.npcs[i]
+		n.keep = true
+		n.place_down(p.global_position + Vector3(2.0 + i, 0, 0)) if n.has_method("place_down") else n._knock_out(Vector3.UP, Vector3.UP, "Spine")
+		all.append(n)
+	await secs(2.0)
+	for n in all:
+		p.grab.tie(n)
+		Folks.file(n)
+	var names := all.map(func(n: Npc) -> String: return Folks.first(n.get_meta("file")))
+	Grab.let_go(all[0])
+	await secs(0.3)
+	print("     ", said)
+	check("one, let go by hand", said.size() > 0 and said[-1].begins_with(names[0] + " is free"))
+	await get_tree().create_timer(5.5, true, false, true).timeout
+	Grab.let_go(all[1])
+	Grab.let_go(all[2])
+	await secs(0.3)
+	print("     ", said[-1])
+	check("two at once share a line", names[1] in said[-1] and names[2] in said[-1] and "are free" in said[-1])
+	await get_tree().create_timer(5.5, true, false, true).timeout
+	all[3].keep = false
+	all[3].held = false
+	p.place(p.global_position + Vector3(264.0, 0.3, 0.0), 0.0)
+	await secs(3.0)
+	if is_instance_valid(all[3]):
+		print("     still there: state %d keep %s held %s gap %.0f tied %s listed %s" % [all[3].state, all[3].keep, all[3].held, main.session.crowd.player_gap(all[3].global_position), all[3].tied, all[3] in main.session.crowd.npcs])
+	print("     ", said[-1])
+	check("found by somebody", said.any(func(t: String) -> bool: return t.begins_with("Somebody found %s" % names[3])))
+	print("RESULT gone: %d bad" % bad)
+
+
+## Takes a car of each --kinds apart down to the shell and photographs it on the way. --part picks one, --pics=0 only counts.
+func h_strip() -> void:
+	await roam_with({"own": true})
+	calm(9000.0)
+	main.session.police.set_physics_process(false)
+	var kinds: PackedStringArray = str(Settings.user_args.get("kinds", "sedan,gt,pickup")).split(",")
+	await secs(3.0 if Settings.user_args.has("fast") else 0.0)
+	for kind in kinds:
+		Save.parts.clear()
+		var tr: Traffic = main.session.traffic
+		var v := tr.spawn(kind, Transform3D(Basis.IDENTITY, Garage.bay(1) + Vector3.UP * 0.07), Color(0.25, 0.05, 0.05), {})
+		v.stolen = true
+		v.locked = false
+		await secs(0.8)
+		var t0 := Time.get_ticks_msec()
+		main.session.mission.crimes.begin("chop", {"car": v})
+		var c: CrimeChop = main.session.mission.crimes.active
+		print("     %s: %d pieces, cut in %d ms: %s" % [kind, c.parts.size(), Time.get_ticks_msec() - t0, ", ".join(c.parts.map(func(e: Dictionary) -> String: return "%s $%d" % [e.name, c.worth(e)]))])
+		var many := c.parts.size()
+		var end: float = float(v.d.length) * 0.5
+		var shots := {0: "whole", c.parts.size() - 1: "zshell"}
+		var no := 0
+		var stuck_ := 0
+		while is_instance_valid(v) and is_instance_valid(c) and main.session.mission.crimes.active == c and stuck_ < 40:
+			if shots.has(no) and str(Settings.user_args.get("pics", "1")) == "1":
+				await _strip_pics(v, "%s_%s" % [kind, shots[no]], end)
+				shots.erase(no)
+			var todo := c.parts.filter(func(e: Dictionary) -> bool: return not e.off and c._ready_for(e))
+			if todo.is_empty():
+				if str(Settings.user_args.get("pics", "1")) == "1":
+					await _strip_pics(v, kind + "_shell", end)
+				break
+			var e: Dictionary = todo[0]
+			if Settings.user_args.has("fast"):
+				p.place(Garage.BENCH + Vector3(0, 0.2, 1.4), 0.0)
+				c._off(e)
+				if p.haul.thing:
+					c._shelve(p.haul.thing)
+				no += 1
+				await secs(0.05)
+				continue
+			p.place(v.to_global(e.at) + Vector3.UP * 0.1, 0.0)
+			face(v.global_position + Vector3.UP * 0.6)
+			await secs(0.15)
+			var was := no
+			Input.action_press("shove")
+			for i in 80:
+				await secs(0.1)
+				no = c.parts.filter(func(q: Dictionary) -> bool: return q.off).size()
+				if no > was:
+					break
+			Input.action_release("shove")
+			stuck_ = stuck_ + 1 if no == was else 0
+			if no == was:
+				print("     nothing came off at the %s: '%s'" % [e.name, p.prompt])
+			await secs(0.15)
+			if p.haul.thing:
+				if no % 9 == 4 and str(Settings.user_args.get("pics", "1")) == "1":
+					await snap("%s_carry_%d" % [kind, no])
+				p.place(Garage.BENCH + Vector3(0, 0.2, 1.4), 0.0)
+				await secs(0.2)
+				await tap("shove")
+				await secs(0.2)
+		await secs(1.0)
+		var sum := 0
+		for e: Dictionary in Save.parts:
+			sum += int(e.worth)
+		check("%s: %d of %d on the bench, $%d" % [kind, Save.parts.size(), many, sum], Save.parts.size() == many)
+		await secs(1.5)
+	print("RESULT strip: %d bad" % bad)
+
+
+func _strip_pics(v: Vehicle, name_: String, end: float) -> void:
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 60.0
+	var lamp := OmniLight3D.new()
+	lamp.light_energy = 2.0
+	lamp.omni_range = 9.0
+	add_child(lamp)
+	var was := get_viewport().get_camera_3d()
+	for q: Array in [["front", Vector3(-2.2, 2.1, -end - 1.9)], ["back", Vector3(2.4, 1.9, end + 1.7)]]:
+		cam.global_position = v.to_global(q[1])
+		cam.look_at(v.to_global(Vector3(0, 0.6, signf(q[1].z) * end * 0.35)))
+		lamp.global_position = cam.global_position + Vector3.UP * 0.3
+		cam.make_current()
+		await secs(0.35)
+		await snap("%s_%s" % [name_, q[0]])
+	was.make_current()
+	cam.queue_free()
+	lamp.queue_free()

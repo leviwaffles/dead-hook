@@ -205,6 +205,7 @@ func _physics_process(dt: float) -> void:
 		t = 0.0
 	if not is_instance_valid(man):
 		man = Game.world.crowd.spawn_at(LOOK.duplicate(true), "mate", POST)
+		man.him = true
 		man.keep = true
 		man.led = true
 		man.state = Npc.S.WAIT

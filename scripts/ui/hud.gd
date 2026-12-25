@@ -141,7 +141,7 @@ func _process(dt: float) -> void:
 		prompt_key.offset_left = -w * 0.5
 		prompt_key.offset_right = -w * 0.5 + 44.0
 		prompt_text.offset_left = -w * 0.5 + (58.0 if action != "" else 0.0)
-		speed.visible = p.car != null and p.cam.view != PlayerCamera.View.DASH
+		speed.visible = p.car != null and Game.mode != Game.Mode.CUTSCENE and p.cam.view != PlayerCamera.View.DASH
 		if p.car:
 			speed.text = "%d MPH" % roundi(absf(p.car.speed) * 2.237)
 	queue_redraw()

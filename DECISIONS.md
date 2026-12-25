@@ -201,6 +201,9 @@ Both versions were run one after the other on the same evening. On night 26 the 
 - **The way out over the roof** is a ladder that can be used, with E at the top or the foot. In 3.0.0 it was only drawn.
 - **Old saves**: cars and goods from across the street go to the matching new spaces and to the shelves.
 - **Rope is free and never runs out**, because running out only stopped the fun. Whoever lies tied up in the garage stays there. Elsewhere somebody finds them once the player is 170 m away.
+- **Whoever goes free is named in the corner**, with whether they will talk: let go by hand, sent home, paid for, found by a passerby, or freed by the police. Several at once share one line. People left tied up outside were meant to be found once the player is 170 m away, but without a second truck that never happened. It does now.
+- **Stripping a car goes down to the shell** (`scripts/cars/car_strip.gd`). The pieces are cut out of the body by material and place, once per kind of car, which takes about a quarter of a second. The doors, lids, wheels, seats and engine are worth what they were; everything else comes on top, about half as much again, for about a third more time. The hood comes off before the battery, radiator and engine, and the engine before the gearbox. Painted bumpers leave painted metal behind them. The nights that ask for a car to be stripped still ask only for doors, wheels and engines.
+- **A parked car no longer falls through the street** when the block under it is taken away while it is still settling. The tow truck could end up under the city after a checkpoint, and the night then failed.
 
 ### 3.1.1
 
@@ -306,3 +309,24 @@ For the forty nights, a scripted player finished every night, came back from eve
 - The crane can be worked from its cabin by the player, or by the crane man for a fee.
 - Water: a car floats for two seconds and is gone after eleven. Everybody in it comes up and drifts to the nearest ladder. Danny swims it himself and is not hurt. A lost garage car is gone for good; the tow truck comes back to the yard and costs up to 300.
 - The city's own cars never knock Danny over any more. It could end night 24 for something the player hadn't done.
+
+## 4.0: Nights 41 to 45 and the bank
+
+- Night 40 ends as it did. Chapter four starts when Nick answers the phone, so a save that finished the game shows "Continue: Night 41".
+- The bank and the precinct are two block kinds of their own (`halls.gd`), each in the city once. Their people, cameras and doors only exist when the player is near (`bank.gd`).
+- Night 45 can be done through the front door, from the roof, or by pulling the steel door out of the back wall. What was done well on nights 41 to 44 gives time, fewer guards, a dark camera, a blocked street or a better container. All three ways can be finished with none of it, and with every answer wrong.
+- Money is carried by hand and shows on the truck. Each bag makes the truck a little slower, and throwing one out behind makes the police nearest to it stop.
+- Sal gets into the container by himself. Nobody hurts him. If he sees through it, he has to be knocked out first and is then rolled in.
+- One bag never goes into the container. It fell off the truck.
+- The payphone comes along at the end, still ringing. It is back on its corner every other night and in Free Roam.
+- **The bank in Free Roam** has to be looked at from inside before each job, then planned on the wall, so that the planning costs time. It pays more than any other crime and then rests for 45 minutes. If Danny isn't bringing the truck round, the player parks it behind the bank.
+- **Money** (`tools/economy.py`): traffic stops, ships and the bank are in the model now. A ship was the best job by the hour however often it was repeated, so the price overseas drops with every car sent and recovers in an hour and a half. With three more kinds of work, somebody who always takes the best paid one and never fails has the twelve truck upgrades after 1.8 hours instead of 2.1; with one failure in five it is still more than two.
+
+## 4.0: Danny, as asked for
+
+- **He fetches whoever the car hits** ("if i hit someone with my car and stop i want danny to get them for me"). He did before, but only within 28 m of where the car stopped, and the person was often gone from the street by then. Now it is 95 m, and nobody the player ran over disappears while the car is still braking or Danny is on his way.
+- **Nothing knocks him out** ("i dont want danny to get knocked out ever"): not the player, the police, raiders, a shot or a car. One place decides that (`Npc.him`), so it also holds on nights with him in them and on his walk home. The one night he is found lying tied up stays as it was, because the story put him there.
+- **He jumps clear of every car**, to whichever side has room, and behind it when there are walls on both.
+- **He doesn't stay stuck**: after a second without getting anywhere he looks for another way, after two and a half he climbs over it, after five he is simply past it. Walking up and down counts as stuck too.
+- **One hit from any gun is enough**, for everybody, whatever the distance, a raised guard or a dodge. What the guns still differ in is reach, spread, shells and how loud a mistake is.
+

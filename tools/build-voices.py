@@ -12,7 +12,7 @@ CAST = {  # speaker: reference recording, pitch (below 1 is deeper), how much fe
     'DUTCH': ('Greggy', .88, .5, .45), 'WALTER': ('Jeffrey', .92, .6, .4), 'PHIL': ('Jimmy', .96, .8, .35), 'BIG STEVE': ('p360', .86, .5, .5), 'BAKER': ('Jeremy_Q', 1.0, .5, .4), 'ACCOUNTANT': ('Jeffrey', 1.06, .5, .4),
     'WAITRESS': ('p306', 1., .5, .5), 'WOMAN': ('p297', 1., .7, .4), 'LAUNDRY LADY': ('Hannah', .96, .5, .45), 'NURSE': ('p297', 1.03, .6, .4), 'DOCTOR': ('p345', .97, .35, .5), 'DENTIST': ('p311', 1.04, .7, .4), 'JUDGE': ('p360', .90, .3, .55),
     "WIFE'S MAN": ('Greggy', .97, .7, .4), 'BARMAN': ('Nick', .93, .4, .5), 'ORLO': ('Jeremy_Q', .92, .5, .45), 'LUCKY': ('Jimmy', 1.0, .9, .3), 'SHOPKEEPER': ('Jeremy_Q', 1.02, .55, .4), 'ROBBER': ('p345', 1.03, .9, .3), 'RIVAL': ('Greggy', .95, .6, .4),
-    'OFFICER': ('p345', .97, .4, .5), 'MAN WITH A PLAN': ('Nick', .95, .4, .5), 'MAN IN A HURRY': ('Jeffrey', 1.02, .7, .3), 'LOADER': ('Greggy', 1.0, .45, .45), 'DISPATCHER': ('p334', .94, .4, .5), 'WIDOWER': ('p360', .96, .35, .55),
+    'OFFICER': ('p345', .97, .4, .5), 'SERGEANT': ('p360', .95, .45, .5), 'DETECTIVE': ('Greggy', .98, .4, .5), 'CLERK': ('Jeremy_Q', .97, .4, .5), 'CRANE MAN': ('Jeffrey', .90, .45, .5), 'MAN WITH A PLAN': ('Nick', .95, .4, .5), 'MAN IN A HURRY': ('Jeffrey', 1.02, .7, .3), 'LOADER': ('Greggy', 1.0, .45, .45), 'DISPATCHER': ('p334', .94, .4, .5), 'WIDOWER': ('p360', .96, .35, .55),
     'LAWYER': ('p311', .98, .4, .5), 'LANDLORD': ('Jeremy_Q', .96, .6, .4), 'BROKER': ('Jeffrey', .98, .5, .4), 'IMPORTER': ('Greggy', .94, .4, .5), 'DJ0': ('p311', .95, .45, .5), 'DJ1': ('Greggy', .97, .4, .5), 'DJ2': ('Jeffrey', 1.04, .9, .3)}
 MEN = [('p334', 1.02, .9, .3), ('Nick', .96, .9, .3), ('Jimmy', .98, .9, .3), ('p345', 1., .9, .3), ('p360', 1.03, .9, .3)]; WOMEN = [('p297', 1., .9, .3), ('p306', 1., .9, .3), ('p361', .98, .9, .3), ('Hannah', 1., .8, .35)]
 STR = r'"((?:[^"\\]|\\.)*)"'
@@ -37,7 +37,7 @@ lines.add(('OWNER', re.search(r'"cop_line", ' + STR, scam)[1]))
 get = text('scripts/crimes/getaway.gd')
 for t in re.findall(STR, re.search(r'const DIRECTIONS := \[(.*?)\]\n', get)[1]) + re.findall(r'"come": ' + STR, get) + re.findall(r'_yell\(\[?' + STR, get) + [t for b in re.findall(r'_yell\(\[(.*?)\]', get) for t in re.findall(STR, b)]: lines.add(('ROBBER', t))
 for t in re.findall(r'"say": ' + STR, text('scripts/crimes/hijack.gd')): lines.add(('NICK', t))
-for f in ['chapter_two', 'chapter_three']:                                                                          # the jobs with a cast of their own
+for f in ['chapter_two', 'chapter_three', 'chapter_four']:                                                                          # the jobs with a cast of their own
     c = text(f'scripts/story/{f}.gd')
     for q, l in re.findall(r'"names": \{(.*?)\}.*?"lines": \{(.*?)\}', c):
         names, said = dict(re.findall(r'"(\w+)": "([A-Z ]+)"', q)), dict(re.findall(r'"(\w+)": ' + STR, l)); lines |= {(names[k], t) for k, t in said.items()}
@@ -67,6 +67,33 @@ for f in glob.glob('scripts/hideout/*.gd') + ['scripts/world/rooms.gd', 'scripts
     for who, l in re.findall(r'Game\.say\("([A-Z\' ]+)", \[(.*?)\]', c): lines |= {(who, t) for t in re.findall(STR, l)}
     for t in re.findall(r'shout\([^,]+, ' + STR + r', [\d.]+\)', c): lines |= both(t)
     for l in re.findall(r'shout\([^,]+, \[(.*?)\]\.pick_random\(\), [\d.]+\)', c): lines |= {x for t in re.findall(STR, l) for x in both(t)}
+# 4.0: the uniform, the roofs, the docks, the bank
+def table(src, name_):                                                                                              # a constant dictionary of lists: {key: [lines]}
+    at = src.index(name_); return {k: re.findall(STR, b) for k, b in re.findall(r'"(\w+)": \[(.*?)\],', src[at:src.index('\n}', at)], re.S)}
+badge, tops, dock, bankw, job, prep = (text(f) for f in ('scripts/police/badge.gd', 'scripts/world/rooftops.gd', 'scripts/story/docks.gd', 'scripts/world/bank.gd', 'scripts/crimes/bank_job.gd', 'scripts/crimes/prep.gd'))
+lines |= {('RADIO', t) for t in re.findall(r'"\w+": ' + STR, badge[badge.index('const RADIO'):badge.index('\n}', badge.index('const RADIO'))])}
+lines |= {('OFFICER', t) for l in table(badge, 'const COP').values() for t in l} | {('NICK', t) for t in re.findall(STR, re.search(r'const MOVE := \[(.*?)\]', badge)[1])}
+lines |= {x for l in table(badge, 'const WALK').values() for t in l for x in both(t)}
+at = badge.index('const STOPS'); stops = badge[at:badge.index('\n}', at)]
+for w, body in re.findall(r'"w": (true|false)(.*?)(?="w": |\Z)', stops, re.S):
+    lines |= {('f' if w == 'true' else 'm', t) for k, t in re.findall(r'"(\w+)": ' + STR, body) if k not in ('fact', 'in', 'name', 'kind', 'look', 'car') and ' ' in t}
+for k, l in table(tops, 'const LINES').items(): lines |= {('OFFICER', t) for t in l} if k == 'police' else {('DANNY', t) for t in l} if k == 'danny_low' else {x for t in l for x in both(t)}
+lines |= both('Which door goes up? Try all of them.')
+for l in table(dock, 'const LINES').values(): lines |= {x for t in l for x in both(t)}
+lines |= {('CRANE MAN', t) for t in table(dock, 'const LINES')['knock'] + re.findall(r'return ' + STR, dock[dock.index('func refuses'):dock.index('func refuses') + 700]) if len(t) > 4}
+lines |= {('DANNY', t) for t in re.findall(STR, re.search(r'const COLD := \[(.*?)\]', text('scripts/world/harbor.gd'))[1])}
+for l in table(bankw, 'const SAY').values(): lines |= {x for t in l for x in both(t)}
+first = lambda src, name_: [t for t in re.findall(r'\n\t*\[' + STR + r', \[', src[src.index(name_):src.index('\n\t]' if '\t' + name_ in src else '\n]', src.index(name_))])]
+lines |= {('GUARD', t) for t in first(job, 'const ASK')} | {('OFFICER', re.search(r'const REAL := \[' + STR, job)[1])} | {('SERGEANT', t) for t in first(prep, 'const KNEES')} | {('CLERK', t) for t in first(prep, 'const DEAL')}
+at = job.index('const DANNY'); lines |= {('DANNY', t) for t in re.findall(r'"\w+": ' + STR, job[at:job.index('\n}', at)])} | {('DANNY', t) for t in re.findall(STR, re.search(r'const FEAR := \[(.*?)\]\n', prep)[1])}
+lines |= {x for t in re.findall(STR, re.search(r'const LOUD := \[(.*?)\]', job)[1]) + ['Carl? Is that you?', "Who's there? We're closed.", 'Somebody there?'] for x in both(t)}
+for f in glob.glob('scripts/crimes/*.gd') + ['scripts/police/badge.gd', 'scripts/world/harbor.gd', 'scripts/world/rooftops.gd']:
+    c = text(f)
+    for who, t in re.findall(r'(?:\b|\.)say\("([A-Z][A-Z\' ]+)", ' + STR, c): lines.add((who, t))
+    for who, l in re.findall(r'(?:\b|\.)say\("([A-Z][A-Z\' ]+)", \[(.*?)\]\.pick', c): lines |= {(who, t) for t in re.findall(STR, l)}
+    for l, who in re.findall(r'shout\([^,]+, \[([^\]]*)\]\[\w+\], [\d.]+, "([A-Z][A-Z\' ]+)"', c): lines |= {(who, t) for t in re.findall(STR, l)}
+for f in ('sidekick', 'helper'):                                                                                    # Danny out with the player, and at his post
+    for t in re.findall(r'shout\((?:hand\.)?man, ' + STR, text(f'scripts/hideout/{f}.gd')): lines.add(('DANNY', t))
 dj = text('assets/audio/radio/announcer.txt')
 for l in dj.splitlines():
     if l and l[0] in '012': lines.add(('DJ' + l[0], l[2:].strip()))

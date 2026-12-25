@@ -210,6 +210,8 @@ func _physics_process(dt: float) -> void:
 			elif WalkDoor.run(self) or Game.world.mission.house.run(self, dt) or Game.world.city.rooms.run(self, dt):
 				focus = null
 				progress = maxf(0.0, Game.world.mission.house.hold)
+			elif Crime.key_at >= Engine.get_physics_frames() - 1:
+				focus = null
 			elif Rooftops.offer_to(self):
 				focus = null
 				progress = 0.0

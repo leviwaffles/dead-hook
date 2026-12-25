@@ -1,8 +1,11 @@
 class_name CrimeChop extends Crime
 ## The chop shop: take a car in the garage apart, piece by piece. What reaches the bench is stock, and is sold from there or driven to a body shop.
 ## Options: cars (story: names of the cars, in order), back (the one that has to be put together again), undo (true while doing that), clock.
-const SHARE := {"door": 0.07, "lid": 0.08, "wheel": 0.055, "seats": 0.10, "engine": 0.42}
-const TIME := {"door": 2.6, "lid": 2.2, "wheel": 2.4, "seats": 3.0, "engine": 5.0}
+const SHARE := {"door": 0.07, "lid": 0.08, "wheel": 0.055, "seats": 0.04, "engine": 0.42, "bumper": 0.03, "grille": 0.012, "lamp": 0.012, "glass": 0.03, "hood": 0.05, "fender": 0.03, "dash": 0.03,
+	"radio": 0.03, "mirror": 0.008, "plate": 0.004, "steering": 0.015, "battery": 0.015, "radiator": 0.025, "gearbox": 0.10, "exhaust": 0.03}
+const TIME := {"door": 2.6, "lid": 2.2, "wheel": 2.4, "seats": 2.0, "engine": 5.0, "bumper": 1.8, "grille": 1.0, "lamp": 0.8, "glass": 2.0, "hood": 2.0, "fender": 2.0, "dash": 2.2,
+	"radio": 0.9, "mirror": 0.7, "plate": 0.5, "steering": 1.0, "battery": 0.8, "radiator": 1.6, "gearbox": 3.5, "exhaust": 2.2}
+const SMALL := ["grille", "lamp", "radio", "mirror", "plate", "steering", "battery"] # these go in a pocket or a box, without a walk to the bench
 const NAMES := {"door_f": "right front door", "door_l": "left rear door", "door_r": "right rear door", "trunk": "trunk lid", "hatch": "hatch", "gate": "tailgate", "back": "rear door", "back_l": "left rear door", "back_r": "right rear door", "roll": "rear door"}
 var v: Vehicle
 var parts: Array = []                     # {name, kind, at, piece, off}
@@ -13,6 +16,7 @@ var rebuild := false
 var hot := false
 var knock := -1.0
 var stands: Node3D
+var under := {}                           # what stands in the engine bay
 
 
 func start() -> void:
@@ -36,7 +40,9 @@ func _begin(c: Vehicle) -> void:
 	Garage.gone(v)
 	v.keep = true
 	parts = _parts(v)
-	if o.has("only"):
+	if not o.has("only"):
+		_more()
+	else:
 		parts = parts.filter(func(e: Dictionary) -> bool: return e.kind in o.only).slice(-int(o.get("most", 9)))
 	hot = hot or bool(o.get("hot", false))
 	knock = randf_range(70.0, 110.0) / (1.0 + heat()) if hot else -1.0
@@ -62,14 +68,40 @@ static func _parts(c: Vehicle) -> Array:
 	return out
 
 
+## Everything else that has a price. The hood has to go before what is under it, and the engine before the gearbox.
+func _more() -> void:
+	parts = parts.filter(func(e: Dictionary) -> bool: return e.kind not in ["seats", "engine"])
+	parts.append_array(CarStrip.list(v))
+	var end: float = float(v.d.length) * 0.5 + 0.7
+	var hw: float = float(v.d.half_width) + 0.7
+	parts.append({"name": "steering wheel", "kind": "steering", "at": Vector3(-hw, 0, float(v.d.driver[2]) - 0.35), "off": false})
+	var first := "hood" if parts.any(func(e: Dictionary) -> bool: return e.kind == "hood") else ""
+	if first != "":
+		var n := Node3D.new()
+		v.visual.add_child(n)
+		under = CarStrip.bay(v, n)
+	parts.append({"name": "battery", "kind": "battery", "after": first, "at": Vector3(0.35, 0, -end), "off": false})
+	parts.append({"name": "radiator", "kind": "radiator", "after": first, "at": Vector3(0, 0, -end), "off": false})
+	parts.append({"name": "engine", "kind": "engine", "after": first, "at": Vector3(0, 0, -end), "off": false})
+	parts.append({"name": "gearbox", "kind": "gearbox", "after": "engine", "at": Vector3(-0.35, 0, -end), "off": false})
+	parts.append({"name": "exhaust", "kind": "exhaust", "at": Vector3(0.35, 0, end), "off": false})
+
+
+func _ready_for(e: Dictionary) -> bool:
+	return str(e.get("after", "")) == "" or parts.any(func(q: Dictionary) -> bool: return q.kind == e.after and q.off)
+
+
 func worth(e: Dictionary) -> int:
 	var whole: float = v.spec.pay * clampf(v.hp / 100.0, 0.3, 1.0) * Crimes.ALLEY * 1.6 * (1.0 - heat() * 0.45)
 	return maxi(5, roundi(whole * float(SHARE[e.kind]) / _sum() / 5.0) * 5)
 
 
+## Doors, lids, wheels, seats and engine together are the price of the car. Everything else comes on top.
 func _sum() -> float:
 	var s := 0.0
 	for e: Dictionary in parts:
+		if e.kind not in ["door", "lid", "wheel", "seats", "engine"]:
+			continue
 		s += SHARE[e.kind]
 	return s
 
@@ -106,6 +138,8 @@ func work(dt: float) -> void:
 		return
 	var near := {}
 	for e: Dictionary in left:
+		if not _ready_for(e):
+			continue
 		var at := v.to_global(e.at)
 		if near.is_empty() or flat(at, me.global_position) < flat(v.to_global(near.at), me.global_position):
 			near = e
@@ -115,7 +149,7 @@ func work(dt: float) -> void:
 		if not story and me.car == null and not me.haul.thing and stocked > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
 			_finished()
 		return
-	if keep_at("Hold to take the %s off" % near.name if near.kind != "seats" else "Hold to take the seats out", float(TIME[near.kind]) * [1.0, 0.8, 0.6, 0.45][Garage.level("bench")], dt):
+	if keep_at("Hold to take the %s %s" % [near.name, "out" if near.kind in ["seats", "engine", "battery", "radiator", "gearbox", "radio", "dash"] else "off"], float(TIME[near.kind]) * [1.0, 0.8, 0.6, 0.45][Garage.level("bench")], dt):
 		_off(near)
 
 
@@ -148,6 +182,28 @@ func _off(e: Dictionary) -> void:
 			k.position -= box.get_center()
 		size_ = box.size.max(Vector3.ONE * 0.08)
 		h.visible = false
+	elif e.has("bit"):
+		var h: Node3D = v.visual.doors().bits[e.bit]
+		var box := AABB()
+		for mi: MeshInstance3D in h.get_children():
+			var k := mi.duplicate() as MeshInstance3D
+			for i in mi.get_surface_override_material_count():
+				k.set_surface_override_material(i, mi.get_surface_override_material(i))
+			for q: String in CarParts.LOOKS:
+				var x: Variant = mi.get_instance_shader_parameter(q)
+				if x != null:
+					k.set_instance_shader_parameter(q, x)
+			n.add_child(k)
+			box = mi.mesh.get_aabb()
+			k.position = -box.get_center()
+		size_ = box.size.max(Vector3.ONE * 0.06)
+		h.visible = false
+	elif e.kind == "steering":
+		for mi in v.visual.steering.find_children("*", "MeshInstance3D", true, false):
+			var k := (mi as MeshInstance3D).duplicate() as MeshInstance3D
+			n.add_child(k)
+		size_ = Vector3(0.38, 0.38, 0.12)
+		v.visual.steering.visible = false
 	elif e.has("wheel"):
 		var w: Node3D = v.visual.wheels[e.wheel]
 		for mi in w.find_children("*", "MeshInstance3D", true, false):
@@ -166,14 +222,11 @@ func _off(e: Dictionary) -> void:
 			k.rbox(cloth, Vector3(-0.27, -0.36, -0.28), Vector3(0.54, 0.18, 0.56), 0.05)
 			k.rbox(cloth, Vector3(-0.27, -0.22, 0.16), Vector3(0.54, 0.62, 0.15), 0.05)
 			size_ = Vector3(0.54, 0.76, 0.6)
+			k.commit(n, "piece", true, 60.0)
 		else:
-			var iron := Mat.surf("rust", 1.0, Color(0.16, 0.16, 0.17), {"metal": 0.6, "grime": 1.0})
-			k.rbox(iron, Vector3(-0.22, -0.24, -0.32), Vector3(0.44, 0.34, 0.64), 0.03)
-			for s: float in [-1.0, 1.0]:
-				k.rbox(Props.steel(Color(0.30, 0.30, 0.31)), Vector3(s * 0.17 - 0.08, 0.08, -0.28), Vector3(0.16, 0.12, 0.56), 0.02)
-			k.lathe(Props.steel(), Vector3(0, 0.14, 0), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.17, 0.0), Vector2(0.17, 0.10), Vector2(0.0, 0.11)]), 16)
-			size_ = Vector3(0.5, 0.5, 0.64)
-		k.commit(n, "piece", true, 60.0)
+			size_ = CarStrip.thing(e.kind, n)
+			if under.has(e.kind):
+				under[e.kind].visible = false
 	var j := Junk.pack(n, size_, e.name, at, v.global_rotation.y)
 	j.set_meta("chop", get_instance_id())
 	j.goods = "crime"
@@ -181,9 +234,12 @@ func _off(e: Dictionary) -> void:
 	j.worth = worth(e)
 	e.piece = j
 	bits.append(j)
-	Sfx.at("clank", at, -2.0, 0.8)
+	Sfx.at("clank", at, -2.0 if e.kind not in SMALL else -9.0, 0.8 if e.kind not in SMALL else 1.5)
 	if Garage.level("tools") == 0 and randf() < 0.25 + heat() * 0.4:
 		Game.world.crowd.startle(v.global_position, 12.0)
+	if e.kind in SMALL and not story:
+		_shelve(j)
+		return
 	p().haul.take(j)
 
 

@@ -934,7 +934,7 @@ func _page_bar() -> void:
 				_page_bar()) if Save.cash >= 60 else null])
 		var seen := []
 		for s: Dictionary in Game.world.mission.crimes.spots:
-			if s.kind not in seen and seen.size() < 4 and Crimes.heat(s.kind) < 0.5:
+			if s.kind not in seen and s.kind != "bank" and seen.size() < 4 and Crimes.heat(s.kind) < 0.5:
 				seen.append(s.kind)
 				rows.append(["Somebody needs a hand: %s, by %s" % [str(Crime.KINDS[s.kind].name).to_lower(), Crime.where(s.at)], Tips.go_to.bind(s)])
 	Hideout.page("The Rookery", "$%s in your pocket" % Style.money(Save.cash), rows)
