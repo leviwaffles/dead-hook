@@ -7260,3 +7260,21 @@ func h_map_list() -> void:
 		map._input(e)
 	check("opened again by a click on its title", Settings.map_list)
 	map.close()
+
+
+## The computer on the desk, from the chair and from the side.
+func h_desk() -> void:
+	await roam_with({"own": true, "fix": {"lights": 2, "office": 1, "computer": 1}}, 5000)
+	var c := Camera3D.new()
+	Game.world.add_child(c)
+	c.fov = 45.0
+	for q: Array in [[Vector2(4.05, 7.09), 1.30, Vector2(5.0, 7.09), 1.05], [Vector2(3.9, 8.1), 1.55, Vector2(4.95, 7.05), 0.95]]:
+		var f: float = Warehouse.HIGH
+		c.global_position = Warehouse.at(q[0].x, q[0].y, f + q[1])
+		c.look_at(Warehouse.at(q[2].x, q[2].y, f + q[3]))
+		p.global_position = Warehouse.at(3.2, 9.0, f)
+		c.make_current()
+		await secs(0.8)
+		await snap("desk")
+	check("there it is", Hideout.fixed("computer") == 1)
+
