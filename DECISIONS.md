@@ -335,8 +335,9 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **The garage stays as it was left** ("make it so my garage stays the same even if i close the game and repoen it"; `car_state.gd`). Kept with every car now: dents where they really are, broken glass, dirt, lettering, open doors and lids, the tarp, loose things and people in it, and which pieces have been taken off. Also new: cars standing in the aisle (up to ten more than there are spaces), a car that is being stripped, which can be finished another day, things on the floor of the old hall, and where both tow trucks stand. Cars at the far end were moved to another space by an old rule; they aren't any more. A car with pieces missing brings less when it is sold.
 - What isn't kept: loot of a job that isn't finished, and a car that hangs on the hook when the game is closed.
 
-### Not verified in 4.0
+### Measured, and not verified, in 4.0
 
+- Frame rate of the finished 4.0 on Medium at 1080p: walking 79, driving 66, night 26 87, night 39 57 to 59 (3.3.3 had 60), the night 45 chase 78, roofs 98, yard 92, quay 99.
 - How anything new sounds: the ship, the crane, the vault and the voices were never listened to by a person.
 - A real gamepad. The new actions have a button each, but only the keyboard was tried.
 - The clock of a whole bank job played by a person. The test driver finishes all three ways in about four minutes.
