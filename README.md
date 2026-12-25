@@ -6,7 +6,7 @@ A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-3.3.3.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
+Run `DeadHook-Setup-4.0.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
 
 The game looks on GitHub for a newer version when it starts. If there is one, the title screen says so, and the game downloads it, checks it and installs it when you tell it to. Your saved progress stays. You can turn this off in the settings, or check by hand there.
 
@@ -62,7 +62,7 @@ In Free Roam, the rest of the garage's building is for sale for $5,000: at the s
 - **Ask them**: take somebody to the chair and talk, bluff, threaten, wait, break something or offer a deal. Everybody has a nerve, some money, a secret and a tell. Too little and they stall, too much and they lie. Some have friends who pay to have them back, and some of those meetings are a trap.
 - **Mind the noise**: missing people and noise bring patrols, then a raid, with plenty of warning. The roof is the way out, with a ladder down to the yard. Knock out all four officers and nobody is freed. Otherwise the police free everybody, but your weapons, the safe, vehicles and upgrades stay.
 - **Fix it up**: sixteen things to buy, from better light to a freight elevator and a neon sign. Each shows up at once. One of them is Danny, who stands by the small door. Talk to him, pick who goes back, and he brings them all down to the yard and collects the money. He also puts loose people in rooms. Ask him along and he rides with you: stop near anybody you knocked out, and he ties them up and loads them. When there is a fight at the garage, he ties up whoever you put down.
-- **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. One hit from any gun knocks somebody out. Guns are loud: every shot that is heard brings two badges. Nick carries 21 shots at most, or 33 with a shell belt.
+- **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. One hit from any gun knocks somebody out. Guns are loud: every shot that is heard brings two badges. Nick carries 60 shots at most, or 120 with a shell belt.
 
 **Hold up a store** (Free Roam): walk in and point a weapon at whoever is behind the counter. Hold E to empty the register, or press F to get them out from behind it and take them hostage. Each store is different: the diner has customers with wallets and a cook who objects, the clothing store has something else to wear on the way out, the pawnshop locks its door, nobody at the Rookery calls the police but nobody sits still either, and the man in the gun store has a gun. A store you robbed won't serve you until the next night.
 

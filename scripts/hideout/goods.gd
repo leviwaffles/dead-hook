@@ -23,7 +23,7 @@ const KIT := {
 	"belt": ["Back belt", 70, "Run faster with somebody on your shoulder"], "scarf": ["Wool scarf", 45, "Witnesses remember you worse"], "padding": ["Padded lining", 120, "Everything hurts a tenth less"],
 	"pouch": ["Belt pouch", 55, "Ten things in your pockets, not six"],
 	"torch": ["Flashlight", 35, "Lights the way on foot"], "picks": ["Lockpicks", 160, "Car locks open in half a second"], "ties": ["Zip ties, a bucket", 60, "Tie people up nearly twice as fast"], "grip": ["Grip tape", 30, "Swinging a weapon tires you less"],
-	"vest": ["Ballistic vest", 650, "Everything hurts a fifth less"], "shells": ["Shell belt", 180, "Carry 33 shots, not 21"], "loader": ["Speed loader", 140, "The revolver reloads twice as fast"],
+	"vest": ["Ballistic vest", 650, "Everything hurts a fifth less"], "shells": ["Shell belt", 180, "Carry 120 shots, not 60"], "loader": ["Speed loader", 140, "The revolver reloads twice as fast"],
 }
 ## For the tow truck.
 const TRUCK := {
