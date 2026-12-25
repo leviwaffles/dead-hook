@@ -6313,6 +6313,7 @@ func h_work() -> void:
 		6: await _work_never()
 		7: await _work_saved()
 		8: await _work_full()
+		9: await _work_raid()
 
 
 ## One car from the first screw to the last, with somebody sent down and a ride in the middle of it.
@@ -6754,3 +6755,43 @@ func _work_full() -> void:
 	print("     it stands at ", got.global_position.round() if got else "-")
 	print("     beside it: ", tr.cars.filter(func(o: Variant) -> bool: return is_instance_valid(o) and got and o != got and o.global_position.distance_to(got.global_position) < 6.0).map(func(o: Vehicle) -> Array: return [o.kind, o.global_position.round()]))
 	check("it touches nothing", got != null and Work._clear(got, got.global_position, got.global_rotation.y))
+
+
+## The police come through the door while he is at a car: once with the player there, once without.
+func _work_raid() -> void:
+	var w := await work_with({"chop": 28})
+	var v := work_car("sedan", Garage.bay(4), Garage.bay_yaw(4))
+	await secs(2.5)
+	var all := CrimeChop.everything(v).size()
+	w.add("chop", v)
+	var id := Work.uid(v)
+	await comes(func() -> bool: return pieces_of(id) > 2 and not w.held.is_empty(), 60.0)
+	p.place(low(14.5, 5.0), 0.0)
+	H.guests.start_raid()
+	await secs(1.0)
+	var had := pieces_of(id)
+	check("he drops it: %d off, %d on the bench" % [had, Save.parts.size()], w.held.is_empty() and Save.parts.size() == had)
+	while H.guests.raid < 18.5:
+		await secs(0.2)
+		p.hp = 100.0
+		p.arrest = 0.0
+	check("not a screw while they come in", pieces_of(id) == had)
+	var four: Array = H.guests.squad.duplicate()
+	for n: Npc in four:
+		n.go_limp(200.0)
+		await secs(0.3)
+	p.place(low(-4.0, 8.0), 0.0)
+	Game.set_wanted(0)
+	check("all %d tied up" % four.size(), await comes(func() -> bool: return four.all(func(n: Variant) -> bool: return is_instance_valid(n) and n.tied), 60.0) and H.guests.raid == 0.0)
+	calm(9000.0)
+	check("then the same car again", await comes(func() -> bool: return pieces_of(id) > had + 1, 60.0))
+	p.place(Vector3(20.0, 0.1, -150.0), 0.0)
+	await secs(2.0)
+	H.guests.start_raid()
+	await secs(0.5)
+	had = pieces_of(id)
+	await secs(10.0)
+	check("nor when I'm away: %d and %d" % [had, pieces_of(id)], pieces_of(id) == had and Save.parts.size() == had)
+	await comes(func() -> bool: return H.guests.raid == 0.0, 100.0)
+	calm(9000.0)
+	check("he finishes it afterwards", await comes(func() -> bool: return data_list().is_empty(), 300.0) and Save.parts.size() == all)

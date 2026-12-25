@@ -273,6 +273,12 @@ func _physics_process(dt: float) -> void:
 					_home()
 				elif t > 1.5:
 					_set_off()
+			elif h.guests.raid > 0.0: # not now
+				work.pause()
+				if Vector2(man.global_position.x - POST.x, man.global_position.z - POST.z).length() > 1.5:
+					_home()
+				else:
+					man.human.play("idle")
 			elif not work.tick(dt):
 				if Vector2(man.global_position.x - POST.x, man.global_position.z - POST.z).length() > 1.5:
 					_home()
@@ -664,7 +670,9 @@ func _nobody_sees(dt: float) -> void:
 	line.clear()
 	if not busy():
 		stage = ""
-		if not work.tick(dt):
+		if h.guests.raid > 0.0:
+			work.pause()
+		elif not work.tick(dt):
 			work.at = POST
 		return
 	if stage != "away":
