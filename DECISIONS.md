@@ -330,3 +330,12 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **He doesn't stay stuck**: after a second without getting anywhere he looks for another way, after two and a half he climbs over it, after five he is simply past it. Walking up and down counts as stuck too.
 - **One hit from any gun is enough**, for everybody, whatever the distance, a raised guard or a dodge. What the guns still differ in is reach, spread, shells and how loud a mistake is.
 
+
+### Not verified in 4.0
+
+- How anything new sounds: the ship, the crane, the vault and the voices were never listened to by a person.
+- A real gamepad. The new actions have a button each, but only the keyboard was tried.
+- The clock of a whole bank job played by a person. The test driver finishes all three ways in about four minutes.
+- An update from inside the game to this version.
+- A city bus on the snatch hook still doesn't hold.
+- One old test run crashed inside the engine while somebody was being hit by a car. It was never seen again.
