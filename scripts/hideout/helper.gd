@@ -382,8 +382,14 @@ func _clear_yard(dt: float) -> void:
 	lain = now
 	if who.is_empty():
 		return
-	var free: Array = range(Hideout.rooms()).filter(func(i: int) -> bool: return Hideout.guest_in(i).is_empty())
 	order(who)
+	_places(who)
+
+
+## A room for each of them, or a bit of floor in the hall.
+func _places(who: Array) -> void:
+	var free: Array = range(Hideout.rooms()).filter(func(i: int) -> bool: return Hideout.guest_in(i).is_empty())
+	rooms = {}
 	for i in who.size():
 		rooms[int(who[i].id)] = free[i] if i < free.size() else -1
 	Game.notice.emit("%s is bringing %s in from the yard" % [NAME, Folks.first(who[0]) if who.size() == 1 else "%d people" % who.size()])
@@ -480,6 +486,8 @@ func _fight(dt: float) -> void:
 	side._stand(true)
 	if knot > Sidekick.TIE:
 		Game.world.player.grab.tie(foe)
+		if foe.tied:
+			knots.append(foe)
 		_next_one()
 
 
@@ -488,10 +496,38 @@ func _next_one() -> void:
 	knot = 0.0
 	t = 0.0
 	foe = _down_here()
-	if foe:
+	if (foe == null or not Garage.in_yard(foe.lying_at(), 1.5)) and _straight_in():
+		foe = null
+	elif foe:
 		way = _way_to(foe.lying_at())
 	else:
+		knots.clear()
 		_home()
+
+
+## Everybody he has just tied up in the yard comes in with him right away, and whoever else lies there tied, unless the player is beside them.
+## Those inside, who still have to be tied, get their turn after that.
+var knots: Array = []
+func _straight_in() -> bool:
+	if Game.wanted > 0 or h.guests.raid > 0.0 or busy() or not hired():
+		return false
+	var p := Game.world.player
+	var who: Array = []
+	for n: Variant in Game.world.crowd.npcs:
+		if not is_instance_valid(n) or n.ghost or not n.tied or n.state != Npc.S.DOWN or n.guest or n.held or n.lies_in or n.led or n.rising >= 0.0 or n.has_meta("left") or p.haul.who == n or p.grab.who == n:
+			continue
+		var at: Vector3 = n.lying_at()
+		if at.y > 2.0 or not Garage.in_yard(at, 1.5) or Garage.holds(at) or (n not in knots and p.where().distance_to(at) < 3.0):
+			continue
+		Folks.file(n)
+		who.append(n.get_meta("file"))
+	knots.clear()
+	if who.is_empty():
+		return false
+	going = who
+	_places(who)
+	_take()
+	return true
 
 
 func _stand_there() -> void:

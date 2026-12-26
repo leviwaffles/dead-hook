@@ -496,6 +496,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **Known and left:** a car in traffic about 70 m away or more can jump on the screen of whoever isn't running it, at the moment it is handed from one PC to another. In one run somebody who had just joined had such a car 47 m off for a moment, until the hand-over put it right.
 
 - **Cars half taken apart (after 5.1.0):** the bench only offered the nearest car, so one begun further back could stay out of reach. Now one that was begun comes first, unless it is marked keep. "Give it up" hauls off a car with pieces missing instead of leaving it there. Towed into the yard it can be sold or parted out, and left in the street it is gone once everybody is 120 m away. What is sent away no longer stays for good when somebody stands and looks at it for two minutes.
+- **Danny in the yard (after 5.1.0):** once everybody out there is tied he brings them in from where he stands, instead of going back to his post and out again. Whoever lies in the hall is tied before or after that. They are out for at least 90 seconds, and one trip takes about 40.
 
 ### Not verified in 5.0 and 5.1
 

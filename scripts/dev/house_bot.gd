@@ -4086,13 +4086,13 @@ func h_brawl() -> void:
 		for n: Npc in who:
 			n.take_hit(300.0, n.global_position + Vector3(1, 0, 0), false, true, true, "bar")
 		var t := 0.0
-		while t < 50.0 and not who.all(func(n: Npc) -> bool: return n.tied):
+		while t < 95.0 and not who.all(func(n: Npc) -> bool: return n.tied or n.guest): # those from the yard are in their rooms before the last one inside is tied
 			await secs(0.25)
 			t += 0.25
 			if t == 5.0:
 				face(danny.global_position + Vector3.UP * 0.7)
 				await snap("brawl")
-		check("all %d tied after %.0f s: %s" % [who.size(), t, who.map(func(n: Npc) -> bool: return n.tied)], who.all(func(n: Npc) -> bool: return n.tied))
+		check("all %d tied after %.0f s: %s" % [who.size(), t, who.map(func(n: Npc) -> bool: return n.tied or n.guest)], who.all(func(n: Npc) -> bool: return n.tied or n.guest))
 		check("not the one out in the street", how == "along" or not bystander.tied)
 		await secs(1.0)
 		if how != "along": # nobody stays out in the yard
@@ -4109,6 +4109,43 @@ func h_brawl() -> void:
 			if Helper.me.stage == "":
 				break
 		check("back at his post: %s, '%s'" % [danny.global_position.snapped(Vector3.ONE * 0.1), Helper.me.stage], Helper.me.stage == "" and danny.global_position.distance_to(Helper.POST) < 1.0)
+
+
+## Three knocked out in the yard and one in the hall: he ties the three up and brings them in without going back to his post in between.
+func h_oneshot() -> void:
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(200.0)
+	main.session.police.set_physics_process(false)
+	var danny := Helper.me.man
+	p.place(Vector3(12.0, 0.1, -20.0), 0.0)
+	var who: Array = [Vector3(20.0, 0.1, -12.0), Vector3(16.0, 0.1, -17.0), Vector3(23.0, 0.1, -16.0)].map(func(q: Vector3) -> Npc: return somebody(q))
+	var inside := somebody(Vector3(22.0, 0.1, 6.0))
+	await secs(0.3)
+	for n: Npc in who + [inside]:
+		n.take_hit(300.0, n.global_position + Vector3(1, 0, 0), false, true, true, "bar")
+	var t := 0.0
+	var trips := 0
+	var out := false
+	var all_tied := -1.0
+	var led := -1.0
+	while t < 100.0 and not (who.all(func(n: Npc) -> bool: return n.guest) and inside.tied and Helper.me.stage == ""):
+		await secs(0.1)
+		t += 0.1
+		var now_out: bool = danny.global_position.z < -4.5
+		if now_out and not out:
+			trips += 1
+		out = now_out
+		if all_tied < 0.0 and who.all(func(n: Npc) -> bool: return n.tied):
+			all_tied = t
+		if led < 0.0 and who.any(func(n: Npc) -> bool: return n.led):
+			led = t
+		if fmod(t, 5.0) < 0.1:
+			print("     %.0f s: %s at %s, tied %s, in rooms %s, inside: down %s tied %s" % [t, Helper.me.stage, danny.global_position.snapped(Vector3.ONE * 0.1), who.map(func(n: Npc) -> bool: return n.tied), who.map(func(n: Npc) -> bool: return n.guest), inside.state == Npc.S.DOWN, inside.tied])
+	check("the three are in rooms after %.0f s: %s" % [t, who.map(func(n: Npc) -> bool: return n.guest)], who.all(func(n: Npc) -> bool: return n.guest))
+	check("one trip out: %d" % trips, trips == 1)
+	check("on their way %.1f s after the last knot" % (led - all_tied), all_tied > 0.0 and absf(led - all_tied) < 1.0)
+	check("the one inside is tied too", inside.tied and not inside.guest)
+	check("back at his post: '%s'" % Helper.me.stage, Helper.me.stage == "" and not Helper.busy())
 
 
 ## A car without its wheels can't be driven, whether the work on it was stopped or is still going on. With all of them it can.
