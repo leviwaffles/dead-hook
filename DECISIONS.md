@@ -491,3 +491,27 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **What it does to a raid** (thirteen people in the rooms, nobody helping them): with nothing, or with any of tunnel, bridges pulled in, lookout, antenna and hangout alone, the first are freed after 63 seconds. With the floodlights after 69, with the switch after 86, with all seven after 92, and the raid is over after 136 instead of 89. They still free everybody if you do nothing. The rest is what you do with the time: the antenna warns before it starts, and the tunnel is a way out nobody watches.
 - **$14,500** is about an hour and a half of work once the truck is finished (`tools/economy.py`), so no price was moved.
 - **Medium at 1080p, garage as full as it gets** (20 cars, 13 people, all furniture, Danny and the dog), before and after buying all seven, floodlights on: hall 80 and 74 fps, upstairs 81 and 77, roof 92 and 80, over the yard 88 and 80, yard 74 and 68, in the tunnel 202. Driving through the city 65, no slower than 4.2.
+
+### Not verified in 5.0 and 5.1
+
+**Linux: nothing was run.** There is no Linux build yet: Godot's official export template for Linux is a download that hasn't been made. The export preset, the start script, the packing script and the update page for Linux are written, but nobody has started the game on a Linux PC, with or without a graphics card.
+
+All network tests ran with two to five copies on one Windows PC, with delay, jitter and lost packets added. No two real PCs have been connected. With real people on real PCs, in this order:
+
+1. One hosts, one joins from the list. Does Windows Firewall ask, and does the list find the game? If not, join by address.
+2. Walk, talk, and get into the same car: does riding along feel steady?
+3. Tow a car with a friend sitting in it. Then race each other through the city.
+4. A police chase with both of you wanted, one goes down, the other helps them up.
+5. A crime together: first the tow scam, then the armored car, then the bank.
+6. Over Wi-Fi instead of cable, and with three and four players for an hour.
+7. Somebody closes the game in the middle of something, comes back, and looks whether everything is still there. Then the host does.
+8. A Windows PC and a Linux PC together, once there is a Linux build.
+
+Alone, for 5.1, in this order:
+
+1. Buy the tunnel, go down it with a full wagon, and ride a motorcycle through it.
+2. A raid with the raid switch, then one without. Does the dark help you, or only annoy you?
+3. The bridges and the lookout: does marking from the roof feel useful?
+4. A quiet evening on the roof with Danny and the dog.
+5. Listen: the fire, the grill, the lever, the police radio and the 93 new lines. They were checked by a speech recogniser, not by an ear.
+6. All of it on a gamepad. No button on a real one was pressed.
