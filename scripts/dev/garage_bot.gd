@@ -1343,6 +1343,40 @@ func _switch_raid() -> void:
 		check("light again", Blackout.me.out.is_empty())
 
 
+## Everything there is to buy, 13 people, Danny, the dog and a car in every space. --has=none leaves the seven of 5.1 out. --at=hall, up, roof, yard, below
+func g_full() -> void:
+	var fix := all_fixed()
+	if str(Settings.user_args.get("has", "all")) == "none":
+		for q: String in SEVEN:
+			fix.erase(q)
+	var kinds := ["sedan", "van", "muscle", "luxury", "wagon", "hothatch", "sports", "pickup"]
+	for i in Garage.ROOM:
+		Save.garage.append({"kind": kinds[i % kinds.size()], "color": Color.from_hsv(i * 0.13, 0.5, 0.2), "opts": {}, "hp": 90.0, "at": Garage.bay(i), "yaw": Garage.bay_yaw(i)})
+	await roam_with({"own": true, "fix": fix, "kit": Goods.HOUSE.keys(), "food": 9, "dog": {"home": true, "fed": 3, "name": "Clutch", "since": 2, "cared": 6, "trust": 0.9, "collar": 0, "own": ["bed", "bowl", "kennel"]}})
+	calm(300.0)
+	for i in 13:
+		var n := await bundle(low(-3.0 - (i % 5), 11.2))
+		H.guests.put(n, i)
+		await secs(0.1)
+	await secs(2.0)
+	print("     %d people in the rooms, %d cars, Danny %s, dog %s" % [Guests.list().size(), Save.garage.size(), is_instance_valid(Helper.me.man), Mutt.me != null])
+	check("all of them fit", Guests.list().size() == 13)
+	if Hideout.fixed("floods"):
+		Floods.turn(true)
+	for q: Array in [["hall", Vector3(6.0, 0.05, 12.0), Vector3(36.0, 0.5, 0.0)], ["up", Warehouse.at(4.0, 11.7, Warehouse.HIGH + 0.05), Warehouse.at(30.0, 11.7, Warehouse.HIGH)], ["roof", roof(8.0, 5.0), roof(36.0, 11.0)], ["roof, over the yard", roof(24.0, 1.0), Vector3(20.0, 0.0, -30.0)], ["yard", Vector3(20.0, 0.1, -32.0), Vector3(22.0, 4.0, -4.0)], ["below", Tunnel.DOOR + Vector3(0, 0.1, 3.4), Tunnel.DOOR]]:
+		if q[0] == "below" and not Tunnel.built():
+			continue
+		p.place(q[1], 0.0)
+		face(q[2], -0.06)
+		await secs(5.0)
+		p.cam.pitch = -0.06
+		check("%s: stands at %s" % [q[0], here()], p.global_position.distance_to(q[1]) < 1.5)
+		await snap(str(q[0]).replace(", ", "_").replace(" ", "_"))
+		measure(true)
+		await secs(7.0)
+		measure(false, "%s, %s" % [str(Settings.user_args.get("has", "all")), q[0]])
+
+
 ## --has=none, all, or names: 13 people, and nobody who helps them. How long the rooms hold, and what is left when the police go.
 const SEVEN := ["tunnel", "bridges", "lookout", "floods", "antenna", "hangout", "switch"]
 func g_raids() -> void:

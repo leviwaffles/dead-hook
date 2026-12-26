@@ -6,13 +6,13 @@ A native game for Windows and Linux, made with Godot 4.8 (Vulkan). No browser ne
 
 ## Install
 
-Run `DeadHook-Setup-5.0.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
+Run `DeadHook-Setup-5.1.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
 
 The game looks on GitHub for a newer version when it starts. If there is one, the title screen says so, and the game downloads it, checks it and installs it when you tell it to. Your saved progress stays. You can turn this off in the settings, or check by hand there.
 
  Your game settings stay in `%APPDATA%\DeadHook`.
 
-**Linux:** unpack `DeadHook-Linux-5.0.0.tar.gz` anywhere and run `./play.sh`. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
+**Linux:** unpack `DeadHook-Linux-5.1.0.tar.gz` anywhere and run `./play.sh`. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
 
 ## Two ways to play
 
@@ -115,7 +115,7 @@ In Free Roam, the rest of the garage's building is for sale for $5,000: at the s
 - **The wagon** stands by the bench downstairs. Pile up to thirteen people on it, press E at either end to pull it along, and E again to let go. To go back the way you came, walk past it. It rides the elevator: F calls it or sends it, whatever you have in your hands.
 - **Ask them**: take somebody to the chair and talk, bluff, threaten, wait, break something or offer a deal. Everybody has a nerve, some money, a secret and a tell. Too little and they stall, too much and they lie. Some have friends who pay to have them back, and some of those meetings are a trap.
 - **Mind the noise**: missing people and noise bring patrols, then a raid, with plenty of warning. The roof is the way out, with a ladder down to the yard. Knock out all four officers and nobody is freed. Otherwise the police free everybody, but your weapons, the safe, vehicles and upgrades stay.
-- **Fix it up**: seventeen things to buy, from better light to a freight elevator and a neon sign. Each shows up at once. The computer in the office ($2,500) finds where any type of car is parked and marks up to twelve of them on your map. One of them is Danny, who stands by the small door. Talk to him, pick who goes back, and he brings them all down to the yard and collects the money. He also puts loose people in rooms. Ask him along and he rides with you: stop near anybody you knocked out, and he ties them up and loads them. When there is a fight at the garage, he ties up whoever you put down, and brings in anybody who lies in the yard.
+- **Fix it up**: twenty-four things to buy, from better light to a freight elevator and a neon sign. Each shows up at once. The computer in the office ($2,500) finds where any type of car is parked and marks up to twelve of them on your map. One of them is Danny, who stands by the small door. Talk to him, pick who goes back, and he brings them all down to the yard and collects the money. He also puts loose people in rooms. Ask him along and he rides with you: stop near anybody you knocked out, and he ties them up and loads them. When there is a fight at the garage, he ties up whoever you put down, and brings in anybody who lies in the yard.
 - **Danny works, too**: on his page, under Work, you give him a list. He takes up to eight cars apart one after another, brings every piece to your bench and has the rest hauled away. He repairs, washes and paints cars, changes plates, feeds the people upstairs, sells the parts, buys rounds, food and tarps up to a limit you set, fetches a car you left somewhere with the second tow truck, and drives one to the docks into your container. A fight, people you send him for and riding along come first; then he goes back to the same car. Two standing orders: take apart whatever you park in the spaces you choose, and sell the parts when there are many. He never touches your trucks or a car marked "keep" (on the garage page, or press F in front of the car), and he asks before he cuts one that is valuable, repaired or painted. He keeps 13%, is slower than you, and gets better at each kind of work. His list, half finished cars included, is saved.
 - **Weapons**: the crowbar plus up to three more, from knuckles to a sledgehammer, and three guns. One hit from any gun knocks somebody out. Guns are loud: every shot that is heard brings two badges. Nick carries 60 shots at most, or 120 with a shell belt.
 
@@ -130,6 +130,18 @@ Five places have an inside, each marked on the map: the Blue Comet Diner, The Ro
 Twenty-one regulars live in the city, with homes, jobs, habits and friends. Follow one and the planning wall in the office fills with what you've seen. The wall also lists tips and work with their pay and distance. Press E at it, pick one, and it tells you where, how much and how, and blue arrows on the street lead you there.
 
 After each night a newspaper reports what you really did.
+
+## Seven more for the garage
+
+On the garage page, Free Roam only. All seven cost $14,500, and there is no trace of one until you buy it.
+
+- **Secret tunnel** ($6,500): a shelf in the new part of the hall swings aside (E), and a ramp goes down to a door in the subway tunnel. On foot, with the wagon, on a motorcycle, or with Danny and a line of people. The police don't know the door until they see you use it; then they stand there for a while. A lever on the inside locks it.
+- **Bridges** ($900): a steel stairway to the roof next door and planks across the alley. E at the end pulls one in or puts it out. In a raid, officers come over one you left out.
+- **Lookout post** ($700): binoculars on the roof. E on somebody marks them, and they stay on your map while they move. Danny can keep watch and calls out patrols, until he falls asleep.
+- **Floodlights** ($1,100): four on the edge of the roof, with a switch by the roof door and one by the small door. Officers who storm the yard see nothing for about five seconds. They can be shot out ($45 to mend), and light all night annoys the neighbors.
+- **Radio antenna** ($1,800, needs the office computer): the police radio, with a map, and a warning before a raid. You can also call something in yourself to send patrols elsewhere. They believe it less each time.
+- **Roof hangout** ($1,300): twelve seats, a fire, a grill, a radio and lights. A hot dog off the grill heals you, people talk by the fire, and Danny and the dog come up on quiet evenings.
+- **Raid switch** ($2,200): a big lever on the office wall under a cover. One pull locks both doors, puts out every light, turns the floodlights on, opens the shelf, pulls the bridges in and calls Danny off work: whatever of it you have. In the dark the police need longer. Pull again and everything is as it was.
 
 ## Police, Costa and the street
 

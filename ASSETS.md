@@ -164,3 +164,9 @@ Spoken lines in `assets/voice`, the announcers included, are computer speech: [C
 
 - The people watching the derby from the stands (`assets/people/fans`) are the same Rocketbox people as in the street (MIT, see above), frozen in two poses each by `scripts/dev/house_bot.gd`.
 - Nothing new was downloaded. The new lines are spoken with the same model and the same donated voices as before.
+
+## Version 5.1.0
+
+- The tunnel, bridges, lookout post, floodlights, antenna, roof hangout and raid switch are built in code from the textures and materials listed above.
+- `fire.wav`, `sizzle.wav` and `breaker.wav` are made from noise and tones by `tools/build-roof-sounds.py`. Nothing in them is recorded.
+- Nothing new was downloaded. The new lines (Danny, Nick and the police radio) are spoken with the same model and the same donated voices as before.
