@@ -1629,6 +1629,7 @@ func l_break() -> void:
 				var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-13.3, 0.1, -38.0)), Color(0.1, 0.02, 0.02))
 				v.stolen = true
 				await secs(0.8)
+				print("     truck %s speed %.1f mine %s, car %s, dist %.1f, state %s driving %s" % [tr.tow.global_position, tr.tow.speed, tr.tow == p.car, v.global_position, tr.tow.global_position.distance_to(v.global_position), tr.tow.hitch.state, p.car])
 				await until(func() -> bool: return p.prompt == "Hook it up", 4.0, "may hook it up: '%s'" % p.prompt)
 				await tap("shove")
 				await until(func() -> bool: return tr.tow.hitch.state == TowHitch.S.HELD, 9.0, "on the hook")
@@ -2111,8 +2112,12 @@ func _into(v: Vehicle) -> bool:
 	p.place(v.door_pos(-1.0), 0.0)
 	face(v.global_position)
 	await secs(0.3)
+	await until(func() -> bool: return p.prompt != "", 2.0, "")
+	var had := "'%s' at %s, car at %s" % [p.prompt, p.where(), v.global_position]
 	await tap("interact")
 	await until(func() -> bool: return p.car == v, 1.5, "")
+	if p.car != v and part == "break":
+		print("     not in: %s; now '%s' at %s, action '%s'" % [had, p.prompt, p.where(), p.action])
 	return p.car == v
 
 

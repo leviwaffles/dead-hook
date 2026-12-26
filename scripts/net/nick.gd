@@ -109,7 +109,7 @@ func hear(s: Dictionary) -> void:
 
 
 func _process(_dt: float) -> void:
-	if buf.is_empty():
+	if buf.is_empty() or Net.me == null:
 		return
 	var last: Dictionary = buf[-1]
 	var share := Net.me.share
