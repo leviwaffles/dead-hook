@@ -30,6 +30,8 @@ Eight kinds of crime and smuggling runs are on the map from the start, each with
 - **Smuggling**: a trunk, a van or a box truck full, past the police checkpoints.
 - **The bank** (after night 45): look round inside, plan it on the wall in the office (the front door, the roof or the back wall, and what Danny and Ruth do), then come back and do it. Twelve bags at most, carried by hand. Afterward it rests for 45 minutes, and the next time the guards, cameras and lock are different.
 
+- **The money train**: once in a while a yellow car collects the token money in the subway. Get on at one station and deal with two guards, then carry the six bags out or uncouple the car in the tunnel, before the next stop. It rests for 30 minutes.
+
 They pay more the riskier they are, and less each time you repeat one too soon. If you do nothing about it, that wears off.
 
 What the money is for: the garage in the tow yard. Drive up and its door opens. Inside are sixteen numbered spaces: whatever you park in one, or in the aisle between them, is yours and stands there next time you play exactly as you left it: dents, open doors, missing parts, and whatever lies in it. City buses and freight trucks included. The bench sells upgrades for the tow truck (engine, winch, armor, ram bar, and a snatch hook that grabs any car close by, parked, slow, or moving at your pace), a faster workbench, quieter tools, a police scanner that shows patrols and checkpoints on the map, and a second tow truck. The city knows each truck separately, and Danny brings back the one you leave behind. Cars you drive in and park in the tow yard stay there too, up to fourteen of them. Upgrades count in the story as well, and everything is saved.
@@ -48,6 +50,32 @@ Other things to do in Free Roam:
 - **Pass for a cop** (Free Roam): the uniform is in the laundry cart behind the 7th Precinct, or on an officer who is down. In uniform and in a police car nobody gives you a second look. Turn on the siren behind a car and it pulls over: check the papers, look in the trunk, take the bribe, let them go, or cuff them and put them in the back. Real officers up close wear the act down. Know the sergeant's name and the word of the night.
 - **The rooftops**: fire escapes, ladders, planks and stair houses lead up, alleys can be jumped with a run, and a jump that falls short catches the edge. Somebody who is tied can be let down on a rope to Danny. A fall hurts, but never kills.
 - **South Pier**: rent a container for 3, 5 or 8 cars, drive them in, shut the doors, and get paid when the ship sails. Each ship asks for three kinds and pays nearly double for them. Ship too much in a row and the price drops for a while. Customs and thieves come by. The crane is yours to use, and anything that rolls off the quay is gone.
+
+## Motorcycles, a dog and the subway
+
+All three are for Free Roam.
+
+**Motorcycles.** A scooter, a courier bike, a cruiser, a sport bike and a police bike stand at curbs and in alleys. Hold E to break the lock, and you're gone in a second. They drive like cars on the same keys, but they lean. Wet paint and metal covers are slippery, and braking hard on them lays the bike down. A hard crash throws you off: it hurts, but never kills. E picks the bike up again.
+
+- They fit through alleys, between cars, through a door (F pushes it open) and down the station stairs.
+- Left mouse hits whoever is beside you, with a one-handed weapon if you carry one. F takes a bag in passing.
+- Three fit in one garage space. Keep, repair, paint, sell, strip or ship them like cars. The tow truck lifts one, and F behind a truck or a van rolls one in.
+- Danny sits behind you and complains. One tied person can lie across the back instead, for everybody to see.
+- From two badges on, police riders follow you into alleys.
+
+**The dog.** Once the garage expansion is yours, a wet stray sometimes sits by the yard gate. Give him food on three different nights and he moves in. Name him, pet him, feed him and throw a tire for him. E at the dog shows everything you can do.
+
+- At home he barks before a raid, earlier than the usual warning, and growls at whoever sits in the chair. In a fight he holds one man by the trousers.
+- Tell him "Come on" and he follows you, or rides along on a seat or in the truck bed. He stops people who run, finds people and cars you've seen before, and digs through trash.
+- Nothing hurts him. If you forget him he sulks, but he never leaves.
+
+**The subway.** Five stations on a loop: Mercer Street, Orchard Avenue, River Road, the docks and Columbia Avenue. The map shows the line and when the next train comes.
+
+- A token costs $1 at the booth. Put it in with E, or jump the turnstile with Space. In uniform nobody stops you. Push the service gate if you're carrying somebody or riding a motorcycle.
+- The tunnels can be walked from end to end. When you hear a train, step into a niche: a blue lamp marks each one. Trains brake for you, but one can still knock you aside.
+- Ladders lead up to the street. One comes out in the alley by the tow yard. A ladder shows on the map once you've used it.
+- The police lose sight of you at the stairs, search the platform and wait at the other exits. If a train leaves with you on it and none of them, you're away.
+- There are pickpockets, a busker, a preacher, a man who plays chess for money, a lost briefcase, and a station that closed long ago.
 
 ## The rest of the garage
 
@@ -133,7 +161,13 @@ The first run builds `build\DeadHook.exe` if it isn't there. That file is the wh
 | Tow truck: hook a car, or drop it (even on the move; with the snatch hook, also grab a moving one) | F | X |
 | Police car: headlights, then blue lights and siren, then off | L | D-pad left |
 | On a roof: jump, climb down backward | Space, hold S at the edge | A, hold the left stick back |
+| Motorcycle: lift the front wheel / slide the back out | Shift / Space while steering | Left stick click / A while steering |
+| Motorcycle: hit whoever is beside you / grab a bag, push a door, roll it into a truck | Left mouse / F | RT / X |
+| Subway: buy or use a token, climb over, use a ladder | E | Y |
+| Subway: jump the turnstile | Space | A |
+| Money train: kick the door in, uncouple the car | F | X |
 | City map | M | D-pad up |
+| Fold the list beside the map away | H, with the map open | Y |
 | Headlights on or off | L | D-pad left |
 | Horn | H | B |
 | Camera on foot: first person, behind, over the shoulder | 1 to 3, or C for the next | View |
