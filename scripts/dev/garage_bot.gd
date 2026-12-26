@@ -25,6 +25,8 @@ func g_tunnel() -> void:
 
 func down(list: Array, from := 0, limit := 24.0, gap := 0.6, sprint := false) -> bool:
 	for i in range(from, list.size()):
+		if i > from and (list[i] as Vector3).distance_to(list[i - 1]) > 8.0: # round the corner first, as anybody would who has eyes
+			await walk_to(list[i - 1] + ((list[i] as Vector3) - list[i - 1]).normalized() * 4.0, 6.0, 0.8, false)
 		if not await walk_to(list[i], limit, gap, sprint):
 			print("     stuck at %s on the way to %s" % [here(), list[i]])
 			return false
@@ -88,6 +90,7 @@ func _tunnel_foot() -> void:
 	await secs(0.3)
 	check("lever: '%s'" % p.prompt, p.prompt.begins_with("Lock the door"))
 	await tap("shove")
+	await secs(2.0)
 	p.place(Tunnel.DOOR + Vector3(0, 0.1, 1.4), 0.0)
 	await secs(2.5)
 	check("locked, it stays shut: %.2f" % t.door.amount, t.door.amount == 0.0)
