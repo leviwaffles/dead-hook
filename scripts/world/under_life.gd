@@ -454,7 +454,7 @@ func _boarding() -> void:
 			t.set_meta("at", t.stop)
 			var out := all.filter(func(e: Dictionary) -> bool: return e.train == t and e.role == "ride" and e.scare <= 0.0 and is_instance_valid(e.n) and e.n.state == Npc.S.WAIT)
 			out.shuffle()
-			var into := _here(st, ["wait"]).filter(func(e: Dictionary) -> bool: return e.path.is_empty() and e.n.global_position.y < UnderBuild.P + 0.6)
+			var into := _here(st, ["wait"]).filter(func(e: Dictionary) -> bool: return e.path.is_empty() and not e.get("robbed", false) and e.n.global_position.y < UnderBuild.P + 0.6)
 			into.shuffle()
 			for e: Dictionary in out.slice(0, 2):
 				var l := _nearest_door(t, e.n.global_position)
@@ -536,7 +536,10 @@ func _dip(dt: float) -> void:
 			var who := _here(st, ["wait"]).filter(func(e: Dictionary) -> bool: return e.pose == "idle" and e.path.is_empty() and e.n.global_position.y < UnderBuild.P + 0.5) if st >= 0 and clerks.has(st) else []
 			if not who.is_empty() and Game.wanted == 0:
 				var v: Dictionary = who.pick_random()
-				var at := Under.spot(st, Vector3(32.0, UnderBuild.P, 5.6))
+				var l := Under.at(Under.STATIONS[st].s).affine_inverse() * (v.n as Npc).global_position
+				var far_ := l.x + (13.0 if l.x > 7.0 or l.x < -14.0 else -13.0) # along the platform, not through the stairs
+				var at := Under.spot(st, Vector3(clampf(far_, -34.0, 34.0), UnderBuild.P, clampf(l.z, 2.4, 5.8)))
+				v.robbed = true
 				var e := _person(DIP, at, way(st), "dip", st, "walk")
 				e.victim = v
 				e.path = [v.n.global_position - v.n.global_basis.z * -0.62 + v.n.global_basis.x * 0.25]
@@ -557,6 +560,8 @@ func _dip(dt: float) -> void:
 
 func _off(e: Dictionary) -> void:
 	e.off = true
+	e.victim.erase("robbed")
+	e.victim.t = randf_range(40.0, 120.0)
 	e.n.human.free_arm("R")
 	e.speed = 2.0
 	_go_up(e, e.st)

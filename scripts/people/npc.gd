@@ -761,6 +761,8 @@ func hit_by_car(v: Vehicle) -> void:
 		_knock_out(vel * 1.05 + Vector3.UP * clampf(vel.length() * 0.24, 0.8, 3.4), Vector3.ZERO, "Pelvis")
 	else: # brushed by the flank: spun off sideways, and left behind
 		_knock_out(out * (1.6 + minf(vel.length() * 0.10, 2.2)) + vel * 0.16 + Vector3.UP * 0.5, Vector3.ZERO, "Pelvis")
+	if v.driver is Npc:
+		Game.stats.others = int(Game.stats.get("others", 0)) + 1
 	human.tool(false)
 	_let_go(v)
 	mine = v.is_player
@@ -1000,6 +1002,8 @@ func come_off(v: Bike, vel: Vector3) -> void:
 		return
 	_knock_out(vel * 0.9 + Vector3.UP * clampf(vel.length() * 0.18, 0.6, 2.6), Vector3.ZERO, "Pelvis")
 	then = "flee"
+	if Game.world.player.car == null: # fell off by himself
+		Game.stats.others = int(Game.stats.get("others", 0)) + 1
 
 
 func pulled_out(v: Vehicle, side: float) -> void:
