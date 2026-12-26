@@ -412,7 +412,9 @@ func _plate(p: Vector3) -> void:
 		var parts := around(r, hole(best))
 		for i in 4:
 			var c := plates[i]
-			c.disabled = false
+			c.disabled = i >= parts.size() # at the edge of it one side is missing
+			if c.disabled:
+				continue
 			(c.shape as BoxShape3D).size = Vector3(parts[i].size.x, 1.0, parts[i].size.y)
 			c.position = Vector3(parts[i].get_center().x - at_.x, -0.5, parts[i].get_center().y - at_.z)
 		plates[0].set_meta("at", body.position)

@@ -224,6 +224,8 @@ func _rain() -> void:
 func _left(who: int) -> void:
 	if boss == who:
 		boss = 0
+		if Docks.me and is_instance_valid(Docks.me):
+			Docks.me.send_home() # they are the host's now; whoever minds the pier next puts his own there
 	if who_cranes == who:
 		_free()
 

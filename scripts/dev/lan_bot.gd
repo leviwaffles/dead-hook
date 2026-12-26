@@ -17,7 +17,7 @@ func _ready() -> void:
 	pre = Settings.user_args.get("out", "shots/tmp/lan")
 	host_ = Settings.user_args.lan == "host"
 	part = Settings.user_args.get("part", "meet")
-	seed(11 if host_ else 23)
+	seed(11 if host_ else hash(Settings.user_args.get("who", "Joey")))
 	began = Time.get_ticks_msec()
 	Game.notice.connect(func(t: String) -> void: print("     - ", t))
 	Save.fetch()
@@ -87,7 +87,7 @@ func _process(_dt: float) -> void:
 
 ## A garage with something in it, for the scenes that need one.
 func setup_save() -> void:
-	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses", "strip"]:
+	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses", "strip", "break"]:
 		return
 	var d := Hideout.data()
 	d.own = true
@@ -97,7 +97,7 @@ func setup_save() -> void:
 		d.guests.append(_person(900, "Ann Lee", Guests.CHAIR))
 	if part == "bosses":
 		d.fix.hand = 1
-	if part == "house":
+	if part == "house" or part == "break":
 		d.fix.hand = 1
 		d.food = 6
 		for i in 3:
@@ -1582,6 +1582,217 @@ func l_rob() -> void:
 	mark("cash", Save.cash)
 	await wait_for("cash")
 	check("the same money: %d" % Save.cash, marks.cash == Save.cash)
+
+
+# ---------------------------------------------------------------- pulled out in the middle of something: --what= --dies=join/host
+
+func _die() -> void:
+	mark("now")
+	await secs(0.12 if part == "break" else 0.0)
+	print("LAN %s %s: %d ok, %d BAD, finished" % [part, Settings.user_args.lan, good, bad])
+	OS.kill(OS.get_process_id())
+
+
+## Whoever dies gets into the middle of it; the other looks at what is left.
+func l_break() -> void:
+	calm_all()
+	var what := str(Settings.user_args.get("what", "tow"))
+	var dies: bool = host_ == (str(Settings.user_args.get("dies", "join")) == "host")
+	var tr: Traffic = main.session.traffic
+	var h := Hideout.data()
+	await secs(2.5)
+	await together("a")
+	var cash := Save.cash
+	var before := Guests.list().size()
+	if dies:
+		match what:
+			"tow":
+				await _afoot(Vector3(20, 0.1, -44))
+				await _into(tr.tow)
+				_jump(tr.tow, Vector3(-20, 0, -38), Vector3.LEFT)
+				var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-13.3, 0.1, -38.0)), Color(0.1, 0.02, 0.02))
+				v.stolen = true
+				await secs(0.8)
+				await until(func() -> bool: return p.prompt == "Hook it up", 4.0, "may hook it up: '%s'" % p.prompt)
+				await tap("shove")
+				await until(func() -> bool: return tr.tow.hitch.state == TowHitch.S.HELD, 9.0, "on the hook")
+				mark("car", net.share.ref_of(v))
+				Input.action_press("fwd")
+				await secs(2.5)
+			"carry":
+				p.place(Warehouse.at(9.0, 19.0, Warehouse.HIGH + 0.1), 0.0)
+				await secs(1.0)
+				Hideout.me.guests.fetch(Guests.by_id(900))
+				await secs(1.5)
+				check("over my shoulder", p.haul.who != null)
+			"buy":
+				h.food = int(h.food) + 1
+				Save.earn(-50, "Food")
+				Hideout.me.improve("coffee")
+			"drive", "ride":
+				var v := tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 0.1, -38.0)), Color(0.1, 0.02, 0.02))
+				v.locked = false
+				v.stolen = true
+				await secs(0.5)
+				check("at the wheel", await _into(v))
+				mark("car", net.share.ref_of(v))
+				await wait_for("aboard")
+				Input.action_press("fwd")
+				await secs(2.0)
+			"crane":
+				Docks.data().entry = Docks.data().no
+				Docks.me.rent(3) if Docks.data().box.is_empty() else null
+				p.place(Waterfront.DESK + Vector3(0, 0.1, -1.5), 0.0)
+				await secs(4.0)
+				var c := Crane.me
+				p.place(c.to_global(Crane.SEAT + Vector3(0.2, 0.03, 0.3)), PI)
+				await secs(0.5)
+				await press("interact", 0.1)
+				c.set_at(Docks.me.mine.global_position + Vector3(0, Crane.tall(Docks.me.mine) + 0.1, 0))
+				await secs(0.6)
+				await press("shove", 0.1)
+				check("on the grab", c.load == Docks.me.mine)
+				Input.action_press("sprint")
+				await secs(2.0)
+			"crime":
+				var c: Crime = await _begin_crime("protection")
+				check("begun", c != null)
+				await until(func() -> bool: return Joint.me.crew.size() == 1, 14.0, "he is in on it")
+			"rob":
+				var b := Rooms.box("diner")
+				var ro: Rooms = main.city.rooms
+				p.place(Vector3(b.get_center().x, 0.2, Rooms.FRONT - 1.8), 0.0)
+				await secs(3.0)
+				p.place(ro.at(ro.counter().x, ro.counter().y - 0.3), 0.0)
+				face(ro.people[0].global_position)
+				Arms.own().arms = ["crowbar"]
+				p.draw("crowbar")
+				await until(func() -> bool: return ro.job != null, 5.0, "a robbery")
+				await secs(2.0)
+			"raid":
+				p.place(Vector3(20.5, 0.1, -1.4), 0.0)
+				if host_:
+					h.fix.locks = 0
+					Hideout.me.guests.start_raid()
+				else:
+					mark("raid me")
+				await secs(9.0)
+			"cup":
+				await secs(0.1)
+				var v := tr.spawn("sports", Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 0.1, -38.0)), Color(0.1, 0.02, 0.02))
+				v.locked = false
+				v.stolen = true
+				await _into(v)
+				Input.action_press("fwd")
+				await secs(1.0)
+			"chase":
+				Game.set_wanted(3)
+				await _do_drive(RandomNumberGenerator.new())
+			"sleep":
+				Lobby.me.bed(true)
+				await secs(0.5)
+		await _die()
+		return
+	# the one who is still there
+	match what:
+		"ride":
+			await wait_for("car")
+			var v := net.share.holder(marks.car) as Vehicle
+			await secs(0.6)
+			p.place(v.door_pos(1.0), 0.0)
+			face(v.global_position)
+			await secs(0.4)
+			await tap("interact")
+			await secs(0.6)
+			check("beside him", p.car == v)
+			mark("aboard")
+		"drive", "crane":
+			p.place(Vector3(3, 0.2, -44), 0.0) if what == "drive" else p.place(Waterfront.DESK + Vector3(1.5, 0.1, -1.5), 0.0)
+			mark("aboard")
+		"crime":
+			await until(func() -> bool: return not Joint.me.jobs.is_empty(), 25.0, "I hear of it")
+			var j: Dictionary = Joint.me.jobs.values()[0]
+			p.place(Vector3(j.first.x + 3.0, 0.15, j.first.z + 1.0), 0.0)
+		"rob":
+			p.place(Vector3(Rooms.box("diner").get_center().x + 1.0, 0.2, Rooms.FRONT - 1.8), 0.0)
+		"raid":
+			if host_:
+				await wait_for("raid me")
+				h.fix.locks = 0
+				Hideout.me.guests.start_raid()
+	await wait_for("now", 40.0)
+	var id: int = marks.get("car", 0)
+	if not host_:
+		await until(func() -> bool: return main.lobby.net == null and Game.mode == Game.Mode.TITLE, 40.0, "the host is gone: back at the title")
+		check("told why: '%s'" % said_why(), said_why() != "")
+		check("my own save again: $%d" % Save.cash, Save.cash < 100 and not Save.guest)
+		await get_tree().create_timer(1.5).timeout
+		main.menus.choose.emit(0) # and my own game starts as always
+		await until(func() -> bool: return Game.mode == Game.Mode.PLAY and main.session != null, 30.0, "my own Free Roam starts")
+		await secs(2.0)
+		check("alone in it", Net.me == null and Homes.me == null and Wharf.me == null)
+		return
+	await until(func() -> bool: return net.nicks.is_empty(), 40.0, "he is gone")
+	await secs(3.0)
+	check("my game goes on, on my feet: %s in %s" % [p.state, p.car], Game.mode == Game.Mode.PLAY)
+	var all: Array = net.share.ents.values().filter(func(e: Ent) -> bool: return e.owner != net.id)
+	check("everything is mine to work out: %d are not" % all.size(), all.is_empty())
+	match what:
+		"tow":
+			var v := net.share.holder(id) as Vehicle
+			check("truck and car are there: %s, hook %s" % [v, tr.tow.hitch.load], is_instance_valid(v) and is_instance_valid(tr.tow) and tr.tow.driver == null)
+			check("either on the hook or free: hitched %s" % v.hitched, v.hitched == (tr.tow.hitch.load == v))
+			p.place(tr.tow.door_pos(-1.0), 0.0)
+			face(tr.tow.global_position)
+			await secs(0.4)
+			await tap("interact")
+			await secs(0.8)
+			check("I can take the truck", p.car == tr.tow)
+			var from := tr.tow.global_position
+			await drive_to(from + Vector3(-60, 0, 0), 5.0, 12.0)
+			print("     freeze %s ghost %s brake %.1f engine %s fuel %s" % [tr.tow.freeze, tr.tow.ghost, tr.tow.brake, tr.tow.engine_on, tr.tow.hp])
+			check("and drive it: %.0f m" % tr.tow.global_position.distance_to(from), tr.tow.global_position.distance_to(from) > 3.0)
+		"carry":
+			await secs(3.0)
+			check("three in the book, once each: %d" % Guests.list().size(), Guests.list().size() == before and _count("Ann Lee") <= 1)
+			var n := guest_no(900)
+			print("     she is ", n, " ", n.global_position if n else Vector3.ZERO, " ", Guests.by_id(900).get("room", -1))
+		"buy":
+			var food := int(h.food) - 6
+			var made := int(h.fix.get("coffee", 0))
+			check("paid for what is there: %d food, %d coffee, $%d less" % [food, made, cash - Save.cash], cash - Save.cash == food * 50 + 300 * made)
+		"drive", "ride":
+			var v := net.share.holder(id) as Vehicle
+			await secs(2.0)
+			check("the car is there and stands: %s" % v, is_instance_valid(v) and v.linear_velocity.length() < 1.5 and v.driver == null)
+			check("I'm on my feet or in the seat of a car that stands", p.car == null or p.car == v)
+			if p.car:
+				await tap("interact")
+				await secs(0.6)
+				check("and can get out", p.car == null)
+		"crane":
+			await secs(3.0)
+			var c := Crane.me
+			check("the crane is free, the container is down: %.1f" % Docks.me.mine.global_position.y, c.quiet() and Docks.me.mine.global_position.y < 0.2)
+			check("the book knows where: %s" % Docks.data().box.at, Docks.data().box.at.distance_to(Docks.me.mine.global_position) < 0.5)
+		"crime":
+			check("nothing of it is left", Joint.me.jobs.is_empty() and Joint.me.with == 0)
+		"rob":
+			check("the robbery is mine now or over: %s" % main.city.rooms.job, main.city.rooms.job == null or main.city.rooms.job.lead == 0)
+			p.place(Vector3(Rooms.box("diner").get_center().x, 0.2, 36.0), 0.0)
+			await secs(1.0)
+			check("and ends when I leave", main.city.rooms.job == null)
+		"raid":
+			p.place(Vector3(20.5, 0.1, -1.4), 0.0)
+			await until(func() -> bool: return Game.wanted > 0 or Hideout.me.guests.raid <= 0.0, 42.0, "now they come for me, or it is over")
+			print("     raid %.0f, wanted %d, locks %s, open %s, me %s, cops %s" % [Hideout.me.guests.raid, Game.wanted, Hideout.data().fix.get("locks"), Hideout.me.guests.upstairs, p.global_position.round(), main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.role == "cop").map(func(n: Npc) -> Array: return [n.global_position.round(), n.state, n.ghost, n.keep])])
+		"chase":
+			await secs(4.0)
+			check("nobody is after somebody who isn't there: %d" % Game.wanted, Game.wanted == 0)
+		"sleep":
+			Lobby.me.bed(true)
+			await secs(1.0)
+			check("I can sleep alone now", Game.mode != Game.Mode.PLAY or main.fade_to > 0.0)
 
 
 # ---------------------------------------------------------------- an hour of whatever comes to mind

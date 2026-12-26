@@ -963,21 +963,13 @@ func _owned(d: Dictionary, from: int, why: String) -> void:
 		Game.world.player.drive_again()
 
 
-## Somebody has left: what was his goes to whoever is nearest.
+## Somebody has left: what was his is the host's.
 const HALL := Vector3(20.5, 0.1, -1.4) # by the back wall of the garage
 func left(who: int) -> void:
 	for e: Ent in ents.values():
 		if e.owner != who or not is_instance_valid(e.node):
 			continue
-		var best := net.id
-		var gap := Game.player_pos().distance_to(_at(e))
-		for o: int in net.nicks:
-			if o == who or net.nicks[o].buf.is_empty():
-				continue
-			var far: float = net.nicks[o].where().distance_to(_at(e))
-			if far < gap:
-				gap = far
-				best = o
+		var best := 1 # everybody has to come to the same answer. The host hands on what is far from him
 		e.epoch += 1
 		e.owner = best
 		if best == net.id:
@@ -991,10 +983,22 @@ func left(who: int) -> void:
 			if not e.car and e.node.state == Npc.S.DOWN and not e.node.held:
 				e.node.human.loosen()
 				e.node.down_age = 0.0
+			if not e.car and net.hosting and e.node.has_meta("file") and Hideout.me and not e.node.guest: # one of ours, whom he had on his shoulder
+				var room := Guests.free_room()
+				if room >= 0 and Guests.by_id(int(e.node.get_meta("file").get("id", -1))).is_empty():
+					var no := int(e.node.get_meta("file").id)
+					Hideout.me.guests.put(e.node, room, true)
+					Hideout.data().out = Hideout.data().out.filter(func(g: Dictionary) -> bool: return int(g.get("id", 0)) != no)
+					continue
 			if e.car and e.node.driver is Nick:
 				e.node.driver = null
 				e.node.hold()
 				e.node.engine_on = false
+			if e.car and kept(e.node).is_empty() or not e.car and not e.node.him and not e.node.has_meta("regular"): # nobody needs them for anything now
+				e.node.keep = false
+	for v: Variant in [Game.world.traffic.tow, Game.world.traffic.spare]: # what hung on his hook hangs there still
+		if is_instance_valid(v) and v.hitch and is_instance_valid(v.hitch.load) and not v.ghost and not v.hitch.load.ghost:
+			v.hitch.load.hitched = true
 
 
 # ---------------------------------------------------------------- blows

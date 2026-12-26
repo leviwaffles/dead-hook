@@ -62,6 +62,8 @@ static func fetch() -> void:
 		return
 	read = true
 	var c := ConfigFile.new()
+	if not FileAccess.file_exists(_path()) and FileAccess.file_exists(_path() + ".new"): # it went dark between the two
+		DirAccess.rename_absolute(_path() + ".new", _path())
 	if not _test() and c.load(_path()) == OK:
 		reached = clampi(int(c.get_value("story", "reached", 1)), 1, Nights.count() + 1)
 		cash = maxi(0, int(c.get_value("roam", "cash", 0)))
@@ -98,7 +100,8 @@ static func keep() -> void:
 	c.set_value("crime", "waiting", waiting)
 	c.set_value("crime", "armored_rest", armored_rest)
 	c.set_value("house", "all", house)
-	c.save(_path())
+	if c.save(_path() + ".new") == OK: # whole first, and then in the place of the old one: a power cut can't leave half a save
+		DirAccess.rename_absolute(_path() + ".new", _path())
 
 
 static func night_done(night: int) -> void:
