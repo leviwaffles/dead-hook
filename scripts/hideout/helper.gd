@@ -74,7 +74,7 @@ func run(p: Player) -> bool:
 		return false
 	if _mark_at(p):
 		return true
-	if not is_instance_valid(man) or man.state != Npc.S.WAIT or stage != "" or p.haul.who or p.haul.thing:
+	if stage == "nap" or not is_instance_valid(man) or man.state != Npc.S.WAIT or stage != "" or p.haul.who or p.haul.thing:
 		return false
 	var to := man.global_position - p.global_position
 	to.y = 0.0
@@ -126,6 +126,8 @@ func page(at := "") -> void:
 			return
 	else:
 		rows.append(["Come with me. You tie them up and load them", func() -> void: side.start(); Game.set_mode(Game.Mode.PLAY)])
+	if Mutt.home():
+		rows.append([Mutt.line(), null])
 	var all := can_go()
 	var sum := 0
 	var n := 0
@@ -488,7 +490,7 @@ func _walk(n: Npc, points: Array, speed: float, dt: float) -> bool:
 
 
 ## Opens the door he is about to go through.
-static func doors(n: Npc, to: Vector3) -> void:
+static func doors(n: Node3D, to: Vector3) -> void:
 	for d in WalkDoor.all:
 		if not d.open and d.is_visible_in_tree():
 			var l := d.to_local(n.global_position)

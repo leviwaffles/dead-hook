@@ -82,6 +82,7 @@ var led := false              # somebody else moves them, a step at a time
 var guest := false            # kept in the warehouse: Guests moves them
 var mine := false            # put down by the player
 var him := false              # Danny: nothing puts him down, and he sees every car coming
+var bitten := 0.0            # a dog has them by the trouser leg: seconds since he let go, counted down
 var struck := false          # and with a car, which takes a while to stop
 var way_out: Array = []      # out of the yard first, then wherever they like
 var push := 0.0              # caught on something: straight on for a moment
@@ -583,6 +584,10 @@ func _turn_to(p: Vector3, dt: float) -> void:
 
 
 func _move(dir: Vector3, speed: float, dt: float) -> void:
+	if bitten > 0.0:
+		bitten -= dt
+		speed *= 0.10 if state == S.FLEE else 0.22
+		next_swing += dt * 0.55 # their mind is on the leg
 	knock = knock.move_toward(Vector3.ZERO, dt * 9.0)
 	if dir == Vector3.ZERO and knock == Vector3.ZERO:
 		velocity = Vector3.ZERO

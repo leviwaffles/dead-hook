@@ -396,7 +396,9 @@ func list_page(d: Dictionary) -> void:
 	box.set_meta("what", "list " + str(d.title))
 	box.set_meta("list", list)
 	for r: Array in d.rows:
-		if r[1] is Callable:
+		if r.size() > 2 and str(r[2]) == "type": # a line to write in
+			list.add_child(_line(r[1]))
+		elif r[1] is Callable:
 			list.add_child(Style.button(r[0], r[1], 30))
 		else:
 			var l := Style.label(r[0], 32 if r.size() > 2 else 30, "BarlowCondBold" if r.size() > 2 else "BarlowCond", Style.SODIUM if r.size() > 2 else Style.DIM)
@@ -414,6 +416,19 @@ func list_page(d: Dictionary) -> void:
 		_focus(box)
 	else:
 		_return_to(box, list, was)
+
+
+func _line(then: Callable) -> LineEdit:
+	var e := LineEdit.new()
+	e.placeholder_text = "Type a name, then Enter"
+	e.max_length = 16
+	e.custom_minimum_size = Vector2(420, 48)
+	e.add_theme_font_override("font", Style.font("BarlowCond"))
+	e.add_theme_font_size_override("font_size", 30)
+	e.text_submitted.connect(func(t: String) -> void:
+		if t.strip_edges() != "":
+			then.call(t))
+	return e
 
 
 ## A list that was rebuilt stays where it was.

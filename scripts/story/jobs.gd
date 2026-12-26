@@ -154,8 +154,21 @@ func _ask(p: Player, text: String, cost := 0) -> bool:
 	return Input.is_action_just_pressed("shove")
 
 
+## One for the dog, once there is one.
+func _to_go() -> Array:
+	if Mutt.me == null or not (Mutt.home() or Mutt.me.strays()):
+		return []
+	var n := int(Mutt.data().scraps)
+	return [["Hot dog to go, plain, for the dog. $2%s" % (". You have %d" % n if n > 0 else ""), func() -> void:
+		if Save.cash >= 2 and n < 3:
+			Save.earn(-2)
+			Mutt.data().scraps = n + 1
+			Sfx.ui("ui", -8.0, 1.2)
+		_cart()]]
+
+
 func _cart() -> void:
-	Hideout.page("Hot food", "%s. %d%% on your feet" % [Goods.purse(), roundi(Game.world.player.hp)], Goods.eat(["dog", "pretzel", "knish", "cup", "warm", "plate"], _cart))
+	Hideout.page("Hot food", "%s. %d%% on your feet" % [Goods.purse(), roundi(Game.world.player.hp)], Goods.eat(["dog", "pretzel", "knish", "cup", "warm", "plate"], _cart) + _to_go())
 
 
 func _offer(p: Player, s: Dictionary) -> bool:

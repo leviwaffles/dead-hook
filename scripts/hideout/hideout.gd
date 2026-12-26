@@ -129,6 +129,7 @@ func _ready() -> void:
 	add_child(Badge.new())
 	if m.roaming():
 		add_child(Regulars.new())
+		add_child(Mutt.new(self))
 	Newspaper.fresh()
 	Closet.dress(Game.world.player, m.roaming())
 	Arms.show_rack()
@@ -342,6 +343,8 @@ func run(p: Player, dt: float) -> bool:
 	if Wagon.mine and Wagon.mine.run(p):
 		return true
 	var at := p.global_position
+	if m.roaming() and Mutt.me and Mutt.me.run(p):
+		return true
 	if _lever(p):
 		return true
 	if m.roaming() and owned() and Helper.me and not Helper.me.side.out and Helper.me.run(p):

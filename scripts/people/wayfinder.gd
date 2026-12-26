@@ -34,12 +34,12 @@ func reset() -> void:
 	wait = 0.0
 
 
-func _space(n: Npc) -> PhysicsDirectSpaceState3D:
+func _space(n: CollisionObject3D) -> PhysicsDirectSpaceState3D:
 	return n.get_world_3d().direct_space_state
 
 
 ## Nothing in between that a man has to walk round. What stands right at the end doesn't count, unless it is a wall or a fence.
-func clear(n: Npc, a: Vector3, b: Vector3) -> bool:
+func clear(n: CollisionObject3D, a: Vector3, b: Vector3) -> bool:
 	var to := (b - a) * Vector3(1, 0, 1)
 	var far := to.length()
 	if far < 0.05:
@@ -57,13 +57,13 @@ func clear(n: Npc, a: Vector3, b: Vector3) -> bool:
 
 
 ## No wall and no fence between a hand and what it reaches for.
-func reach(n: Npc, a: Vector3, b: Vector3) -> bool:
+func reach(n: CollisionObject3D, a: Vector3, b: Vector3) -> bool:
 	var h := n.global_position.y + 0.65
 	return _space(n).intersect_ray(PhysicsRayQueryParameters3D.create(Vector3(a.x, h, a.z), Vector3(b.x, h, b.z), 1, [n.get_rid()])).is_empty()
 
 
 ## The next place to walk to on the way there.
-func next(n: Npc, to: Vector3, dt: float) -> Vector3:
+func next(n: CollisionObject3D, to: Vector3, dt: float) -> Vector3:
 	wait -= dt
 	var at := n.global_position
 	if absf(to.y - at.y) > 1.2:
@@ -95,7 +95,7 @@ func next(n: Npc, to: Vector3, dt: float) -> Vector3:
 	return to
 
 
-func _begin(n: Npc, to: Vector3) -> void:
+func _begin(n: CollisionObject3D, to: Vector3) -> void:
 	goal = to
 	state = "search"
 	path.clear()
@@ -120,7 +120,7 @@ func _spot(c: Vector2i) -> Vector3:
 	return base + Vector3(c.x * CELL, 0, c.y * CELL)
 
 
-func _is_free(n: Npc, c: Vector2i) -> bool:
+func _is_free(n: CollisionObject3D, c: Vector2i) -> bool:
 	if not free.has(c):
 		var q := PhysicsShapeQueryParameters3D.new()
 		q.shape = shape
@@ -159,7 +159,7 @@ func room_near(n: Npc, at: Vector3, most := 3.6, towards := Vector3.INF) -> Vect
 	return Vector3.INF
 
 
-func _search(n: Npc) -> void:
+func _search(n: CollisionObject3D) -> void:
 	for i in STEP:
 		if heap.is_empty() or closed.size() > MOST:
 			state = "none"
@@ -185,7 +185,7 @@ func _search(n: Npc) -> void:
 				_push(far + _guess(o) * 1.05, o)
 
 
-func _found(n: Npc, c: Vector2i) -> void:
+func _found(n: CollisionObject3D, c: Vector2i) -> void:
 	var all: Array[Vector3] = []
 	while c != Vector2i.ZERO:
 		all.push_front(_spot(c))

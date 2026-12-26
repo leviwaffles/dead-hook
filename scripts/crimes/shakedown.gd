@@ -47,6 +47,8 @@ func start() -> void:
 		_answer("hungry" if float(g.fed) < 0.2 else "shut")
 		go("out")
 		return
+	if m.roaming():
+		Mutt.growl_at(self)
 	_answer("arrive" if g.told.is_empty() and int(g.nights) == 0 else "stall")
 	go("play")
 	goal("%s, %s" % [g.name, Folks.KINDS[g.kind].about])
