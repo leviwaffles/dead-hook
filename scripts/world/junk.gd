@@ -218,7 +218,7 @@ static func lift(root: Node, world: Transform3D, e: Dictionary) -> Junk:
 		if not m.has_meta("was"): # this street gets its own list of what stands on it
 			m.set_meta("was", m.multimesh)
 			m.set_meta("gone", {})
-			m.multimesh = m.multimesh.duplicate()
+			m.multimesh = _copy(m.multimesh)
 			changed.append(m)
 		m.multimesh.set_instance_transform(q[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), Vector3(0, -50, 0)))
 		m.get_meta("gone")[q[1]] = true
@@ -443,3 +443,16 @@ func _physics_process(dt: float) -> void:
 			body.linear_velocity = v * -0.12 + Vector3.UP * 0.8
 			flying = 0.0
 			return
+
+
+## The same list once more. duplicate() fills in the places before it knows how many there are.
+static func _copy(a: MultiMesh) -> MultiMesh:
+	var b := MultiMesh.new()
+	b.transform_format = a.transform_format
+	b.use_colors = a.use_colors
+	b.use_custom_data = a.use_custom_data
+	b.mesh = a.mesh
+	b.instance_count = a.instance_count
+	b.visible_instance_count = a.visible_instance_count
+	b.buffer = a.buffer
+	return b

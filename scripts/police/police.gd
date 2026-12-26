@@ -110,11 +110,16 @@ func _look() -> void:
 	if Game.wanted == 0:
 		if known > 0:
 			board[known] = known_plate
+			var had := instance_from_id(known)
+			if Law.me and is_instance_valid(had) and had is Vehicle:
+				Law.me.net.tell(0, "known car", [Law.me.net.share.ref_of(had), known_plate])
 		known = -1
 	for n in officers():
 		var at := n.car.global_position if n.state == Npc.S.DRIVE and n.car else n.global_position
 		if _sees(at, far):
 			sees_player = true
+			if n.ghost and Game.wanted > 0 and n.state in [Npc.S.WALK, Npc.S.WAIT] and not n.keep:
+				Share.here().want(n, "law")
 			var c := Game.player().car
 			if Game.wanted > 0:
 				known = c.get_instance_id() if c else 0
@@ -279,12 +284,14 @@ func _checks(dt: float) -> void:
 	move_cd = 4.0
 	var pp := Game.player_pos()
 	for c in checks.duplicate():
+		if c.opts.get("from", 0) != 0: # its own PC sees to it
+			continue
 		var gap: float = c.global_position.distance_to(pp)
-		if not c.opts.get("fixed", false) and gap > 200.0 and (c.spent or c.age > 420.0 or gap > 620.0):
+		if not c.opts.get("fixed", false) and gap > 200.0 and not (Law.me and Law.me.near(c.global_position, 200.0) != 0) and (c.spent or c.age > 420.0 or gap > 620.0):
 			checks.erase(c)
 			c._down()
 			c.queue_free()
-	if checks.size() >= 2 or Settings.user_args.has("nochecks"):
+	if checks.filter(func(c: Checkpoint) -> bool: return c.opts.get("from", 0) == 0 or c.global_position.distance_to(pp) < 420.0).size() >= 2 or Settings.user_args.has("nochecks"):
 		return
 	for tries in 12:
 		var way: Vector3 = [Vector3.RIGHT, Vector3.LEFT, Vector3.BACK, Vector3.FORWARD].pick_random()
@@ -371,7 +378,9 @@ func set_block() -> bool:
 
 
 ## A striped wooden trestle, light enough to go flying.
-func _barrier(at: Vector3, way: Vector3) -> void:
+func _barrier(at: Vector3, way: Vector3, tell := true) -> void:
+	if Law.me and tell:
+		Law.me.net.tell(0, "trestle", [at, way])
 	var b := RigidBody3D.new()
 	b.mass = 16.0
 	b.collision_layer = 16

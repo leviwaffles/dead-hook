@@ -269,6 +269,8 @@ func _keep_driving() -> void:
 
 func _on_mode(m: int) -> void:
 	if m == Game.Mode.DEAD or m == Game.Mode.BUSTED:
+		if Net.me: # see Mates
+			return
 		await get_tree().create_timer(1.6).timeout
 		if Game.mode == m:
 			menus.failed(m == Game.Mode.DEAD)

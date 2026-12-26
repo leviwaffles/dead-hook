@@ -106,6 +106,8 @@ func line_time(who: String, text: String, least: float) -> float:
 
 
 func add_heat(amount: float) -> void:
+	if Law.me and Law.me.blamed("heat", [amount]):
+		return
 	heat = clampf(heat + amount, 0.0, MAX_HEAT)
 	unseen = 0.0
 	_refresh_wanted()
@@ -134,6 +136,8 @@ func _refresh_wanted() -> void:
 ## Something illegal happened. Officers who see it react at once; otherwise a bystander has to report it.
 func crime(amount: float, pos: Vector3) -> void:
 	if world == null or quiet:
+		return
+	if Law.me and Law.me.blamed("crime", [amount, pos]):
 		return
 	if Badge.covers(amount, pos):
 		return

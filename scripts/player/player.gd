@@ -151,6 +151,7 @@ func velocity_now() -> Vector3:
 
 func place(p: Vector3, yaw: float) -> void:
 	global_position = p
+	way_out = Vector3.INF
 	reset_physics_interpolation()
 	cam.yaw = yaw
 	cam.pitch = 0.0
@@ -204,7 +205,7 @@ func _physics_process(dt: float) -> void:
 				click_used = false
 			haul.rise(dt)
 			var clicked := handles.run()
-			if haul.who == null and haul.thing == null and not clicked and grab.stage == "" and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")):
+			if haul.who == null and haul.thing == null and not clicked and grab.stage == "" and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")) and not (Mates.me and Mates.me.carrying()):
 				_fight(dt)
 			if clicked:
 				pass
@@ -213,6 +214,9 @@ func _physics_process(dt: float) -> void:
 				grab.run(dt, busy)
 				focus = null
 				progress = progress if busy else grab.part
+			elif Mates.me and Mates.me.run(self, dt):
+				focus = null
+				progress = maxf(0.0, Mates.me.help / Mates.HELP)
 			elif saddle.unload():
 				focus = null
 				progress = 0.0
@@ -283,6 +287,9 @@ func _reach_in(dt: float) -> void:
 
 
 func _walk(dt: float) -> void:
+	if way_out != Vector3.INF:
+		_squeeze(dt)
+		return
 	var input := Vector2.ZERO
 	if can_act():
 		input = Input.get_vector("left", "right", "fwd", "back")
@@ -300,7 +307,7 @@ func _walk(dt: float) -> void:
 		top = 0.0 if grab.stage == "knot" else 1.9 if grab.stage == "keep" else 1.1
 	if Wagon.mine and Wagon.mine.held:
 		top = minf(top, Wagon.mine.top())
-	if haul.who:
+	if haul.who or Mates.me and Mates.me.carrying():
 		top = minf(top, (5.1 if Goods.has("belt") else 4.6) if sprinting else 3.0) # someone over the shoulder costs some speed, not all of it
 	elif haul.thing:
 		top = minf(top, 5.2 if sprinting else 3.4)
@@ -369,7 +376,74 @@ func _jump() -> void:
 		Sfx.voice("effort", VOICE, global_position + Vector3.UP * 1.5, -15.0)
 
 
+var top_y := 0.0                          # the highest point since his feet left the ground
+var held_y := 0.0                         # and how far down he has really come
+var held := 0.0                           # how long something has kept him from falling
+var tight := 0.0                          # how long he has stood where he doesn't fit
+var way_out := Vector3.INF                # the nearest place where he does
+
+
+## Caught between two cars, or half inside one: out to the nearest place with room for him. True while he is on the way.
+func _squeeze(dt: float) -> bool:
+	if way_out != Vector3.INF:
+		global_position = global_position.move_toward(way_out, dt * 3.4)
+		velocity = Vector3.ZERO
+		fall = 0.0
+		if global_position.distance_to(way_out) < 0.02:
+			way_out = Vector3.INF
+			held = 0.0
+			grounded = true
+		return true
+	if state != State.FOOT or action != "" or fall < 0.0 or Rooftops.busy() or Under.busy() or not (held > 0.12 or _pinched(global_position)):
+		tight = 0.0
+		return false
+	tight += dt
+	if tight < 0.25 and held < 0.12:
+		return false
+	tight = 0.0
+	for far: float in [0.35, 0.6, 0.9, 1.2, 1.6, 2.0, 2.5, 3.0, 3.6]:
+		for i in 12:
+			var at := global_position + Vector3(far, 0, 0).rotated(Vector3.UP, i * TAU / 12.0)
+			var h := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at + Vector3.UP * 0.75, at + Vector3.DOWN * 2.0, 1 | 2, [get_rid()]))
+			if h.is_empty() or h.collider is Vehicle or absf(h.position.y - global_position.y) > 1.9 or _pinched(h.position, 0.02):
+				continue
+			var wall := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.0, h.position + Vector3.UP * 1.0, 1, [get_rid()]))
+			if wall:
+				continue
+			way_out = h.position
+			return true
+	return false
+
+
+## Whether bodywork reaches into him there from more than a finger's breadth.
+func _pinched(at: Vector3, slack := -0.05) -> bool:
+	var q := PhysicsShapeQueryParameters3D.new()
+	var c := CapsuleShape3D.new()
+	c.radius = 0.27 + slack
+	c.height = 1.36
+	q.shape = c
+	q.transform.origin = at + Vector3.UP * 1.08
+	q.collision_mask = 2
+	q.exclude = [get_rid()]
+	return not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty()
+
+
 func _ground(dt: float) -> void:
+	if _squeeze(dt):
+		return
+	if grounded:
+		top_y = global_position.y
+		held_y = top_y
+		held = 0.0
+	else:
+		top_y = maxf(top_y, global_position.y)
+		if fall > 1.5 and global_position.y > held_y - 0.02: # falling, and not getting any lower: something holds him
+			held += dt
+			if held > 0.12:
+				fall = 1.6
+		else:
+			held = 0.0
+		held_y = minf(held_y, global_position.y) if fall > 0.0 else global_position.y
 	var from := global_position + Vector3.UP * 0.75
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, 1 | 2, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -391,7 +465,7 @@ func _ground(dt: float) -> void:
 		if not grounded and fall > 7.0:
 			Sfx.at(Sfx.rand("bodyfall", 3), global_position, -7.0, 1.1, 5.0)
 			Sfx.voice("effort", VOICE, global_position + Vector3.UP * 1.2, -4.0)
-		var how := fall if not grounded else 0.0
+		var how := minf(fall, sqrt(19.6 * maxf(0.0, top_y - floor_y)) + 0.8) if not grounded else 0.0 # no harder than the height was
 		aloft = 0.0
 		yelled = false
 		fall = 0.0
@@ -516,7 +590,11 @@ func toss() -> void:
 
 
 func _strike() -> void:
-	var target := Game.world.crowd.nearest_in_front(global_position, forward(), 1.6 if action == "shove" else (arms.stat("far") if weapon != "" else 1.75), 0.62)
+	var far := 1.6 if action == "shove" else (arms.stat("far") if weapon != "" else 1.75)
+	var target := Game.world.crowd.nearest_in_front(global_position, forward(), far, 0.62)
+	if Mates.me and Mates.me.struck(self, far, target, 0.0 if action == "shove" else (arms.power(action == "heavy") if weapon != "" else 1.0) * (30.0 if action == "heavy" else 14.0)):
+		charge = 0.0
+		return
 	if target == null:
 		if action != "shove" and weapon != "" and _smash():
 			return
@@ -663,6 +741,11 @@ func hurt(amount: float) -> void:
 func hit_by_car(v: Vehicle) -> void:
 	var impact := v.linear_velocity.length()
 	if since_hurt < 0.6:
+		return
+	if Mates.soft(v): # a friend at the wheel: out of the way with him, and that is all
+		since_hurt = 0.0
+		knock += v.linear_velocity.limit_length(9.0) * 0.8
+		cam.shake(0.4)
 		return
 	Sfx.at(Sfx.rand("punch", 10), global_position, 4.0, 0.6)
 	Sfx.voice("hurt", VOICE, global_position, -5.0, 0.05)
@@ -980,6 +1063,9 @@ func _drive(dt: float) -> void:
 				cam.toggle_view()
 			if Input.is_action_just_pressed("interact"):
 				_exit_car()
+				return
+		if Mates.me:
+			Mates.me.ride(self, dt)
 		return
 	if hotwire > 0.0:
 		hotwire -= dt
@@ -1055,8 +1141,10 @@ func _on_crash(force: float) -> void:
 # ---------------------------------------------------------------- body and hands
 
 func _process(dt: float) -> void:
-	if state == State.CAR:
+	if state == State.CAR or car and state == State.DOWN:
 		_hands_in_car(dt)
+		return
+	if Mates.me and Mates.me.lies(self):
 		return
 	if cam.view == PlayerCamera.View.FOOT:
 		cam.track(dt)
@@ -1279,7 +1367,9 @@ func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
 
 func _hands_in_car(_dt: float) -> void:
 	if rides > 0:
-		body.pose.hide_head = cam.view == PlayerCamera.View.DASH
+		body.pose.hide_head = cam.view == PlayerCamera.View.DASH and state != State.DOWN
+		if state != State.DOWN and Mates.me:
+			Mates.me.hands(self)
 		return
 	body.drive_pose(car, hotwire > 0.0)
 	if car is Bike:

@@ -206,6 +206,7 @@ func pelvis_at() -> Vector3: return root.transform * (sk.transform * sk.get_bone
 ## Sits this person in a car's driver seat (sx = 1 for the passenger side).
 func sit_in(v: Vehicle, sx := -1.) -> void:
 	if v is Bike: (v as Bike).take_on(self, 0 if sx < 0. else 1); return
+	if sx >= 5.: _on_the_bed(v, int(sx)); return
 	play("sit", .6, 0.); ap.advance(0.); pose.sit = 1.; pose.lean = Vector3(-.16, 0, 0); rotation = Vector3.ZERO
 	var hip := root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Pelvis")).origin) if sk.get_parent() == root else to_local(bone_pos("Pelvis"))
 	if absf(sx) >= 2.: # 2 and 3: in the back, left and right; 4: between them
@@ -216,6 +217,12 @@ func sit_in(v: Vehicle, sx := -1.) -> void:
 	var seat: Array = v.d.driver; position = Vector3(absf(seat[0]) * sx, seat[1] - .02, seat[2] + .06) - hip
 	var crown := (root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Head")).origin)).y + position.y + .20 if sk.get_parent() == root else 0.
 	position.y -= maxf(0., crown - float(v.d.height) + .07)
+
+## With his back against the cab and his legs out on the boards.
+func _on_the_bed(v: Vehicle, no: int) -> void:
+	play("sit", .6, 0.); ap.advance(0.); pose.sit = 1.; pose.lean = Vector3(-.22, 0, 0); rotation = Vector3(0, PI, 0)
+	var hip := root.transform * (sk.transform * sk.get_bone_global_pose(sk.find_bone("Bip01 Pelvis")).origin) if sk.get_parent() == root else to_local(bone_pos("Pelvis"))
+	position = Mates.seat_at(v, no) - Basis(Vector3.UP, PI) * hip
 
 ## Hands on the wheel, following the steering; or fumbling under the column while hot-wiring.
 func drive_pose(v: Vehicle, wiring := false) -> void:

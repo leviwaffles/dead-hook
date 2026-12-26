@@ -58,7 +58,8 @@ func _up() -> void:
 	tr.reserved.append(global_position + s * 4.8 + way * 7.0)
 	tr.reserved.append(global_position - s * 4.8)
 	tr.reserved.append(global_position + s * 4.8 - way * 6.0)
-	for e: Array in [[-s * 3.35, s.rotated(Vector3.UP, 0.35)], [s * 5.0 + way * 8.5, way]]:
+	var there := Law.me != null and Law.me.ups.has(Law.key(self)) and Law.me.near(global_position) != 0 # another PC has them standing there already
+	for e: Array in [] if there else [[-s * 3.35, s.rotated(Vector3.UP, 0.35)], [s * 5.0 + way * 8.5, way]]:
 		var v := police.make_unit("marked", Transform3D(Basis.looking_at(e[1]), global_position + e[0] + Vector3.UP * 0.05))
 		v.keep = true
 		v.locked = true
@@ -66,7 +67,7 @@ func _up() -> void:
 		v.police_lights = true
 		v.hold()
 		cars.append(v)
-	for e: Array in [[s * 4.6 - way * 1.2, true], [-s * 0.75 + way * 3.2, false]]:
+	for e: Array in [] if there else [[s * 4.6 - way * 1.2, true], [-s * 0.75 + way * 3.2, false]]:
 		var n := Game.world.crowd.spawn_at(Crowd.COP, "cop", global_position + e[0] + Vector3.UP * 0.05)
 		n.keep = true
 		_stand(n)
@@ -90,10 +91,18 @@ func _up() -> void:
 			_cone(global_position + way * e * (5.0 + i * 3.4) + s * (3.95 + 0.3 * i))
 		_flare(global_position + way * e * 19.0 - s * 1.6)
 		_flare(global_position + way * e * 23.0 + s * 4.6)
+	if Law.me and not there:
+		Law.me.went_up(self)
 
 
 func _down() -> void:
 	live = false
+	if Law.me and Law.me.leave_to(self):
+		men.clear()
+		cars.clear()
+	elif Law.me:
+		men.assign(men.filter(func(q: Variant) -> bool: return is_instance_valid(q) and not q.ghost))
+		cars.assign(cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and not q.ghost))
 	for x: Array in [cars, men, bits]:
 		for q: Variant in x:
 			if not is_instance_valid(q):
@@ -201,6 +210,29 @@ static func guide(d: TrafficDriver) -> float:
 
 # ---------------------------------------------------------------- the player
 
+## With others about: whether the officers answer to this PC, and are all right. They are asked for when this player drives up.
+func _ours(gap: float) -> bool:
+	Law.me.staff(self)
+	if men.is_empty():
+		return false
+	for n in men:
+		if is_instance_valid(n) and n.state == Npc.S.DOWN and (n.ghost or n.has_meta("by")): # somebody else has seen to that
+			Law.me._over(self)
+			Law.me.net.tell(0, "check spent", [Law.key(self)])
+			return false
+	if men.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.ghost):
+		if gap < 60.0:
+			for q: Variant in men + cars:
+				if is_instance_valid(q) and q.ghost:
+					Law.me.net.share.want(q, "check")
+		return false
+	if state == "wait":
+		for n in men:
+			if is_instance_valid(n) and n.state == Npc.S.WALK and n.pace != 2.1:
+				_stand(n)
+	return true
+
+
 func _physics_process(dt: float) -> void:
 	if not Game.playing() or Game.player() == null:
 		return
@@ -219,6 +251,8 @@ func _physics_process(dt: float) -> void:
 		if is_instance_valid(b) and b.has_node("light"):
 			b.get_node("light").light_energy = 3.0 + sin(age * 31.0 + b.position.x) * 0.7 + sin(age * 53.0) * 0.5
 	if spent:
+		return
+	if Law.me and not _ours(gap):
 		return
 	if not seen and gap < 85.0 and police._open(at, global_position + Vector3.UP):
 		seen = true
@@ -465,6 +499,8 @@ func _break_up(what: String) -> void:
 		return
 	spent = true
 	state = "over"
+	if Law.me:
+		Law.me.net.tell(0, "check spent", [Law.key(self)])
 	caught.emit(what)
 	var level := 3 if what == "tied" else 2
 	Game.set_wanted(maxi(level, Game.wanted))

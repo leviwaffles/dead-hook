@@ -38,7 +38,7 @@ func _input(e: InputEvent) -> void:
 		if e.keycode == KEY_ESCAPE:
 			_shut()
 			get_viewport().set_input_as_handled()
-	elif e.keycode in [KEY_ENTER, KEY_KP_ENTER] and Game.mode in [Game.Mode.PLAY, Game.Mode.DEAD]:
+	elif e.keycode in [KEY_ENTER, KEY_KP_ENTER] and Game.mode in [Game.Mode.PLAY, Game.Mode.DEAD, Game.Mode.BUSTED]:
 		open()
 		get_viewport().set_input_as_handled()
 
@@ -98,6 +98,10 @@ func _draw() -> void:
 		draw_string_outline(font, Vector2(x, y), l.text, HORIZONTAL_ALIGNMENT_LEFT, 620, 24, 5, Color(0, 0, 0, a * 0.7))
 		draw_string(font, Vector2(x, y), l.text, HORIZONTAL_ALIGNMENT_LEFT, 620, 24, Color(Style.PALE, a))
 		y -= 30.0
+	if Mates.me and Mates.me.down:
+		var t := Mates.me.words()
+		draw_string_outline(font, Vector2(0, size.y - 190), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, 6, Color(0, 0, 0, 0.8))
+		draw_string(font, Vector2(0, size.y - 190), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, Style.PALE)
 	if Ask.me and Ask.me.words() != "":
 		var t := Ask.me.words()
 		draw_string_outline(font, Vector2(0, 128), t, HORIZONTAL_ALIGNMENT_CENTER, size.x, 28, 6, Color(0, 0, 0, 0.8))

@@ -189,11 +189,11 @@ func _draw_return() -> void:
 ## What is in his hand, right over his health, and where a gun points.
 func _draw_arms(p: Player) -> void:
 	var a := p.arms
-	if p.car or a == null:
+	if p.car and p.rides <= 0 or a == null:
 		return
 	var id := p.weapon
 	if Arms.gun(id):
-		if p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT:
+		if p.car or p.state == Player.State.FOOT and p.cam.view == PlayerCamera.View.FOOT:
 			var per := size.y * 0.5 / tan(deg_to_rad(p.cam.fov) * 0.5)
 			var c := size * 0.5
 			var gap := (3.0 + float(Arms.LIST[id].get("wide", 0.004)) * per) * (1.25 - 0.25 * a.steady)

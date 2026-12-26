@@ -9657,3 +9657,48 @@ func h_through() -> void:
 		await secs(0.1)
 		t += 0.1
 	check("in the room with him: hit after %.1f s" % t, p.hp < 100.0)
+
+
+## Cars parked close together, and he comes down between them: no falling on the spot, no harm, and he gets out again.
+func h_wedge() -> void:
+	await roam_with({"own": true})
+	calm(300.0)
+	main.session.police.set_physics_process(false)
+	for q: Array in [["sedan", "sedan", 0.10], ["sedan", "sedan", 0.30], ["sedan", "van", 0.45], ["pickup", "tow", 0.25], ["sports", "bus", 0.40], ["sedan", "sedan", 0.52]]:
+		var at := Vector3(14.6, 0.05, -14.0)
+		var two: Array = []
+		for i in 2:
+			var v: Vehicle = main.session.traffic.spawn(q[i], Transform3D(Basis.IDENTITY, at + Vector3(0, 0.05, 0)), Color(0.2, 0.2, 0.25))
+			var s_ := -1.0 if i == 0 else 1.0
+			v.global_position.x = at.x + s_ * (float(v.d.half_width) + float(q[2]) * 0.5)
+			v.reset_physics_interpolation()
+			v.keep = true
+			two.append(v)
+		await secs(1.2)
+		for from: Vector3 in [Vector3(0, 1.7, 0.0), Vector3(0, 1.3, -1.2), Vector3(0, 0.05, 0.4)]:
+			p.hp = 100.0
+			p.fall = 0.0
+			p.place(at + from, 0.0)
+			var least := 100.0
+			var worst := 0.0
+			var t := 0.0
+			var air := 0.0
+			while t < 5.0:
+				await get_tree().physics_frame
+				t += 1.0 / 60.0
+				least = minf(least, p.hp)
+				worst = maxf(worst, p.fall)
+				air += 0.0 if p.grounded else 1.0 / 60.0
+			check("%s and %s, %.2f m apart, from %.1f up: %.0f health, fell at %.1f, %.1f s in the air, stands %s" % [q[0], q[1], q[2], from.y, least, worst, air, (p.global_position - at).snappedf(0.1)], least >= 99.0 and worst < 7.0 and air < 1.8 and not p._pinched(p.global_position))
+			var was := p.global_position
+			Input.action_press("fwd")
+			await secs(2.5)
+			Input.action_release("fwd")
+			if p.global_position.distance_to(was) < 1.5: # something of the yard is there
+				Input.action_press("back")
+				await secs(2.0)
+				Input.action_release("back")
+			check("  and he can walk away: %.1f m" % p.global_position.distance_to(was), p.global_position.distance_to(was) > 1.5)
+		for v: Vehicle in two:
+			main.session.traffic.remove(v)
+		await secs(0.2)

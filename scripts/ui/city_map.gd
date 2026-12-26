@@ -451,6 +451,11 @@ func _draw_pins() -> void:
 				pins.draw_circle(at, 7.0, Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD)
 	pins.draw_rect(Rect2(0, 0, size.x, 104), Color(INK, 0.82))
 	pins.draw_rect(Rect2(0, size.y - 78, size.x, 78), Color(INK, 0.82))
+	if Net.me:
+		for n: Nick in Net.me.nicks.values():
+			var q := n.where()
+			if not n.buf.is_empty():
+				_place_pin(Vector2(q.x, q.z), n.label.text + (", down" if n.down else ""), Net.me.cards.get(n.id, {}).get("color", Color.WHITE), frame, true)
 	# the player: an arrow the way they face
 	var yaw := w.player.car.global_rotation.y if w.player.car else w.player.cam.yaw
 	var at := to_screen(me)

@@ -140,6 +140,9 @@ func _process(dt: float) -> void:
 		left -= h
 	trauma = maxf(0.0, trauma - dt * 1.5)
 	hurt = maxf(0.0, hurt - dt * 0.55)
+	if Mates.me and Mates.me.look(self, dt):
+		_lens(dt)
+		return
 	var goal := global_transform
 	var want_fov := Settings.fov
 	match view:
@@ -238,9 +241,9 @@ func _chase(dt: float) -> Transform3D:
 	if v.length() > 4.0 and car.speed > 0.0:
 		want = nose.lerp(v.normalized(), 0.55)
 	want.y = 0.0
-	if chase_dir.normalized().dot(want.normalized()) < -0.995: # exactly turned about: either way round will do
-		chase_dir = chase_dir.rotated(Vector3.UP, 0.15)
-	chase_dir = chase_dir.normalized().slerp(want.normalized(), 1.0 - exp(-dt * (4.2 + absf(car.speed) * 0.06))).normalized()
+	chase_dir.y = 0.0
+	chase_dir = chase_dir.normalized() if chase_dir.length() > 0.001 else want.normalized()
+	chase_dir = chase_dir.rotated(Vector3.UP, chase_dir.signed_angle_to(want.normalized(), Vector3.UP) * (1.0 - exp(-dt * (4.2 + absf(car.speed) * 0.06))))
 	var turn_by := look.x + (PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0)
 	var dir := chase_dir.rotated(Vector3.UP, turn_by)
 	var len := car.d.length as float
@@ -281,8 +284,10 @@ func _dash(dt: float) -> Transform3D:
 	var seat: Array = car.d.driver
 	var eye := Vector3(seat[0], minf(car.d.height - 0.235, car.d.belt + 0.27), seat[2] - 0.08) # tall cabs: still low enough to see over the dash, not past it
 	if player.rides > 0: # from the seat he sits in
-		eye.x = [absf(eye.x), -0.36, 0.36, 0.0][player.rides - 1]
-		if player.rides > 1:
+		eye.x = [absf(eye.x), -0.36, 0.36, 0.0, 0.0, 0.0][player.rides - 1]
+		if player.rides >= 5: # on the bed: nothing in front of him but the road behind the cab
+			eye = Mates.seat_at(car, player.rides) + Vector3(0, 0.74, 0)
+		elif player.rides > 1:
 			eye.z = (float(car.d.bench[1]) if car.d.has("bench") else float(seat[2]) + 0.8) - 0.10
 	var g := (car.linear_velocity - car.last_cam_v) / maxf(dt, 0.004) if dt > 0.0 else Vector3.ZERO
 	car.last_cam_v = car.last_cam_v.lerp(car.linear_velocity, 1.0 - exp(-dt * 6.0))

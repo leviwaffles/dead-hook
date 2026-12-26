@@ -85,7 +85,7 @@ func _process(_dt: float) -> void:
 
 ## A garage with something in it, for the scenes that need one.
 func setup_save() -> void:
-	if part not in ["book", "yard", "grab", "house", "loose"]:
+	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid"]:
 		return
 	var d := Hideout.data()
 	d.own = true
@@ -933,3 +933,287 @@ func l_loose() -> void:
 		await secs(2.0)
 		var b := _thing("test bag")
 		check("what he carried lies in the garage: %s" % (b.global_position if b else null), b != null and Garage.holds(b.global_position))
+
+
+# ---------------------------------------------------------------- Part 4: down, and up again
+
+func _beside(n: Nick, off := Vector3(1.2, 0.1, 0.0)) -> void:
+	p.place(n.where() + off, 0.0)
+	var to := n.where() - p.global_position
+	p.cam.yaw = atan2(-to.x, -to.z)
+
+
+func l_down() -> void:
+	var m := Mates.me
+	var road := Vector3(27.0, 0.15, -44.5)
+	if host_:
+		p.place(road, 0.0)
+		await secs(1.0)
+		p.hurt(500.0) # 1: helped up where he lies
+		mark("one")
+		check("down, and the world goes on", m.down and Game.playing() and not get_tree().paused)
+		await until(func() -> bool: return not m.down, 20.0, "helped up")
+		check("on his feet with some health: %.0f" % p.hp, p.can_act() and p.hp >= 40.0 and p.global_position.distance_to(road) < 3.0)
+		await wait_for("two")
+		p.hurt(500.0) # 2: carried, put in a car, and driven home
+		mark("down2")
+		await until(func() -> bool: return m.by.has(net.id), 15.0, "picked up")
+		await until(func() -> bool: return p.car != null, 25.0, "in the car")
+		await until(func() -> bool: return not m.down, 45.0, "on his feet at the garage")
+		check("home: %.0f m from it" % p.where().distance_to(Vector3(14.6, 0, -12.0)), Garage.in_yard(p.where(), 6.0) or Garage.inside(p.where()))
+		await wait_for("three")
+		var cash := Save.cash
+		p._go_down(false) # 3: arrested
+		check("arrested", m.jailed)
+		await until(func() -> bool: return not m.down, 9.0, "let go again")
+		check("a quarter of the shared money: %d -> %d" % [cash, Save.cash], Save.cash == cash - roundi(cash * 0.25))
+		mark("cost", Save.cash)
+		await wait_for("four")
+	else:
+		await wait_for("one")
+		await until(func() -> bool: return other().down, 5.0, "sees him lying there")
+		_beside(other())
+		await secs(0.4)
+		check("offers to help: " + p.prompt, p.prompt.contains("help"))
+		await press("interact", 2.6)
+		await until(func() -> bool: return not other().down, 4.0, "and he is up")
+		var v: Vehicle = own_truck()
+		mark("two")
+		await wait_for("down2")
+		await until(func() -> bool: return other().down, 5.0, "down again")
+		_beside(other())
+		await secs(0.4)
+		await press("shove", 0.1)
+		await until(func() -> bool: return m.carrying() != null, 3.0, "over the shoulder")
+		await secs(1.0)
+		p.place(v.door_pos(1.0) + (v.door_pos(1.0) - v.global_position) * Vector3(0.4, 0, 0.4), 0.0)
+		await secs(1.0)
+		check("beside the truck: " + p.prompt, p.prompt.contains("in the car"))
+		check("carried along: %.1f m" % other().where().distance_to(p.global_position), other().where().distance_to(p.global_position) < 2.0)
+		await press("interact", 0.1)
+		await until(func() -> bool: return other().car == v, 5.0, "he sits in it")
+		await until(func() -> bool: return net.share.want(v, "seat"), 5.0, "")
+		p._enter(v)
+		await secs(0.6)
+		v.freeze = true
+		v.global_position = Vector3(14.6, 0.4, -9.0)
+		await secs(0.2)
+		v.freeze = false
+		await secs(0.3)
+		check("the truck is home: %s, mine %s, frozen %s" % [v.global_position.round(), not v.ghost, v.freeze], v.global_position.z > -12.0)
+		await until(func() -> bool: return not other().down, 20.0, "up again at home")
+		p._exit_car()
+		mark("three")
+		await until(func() -> bool: return other().jailed, 8.0, "arrested")
+		await wait_for("cost")
+		await secs(0.6)
+		check("the same money here: %d" % Save.cash, Save.cash == int(marks.cost))
+		check("and I play on", p.can_act() and Game.wanted == 0)
+		# 4: nobody helps
+		p.hurt(500.0)
+		m.left = 3.0
+		await until(func() -> bool: return not m.down, 6.0, "nobody came: up at the garage")
+		check("full health at the garage: %.0f" % p.hp, p.hp >= 99.0 and Garage.in_yard(p.where(), 6.0))
+		mark("four")
+
+
+# ---------------------------------------------------------------- Part 3: riding along, and what fists do to a friend
+
+func l_ride() -> void:
+	var m := Mates.me
+	var at := Vector3(27.0, 0.15, -44.5)
+	if host_:
+		p.place(at, 0.0)
+		await wait_for("near")
+		p.cam.yaw = atan2(-(other().where() - p.global_position).x, -(other().where() - p.global_position).z)
+		await secs(0.4)
+		await press("punch", 0.1)
+		await secs(1.0)
+		mark("hit1")
+		await wait_for("ok1")
+		main.lobby.set_rule("hurt", true)
+		await secs(0.4)
+		p.cam.yaw = atan2(-(other().where() - p.global_position).x, -(other().where() - p.global_position).z)
+		await press("punch", 0.1)
+		await secs(1.0)
+		mark("hit2")
+		await wait_for("ok2")
+		main.lobby.set_rule("hurt", false)
+		var tr: Traffic = main.session.traffic
+		var v := tr.spawn("pickup", Transform3D(Basis.IDENTITY, Vector3(14.6, 0.1, -38.0)), Color(0.3, 0.1, 0.1))
+		v.keep = true
+		await secs(1.0)
+		p._enter(v)
+		await secs(0.5)
+		mark("car", net.share.ref_of(v))
+		await until(func() -> bool: return other().car == v, 15.0, "he is aboard")
+		check("on the bed: seat %d" % other().seat, other().seat >= 5)
+		await wait_for("shot")
+		await press("gas", 3.0)
+		await wait_for("wheel")
+		p._exit_car()
+		await until(func() -> bool: return v.driver is Nick, 12.0, "he has taken the wheel")
+		await wait_for("done")
+	else:
+		await until(func() -> bool: return other().where().distance_to(at) < 3.0, 10.0, "")
+		_beside(other(), Vector3(1.25, 0.1, 0))
+		await secs(0.5)
+		mark("near")
+		await wait_for("hit1")
+		check("pushed, not hurt: %.0f health, %.1f m" % [p.hp, p.global_position.distance_to(other().where())], p.hp >= 99.0 and p.global_position.distance_to(other().where()) > 1.3)
+		_beside(other(), Vector3(1.25, 0.1, 0))
+		await secs(0.4)
+		mark("ok1")
+		await wait_for("hit2")
+		check("the host's switch: now it hurts, %.0f" % p.hp, p.hp < 99.0)
+		p.hp = 100.0
+		mark("ok2")
+		await wait_for("car")
+		var v: Vehicle = null
+		await until(func() -> bool: return net.share.vehicle(marks.car) != null and net.share.vehicle(marks.car).driver is Nick, 10.0, "sees him at the wheel")
+		v = net.share.vehicle(marks.car)
+		var b: Vector3 = v.to_global(Vector3(float(v.d.half_width) + 0.7, 0, float(v.d.bed[0]) + 0.8))
+		p.place(b, 0.0)
+		p.cam.yaw = atan2(-(v.global_position - b).x, -(v.global_position - b).z)
+		await secs(0.5)
+		check("may ride along: " + p.prompt, p.prompt == "Ride along")
+		if p.car == null:
+			await press("interact", 0.1)
+		await secs(0.5)
+		check("sits on the bed, seat %d" % p.rides, p.car == v and p.rides >= 5)
+		var own := Arms.own()
+		for id in ["revolver"]:
+			own.arms.append(id)
+			own.carry.append(id)
+			own.shots[id] = 12
+			own.stock[id] = 0
+		p.draw("revolver")
+		p.arms.reload()
+		await secs(4.0)
+		var had := Arms.loaded("revolver")
+		await press("punch", 0.1)
+		await secs(0.3)
+		check("shoots from the bed: %d -> %d" % [had, Arms.loaded("revolver")], had > 0 and Arms.loaded("revolver") == had - 1)
+		check("no holes in his own ride", v.hp > 0.0)
+		mark("shot")
+		var a := v.global_position
+		await secs(3.6)
+		check("goes along with it: %.1f m" % v.global_position.distance_to(a), v.global_position.distance_to(a) > 5.0 and p.global_position.distance_to(v.global_position) < 1.0)
+		mark("wheel")
+		await until(func() -> bool: return v.driver == null, 8.0, "the driver is out")
+		await secs(0.6)
+		for i in 6:
+			if p.rides < 0:
+				break
+			await press("shove", 0.1)
+			await secs(0.5)
+		check("at the wheel now", p.car == v and p.rides < 0)
+		await secs(1.0)
+		mark("done")
+
+
+# ---------------------------------------------------------------- Part 4: whose badges they are
+
+func l_law() -> void:
+	var u: Police = main.session.police
+	var at := Vector3(27.0, 0.15, -44.5)
+	if host_:
+		p.place(at, 0.0)
+		await wait_for("near")
+		var n: Npc = _person_at(at + Vector3(0, 0, -6.0), "cop") # 1: an officer of mine, hit by the other
+		await secs(0.6)
+		mark("cop", net.share.number(n))
+		await wait_for("hit")
+		await secs(1.0)
+		check("nobody is after me: %d" % Game.wanted, Game.wanted == 0)
+		check("and I see that they are after him: %d" % other().wanted, other().wanted > 0)
+		check("the officer went over to his PC", n.ghost or n.state == Npc.S.DOWN)
+		await wait_for("clean")
+		var m: Npc = _person_at(at + Vector3(3, 0, -6.0), "ped") # 2: a witness of mine sees what he does
+		m.courage = 0.0
+		await secs(0.5)
+		mark("ped", net.share.number(m))
+		await wait_for("crime")
+		await secs(9.0)
+		check("still not me: %d" % Game.wanted, Game.wanted == 0)
+		var c := u.place_check(Vector3(27.0 + 60.0, 0, -38.0), Vector3.RIGHT, {"fixed": true}) # 3: a checkpoint both of them see
+		await until(func() -> bool: return c.live and c.men.size() == 2, 6.0, "it is manned")
+		mark("check", Law.key(c))
+		await wait_for("ran")
+		await secs(1.0)
+		check("he ran it, and it is over here too", c.spent)
+		check("nobody wants me for it: %d" % Game.wanted, Game.wanted == 0)
+		mark("bye")
+	else:
+		await until(func() -> bool: return other().where().distance_to(at) < 3.0, 10.0, "")
+		p.place(at + Vector3(2.0, 0, 0), 0.0)
+		mark("near")
+		await wait_for("cop")
+		await until(func() -> bool: return net.share.ents.has(marks.cop), 5.0, "I see the officer")
+		var n: Npc = net.share.ents[marks.cop].node
+		p.place(n.global_position + Vector3(0, 0, 1.2), 0.0)
+		await secs(0.3)
+		n.take_hit(8.0, p.global_position, false)
+		await until(func() -> bool: return Game.wanted > 0, 3.0, "they are after me")
+		await until(func() -> bool: return not n.ghost, 3.0, "and he goes for me: state %d" % n.state)
+		mark("hit")
+		await secs(2.5)
+		main.session.crowd.npcs.erase(n)
+		n.queue_free()
+		Game.set_wanted(0)
+		p.hp = 100.0
+		await secs(0.5)
+		mark("clean")
+		await wait_for("ped")
+		await until(func() -> bool: return net.share.ents.has(marks.ped), 5.0, "")
+		p.place(at, 0.0)
+		main.session.crowd.witness(p.global_position, 0.8)
+		mark("crime")
+		await until(func() -> bool: return Game.wanted > 0, 11.0, "their witness phones about me")
+		Game.set_wanted(0)
+		u.units.clear()
+		await wait_for("check")
+		await until(func() -> bool: return Law.me._find(marks.check) != null, 10.0, "I hear of the checkpoint")
+		var c: Checkpoint = Law.me._find(marks.check)
+		var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(48.0, 0.1, -36.2)), Color(0.1, 0.02, 0.02))
+		v.locked = false
+		v.stolen = true
+		p._enter(v)
+		await until(func() -> bool: return c.men.size() == 2 and c.cars.size() == 2, 8.0, "with the same two men and cars")
+		v.linear_velocity = Vector3(14, 0, 0)
+		Input.action_press("gas")
+		await until(func() -> bool: return c.men.size() > 0 and not c.men[0].ghost, 6.0, "they look at me")
+		await until(func() -> bool: return Game.wanted >= 2, 8.0, "ran it")
+		Input.action_release("gas")
+		print("     car %s speed %.1f from %.1f state %s cleared %s along %.1f" % [v.global_position, v.speed, c.from, c.state, c.cleared, c.along(v.global_position)])
+		mark("ran")
+		await wait_for("bye")
+
+
+func _person_at(at: Vector3, role: String) -> Npc:
+	var n: Npc = main.session.crowd.spawn_at(Crowd.COP if role == "cop" else ["denim", {}], role, at)
+	n.state = Npc.S.WAIT
+	n.timer = 60.0
+	return n
+
+
+## The police at the yard door with one of them in the building and the other out on the street.
+func l_raid() -> void:
+	var g: Guests = Hideout.me.guests
+	if host_:
+		Hideout.data().fix.locks = 0
+		for i in 2:
+			Hideout.data().guests.append(_person(950 + i, ["Di Voss", "Ed Kline"][i], i))
+		p.place(Vector3(27.0, 0.15, -90.0), 0.0) # the host is out
+		await wait_for("in")
+		g.start_raid()
+		await until(func() -> bool: return other().wanted > 0, 20.0, "the ones inside go for the one inside")
+		check("nobody is after me out here: %d" % Game.wanted, Game.wanted == 0)
+		await secs(12.0)
+		mark("end of it")
+	else:
+		p.place(Vector3(20.5, 0.1, -1.4), 0.0)
+		mark("in")
+		await until(func() -> bool: return Game.wanted >= 2, 24.0, "they are in, and I am in here")
+		await until(func() -> bool: return main.session.crowd.npcs.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.role == "cop" and not n.ghost and n.state == Npc.S.PURSUE), 14.0, "one of them comes for me")
+		await wait_for("end of it")

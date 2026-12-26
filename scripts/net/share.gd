@@ -124,6 +124,12 @@ static func bike_id(s: Vector3i) -> int:
 	return 0x20000000 | ((s.x + 32) << 15) | ((s.y + 32) << 9) | s.z
 
 
+## The number of anything, given out now if it has none yet.
+func number(node: Node3D) -> int:
+	var e := ent(node)
+	return e.id if e else _add(node).id
+
+
 func _number(v: Node3D) -> int:
 	var tr := Game.world.traffic
 	if v == tr.tow:
@@ -592,6 +598,12 @@ func _may(e: Ent, who: int, why: String) -> bool:
 		return false
 	if e.car and why == "tow" and e.node == Game.world.player.car and not (e.node.hitch and e.node.hitch.load): # he sits in it, and it goes on somebody's hook
 		return true
+	if why == "check": # an officer at a checkpoint, for whoever has driven up to it
+		return not Law.me.needed(e.node) and net.nicks.has(who) and net.nicks[who].where().distance_to(_at(e)) < Game.player_pos().distance_to(_at(e))
+	if why == "law": # he has seen somebody they are after, and here they are after nobody
+		return Game.wanted == 0 and not e.node.keep and e.node.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.PURSUE] and not (Game.world.player.grab.who == e.node or Game.world.player.haul.who == e.node)
+	if why == "seat" and e.car and e.node == Game.world.player.car and Game.world.player.rides > 0 and e.node.driver == null and not e.node.hitched: # I only sit beside it
+		return true
 	if _busy(e):
 		return false
 	var n: Nick = net.nicks.get(who)
@@ -909,7 +921,9 @@ func left(who: int) -> void:
 
 func _struck(e: Ent, from: int, a: Array) -> void:
 	var n: Npc = e.node
-	n.take_hit(a[0], a[1], a[2], a[3], a[4], a[5])
+	Law.me.by(from, n.take_hit.bind(a[0], a[1], a[2], a[3], a[4], a[5]))
+	if n.state == Npc.S.DOWN:
+		n.set_meta("by", from)
 	if n.state != Npc.S.DOWN and not _busy_with_me(n) and net.nicks.has(from):
 		give(e, from, "hit") # his fight now
 
@@ -946,6 +960,12 @@ func free_seat(v: Vehicle) -> int:
 	var list: Array = [1]
 	if v.d.has("bench"):
 		list = [1, 2, 3, 4]
+	if v.d.has("bed") and v.kind != "tow":
+		var me := v.to_local(Game.player_pos())
+		var back := [5, 6]
+		list = back + list if me.z > float(v.d.bed[0]) + 0.5 else list + back # whoever stands at the back gets on at the back
+	if Game.player().car == v and Game.player().rides > 0:
+		list.erase(Game.player().rides)
 	for n: Nick in net.nicks.values():
 		if n.car == v:
 			list.erase(n.seat)
@@ -1059,6 +1079,7 @@ func _say_me(b: StreamPeerBuffer) -> void:
 	b.put_u8(maxi(0, ANIMS.find(p.body.cur)))
 	b.put_half(p.body.ap.speed_scale)
 	b.put_u8(clampi(int(p.hp), 0, 255))
+	b.put_u8(clampi(Game.wanted, 0, 7) | (8 if Mates.me and Mates.me.down else 0) | (16 if Mates.me and Mates.me.jailed else 0))
 	b.put_utf8_string(p.weapon)
 	_say_pose(b, p.body.pose)
 
@@ -1124,6 +1145,18 @@ static func _hear_pose(b: StreamPeerBuffer) -> Dictionary:
 		if f & (8 << i):
 			d.legs[k] = {"at": _gh(b), "w": b.get_half(), "turn": b.get_half(), "heel": b.get_half()}
 	return d
+
+
+## Only what the arms do, for somebody who sits.
+static func wear_arms(s: PoseModifier, a: Dictionary) -> void:
+	if a.is_empty():
+		return
+	s.head_look = a.look
+	for q: String in ["L", "R"]:
+		if a.ik.has(q):
+			s.ik[q] = a.ik[q].duplicate()
+		else:
+			s.ik.erase(q)
 
 
 static func wear_pose(s: PoseModifier, a: Dictionary, b: Dictionary, k: float) -> void:
@@ -1292,6 +1325,7 @@ func _hear_nick(from: int, t: float, b: StreamPeerBuffer) -> void:
 	s.anim = ANIMS[mini(b.get_u8(), ANIMS.size() - 1)]
 	s.speed = b.get_half()
 	s.hp = b.get_u8()
+	s.flags = b.get_u8()
 	s.weapon = b.get_utf8_string()
 	s.pose = _hear_pose(b)
 	if net.nicks.has(from):

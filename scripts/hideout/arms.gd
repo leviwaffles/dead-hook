@@ -318,7 +318,7 @@ func pull() -> void:
 	var way := (b * Vector3.FORWARD).normalized() # right on the crosshair, which stays in the middle whatever his feet do
 	if p.cam.outside(): # what the middle of the screen is on, seen from his own eyes
 		var far := p.cam.global_position + way * 60.0
-		var q := PhysicsRayQueryParameters3D.create(p.cam.global_position, far, 1 | 2 | 4, [p.get_rid()])
+		var q := PhysicsRayQueryParameters3D.create(p.cam.global_position, far, 1 | 2 | 4, _not_his())
 		var h := p.get_world_3d().direct_space_state.intersect_ray(q)
 		way = ((h.position if h else far) - from).normalized()
 	var jump := float(g.kick) * (1.0 - 0.3 * level(id))
@@ -337,7 +337,7 @@ func pull() -> void:
 func _land(from: Vector3, way: Vector3, id: String) -> void:
 	var g: Dictionary = LIST[id]
 	var space := p.get_world_3d().direct_space_state
-	var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * float(g.gone), 1 | 2, [p.get_rid()]))
+	var h := space.intersect_ray(PhysicsRayQueryParameters3D.create(from, from + way * float(g.gone), 1 | 2, _not_his()))
 	if h and h.collider.has_meta("bag") and is_instance_valid(PunchBag.me):
 		PunchBag.me.push(way * 0.5, randf_range(-2.0, 2.0))
 	var stop: float = from.distance_to(h.position) if h else float(g.gone)
@@ -354,6 +354,8 @@ func _land(from: Vector3, way: Vector3, id: String) -> void:
 		if Vector2(off.x, off.z).length() < 0.27 + along * float(g.get("wide", 0.0)) and absf(off.y) < 0.85 + along * float(g.get("wide", 0.0)):
 			best = n
 			at = along
+	if Mates.me and Mates.me.shot(from, way, at, float(g.hurt)):
+		return
 	if best:
 		best.take_hit(maxf(float(g.hurt), best.hp + 1.0), from, false, true, false, "shot") # one is enough, from any of them
 		return
@@ -364,6 +366,14 @@ func _land(from: Vector3, way: Vector3, id: String) -> void:
 	elif not target(h.position, true):
 		Sfx.at(Sfx.rand("block", 3), h.position, -6.0, 1.6)
 		puff(h.position + h.normal * 0.04, h.normal)
+
+
+## Nothing he shoots from is in his own way.
+func _not_his() -> Array[RID]:
+	var out: Array[RID] = [p.get_rid()]
+	if p.car:
+		out.append(p.car.get_rid())
+	return out
 
 
 ## A post with a sandbag on it, in the weapons room. True when that was hit.

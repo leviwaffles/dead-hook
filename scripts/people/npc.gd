@@ -317,7 +317,11 @@ func _report(dt: float) -> void:
 	if timer < 2.4 and timer + dt >= 2.4:
 		say("report")
 	if timer <= 0.0:
-		Game.add_heat(reported_heat)
+		if Law.me and has_meta("saw"): # he tells them about one of the others
+			Law.me.by(get_meta("saw"), Game.add_heat.bind(reported_heat))
+			remove_meta("saw")
+		else:
+			Game.add_heat(reported_heat)
 		reported_heat = 0.0
 		state = S.FLEE
 		timer = 6.0
@@ -791,6 +795,8 @@ func hit_by_car(v: Vehicle) -> void:
 			Game.add_heat(0.9)
 		else:
 			Game.crime(0.9, global_position)
+	elif Law.me and v.driver is Nick:
+		Law.me.by((v.driver as Nick).id, Game.add_heat.bind(0.9) if role == "cop" else Game.crime.bind(0.9, global_position))
 
 
 ## Hit by the side of a car: moves clear of the bodywork, so it can't carry anyone along. Returns the way out, or zero for a frontal hit.
@@ -918,6 +924,10 @@ func _get_up(dt: float) -> void:
 
 
 func panic(report: float) -> void:
+	if ghost:
+		if Law.me and report > 0.0:
+			Law.me.frighten(self, report)
+		return
 	if led or state in [S.DOWN, S.DRIVE, S.FIGHT, S.PURSUE] or role in ["cop", "thug"] or Game.quiet:
 		return
 	reported_heat = maxf(reported_heat, report)

@@ -34,7 +34,7 @@ func _ready() -> void:
 
 ## Taken away while they were in the building: they look behind the doors either way.
 func _caught(mode: int) -> void:
-	if mode == Game.Mode.BUSTED and raid > 0.0:
+	if mode == Game.Mode.BUSTED and raid > 0.0 and Net.me == null: # with others about it goes on
 		raid = 0.0
 		for n: Variant in squad:
 			if is_instance_valid(n):
@@ -937,12 +937,15 @@ func start_raid() -> void:
 	upstairs = false
 	squad.clear()
 	if not (Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos())):
-		Game.notice.emit("The police went through the garage. The rooms are empty" if Game.player_pos().distance_to(Warehouse.at(14, 13)) > 90.0 else "The police are going into the garage")
+		if Law.me == null:
+			Game.notice.emit("The police went through the garage. The rooms are empty" if Game.player_pos().distance_to(Warehouse.at(14, 13)) > 90.0 else "The police are going into the garage")
 	else:
 		Game.say("RADIO", "Units at the tow yard on Mercer. Going in.", 3.4)
 		Game.notice.emit("A raid. They are at the yard door. Get out over the roof, or watch them on the cameras in the office")
 	if h.seen():
 		_gather()
+	if Law.me:
+		Law.me.raid("start", 16.0 + 11.0 * Hideout.fixed("locks"))
 	for i in 3:
 		Sfx.at("siren_wail", Vector3(18, 1, -27), -2.0, 0.95, 18.0, i * 1.7)
 
@@ -957,6 +960,8 @@ func _raid(dt: float) -> void:
 	if before < in_ and raid >= in_:
 		Game.world.city.side_door.swing(1.0)
 		Game.world.city.side_door.held = true
+		if Law.me:
+			Law.me.raid("in", 0.0)
 		if h.seen():
 			if squad.is_empty():
 				_gather()
@@ -1023,6 +1028,8 @@ func _storm(n: Npc, dt: float) -> void:
 	if late > 0.0:
 		n.set_meta("late", late - dt)
 		n.human.play("idle")
+		return
+	if Law.me and Law.me.storm(n):
 		return
 	var gap := n.global_position.distance_to(Game.player_pos())
 	if gap < 9.0 and absf(n.global_position.y - Game.player_pos().y) < 1.0 and Game.wanted > 0 and (gap < 2.0 or Game.world.police._open(n.global_position, Game.player_pos())):

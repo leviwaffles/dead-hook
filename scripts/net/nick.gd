@@ -13,6 +13,11 @@ var vel := Vector3.ZERO
 var weapon := ""
 var worn := ""
 var state := 0
+var hp := 100
+var wanted := 0
+var down := false
+var jailed := false
+var laid := false                # his body lies, and is moved by hand
 var label: Label3D
 var worst_jump := 0.0            # for the tests: the biggest step between two frames that speed does not explain
 var was_at := Vector3.INF
@@ -94,6 +99,10 @@ func hear(s: Dictionary) -> void:
 	if buf.size() > 24:
 		buf.pop_front()
 	state = s.state
+	hp = s.hp
+	wanted = s.flags & 7
+	down = s.flags & 8 != 0
+	jailed = s.flags & 16 != 0
 	if s.weapon != weapon:
 		weapon = s.weapon
 		body.tool(weapon)
@@ -113,7 +122,12 @@ func _process(_dt: float) -> void:
 	if car:
 		at = car.global_position
 		vel = car.linear_velocity
-		body.drive_pose(car)
+		if seat <= 0:
+			body.drive_pose(car)
+		elif not car is Bike and not down:
+			Share.wear_arms(body.pose, last.pose)
+		if laid and Mates.me:
+			Mates.me.show(self)
 		label.global_position = car.global_position + Vector3.UP * (float(car.d.height) + 0.35)
 		was_at = Vector3.INF
 		return
@@ -139,14 +153,16 @@ func _process(_dt: float) -> void:
 	var tr := Transform3D(Basis(Vector3.UP, yaw), at)
 	body.global_transform = tr
 	anchor.global_transform = tr
-	label.global_position = at + Vector3.UP * 2.05
+	label.global_position = at + Vector3.UP * (0.75 if down else 2.05)
+	if Mates.me and Mates.me.show(self):
+		return
 	if body.rag.is_empty():
 		body.play(b.anim, b.speed)
 		Share.wear_pose(body.pose, a.pose, b.pose, k)
 
 
 func _physics_process(_dt: float) -> void:
-	solid.global_position = at if car == null else Vector3(0, -500, 0)
+	solid.global_position = at if car == null and not down else Vector3(0, -500, 0)
 	solid.reset_physics_interpolation()
 
 
