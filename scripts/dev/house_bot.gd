@@ -4088,9 +4088,16 @@ func h_brawl() -> void:
 		check("all %d tied after %.0f s: %s" % [who.size(), t, who.map(func(n: Npc) -> bool: return n.tied)], who.all(func(n: Npc) -> bool: return n.tied))
 		check("not the one out in the street", how == "along" or not bystander.tied)
 		await secs(1.0)
-		check("they stay where they fell", who.all(func(n: Npc) -> bool: return n.lies_in == null and not n.held))
+		if how != "along": # nobody stays out in the yard
+			for i in 160:
+				await secs(0.25)
+				if not Garage.in_yard(who[0].lying_at() if who[0].state == Npc.S.DOWN and not who[0].guest else who[0].global_position, 1.5) and Helper.me.stage == "" and not Helper.busy():
+					break
+			check("brought in from the yard: %s, rooms %d" % [who.map(func(n: Npc) -> bool: return n.guest), Guests.list().size()], who[0].guest and Guests.list().size() >= 1)
+			who = who.filter(func(n: Npc) -> bool: return not n.guest)
+		check("the others stay where they fell", who.all(func(n: Npc) -> bool: return n.lies_in == null and not n.held))
 	if how != "along":
-		for i in 120:
+		for i in 200:
 			await secs(0.25)
 			if Helper.me.stage == "":
 				break
@@ -9512,3 +9519,90 @@ func _under_fps() -> void:
 	p.place(Under.at(330.0) * Vector3(0, UnderBuild.B + 0.1, 2.5), 0.0)
 	face(Under.at(330.0) * Vector3(30, UnderBuild.B + 1.4, 2.0))
 	await count.call("tunnel", 7.0)
+
+
+## Knocked out in the yard, by hand and with the bar, one tied and one not: Danny brings them in. --rooms=none: every room is taken.
+func h_yard() -> void:
+	var full := str(Settings.user_args.get("rooms", "")) == "none"
+	await roam_with({"own": true, "fix": {"hand": 1}}, 9000)
+	calm(300.0)
+	main.session.police.set_physics_process(false)
+	if full:
+		for i in Hideout.rooms():
+			H.guests.put(somebody(up(9.0, 18.9)), i, true)
+			await secs(0.1)
+	var had := Guests.list().size()
+	p.place(Vector3(18.0, 0.1, -13.0), 0.0)
+	var who: Array = [Vector3(20.0, 0.1, -12.0), Vector3(15.0, 0.1, -17.0), Vector3(23.0, 0.1, -9.0)].map(func(q: Vector3) -> Npc: return somebody(q))
+	await secs(0.3)
+	check("all three in the yard", who.all(func(n: Npc) -> bool: return Garage.in_yard(n.global_position)))
+	for n: Npc in who:
+		n.take_hit(300.0, n.global_position + Vector3(1, 0, 0), false, true, true, "bar")
+	await secs(1.0)
+	p.place(low(-4.0, 8.0), 0.0)
+	var t := 0.0
+	while t < 110.0 and not who.all(func(n: Npc) -> bool: return n.guest or (full and n.state == Npc.S.DOWN and Garage.holds(n.lying_at()))):
+		await secs(0.5)
+		t += 0.5
+	check("in after %.0f s: %s" % [t, who.map(func(n: Npc) -> String: return "room" if n.guest else str(n.lying_at().snapped(Vector3.ONE * 0.1)))], t < 110.0)
+	check("rooms: %d before, %d now" % [had, Guests.list().size()], Guests.list().size() == (had if full else 3))
+	check("nobody is written down twice: %d left out" % Hideout.data().out.size(), Hideout.data().out.is_empty() or full)
+	for i in 100:
+		if Helper.me.stage == "" and not Helper.busy():
+			break
+		await secs(0.5)
+	check("still tied, and he is done: '%s'" % Helper.me.stage, who.all(func(n: Npc) -> bool: return is_instance_valid(n) and (n.tied or n.guest)) and not Helper.busy())
+
+
+## The garage door is locked with all sorts of things under it. --what=sedan, bus, tow, walls, people, wagon, all
+func h_crush() -> void:
+	var what := str(Settings.user_args.get("what", "sedan"))
+	await roam_with({"own": true}, 9000)
+	calm(300.0)
+	main.session.police.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	var d: RollDoor = Game.world.city.garage_door
+	p.place(Garage.LEVER, 0.0)
+	await secs(0.5)
+	await tap("shove")
+	await secs(2.5)
+	check("kept open", Garage.propped() and d.amount == 1.0)
+	var at := Garage.DOOR + Vector3(0, 0.1, 0.3)
+	var things: Array = []
+	if what in ["sedan", "walls", "all", "bus"]:
+		things.append(tr.spawn("bus" if what == "bus" else "sedan", Transform3D(Basis.IDENTITY, at), Color(0.1, 0.1, 0.2), {}))
+		if what == "walls": # nowhere to go, on either side
+			things.append(tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), at + Vector3(0, 0, 4.4)), Color.RED, {}))
+			things.append(tr.spawn("sedan", Transform3D(Basis(Vector3.UP, PI * 0.5), at + Vector3(0, 0, -4.4)), Color.RED, {}))
+	if what == "tow":
+		tr.tow.global_transform = Transform3D(Basis.IDENTITY, at + Vector3(0, 0, -1.0))
+		tr.tow.reset_physics_interpolation()
+		things.append(tr.tow)
+	var folk: Array = []
+	if what in ["people", "all"]:
+		for i in 3:
+			folk.append(await bundle(at + Vector3(1.9 if i == 0 else -1.9, 0, 0.4 * (i - 1))) if i < 2 else somebody(at + Vector3(1.9, 0, -0.5)))
+		for i in 3:
+			var j := Junk.make("cardboard_box_01", at + Vector3(-1.7 + 0.2 * i, 0.4 * i, -0.2), 0.0, "box %d" % i, Color.RED)
+			j.release(Vector3.ZERO, Vector3.ZERO, false)
+			folk.append(j)
+	if what in ["wagon", "all"]:
+		Wagon.mine.global_position = Garage.DOOR + Vector3(1.6 if what == "all" else 0.0, 0.05, 0.4)
+		folk.append(Wagon.mine)
+	await secs(1.5)
+	p.place(Garage.LEVER, 0.0)
+	await secs(0.3)
+	await tap("shove")
+	var t := 0.0
+	while t < 15.0 and d.amount > 0.0:
+		await secs(0.1)
+		t += 0.1
+	check("locked with %s under it, shut after %.1f s" % [what, t], Garage.barred() and d.amount == 0.0)
+	await secs(1.5)
+	check("and stays shut", d.amount == 0.0 and not d.open)
+	for v: Vehicle in things:
+		check("%s clear of it at %s, %.1f m/s" % [v.kind, v.global_position.snapped(Vector3.ONE * 0.1), v.linear_velocity.length()], is_instance_valid(v) and v.global_position.y > -0.5 and v.global_position.y < 2.0 and not Garage.touch(Garage.DOOR, 0.0, Vector2(2.12, 0.1), v.global_position, v.global_rotation.y, Garage.half_of(v.kind)))
+	for n: Node3D in folk:
+		var o: Vector3 = n.lying_at() if n is Npc and n.state == Npc.S.DOWN else n.global_position
+		check("%s clear at %s" % [n.tag if n is Junk else n.get_script().get_global_name(), o.snapped(Vector3.ONE * 0.1)], absf(o.z - Garage.DOOR.z - 0.3) > 0.15 and o.y > -0.5)
+	await snap("shut")

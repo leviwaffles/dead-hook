@@ -85,7 +85,7 @@ func _process(_dt: float) -> void:
 
 ## A garage with something in it, for the scenes that need one.
 func setup_save() -> void:
-	if part not in ["book", "yard", "grab", "house"]:
+	if part not in ["book", "yard", "grab", "house", "loose"]:
 		return
 	var d := Hideout.data()
 	d.own = true
@@ -806,3 +806,130 @@ func _count(name_: String) -> int:
 		if is_instance_valid(n) and not n.is_queued_for_deletion() and n.has_meta("file") and n.get_meta("file").name == name_:
 			c += 1
 	return c
+
+
+# ---------------------------------------------------------------- loose things
+
+func _thing(tag: String) -> Junk:
+	for j: Variant in Junk.all:
+		if is_instance_valid(j) and not j.is_queued_for_deletion() and j.tag == tag:
+			return j
+	return null
+
+
+func _many(tag: String) -> int:
+	return Junk.all.filter(func(j: Variant) -> bool: return is_instance_valid(j) and not j.is_queued_for_deletion() and j.tag == tag).size()
+
+
+func l_loose() -> void:
+	Game.world.player.hp = 100.0
+	var spot := Garage.DOOR + Vector3(0, 0.1, -9.0)
+	p.place(spot + Vector3(-1.5 if host_ else 1.5, 0, 0), 0.0)
+	await secs(2.5)
+	if host_:
+		var j := Junk.make("cardboard_box_01", spot + Vector3(0, 0.5, -2), 0.0, "test box", Color.RED)
+		j.release(Vector3.ZERO, Vector3.ZERO, false)
+		Junk.treasure("bag", "test bag", spot + Vector3(1, 0.4, -2)).release(Vector3.ZERO, Vector3.ZERO, false)
+	await until(func() -> bool: return _thing("test box") != null and _thing("test bag") != null, 5.0, "a box and a bag, on both PCs")
+	await secs(1.0)
+	mark("at", _thing("test box").global_position)
+	await wait_for("at")
+	check("in the same place: %.2f m" % _thing("test box").global_position.distance_to(marks.at), _thing("test box").global_position.distance_to(marks.at) < 0.1)
+	await together("a")
+	if not host_:
+		p.haul.take(_thing("test box"))
+	await secs(1.5)
+	if host_:
+		var n: Nick = Net.me.nicks.values()[0]
+		check("he carries it: %.2f m from him" % _thing("test box").global_position.distance_to(n.where()), _thing("test box").get_parent() == n.anchor and _thing("test box").global_position.distance_to(n.where()) < 1.8)
+		check("out of my reach", Loads.taken(_thing("test box")))
+	await together("b")
+	# thrown
+	if not host_:
+		p.haul._throw()
+	await secs(2.5)
+	mark("at2", _thing("test box").global_position)
+	await wait_for("at2")
+	check("thrown, and it lies in the same place: %.2f m" % _thing("test box").global_position.distance_to(marks.at2), _thing("test box").global_position.distance_to(marks.at2) < 0.15)
+	# both at once
+	await together("c")
+	p.haul.take(_thing("test bag"))
+	await secs(1.5)
+	check("both took the bag, one has it: %s" % (p.haul.thing != null), (p.haul.thing != null) == host_ and _many("test bag") == 1)
+	p.haul.drop()
+	# the same piece off the pavement
+	await together("d")
+	var e := {}
+	for k: Vector2i in Game.world.city.cells:
+		var c: Dictionary = Game.world.city.cells[k]
+		for q: Dictionary in Game.world.city.makers[c.kind].loose:
+			var at: Vector3 = c.node.transform * (q.at as Vector3)
+			if q.id == "trashbag" and at.distance_to(spot) < 90.0 and (e.is_empty() or at.distance_to(spot) < e.at.distance_to(spot)):
+				e = {"q": q, "at": at, "root": c.node.get_child(0), "t": c.node.transform}
+	check("a bag on the pavement at %s" % e.get("at"), not e.is_empty())
+	var bags := Junk.all.size()
+	p.haul.take(Junk.lift(e.root, e.t, e.q))
+	await secs(1.5)
+	check("one of it, and one of us has it: %d new, %s" % [Junk.all.size() - bags, p.haul.thing != null], Junk.all.size() - bags == 1 and (p.haul.thing != null) == host_)
+	p.haul.drop()
+	# into the truck, by the one who doesn't own the truck
+	await together("e")
+	var tow: Vehicle = Game.world.traffic.tow
+	var car: Vehicle = null
+	if host_:
+		car = Game.world.traffic.spawn("pickup", Transform3D(Basis.IDENTITY, spot + Vector3(-6, 0.3, -4)), Color.DARK_GREEN, {})
+		car.keep = true
+		await secs(2.0)
+		mark("car", Net.me.share.ref_of(car))
+	else:
+		await wait_for("car")
+		await secs(0.5)
+		car = Net.me.share.vehicle(marks.car)
+	check("a pickup", is_instance_valid(car))
+	if not host_:
+		p.haul.take(_thing("test box"))
+		await secs(0.5)
+		var at := {"node": car, "where": "bed", "name": "bed", "parts": []}
+		p.haul._stow(at, p.haul._room_now(at))
+	await secs(2.0)
+	var box := _thing("test box")
+	check("in the bed: %s at %s" % [box.lies_at, box.position.snapped(Vector3.ONE * 0.01)], box.lies_in == car and box.lies_at == "bed")
+	mark("in", box.position)
+	await wait_for("in")
+	check("in the same corner of it: %.2f m" % box.position.distance_to(marks["in"]), box.position.distance_to(marks["in"]) < 0.05)
+	check("and it goes with the car", Loads.mine(box) == Net.me.share.mine(car))
+	await together("f")
+	# the wagon
+	p.place(Warehouse.at(-0.82, 8.2, Warehouse.LOW + 0.05) + Vector3(1.0 if host_ else 0.0, 0, 0), 0.0)
+	await secs(2.0)
+	var w := Wagon.mine
+	check("the wagon", is_instance_valid(w))
+	if not host_:
+		w._take(p)
+		for i in 60:
+			p.place(p.global_position + Vector3(0, 0, -0.05), 0.0)
+			await secs(0.05)
+		check("I pull it", w.held)
+	else:
+		await secs(1.5)
+		check("he has it, and I can't take it", Loads.wagon_by() != 0 and not w.run(p))
+		await secs(2.5)
+	await together("g")
+	mark("w", w.global_position)
+	await wait_for("w")
+	check("in the same place: %.2f m" % w.global_position.distance_to(marks.w), w.global_position.distance_to(marks.w) < 0.1)
+	if not host_:
+		w.let_go()
+	await together("h")
+	# he carries something and leaves
+	if not host_:
+		p.haul.take(_thing("test bag"))
+		await secs(1.0)
+		mark("bye")
+		await secs(0.3)
+	else:
+		await wait_for("bye")
+		await until(func() -> bool: return Net.me.nicks.is_empty(), 20.0, "he is gone")
+		await secs(2.0)
+		var b := _thing("test bag")
+		check("what he carried lies in the garage: %s" % (b.global_position if b else null), b != null and Garage.holds(b.global_position))

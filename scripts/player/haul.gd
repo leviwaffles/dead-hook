@@ -158,6 +158,8 @@ func _carry(dt: float) -> bool:
 
 
 func take(j: Junk) -> void:
+	if Loads.me:
+		Loads.me.took(j)
 	thing = j
 	lift = 0.0
 	heave = -1.0
@@ -563,6 +565,8 @@ func _spot() -> Dictionary:
 
 ## A hard knock throws things out of an open bed, or out of the back of a truck that was left open.
 func jolted(v: Vehicle, force: float) -> void:
+	if v.ghost:
+		return
 	if v is Bike and force > 5.0:
 		(v as Bike).shed()
 	if force > 6.5 and v.d.has("bed"):
@@ -784,7 +788,7 @@ func _mind_lids() -> void:
 			ajar.erase(v)
 			continue
 		if v.d.has("cargo") and _is_open({"node": v, "parts": v.visual.doors().names(["trunk", "hatch", "gate", "roll"]).slice(0, 1)}) and not _things(v, "back").is_empty(): # nobody shuts the back of a loaded truck but the driver
-			if pace(v) > 4.0:
+			if pace(v) > 4.0 and not v.ghost:
 				spill_cd -= get_process_delta_time()
 				if spill_cd <= 0.0:
 					spill_cd = 2.2

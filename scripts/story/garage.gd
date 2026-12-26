@@ -342,6 +342,13 @@ var look := 0.0
 func _physics_process(dt: float) -> void:
 	since += dt
 	look -= dt
+	if Game.world != null and barred() and not Work.door_up():
+		var d := Game.world.city.garage_door
+		if d and (d.open or d.amount > 0.0):
+			if _make_way(dt):
+				d.swing(false)
+		else:
+			shoved = 0.0
 	if look > 0.0 or Game.world == null:
 		return
 	look = 0.2
@@ -531,6 +538,8 @@ func _mind_door() -> void:
 		want = true
 	if Net.me and not barred() and Share.near_others(DOOR, 8.0):
 		want = true
+	if barred() and not want: # see _make_way
+		return
 	if d.open and not want:
 		for v: Variant in Game.world.traffic.cars:
 			if is_instance_valid(v) and absf(v.global_position.x - DOOR.x) < 9.0 and absf(v.global_position.z - DOOR.z) < 9.0 and touch(DOOR, 0.0, Vector2(2.12, 0.75), v.global_position, v.global_rotation.y, half_of(v.kind)): # only what really stands under it
@@ -538,6 +547,80 @@ func _mind_door() -> void:
 		if absf(off.x) < 2.45 and absf(off.y) < 1.4:
 			return
 	d.swing(want)
+
+
+## Locked means shut: whatever is in the doorway is pushed out of it, to the side it stands on more. People and things go while the door comes
+## down; a car has to be clear first. One that is stuck gives way to the other side, and in the end is put on a free spot in the yard.
+var shoved := 0.0
+func _make_way(dt: float) -> bool:
+	shoved += dt
+	var p := Game.world.player
+	var clear := true
+	var in_way := func(at: Vector3, slack: float) -> bool: return absf(at.x - DOOR.x) < 2.3 and absf(at.z - DOOR.z) < slack and at.y < 3.0 and at.y > -1.5
+	var out := func(z: float) -> float: return 1.0 if z > DOOR.z else -1.0
+	for v: Variant in Game.world.traffic.cars.duplicate():
+		if not is_instance_valid(v) or absf(v.global_position.x - DOOR.x) > 9.0 or absf(v.global_position.z - DOOR.z) > 9.0 or not touch(DOOR, 0.0, Vector2(2.12, 0.75), v.global_position, v.global_rotation.y, half_of(v.kind)):
+			continue
+		clear = false
+		var m: Vehicle = Game.world.traffic.tow if v.hitched and is_instance_valid(Game.world.traffic.tow) else v
+		if m.ghost: # its own PC does that
+			continue
+		var way: float = out.call(m.global_position.z)
+		if shoved > 3.0 and m == v:
+			way = -way
+		if shoved > 6.5 and m == v and m != p.car and not (m.hitch and m.hitch.load):
+			var to := _free_spot(m)
+			if to != Vector3.INF:
+				m.wake()
+				m.global_position = to
+				m.linear_velocity = Vector3.ZERO
+				m.angular_velocity = Vector3.ZERO
+				m.reset_physics_interpolation()
+				continue
+		m.wake()
+		m.sleeping = false
+		m.coast()
+		m.linear_velocity = Vector3(m.linear_velocity.x * 0.8, m.linear_velocity.y, move_toward(m.linear_velocity.z, way * 2.6, dt * 14.0))
+	for n: Variant in Game.world.crowd.npcs:
+		if not is_instance_valid(n) or n.ghost or n.held or n.lies_in or n.state == Npc.S.DRIVE or n.guest:
+			continue
+		if n.state == Npc.S.DOWN and not n.human.rag.is_empty():
+			var side: float = out.call(n.lying_at().z)
+			if n.human.rag.any(func(r: RigidBody3D) -> bool: return in_way.call(r.global_position, 0.6)):
+				n.human.loosen()
+				for r: RigidBody3D in n.human.rag:
+					r.linear_velocity.z = side * 3.2
+		elif in_way.call(n.global_position, 0.7):
+			n.global_position.z += out.call(n.global_position.z) * 3.0 * dt
+	for j: Variant in Junk.all:
+		if is_instance_valid(j) and j.lies_in == null and j != p.haul.thing and Loads.mine(j) and in_way.call(j.global_position, 0.6):
+			var side: float = out.call(j.global_position.z)
+			if j.body:
+				j.body.sleeping = false
+				j.body.linear_velocity.z = side * 3.0
+			else:
+				j.global_position.z += side * 3.0 * dt
+	var w := Wagon.mine
+	if is_instance_valid(w) and w.is_inside_tree() and Loads.wagon_mine() and in_way.call(w.global_position, 1.3):
+		w.held = false
+		w.global_position.z += out.call(w.global_position.z) * 2.6 * dt
+	if p.car == null and in_way.call(p.global_position, 0.75):
+		p.knock.z = out.call(p.global_position.z) * 4.0
+	return clear
+
+
+## Room in the yard for one more, clear of the way in.
+func _free_spot(v: Vehicle) -> Vector3:
+	var others := Game.world.traffic.cars.filter(func(o: Variant) -> bool: return is_instance_valid(o) and o != v and in_yard(o.global_position, 4.0))
+	for r: Rect2 in YARD:
+		for x in range(int(r.position.x) + 3, int(r.end.x) - 2, 2):
+			for z in range(int(r.position.y) + 4, int(r.end.y) - 3, 2):
+				var q := Vector3(x, v.global_position.y + 0.1, z)
+				if absf(q.x - DOOR.x) < 4.5 or not in_yard(q, -2.4):
+					continue
+				if others.all(func(o: Vehicle) -> bool: return not touch(q, v.global_rotation.y, half_of(v.kind) + Vector2.ONE * 0.4, o.global_position, o.global_rotation.y, half_of(o.kind))):
+					return q
+	return Vector3.INF
 
 
 func _in_hall(v: Vehicle, still: bool) -> bool:

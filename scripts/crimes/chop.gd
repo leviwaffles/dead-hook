@@ -228,6 +228,8 @@ func _off(e: Dictionary) -> void:
 		v.set_meta("out", v.get_meta("out", []) + [key(e)])
 	var j := Junk.pack(made[0], made[1], e.name, at, v.global_rotation.y)
 	j.set_meta("chop", get_instance_id())
+	if Net.me:
+		j.set_meta("made", ["chop", Net.me.share.ref_of(v), key(e), e.name, made[1]])
 	j.goods = "crime"
 	j.hot = true
 	j.worth = worth(e)

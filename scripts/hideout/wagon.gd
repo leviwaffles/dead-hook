@@ -122,7 +122,7 @@ func run(p: Player, by_lift := false) -> bool:
 		if Input.is_action_just_pressed("interact"):
 			let_go()
 		return true
-	if p.haul.who or p.haul.thing:
+	if p.haul.who or p.haul.thing or Loads.wagon_by() != 0:
 		return false
 	var l := to_local(p.global_position)
 	if absf(l.y) > 0.8 or absf(l.x) > 0.75 or absf(l.z) < HALF.y + 0.2 or absf(l.z) > HALF.y + 1.7:
@@ -150,6 +150,8 @@ func _take(p: Player) -> void:
 	tongue.position.z = front * HALF.y
 	tongue.rotation.y = 0.0 if front < 0.0 else PI
 	held = true
+	if Loads.me:
+		Loads.me.pull()
 	stuck = 0.0
 	p.draw_bar(false)
 	Sfx.at("clank", global_position + Vector3.UP * 0.5, -14.0, 1.3, 4.0)
@@ -183,7 +185,9 @@ func _physics_process(dt: float) -> void:
 	var away := global_position.distance_to(p.where())
 	if held and (p.state != Player.State.FOOT or away > 6.0):
 		let_go()
-	if away > 180.0 and not Warehouse.inside(global_position) and load_() == 0: # nobody steals a wagon like that; somebody brings it back
+	if not Loads.wagon_mine():
+		return
+	if away > 180.0 and not (Net.me and Share.near_others(global_position, 180.0)) and not Warehouse.inside(global_position) and load_() == 0: # nobody steals a wagon like that; somebody brings it back
 		go_home()
 	if away > 45.0:
 		return
@@ -197,6 +201,10 @@ func _physics_process(dt: float) -> void:
 	if held:
 		_follow(p, dt)
 	_settle(dt)
+	roll(was)
+
+
+func roll(was: Vector3) -> void:
 	var along := (global_position - was).dot(-global_basis.z)
 	if absf(along) > 0.0002:
 		for w in wheels:

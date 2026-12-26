@@ -78,6 +78,32 @@ func vehicle(id: int) -> Vehicle:
 	return e.node as Vehicle if e and is_instance_valid(e.node) and e.car else null
 
 
+## A number for what somebody or something can lie in: a vehicle, the wagon, or a dumpster by its place.
+const WAGON := 3
+func ref_of(node: Node3D) -> int:
+	if not is_instance_valid(node):
+		return 0
+	if node is Wagon:
+		return WAGON
+	if node is Dumpster:
+		return 0x80000000 | (hash((node.global_position * 10.0).round()) & 0x3fffffff)
+	if node is Vehicle:
+		var e := ent(node)
+		return e.id if e else _add(node).id
+	return 0
+
+
+func holder(ref: int) -> Node3D:
+	if ref == WAGON:
+		return Wagon.mine if is_instance_valid(Wagon.mine) and Wagon.mine.is_inside_tree() else null
+	if ref & 0x80000000:
+		for d in get_tree().get_nodes_in_group("dumpsters"):
+			if not d is Wagon and d.is_visible_in_tree() and ref_of(d) == ref:
+				return d
+		return null
+	return vehicle(ref)
+
+
 func mine(node: Node) -> bool:
 	var e := ent(node)
 	return e == null or e.owner == net.id
@@ -295,8 +321,7 @@ func _mind(e: Ent) -> Array:
 					truck = ent(o)
 		return [snappedf(v.hp, 1.0), v.locked, v.stolen, v.keep, v.alarm > 0.0, v.lamp_ok.duplicate(), s.dents.duplicate(), s.blows.duplicate(true), truck.id if truck else 0, v.has_alarm, _more(v)]
 	var n: Npc = e.node
-	var inside: Ent = ent(n.lies_in) if is_instance_valid(n.lies_in) else null
-	return [n.state, snappedf(n.hp, 1.0), n.tied, n.held, inside.id if inside else 0, n.lies_at, n.lies_no, n.armed, n.gun, snappedf(n.courage, 0.01), n.awake]
+	return [n.state, snappedf(n.hp, 1.0), n.tied, n.held, ref_of(n.lies_in) if is_instance_valid(n.lies_in) else 0, n.lies_at, n.lies_no, n.armed, n.gun, snappedf(n.courage, 0.01), n.awake]
 
 
 ## What only some cars have: pieces missing, a tarp, a place in the garage, a word said about them.
@@ -404,7 +429,8 @@ func _apply(e: Ent, m: Array) -> void:
 	n.hp = m[1]
 	n.tied = m[2]
 	n.held = m[3]
-	n.lies_in = vehicle(m[4]) if m[4] != 0 else null
+	n.lies_in = holder(m[4]) if m[4] != 0 else null
+	e.hook = m[4] if n.lies_in == null else 0 # looked for again later
 	n.lies_at = m[5]
 	n.lies_no = m[6]
 	n.armed = m[7]
@@ -1187,9 +1213,9 @@ func _limp(n: Npc) -> Array:
 		if pose.frame == h.anchor:
 			kind = 1
 			ref = net.id
-		elif ent(pose.frame):
+		elif ref_of(pose.frame) != 0:
 			kind = 2
-			ref = ent(pose.frame).id
+			ref = ref_of(pose.frame)
 		elif pose.frame.get_parent() is Nick:
 			kind = 1
 			ref = (pose.frame.get_parent() as Nick).id
@@ -1398,7 +1424,7 @@ func _frame(kind: int, ref: int) -> Node3D:
 				return Game.world.player.haul.anchor
 			return net.nicks[ref].anchor if net.nicks.has(ref) else null
 		2:
-			return vehicle(ref)
+			return holder(ref)
 	return ground
 
 
@@ -1494,6 +1520,10 @@ func walk(n: Npc, _dt: float) -> void:
 	if n.state == Npc.S.DOWN:
 		if e.limp.is_empty():
 			return
+		if e.hook != 0 and fast % 30 == 0:
+			n.lies_in = holder(e.hook)
+			if n.lies_in:
+				e.hook = 0
 		var f := _frame(e.limp[1], e.limp[2])
 		if not is_instance_valid(f):
 			return

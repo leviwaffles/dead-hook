@@ -84,6 +84,8 @@ static func make(id_: String, at: Vector3, yaw := 0.0, name_ := "", tint := Colo
 	var j := Junk.new()
 	j.id = id_
 	j.tag = name_
+	j.set_meta("made", ["make", id_, name_, tint])
+	j.set_meta("tint", tint)
 	var scale_ := 1.15 if e.is_empty() else (e.t as Transform3D).basis.get_scale().x
 	j.size = (KINDS[id_].size as Vector3) * scale_
 	if not e.is_empty():
@@ -165,7 +167,24 @@ static func treasure(sort: String, name_: String, at: Vector3) -> Junk:
 				k.lathe(Props.steel(Color(0.50, 0.56, 0.60)), Vector3(-0.24 + i * 0.095, 0.05, -0.15), PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.035, 0.01), Vector2(0.042, 0.03), Vector2(0.0, 0.055)]), 8)
 	var n := Node3D.new()
 	k.commit(n, sort, true, 60.0)
-	return pack(n, size_, name_, at)
+	var j := pack(n, size_, name_, at)
+	j.set_meta("made", ["treasure", sort, name_])
+	return j
+
+
+## The piece of the street that lies here, whether it is still there or not: {} when this part of the city isn't loaded.
+static func find(id_: String, at: Vector3) -> Dictionary:
+	var city := Game.world.city
+	var lists: Array = [[city.loose, city.static_root, Transform3D.IDENTITY]]
+	for k: Vector2i in city.cells:
+		var n: Node3D = city.cells[k].node
+		if absf(n.position.x - at.x) < 70.0 and absf(n.position.z - at.z) < 45.0:
+			lists.append([city.makers[city.cells[k].kind].loose, n.get_child(0), n.transform])
+	for q: Array in lists:
+		for e: Dictionary in q[0]:
+			if e.id == id_ and ((q[2] as Transform3D) * (e.at as Vector3)).distance_to(at) < 0.05:
+				return {"entry": e, "root": q[1], "world": q[2], "id": id_}
+	return {}
 
 
 static var tapes := {}
@@ -184,6 +203,7 @@ static func _tape(c: Color) -> StandardMaterial3D:
 static func lift(root: Node, world: Transform3D, e: Dictionary) -> Junk:
 	var j := Junk.new()
 	j.id = e.id
+	j.set_meta("made", ["lift", e.id, world * (e.at as Vector3)])
 	var t: Transform3D = e.t
 	if Garage.inside(world * (e.at as Vector3)): # belongs to the hall, and is back in its corner the next time
 		j.set_meta("native", true)
@@ -233,7 +253,7 @@ static func nearest(p: Player, reach: float) -> Dictionary:
 			exact = maxf(exact, p.forward().dot(Vector3(to.x, 0, to.z).normalized()) - 0.03)
 		return exact
 	for j in all:
-		if not is_instance_valid(j) or not j.is_inside_tree() or not j.visible or (j.lies_in and j.lies_at != "bed") or j.flying > 0.0:
+		if not is_instance_valid(j) or not j.is_inside_tree() or not j.visible or (j.lies_in and j.lies_at != "bed") or j.flying > 0.0 or Loads.taken(j):
 			continue
 		var s: float = look.call(j.global_position)
 		if s > score:

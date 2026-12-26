@@ -190,6 +190,9 @@ func open_books() -> void:
 	var homes := Homes.new()
 	homes.net = self
 	add_child(homes)
+	var loads := Loads.new()
+	loads.net = self
+	add_child(loads)
 	for who: int in cards:
 		if who != id:
 			share.met(who)

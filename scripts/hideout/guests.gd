@@ -225,7 +225,7 @@ func put(n: Npc, room: int, hush := false) -> void:
 
 ## Out of the room or off the chair, over the shoulder.
 func fetch(g: Dictionary) -> void:
-	var n: Variant = live.get(int(g.id))
+	var n: Variant = live.get(int(g.get("id", 0)))
 	if not is_instance_valid(n):
 		return
 	n.guest = false
@@ -599,7 +599,7 @@ func _body(g: Dictionary) -> Npc:
 		if int(w.get_meta("file").id) == int(g.id):
 			return w
 	for w: Variant in Game.world.crowd.npcs: # in a car that stands in the yard
-		if is_instance_valid(w) and w.lies_in is Vehicle and w.tied and w.has_meta("file") and int(w.get_meta("file").id) == int(g.id) and Garage.in_yard(w.lying_at()):
+		if is_instance_valid(w) and (w.lies_in is Vehicle or w.lies_in == null and w.state == Npc.S.DOWN and not w.held) and w.tied and w.has_meta("file") and int(w.get_meta("file").id) == int(g.id) and Garage.in_yard(w.lying_at()):
 			return w
 	return null
 
@@ -695,6 +695,11 @@ func _live(g: Dictionary, n: Npc, dt: float) -> void:
 			w.k = k
 			seed(hash([int(g.id), k]))
 			_next(g, n, w, r)
+			w.then = ""
+			if w.do == "stand": # in one place on every PC, wherever he was before
+				w.do = "pace"
+				w.then = "stand"
+				w.to = _spot(r, room)
 			randomize()
 	elif w.t <= 0.0:
 		_next(g, n, w, r)
@@ -703,6 +708,10 @@ func _live(g: Dictionary, n: Npc, dt: float) -> void:
 	var to: Vector3 = w.to - n.global_position
 	to.y = 0.0
 	if to.length() < 0.12:
+		if w.get("then", "") != "": # there; now he does what he came for
+			w.do = w.then
+			w.then = ""
+			return
 		if Net.me:
 			seed(hash([int(g.id), w.k, (w.to as Vector3).snappedf(0.1)]))
 		w.to = _spot(r, room)

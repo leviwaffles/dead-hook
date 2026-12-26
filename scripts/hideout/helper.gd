@@ -343,6 +343,38 @@ func _down_here() -> Npc:
 	return best
 
 
+## Whoever lies tied up in the yard doesn't stay out there: into an empty room, or onto the floor of the hall when there is none.
+var lain := {}                             # npc instance -> how long he has been lying there
+func _clear_yard(dt: float) -> void:
+	var p := Game.world.player
+	var now := {}
+	var who: Array = []
+	if Game.wanted == 0 and h.guests.raid <= 0.0:
+		for n: Variant in Game.world.crowd.npcs:
+			if not is_instance_valid(n) or not n.tied or n.state != Npc.S.DOWN or n.guest or n.held or n.lies_in or n.led or n.rising >= 0.0 or n.has_meta("left") or p.haul.who == n or p.grab.who == n:
+				continue
+			var at: Vector3 = n.lying_at()
+			if at.y > 2.0 or not Garage.in_yard(at, 1.5) or Garage.holds(at):
+				continue
+			var k: int = n.get_instance_id()
+			now[k] = float(lain.get(k, 0.0)) + dt
+			if now[k] < (4.0 if p.where().distance_to(at) > 3.0 else 12.0): # the player may want to carry them off himself
+				continue
+			if n.ghost: # worked out on somebody else's PC
+				Net.me.share.want(n, "yard")
+				continue
+			Folks.file(n)
+			who.append(n.get_meta("file"))
+	lain = now
+	if who.is_empty():
+		return
+	var free: Array = range(Hideout.rooms()).filter(func(i: int) -> bool: return Hideout.guest_in(i).is_empty())
+	order(who)
+	for i in who.size():
+		rooms[int(who[i].id)] = free[i] if i < free.size() else -1
+	Game.notice.emit("%s is bringing %s in from the yard" % [NAME, Folks.first(who[0]) if who.size() == 1 else "%d people" % who.size()])
+
+
 func _look_round() -> void:
 	look -= get_physics_process_delta_time()
 	if look > 0.0 or not hired():
@@ -350,6 +382,7 @@ func _look_round() -> void:
 	look = 0.4
 	foe = _down_here()
 	if foe == null:
+		_clear_yard(0.4)
 		return
 	work.pause()
 	way = _way_to(foe.lying_at())
@@ -531,7 +564,8 @@ func _take() -> void:
 			path.append(Tips.PICKUP + Vector3(0, 0, 0.6))
 		else:
 			path = _to_room(n, path, int(rooms.get(int(g.id), 0)))
-			past = _long(Warehouse.at(Guests.WAY_ON[0][0].x, 19.0), path.slice(-3))
+			if int(rooms.get(int(g.id), 0)) >= 0:
+				past = _long(Warehouse.at(Guests.WAY_ON[0][0].x, 19.0), path.slice(-3))
 		_on_foot(n, g)
 		line.append({"n": n, "g": g, "way": path, "past": past})
 	h.stuff.put("board")
@@ -543,6 +577,8 @@ func _take() -> void:
 
 ## Up the stairs from the ground floor, or along the passage for somebody who is up there already.
 func _to_room(n: Npc, back: Array, room: int) -> Array:
+	if room < 0: # no room left: to a clear bit of floor in the hall
+		return back.slice(1) + [Vector3(20.5 + 0.9 * (line.size() % 3), 0, -1.6)]
 	var d: Vector2 = Warehouse.cell_door(room)[0]
 	var last := [Warehouse.at(d.x, 19.0), Warehouse.at(d.x, d.y + (-0.6 if room < 5 else 0.6)), Warehouse.cell_mid(room)]
 	if (n.global_position if n.guest else n.lying_at()).y > 3.0:
@@ -612,7 +648,7 @@ func _bring(dt: float) -> void:
 			e.n.human.play("idle")
 			if not rooms.is_empty():
 				var room := int(rooms.get(int(e.g.id), -1))
-				if room < 0 or not Hideout.guest_in(room).is_empty():
+				if room >= 0 and not Hideout.guest_in(room).is_empty():
 					room = Guests.free_room()
 				e.n.led = false
 				line.erase(e)
@@ -628,12 +664,19 @@ func _bring(dt: float) -> void:
 	if line.is_empty():
 		_done()
 		return
-	var last: Npc = line[-1].n # he brings up the rear
+	for e: Dictionary in line:
+		var path: Array = e.get_or_add("trail", [])
+		if path.is_empty() or path[-1].distance_to(e.n.global_position) > 0.4:
+			path.append(e.n.global_position)
+	var last: Npc = line[-1].n # he brings up the rear, where they walked: straight across would be under the stairs
 	if last.global_position.distance_to(man.global_position) > 1.3:
-		way = (line[-1].way as Array).duplicate()
-		if last.global_position.y > 3.0 or man.global_position.distance_to(last.global_position) < 6.0:
-			way = [last.global_position]
-		_walk(man, way, 2.7, dt)
+		var path: Array = line[-1].trail
+		var i := path.size() - 1
+		for k in path.size():
+			if path[k].distance_to(man.global_position) <= path[i].distance_to(man.global_position):
+				i = k
+		way = [path[mini(i + 1, path.size() - 1)]]
+		_walk(man, way, 3.0, dt)
 	else:
 		man.human.play("idle")
 

@@ -296,7 +296,7 @@ func _move_goods() -> void:
 
 ## Whatever is left on the new ground floor stays there: what lies where is written down, and put back the next time.
 func _goods() -> void:
-	if not m.roaming():
+	if not m.roaming() or not Homes.keeper():
 		return
 	if near and not goods_out:
 		goods_out = true
@@ -308,7 +308,7 @@ func _goods() -> void:
 			j.worth = int(e.get("worth", 0))
 			j.set_meta("stored", true)
 			j.set_meta("tint", e.get("tint", Color(0, 0, 0, 0)))
-	elif goods_out and Game.player_pos().distance_to(Warehouse.at(14, 13)) > 110.0:
+	elif goods_out and not Homes.here(Warehouse.at(14, 13), 110.0):
 		goods_out = false
 		for j: Variant in Junk.all.duplicate():
 			if is_instance_valid(j) and j.has_meta("stored") and Garage.holds(j.global_position):
@@ -321,7 +321,7 @@ func _goods() -> void:
 		return
 	var list := []
 	for j: Variant in Junk.all:
-		if not is_instance_valid(j) or j.lies_in != null or j.goods != "" or not j.is_inside_tree() or not Junk.KINDS.has(j.id) or j.id == "part" or Game.world.player.haul.thing == j:
+		if not is_instance_valid(j) or j.lies_in != null or j.goods != "" or not j.is_inside_tree() or not Junk.KINDS.has(j.id) or j.id == "part" or Game.world.player.haul.thing == j or Loads.taken(j):
 			continue
 		if not Garage.holds(j.global_position) or list.size() >= 80 or (j.has_meta("native") and not Warehouse.inside(j.global_position)):
 			continue
