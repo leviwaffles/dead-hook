@@ -7517,6 +7517,32 @@ func h_bike_gaps() -> void:
 	Input.action_press("gas", 0.4)
 	await secs(0.7)
 	keys_up()
+	var wd: WalkDoor = null
+	for d in WalkDoor.all:
+		if d.is_visible_in_tree() and d.global_position.distance_to(Vector3(24.7, 0, -4)) < 2.0:
+			wd = d
+	check("a door for people: %.2f wide" % (wd.wide if wd else 0.0), wd != null)
+	if wd:
+		var on := -signf(wd.to_local(Vector3(24.7, 0, -8)).z)
+		var t := Transform3D(Basis.looking_at(wd.global_basis.z * on), wd.global_position - wd.global_basis.z * on * 2.6 + Vector3.UP * 0.06)
+		b.global_transform = t
+		b.linear_velocity = Vector3.ZERO
+		b.reset_physics_interpolation()
+		await secs(0.6)
+		Input.action_press("gas", 0.15)
+		for i in 260:
+			await get_tree().physics_frame
+			if p.prompt == "Push the door open":
+				await tap("shove")
+			if signf(wd.to_local(b.global_position).z) == on and absf(wd.to_local(b.global_position).z) > 1.4:
+				break
+		keys_up()
+		check("ridden through it: %.1f past" % (wd.to_local(b.global_position).z * on), wd.to_local(b.global_position).z * on > 1.0 and not b.fallen and p.car == b)
+	b.global_transform = Transform3D(Basis(Vector3.UP, 0.0), Vector3(-26, 0.05, City.CZ - 4.0))
+	b.linear_velocity = Vector3(0, 0, -5)
+	Input.action_press("gas", 0.4)
+	await secs(0.7)
+	keys_up()
 	check("up the kerb: at %.2f" % b.global_position.y, b.global_position.y > 0.08 and not b.fallen and p.car == b)
 
 
