@@ -191,6 +191,7 @@ func _exit(s: float, text: String, tint: Color) -> void:
 	if side == 0:
 		o = -o
 		side = -1 if tint == Style.SODIUM else 1
-	draw_line(at + o * 8.0, at + o * 28.0, tint, 4.0, true)
-	draw_circle(at + o * 28.0, 7.0, tint)
-	_text(at + o * 28.0 + Vector2(16.0 * side, 7.0), text, 22, tint, side)
+	var long := 28.0 if absf(o.x) > 0.5 else 46.0 # below the dots of the stations
+	draw_line(at + o * 8.0, at + o * long, tint, 4.0, true)
+	draw_circle(at + o * long, 7.0, tint)
+	_text(at + o * long + Vector2(16.0 * side, 7.0), text, 22, tint, side)

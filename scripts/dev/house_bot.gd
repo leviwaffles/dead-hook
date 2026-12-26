@@ -8768,6 +8768,7 @@ func _under_map() -> void:
 		await snap("station%d" % no)
 		map._input(_key_v())
 		await get_tree().process_frame
+		await get_tree().process_frame
 		check("V: the city", not map.line.visible and map.pins.visible and "V: subway map" in map.hint.text)
 		map._input(_key_v())
 		check("V: the subway", map.line.visible)
@@ -8798,6 +8799,9 @@ func _line_words(l: LineMap) -> void:
 		for j in i:
 			if (l.said[i][0] as Rect2).intersects(l.said[j][0]):
 				bad.append("%s over %s" % [l.said[i][1], l.said[j][1]])
+		for q: Dictionary in Under.stops:
+			if (l.said[i][0] as Rect2).grow(23.0).has_point(l.put(Under.at(q.s).origin)):
+				bad.append("a station covers %s" % l.said[i][1])
 		for q in l.ring:
 			if (l.said[i][0] as Rect2).grow(6.0).has_point(q):
 				bad.append("the line runs through %s" % l.said[i][1])
