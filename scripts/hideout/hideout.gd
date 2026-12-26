@@ -30,7 +30,7 @@ const FRONT_LOT := Vector2(3.9, 2.65)      # where one stands to buy the place: 
 const BENCH := Vector2(-1.1, 8.3)
 const COOK := Vector2(15.3, 3.9)
 const PHONE := Vector2(9.0, 1.5)
-const DESK := Vector2(5.8, 7.7)
+const DESK := Vector2(5.8, 7.15)
 const SAFE := Vector2(2.7, 8.6)
 const PLAN := Vector2(1.1, 2.3)
 const COUNT := Vector2(13.1, 1.0)
@@ -464,7 +464,7 @@ func _things() -> Array[Dictionary]:
 		{"at": PHONE, "up": true, "words": func() -> String: return "Use the phone" if m.roaming() else "", "act": phone_page},
 		{"at": SAFE, "up": true, "words": func() -> String: return "Open the safe" if m.roaming() else "", "act": safe_page},
 		{"at": Cameras.STAND, "up": true, "r": 1.7, "words": func() -> String: return "Watch the cameras", "act": func() -> void: Cameras.me.watch()},
-		{"at": Finder.STAND, "up": true, "r": 1.0, "words": finder.words, "act": finder.use},
+		{"at": Finder.STAND, "up": true, "r": 1.1, "words": finder.words, "act": finder.use},
 		{"at": DESK, "up": true, "words": func() -> String: return "Read old papers" if not data().papers.is_empty() else "", "act": papers_page},
 		{"at": COOK, "up": true, "words": func() -> String: return "Cook something", "act": cook},
 		{"at": BED, "up": true, "r": 1.6, "words": func() -> String: return "Sleep" if m.roaming() else "", "act": sleep},

@@ -2,7 +2,7 @@ class_name Finder extends Node
 ## The computer in the office: pick a type of car, and it knows where some stand parked in the city. Any number of them can be marked on the map.
 ## Streets far away are empty until somebody comes near, so what it names is booked there: Traffic puts exactly that car in that place. Marks are
 ## saved with the place and the kind, and the car is put back there the next time. A mark goes when its car has been taken.
-const STAND := Vector2(4.05, 7.05)
+const STAND := Vector2(4.0, 7.75)          # the middle of the desk
 const TINT := Color(0.36, 0.86, 0.62)
 const MOST := 12                           # marks at once
 var h: Hideout
