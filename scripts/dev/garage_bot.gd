@@ -779,8 +779,8 @@ func _lookout_look() -> void:
 	p.cam.view = PlayerCamera.View.FOOT
 	p.place(roof(Lookout.STAND.x, Lookout.STAND.y + 0.3), 0.0)
 	Lookout.post(true)
-	Aloft.me.start("watch")
 	Helper.me.man.global_position = RoofSet.at(Lookout.DANNY.x + 0.2, Lookout.DANNY.y + 0.4)
+	Aloft.me.start("watch")
 	p.cam.make_current()
 	Lookout.me.watch()
 	var cop: Vehicle = main.session.police.make_unit("marked", Transform3D(Basis.IDENTITY, Vector3(4.0, 0.1, -42.0)))
@@ -796,9 +796,16 @@ func _lookout_look() -> void:
 	p.place(roof(30.0, 11.0), 0.0)
 	await secs(1.0)
 	Lookout.book().awake = Lookout.AWAKE + 1.0
-	look_from(Vector3(9.0, 9.7, 0.5), Vector3(6.6, 8.9, -2.0), 60.0)
-	await secs(0.8)
-	await snap("sleep")
+	await secs(1.0)
+	var lamp := OmniLight3D.new() # only for the picture
+	main.add_child(lamp)
+	lamp.global_position = RoofSet.at(Lookout.STOOL.x - 1.5, Lookout.STOOL.y + 1.0, 1.8)
+	lamp.light_energy = 2.0
+	print("     he is at %s" % Helper.me.man.global_position)
+	for q: Vector3 in [Vector3(-2.0, 1.5, 1.6), Vector3(-0.4, 1.3, -1.0)]:
+		look_from(Helper.me.man.global_position + q + Vector3(0, 0.0, 0.0), Helper.me.man.global_position + Vector3.UP * 0.7, 55.0)
+		await secs(0.8)
+		await snap("sleep%d" % absi(int(q.x * 10)))
 
 
 # ---------------------------------------------------------------- the floodlights
