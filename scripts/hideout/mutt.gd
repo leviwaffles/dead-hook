@@ -242,19 +242,21 @@ func _physics_process(dt: float) -> void:
 func _drive_body(dt: float) -> void:
 	var made := (global_position - last) / maxf(dt, 0.0001)
 	last = global_position
+	var moved := 0.0
 	if is_instance_valid(car) or not hop.is_empty():
 		body.speed = 0.0
 		body.turning = 0.0
 	else:
 		var flat := Vector2(made.x, made.z).length()
 		var on := flat if flat < 14.0 else 0.0
+		moved = on
 		body.speed = lerpf(body.speed, on, 1.0 - exp(-dt * 12.0))
 		var yaw := wrapf(facing - rotation.y, -PI, PI) / maxf(dt, 0.0001)
 		body.turning = lerpf(body.turning, clampf(yaw, -5.0, 5.0), 1.0 - exp(-dt * 8.0))
 		var up := clampf(made.y / maxf(flat, 0.5), -0.75, 0.75) if flat > 0.3 else 0.0
 		body.slope = lerpf(body.slope, atan(up) if absf(made.y) < 6.0 else 0.0, 1.0 - exp(-dt * 8.0))
 		rotation.y = facing
-	if body.speed > 0.5 and body.pose in ["sit", "lie", "rest", "back", "beg"]:
+	if body.speed > 0.5 and moved > 0.3 and body.pose in ["sit", "lie", "rest", "back", "beg"]:
 		body.pose = "stand"
 	body.rate = 9.0 if body.pose in ["stand", "alert", "hold", "growl"] else 4.5
 	body.pant = move_toward(body.pant, 1.0 if shaken > 6.0 else 0.0, dt * 0.5)
@@ -473,10 +475,24 @@ func _settle(pose: String, long: float) -> void:
 
 
 func _walk_to(at: Vector3, speed: float, what := Callable()) -> void:
-	going = Helper._between(global_position, at)
+	going = _over_stairs(at)
 	fast = speed
 	then = what
 	stuck = 0.0
+
+
+## The roof has its own stairs.
+func _over_stairs(at: Vector3) -> Array:
+	var up := at.y > Warehouse.ROOF - 1.2
+	var foot := Warehouse.at(Aloft.FOOT.x, Aloft.FOOT.y, Warehouse.HIGH)
+	var steps := Aloft.UP.map(func(q: Vector2) -> Vector3: return Warehouse.at(q.x, q.y, Warehouse.ROOF))
+	if global_position.y > Warehouse.ROOF - 1.2:
+		if up:
+			return Aloft.over(global_position, at)
+		var down := Aloft.over(global_position, steps[-1])
+		steps.reverse()
+		return down + steps.slice(1) + [foot] + Helper._between(foot, at)
+	return Helper._between(global_position, foot) + steps + Aloft.over(steps[-1], at) if up else Helper._between(global_position, at)
 
 
 ## True while he is on his way.
@@ -575,6 +591,14 @@ func _at_home(p: Player, dt: float) -> void:
 			whine()
 		return
 	var r := randf()
+	if Hangout.built() and RoofSet.up_here(p.global_position) or Hangout.built() and r > 0.93: # the best place in the house
+		var spot := RoofSet.at(Hangout.RUG.x, Hangout.RUG.y)
+		if global_position.distance_to(spot) < 0.8:
+			_settle(["rest", "lie", "lie"].pick_random(), randf_range(14, 30))
+			body.wet = maxf(0.0, body.wet - 0.35)
+		else:
+			_walk_to(spot, 1.8, func() -> void: _settle("lie", randf_range(20, 45)))
+		return
 	if r < 0.16:
 		_settle("sit", randf_range(6, 16))
 	elif r < 0.30:

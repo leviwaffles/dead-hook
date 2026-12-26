@@ -968,3 +968,172 @@ func keyed(what_: String) -> void:
 		e.pressed = down_
 		Input.parse_input_event(e)
 		await secs(0.08)
+
+
+# ---------------------------------------------------------------- the hangout
+
+func g_hangout() -> void:
+	await call("_hangout_" + what())
+
+
+func _hangout_use() -> void:
+	await roam_with(with([]), 5000)
+	calm(120.0)
+	p.place(roof(24.0, 10.5), 0.0)
+	await secs(0.8)
+	check("no trace of it", not Hangout.built())
+	check("bought", H._improve("hangout") and Save.cash == 3700 and Hangout.built())
+	check("%.1f %% of the free roof" % (Hangout.share() * 100.0), absf(Hangout.share() - 0.62) < 0.012)
+	await secs(1.0)
+	var bad: Array = []
+	for i in Hangout.SEATS.size():
+		var at := Hangout.place_of(i)
+		var yaw: float = Hangout.SEATS[i][2]
+		var f := Vector3(-sin(yaw), 0, -cos(yaw))
+		p.place(at + f * 1.0 + Vector3(0, 0.05, 0), 0.0)
+		face(at)
+		await secs(0.35)
+		if p.prompt != "Sit down":
+			bad.append("%d: '%s'" % [i, p.prompt])
+			continue
+		await tap("interact")
+		await secs(0.7)
+		var on := Hangout.me.seat
+		if on < 0 or Hangout.place_of(on).distance_to(p.global_position) > 0.05:
+			bad.append("%d: not on it" % i)
+		await press("fwd", 0.3)
+		await secs(0.4)
+		if Hangout.seated() or not p.grounded or p.global_position.y < Warehouse.ROOF - 0.1 or p.way_out != Vector3.INF:
+			bad.append("%d: up again at %s" % [i, here()])
+	check("every seat: on it, and up again %s" % [bad], bad.is_empty())
+	p.place(roof(Hangout.GRILL.x, 11.7), 0.0)
+	face(roof(Hangout.GRILL.x, Hangout.GRILL.y))
+	p.hp = 50.0
+	await secs(0.4)
+	check("grill: '%s'" % p.prompt, p.prompt == "Cook something")
+	await tap("interact")
+	await secs(7.0)
+	check("eaten: %d" % roundi(p.hp), p.hp >= 71.0 and Hangout.me.pan <= 0.0 and not Hangout.me.meat.visible)
+	p.place(roof(Hangout.RADIO.x, 12.6), 0.0)
+	face(roof(Hangout.RADIO.x, Hangout.RADIO.y))
+	await secs(0.5)
+	check("radio: '%s', station %d" % [p.prompt, Hangout.me.playing], p.prompt.begins_with("Radio") and Hangout.me.playing == 0)
+	for i in Radio.STATIONS.size():
+		await tap("interact")
+		await secs(0.5)
+	check("off: %d" % Hangout.me.playing, Hangout.me.playing == -1 and Hangout.me.radio == null)
+	# moved off a seat by something else
+	Hangout.me._down(p, 1)
+	await secs(0.3)
+	p.place(low(0.0, 10.0), 0.0)
+	await secs(0.4)
+	check("taken off it: at %s" % here(), not Hangout.seated() and p.global_position.y < 1.0)
+	Hangout.me._down(p, 1)
+	await secs(0.2)
+	p.hurt(5.0)
+	await secs(0.3)
+	check("gets up when he is hit", not Hangout.seated())
+	# paths: from the door to every part of it
+	for q: Array in [["to the couch", [Vector2(26.9, 8.8), Vector2(26.0, 10.6), Vector2(25.9, 14.4)]], ["to the front", [Vector2(24.0, 9.2), Vector2(19.0, 9.2), Vector2(18.9, 4.9), Vector2(12.9, 4.9), Vector2(10.0, 4.3)]], ["to the ladder", [Vector2(18.9, 9.2), Vector2(18.9, 4.9), Vector2(14.0, 4.9), Vector2(14.0, 1.0)]], ["along the back", [Vector2(19.9, 10.6), Vector2(19.9, 16.2), Vector2(11.0, 16.6)]]]:
+		p.place(roof(q[1][0].x, q[1][0].y), 0.0)
+		var stuck := ""
+		for w: Vector2 in q[1].slice(1):
+			var t := 0.0
+			while Vector2(p.global_position.x - roof(w.x, w.y).x, p.global_position.z - roof(w.x, w.y).z).length() > 0.45 and t < 6.0:
+				face(roof(w.x, w.y))
+				Input.action_press("fwd")
+				await secs(0.05)
+				t += 0.05
+			Input.action_release("fwd")
+			if t >= 6.0:
+				stuck = "%s at %s" % [w, Warehouse.uv(p.global_position)]
+				break
+		check("%s %s" % [q[0], stuck], stuck == "")
+
+
+func _hangout_danny() -> void:
+	await roam_with(with(["hangout", "hand"]))
+	calm(400.0)
+	await secs(1.0)
+	var man := Helper.me.man
+	p.place(roof(24.6, 14.2), 0.0)
+	Helper.me.aloft.bored = 24.0
+	var t := 0.0
+	while not (Helper.me.aloft.goal == "fire" and Helper.me.aloft.there) and t < 60.0:
+		await secs(0.5)
+		t += 0.5
+	print("     stage %s goal %s bored %.1f wanted %s waiting %s" % [Helper.me.stage, Helper.me.aloft.goal, Helper.me.aloft.bored, Helper.me.aloft.wanted(), Helper.me.work.waiting()])
+	check("up by the fire after %d s: %s" % [t, Warehouse.uv(man.global_position)], man.global_position.distance_to(Hangout.danny_spot()) < 0.7)
+	Hangout.me.chore = 0.5
+	await until(func() -> bool: return Hangout.me.pan > 0.0, 20.0)
+	check("he cooks: %s" % Warehouse.uv(man.global_position), Hangout.me.pan > 0.0 and Hangout.me.bad and man.global_position.distance_to(roof(21.5, 11.65)) < 0.7)
+	await secs(26.0)
+	check("and is back by the fire", man.global_position.distance_to(Hangout.danny_spot()) < 0.8)
+	Hangout.me._down(p, 0)
+	Hangout.me.talk = 0.2
+	var said: Array = []
+	Game.subtitle.connect(func(_w: String, s: String, _t: float) -> void: said.append(s))
+	await secs(1.5)
+	check("something is said: %s" % [said], not said.is_empty())
+	Hangout.me._up(p)
+	H.guests.raid = 0.01
+	await secs(9.0)
+	check("a raid takes him down: %s, %s" % [Helper.me.stage, man.global_position], man.global_position.y < Warehouse.ROOF - 0.5 or Helper.me.stage != "roof")
+
+
+func _hangout_dog() -> void:
+	await roam_with(with(["hangout"]))
+	calm(400.0)
+	Mutt.data().home = true
+	Mutt.data().fed = 2
+	Mutt.data().cared = int(Hideout.data().night_no)
+	Mutt.data().last = int(Hideout.data().night_no)
+	Mutt.me._begin()
+	p.place(roof(25.2, 14.2), 0.0)
+	Mutt.me.wait = 0.1
+	var t := 0.0
+	while Mutt.me.global_position.distance_to(roof(Hangout.RUG.x, Hangout.RUG.y)) > 0.8 and t < 70.0:
+		await secs(0.5)
+		t += 0.5
+	check("the dog is by the fire after %d s: %s" % [t, Mutt.me.global_position], t < 70.0)
+	await secs(6.0)
+	check("lies there: %s" % Mutt.me.body.pose, Mutt.me.body.pose in ["lie", "rest"])
+	p.place(low(3.0, 9.0), 0.0)
+	Mutt.me._walk_to(Mutt.BED, 2.6, func() -> void: Mutt.me._settle("rest", 20.0))
+	t = 0.0
+	while Mutt.me.global_position.distance_to(Mutt.BED) > 1.0 and t < 60.0:
+		await secs(0.5)
+		t += 0.5
+	check("and down again after %d s: %s" % [t, Mutt.me.global_position], t < 60.0)
+
+
+func _hangout_look() -> void:
+	var bought := str(Settings.user_args.get("before", "0")) == "0"
+	await roam_with(with(["hangout", "hand"] if bought else ["hand"]))
+	calm(400.0)
+	main.session.weather.set_kind(str(Settings.user_args.get("sky", "rain")), true)
+	p.place(roof(26.0, 10.8), 0.0)
+	var man := Helper.me.man
+	if bought:
+		man.global_position = Hangout.danny_spot()
+		Helper.me.aloft.start("fire")
+		Helper.me.aloft.there = true
+	await secs(3.0)
+	var i := 0
+	for q: Array in [[Vector2(20.2, 10.4), 1.7, Vector2(28.5, 15.4), 1.0], [Vector2(33.0, 11.6), 1.7, Vector2(26.0, 14.8), 1.0], [Vector2(27.5, 9.6), 1.7, Vector2(27.5, 16.0), 0.9], [Vector2(19.4, 8.6), 1.7, Vector2(10.5, 3.2), 0.8], [Vector2(6.4, 1.6), 1.7, Vector2(16.0, 7.0), 1.1], [Vector2(20.4, 11.6), 1.6, Vector2(22.6, 13.4), 0.8], [Vector2(9.0, 10.8), 1.7, Vector2(12.4, 12.8), 0.6]]:
+		look_from(roof(q[0].x, q[0].y) + Vector3.UP * float(q[1]), roof(q[2].x, q[2].y) + Vector3.UP * float(q[3]), 66.0)
+		await secs(0.8)
+		await snap("h%d" % i)
+		i += 1
+	if bought:
+		p.cam.make_current()
+		Hangout.me._down(p, 1)
+		await secs(1.4)
+		await snap("sit1")
+		p.cam.pitch = -0.6
+		await secs(0.5)
+		await snap("sit2")
+		look_from(roof(27.6, 11.0) + Vector3.UP * 1.5, roof(25.8, 16.2) + Vector3.UP * 0.8, 50.0)
+		p.cam.set_foot_shot(2)
+		await secs(1.0)
+		await snap("sit3")

@@ -205,7 +205,7 @@ func _physics_process(dt: float) -> void:
 				click_used = false
 			haul.rise(dt)
 			var clicked := handles.run()
-			if haul.who == null and haul.thing == null and not clicked and grab.stage == "" and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")) and not (Mates.me and Mates.me.carrying()):
+			if haul.who == null and haul.thing == null and not clicked and not Hangout.seated() and grab.stage == "" and not (handles.on_driver(focus) and Input.is_action_just_pressed("punch")) and not (Mates.me and Mates.me.carrying()):
 				_fight(dt)
 			if clicked:
 				pass
@@ -290,6 +290,9 @@ func _reach_in(dt: float) -> void:
 
 
 func _walk(dt: float) -> void:
+	if Hangout.seated():
+		Hangout.me.keep_seat(self, dt)
+		return
 	if way_out != Vector3.INF:
 		_squeeze(dt)
 		return
@@ -1155,6 +1158,9 @@ func _process(dt: float) -> void:
 		cam.track(dt)
 	var at := get_global_transform_interpolated().origin
 	var seen := cam.outside()
+	if Hangout.seated() and state == State.FOOT:
+		Hangout.me.pose(self, seen)
+		return
 	var way := cam.yaw
 	if seen and cam.foot_shot == 2 and combat <= 0.0 and not blocking and state == State.FOOT: # seen from behind, he turns the way he walks
 		way = atan2(-velocity.x, -velocity.z) if Vector3(velocity.x, 0, velocity.z).length() > 0.4 else body_yaw

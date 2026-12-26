@@ -195,7 +195,7 @@ func track(dt: float) -> void:
 	var side := player.velocity.dot(Vector3(-fwd.z, 0, fwd.x))
 	roll = lerpf(roll, -side * 0.0055 + sin(ph) * 0.004 * amp, 1.0 - exp(-dt * 7.0))
 	var b := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll)
-	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip - stoop, 0)
+	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip - stoop - (Hangout.me.low if Hangout.built() else 0.0), 0)
 	if player.state == Player.State.DOWN:
 		at.y -= 1.15 * minf(1.0, Game.world.mission.down_time)
 		b = b * Basis(Vector3.BACK, 0.9 * minf(1.0, Game.world.mission.down_time))
@@ -205,7 +205,7 @@ func track(dt: float) -> void:
 func _foot(dt: float) -> Transform3D:
 	if tracked != Engine.get_process_frames():
 		track(dt)
-	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip - stoop, 0)
+	var at := player.get_global_transform_interpolated().origin + Vector3(0, Player.EYE + dip - stoop - (Hangout.me.low if Hangout.built() else 0.0), 0)
 	if player.state == Player.State.DOWN:
 		at.y -= 1.15 * minf(1.0, Game.world.mission.down_time)
 	out = move_toward(out, 0.0 if foot_shot == 1 or player.state == Player.State.DOWN else 1.0, dt * 3.5)

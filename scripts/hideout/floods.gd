@@ -80,9 +80,8 @@ func _ready() -> void:
 		_lamp(i, st)
 	for q: Vector3 in SWITCH:
 		_switch(q, st)
-	hum = AudioStreamPlayer3D.new()
-	hum.stream = Sfx.stream("hum") if ResourceLoader.exists("res://assets/audio/hum.wav") else null
-	add_child(hum)
+	hum = Sfx.loop3d("neon", self, -80.0, 3.0, 26.0)
+	hum.position = spot(1)
 	_show()
 
 
@@ -188,6 +187,8 @@ func _show() -> void:
 		faces[i].visible = ok
 		lamps[i].visible = ok and hot > 0.01
 		lamps[i].light_energy = 15.0 * hot
+	if hum:
+		hum.volume_db = linear_to_db(maxf(0.0001, hot * 0.35))
 	for v in levers:
 		v.rotation.x = -0.55 if b.on else 0.55
 

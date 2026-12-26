@@ -165,6 +165,11 @@ func _process(_dt: float) -> void:
 		return
 	if body.rag.is_empty():
 		body.play(b.anim, b.speed)
+		var on: bool = b.anim == "sit" # on the roof, by the fire
+		if on:
+			body.position.y += Hangout.lift(at)
+		if on != (body.pose.sit > 0.0):
+			body.pose.sit = 1.0 if on else 0.0
 		Share.wear_pose(body.pose, a.pose, b.pose, k)
 
 

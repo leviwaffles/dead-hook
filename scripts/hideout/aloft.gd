@@ -74,6 +74,8 @@ func start(what: String) -> void:
 func down() -> void:
 	there = false
 	goal = ""
+	if Hangout.built():
+		Hangout.me.danny_leaves()
 	bored = 0.0
 	rise(hand.man)
 	hand.side._stand(false)
