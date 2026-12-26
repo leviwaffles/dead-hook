@@ -265,9 +265,9 @@ func _process(dt: float) -> void: # through the door, one after the other
 			way.pop_front()
 
 
-## Everybody put down and every shot fired tonight.
+## Everybody put down and every shot fired tonight, except whoever the police or somebody else ran into.
 func _harm() -> int:
-	return int(Game.stats.knockouts) + int(Game.stats.get("shots", 0))
+	return int(Game.stats.knockouts) - int(Game.stats.get("others", 0)) + int(Game.stats.get("shots", 0))
 
 
 func _grant() -> void:

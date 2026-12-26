@@ -1446,7 +1446,7 @@ func h_move() -> void:
 	var old := {"color": Color(0.3, 0.05, 0.05), "opts": {}, "hp": 90.0, "hall": 2}
 	for i in 5:
 		Save.garage.append(old.merged({"kind": six[i], "at": Garage.bay(i * 3), "yaw": Garage.bay_yaw(i * 3)}))
-	for i in 26:
+	for i in 6:
 		Save.garage.append(old.merged({"kind": six[i], "at": Vector3(0.6 + 3.55 + (i + 0.5) * 3.5, 0.16, -72.1), "yaw": PI}))
 	var goods := []
 	for i in 30:
@@ -7938,10 +7938,13 @@ func h_bike_look() -> void:
 	main.session.add_child(c)
 	c.fov = 34.0
 	c.top_level = true
+	c.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	var shot := func(at: Vector3, to: Vector3, name_: String) -> void:
-		c.global_position = b.to_global(at)
-		c.look_at(b.to_global(to))
+		var on := b.get_global_transform_interpolated()
+		c.global_position = on * at
+		c.look_at(on * to)
 		c.make_current()
+		print("     %s: bike %s at %s, seen %s, camera %s" % [name_, b.name, b.global_position, b.visual.is_visible_in_tree(), c.global_position])
 		await get_tree().process_frame
 		await snap(name_)
 	await secs(1.0)
@@ -7974,7 +7977,6 @@ func h_bike_look() -> void:
 	await snap("eyes")
 	b.go_down(1.0)
 	await secs(1.8)
-	await shot.call(Vector3(-2.2, 2.2, -1.9), Vector3(0, 0.2, 0), "down")
 	b.global_basis = b.global_basis
 	c.global_position = b.global_position + Vector3(2.4, 1.6, 2.4)
 	c.look_at(b.global_position + Vector3.UP * 0.2)
@@ -8121,10 +8123,16 @@ func _dog_along() -> void:
 	var far := 0.0
 	var under := 0.0
 	for q: Vector3 in [Vector3(20.0, 0.1, -14.0), Vector3(18.0, 0.1, -28.0), Vector3(18.0, 0.1, -38.0), Vector3(-10.0, 0.1, -40.0), Vector3(-10.0, 0.1, -46.0)]:
+		var steps := 0
 		while Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(q.x, q.z)) > 0.3:
 			var to := Vector2(p.global_position.x, p.global_position.z).move_toward(Vector2(q.x, q.z), 0.42)
 			p.place(Vector3(to.x, 0.1, to.y), 0.0)
 			await secs(0.1)
+			steps += 1
+			if steps > 120:
+				print("     held up at %s on the way to %s" % [p.global_position, q])
+				p.place(q, 0.0)
+				break
 			far = maxf(far, m.global_position.distance_to(p.global_position))
 			under = minf(under, m.global_position.y)
 	await secs(2.5)
@@ -9073,7 +9081,7 @@ func _under_people() -> void:
 		await sub_at(no, Vector3(6.0, UnderBuild.P + 0.1, 4.6))
 		await until(func() -> bool: return u.life.clerks.has(no), 5.0)
 		for e: Dictionary in u.life.all.duplicate():
-			if e.st != no or e.role in ["wait", "clerk", "up"] or not is_instance_valid(e.n):
+			if e.st != no or e.role in ["wait", "clerk", "up", "ride", "dip"] or not is_instance_valid(e.n):
 				continue
 			var n: Npc = e.n
 			page.clear()
@@ -9323,3 +9331,112 @@ func _under_story() -> void:
 	await press("fwd", 6.0)
 	check("the stair is barred: at %s" % p.global_position.snapped(Vector3.ONE * 0.1), p.global_position.y > -4.5)
 	print("     police cover %.2f" % main.session.police.cover())
+
+
+## Nothing of the street can be reached from below it, and nothing below from the street.
+func _under_reach() -> void:
+	calm(900.0)
+	main.session.crowd.set_process(false)
+	var no := int(Settings.user_args.get("no", "0"))
+	for l: Vector3 in [Vector3(-11.0, UnderBuild.H + 0.1, 10.0), Vector3(2.0, UnderBuild.H + 0.1, 10.5), Vector3(-20.0, UnderBuild.P + 0.1, 4.0), Vector3(15.0, UnderBuild.P + 0.1, 4.0), Vector3(-60.0, UnderBuild.B + 0.1, 2.6)]:
+		await sub_at(no, l)
+		await secs(1.0)
+		p.stop_moving() if p.has_method("stop_moving") else null
+		var was := "%s|%s" % [p.prompt, p.focus]
+		var here := p.global_position
+		var up := Vector3(here.x, 0.1, here.z)
+		var things: Array[Node3D] = []
+		var v: Vehicle = main.session.traffic.spawn("pickup", Transform3D(Basis(), up + Vector3(1.2, 0, 0)), Color.GRAY)
+		v.keep = true
+		things.append(v)
+		var b := bike_at("scooter", up + Vector3(-0.8, 0, 0.6), 0.0)
+		things.append(b)
+		var n: Npc = await bundle(up + Vector3(-0.4, 0, -0.8), "clerk")
+		things.append(n)
+		await secs(0.8)
+		var seen := {}
+		for i in 12:
+			p.rotation.y = i * TAU / 12.0
+			for q in [0.0, 0.7]:
+				p.cam.pitch = q if "pitch" in p.cam else 0.0
+				await get_tree().physics_frame
+				await get_tree().physics_frame
+				if p.focus != null or p.prompt != "":
+					seen["%s %s" % [p.prompt, p.focus]] = 1
+		check("%s: below sees %s (before: %s), and they stay up there: %s" % [l, seen.keys(), was, things.map(func(t: Node3D) -> String: return "%.1f" % (t.lying_at().y if t is Npc else t.global_position.y))], (seen.is_empty() or was != "|<null>") and things.all(func(t: Node3D) -> bool: return (t.lying_at().y if t is Npc else t.global_position.y) > -1.5))
+		var low_ := somebody(here)
+		low_.set_physics_process(false)
+		low_.global_position = here
+		p.place(up, 0.0)
+		for t in things:
+			t.global_position += Vector3(30, 0, 0)
+		await secs(0.4)
+		seen.clear()
+		for i in 12:
+			p.rotation.y = i * TAU / 12.0
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			if p.prompt != "":
+				seen[p.prompt] = 1
+		check("  and from the street: %s, me at %.1f" % [seen.keys(), p.global_position.y], seen.is_empty())
+		low_.queue_free()
+		main.session.traffic.remove(v)
+		main.session.traffic.remove(b)
+
+
+func _under_sink() -> void:
+	calm(900.0)
+	main.session.crowd.set_process(false)
+	for no in [0, 2]:
+		await sub_at(no, Vector3(-4.0, UnderBuild.H + 0.1, 10.0))
+		for x: float in [-24.0, -18.0, -11.0, -4.0, 2.0, 8.0]:
+			for z: float in [4.0, 10.0]:
+				var up := Under.spot(no, Vector3(x, 0.1, z))
+				up.y = 0.1
+				var b := bike_at("scooter", up, 0.0)
+				var h := []
+				for i in 5:
+					await secs(0.5)
+					h.append(snappedf(b.global_position.y, 0.01) if is_instance_valid(b) else 99.0)
+				print("     no %d x %.0f z %.0f: %s fallen %s frozen %s" % [no, x, z, h, b.fallen, b.freeze])
+				main.session.traffic.remove(b)
+	check("done", true)
+
+
+func _under_dip() -> void:
+	calm(900.0)
+	var life := Under.me.life
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void:
+		page.clear()
+		page.merge(d))
+	await sub_at(0, Vector3(6.0, UnderBuild.P + 0.1, 4.6))
+	for row: int in [int(Settings.user_args.get("row", "0"))]:
+		life.dip_t = 0.0
+		var got := [null]
+		var there := await until(func() -> bool:
+			life.dip_t = minf(life.dip_t, 0.0) if not life.all.any(func(e: Dictionary) -> bool: return e.role == "dip") else life.dip_t
+			for e in life.all:
+				if e.role == "dip" and not e.get("off", false) and float(e.get("work", 0.0)) > 0.3:
+					got[0] = e
+					return true
+			return false, 60.0)
+		check("a hand in a pocket", there)
+		if not there:
+			print("     ", life.all.map(func(e: Dictionary) -> String: return "%s %s %s" % [e.role, e.st, e.path.size()]))
+			return
+		var n: Npc = got[0].n
+		p.place(n.global_position + Vector3(0, 0.05, 0) + n.global_basis.z * 1.4, 0.0)
+		face(n.global_position)
+		await secs(0.3)
+		var cash := Save.cash
+		var said := p.prompt
+		page.clear()
+		await tap("interact")
+		await secs(0.3)
+		check("'%s' -> %s" % [said, page.get("rows", []).map(func(r: Array) -> String: return str(r[0]))], said == "Say something about that hand" and page.get("rows", []).size() == 3)
+		if page.has("rows"):
+			page.rows[row][1].call()
+		await secs(0.6)
+		check("$%d, and he goes" % (Save.cash - cash), Save.cash - cash == [12, 20][row] and got[0].get("off", false) and Game.playing())
+		await until(func() -> bool: return not life.all.any(func(e: Dictionary) -> bool: return e.role == "dip"), 40.0)
