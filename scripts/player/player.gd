@@ -280,7 +280,7 @@ func _reach_in(dt: float) -> void:
 	shut_for = shut_for + dt if Game.playing() else 0.0
 	if not can_act() or state not in [State.FOOT, State.CAR]:
 		return
-	if state == State.FOOT and Input.is_action_just_pressed("lights") and Goods.has("torch"):
+	if state == State.FOOT and Input.is_action_just_pressed("lights") and (Goods.has("torch") or Blackout.in_dark(global_position)): # there is one in every room for this
 		if torch == null:
 			torch = Goods.Torch.new(self)
 			add_child(torch)

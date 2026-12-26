@@ -345,6 +345,8 @@ func _do(from: int, what: String, a: Array) -> void:
 			for j: Dictionary in list.duplicate():
 				if Work.words(j) == a[0]:
 					h.work.drop(j)
+		"blackout":
+			Blackout.pull(bool(a[0]))
 		"false call":
 			Antenna.lie(a[0], str(a[1]).left(20))
 		"watch":

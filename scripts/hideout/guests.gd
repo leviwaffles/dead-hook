@@ -937,6 +937,8 @@ func _ram() -> void:
 ## They come in at the bottom. There is as much time as the locks give.
 func start_raid() -> void:
 	raid = 0.001
+	locked_for = -1.0
+	dim = 0.0
 	Antenna.about("raid")
 	upstairs = false
 	squad.clear()
@@ -949,16 +951,23 @@ func start_raid() -> void:
 	if h.seen():
 		_gather()
 	if Law.me:
-		Law.me.raid("start", 16.0 + 11.0 * Hideout.fixed("locks"))
+		Law.me.raid("start", 16.0 + 11.0 * Hideout.fixed("locks") + (Blackout.LOCK_TIME if Blackout.is_on() else 0.0))
 	for i in 3:
 		Sfx.at("siren_wail", Vector3(18, 1, -27), -2.0, 0.95, 18.0, i * 1.7)
 
 
+var locked_for := -1.0                     # what the switch adds at the door, once it has been pulled in time
+var dim := 0.0                             # how long they have been feeling their way in the dark
 func _raid(dt: float) -> void:
 	var before := raid
 	if not squad.any(func(n: Variant) -> bool: return is_instance_valid(n) and Floods.holds(n)): # nobody finds a door with the light in his eyes
 		raid += dt
-	var in_ := 16.0 + 11.0 * Hideout.fixed("locks")
+	if locked_for < 0.0 and Blackout.is_on() and raid < 16.0 + 11.0 * Hideout.fixed("locks"): # shut in time: it takes them longer
+		locked_for = Blackout.LOCK_TIME
+	var in_ := 16.0 + 11.0 * Hideout.fixed("locks") + maxf(0.0, locked_for)
+	if raid - dt >= in_ - 0.001 and Blackout.dark():
+		dim += dt
+	var more := minf(dim, Blackout.DARK_TIME * 2.0)
 	if int(before / 1.6) != int(raid / 1.6) and raid < in_:
 		Sfx.at("crash_%d" % (randi() % 4), Vector3(Garage.SIDE, 1.2, -3.9), -7.0, 0.6, 8.0)
 		_ram()
@@ -994,10 +1003,10 @@ func _raid(dt: float) -> void:
 		_leave()
 		Save.keep()
 		return
-	if not upstairs and raid > in_ + 14.0 and (raid > in_ + 60.0 or not _all_busy()):
+	if not upstairs and raid > in_ + 14.0 + more * 0.5 and (raid > in_ + 60.0 + more or not _all_busy()):
 		upstairs = true
 		_free_all()
-	if upstairs and (raid > in_ + 40.0 or squad.is_empty()):
+	if upstairs and (raid > in_ + 40.0 + more or squad.is_empty()):
 		_leave()
 
 
@@ -1059,7 +1068,7 @@ func _storm(n: Npc, dt: float) -> void:
 	if Law.me and Law.me.storm(n):
 		return
 	var gap := n.global_position.distance_to(Game.player_pos())
-	if gap < 9.0 and absf(n.global_position.y - Game.player_pos().y) < 1.0 and Game.wanted > 0 and (gap < 2.0 or Game.world.police._open(n.global_position, Game.player_pos())):
+	if gap < (9.0 if not Blackout.in_dark(n.global_position) or Game.world.player.torch and Game.world.player.torch.visible else 4.0) and absf(n.global_position.y - Game.player_pos().y) < 1.0 and Game.wanted > 0 and (gap < 2.0 or Game.world.police._open(n.global_position, Game.player_pos())):
 		n.led = false
 		n.state = Npc.S.PURSUE
 		return
@@ -1067,7 +1076,7 @@ func _storm(n: Npc, dt: float) -> void:
 		n.human.play("look")
 		return
 	Helper.doors(n, Warehouse.at(way[0].x, way[0].y, n.global_position.y))
-	if n.march(Warehouse.at(way[0].x, way[0].y), dt, n.pace):
+	if n.march(Warehouse.at(way[0].x, way[0].y), dt, Blackout.PACE if Blackout.in_dark(n.global_position) else n.pace):
 		way.pop_front()
 
 

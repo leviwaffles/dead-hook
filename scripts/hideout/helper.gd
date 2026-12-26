@@ -299,7 +299,7 @@ func _physics_process(dt: float) -> void:
 					_home()
 				elif t > 1.5:
 					_set_off()
-			elif h.guests.raid > 0.0: # not now
+			elif h.guests.raid > 0.0 or Blackout.is_on(): # not now
 				work.pause()
 				if Vector2(man.global_position.x - POST.x, man.global_position.z - POST.z).length() > 1.5:
 					_home()

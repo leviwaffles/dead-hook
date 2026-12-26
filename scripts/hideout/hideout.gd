@@ -25,9 +25,10 @@ const FIX := {                             # what can be paid for, one level aft
 	"lookout": {"name": "Lookout post", "what": "binoculars on the roof, and marks for whoever moves", "cost": 700, "most": 1},
 	"floods": {"name": "Floodlights", "what": "four on the roof. Whoever storms the yard sees nothing for a while", "cost": 1100, "most": 1},
 	"hangout": {"name": "Roof hangout", "what": "a fire, a grill, couches under an awning. Good for everybody", "cost": 1300, "most": 1},
+	"switch": {"name": "Raid switch", "what": "one pull locks and darkens the garage, and sets off what else is there", "cost": 2200, "most": 1},
 	"antenna": {"name": "Radio antenna", "what": "the police band, on the office computer", "cost": 1800, "most": 1, "needs": "computer"},
 }
-const LATER := ["tunnel", "bridges", "lookout", "floods", "antenna", "hangout"]      # what has a script of its own
+const LATER := ["tunnel", "bridges", "lookout", "floods", "antenna", "hangout", "switch"]      # what has a script of its own
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
@@ -184,6 +185,9 @@ func _later(q: String) -> void:
 		"hangout":
 			if not Hangout.built():
 				add_child(Hangout.new(self))
+		"switch":
+			if not Blackout.built():
+				add_child(Blackout.new(self))
 
 
 func _photo(level: int) -> void:
@@ -390,6 +394,8 @@ func run(p: Player, dt: float) -> bool:
 	if Bridges.built() and Bridges.me.run(p):
 		return true
 	if Lookout.built() and Lookout.me.run(p):
+		return true
+	if Blackout.built() and Blackout.me.run(p):
 		return true
 	if Floods.built() and Floods.me.run(p):
 		return true
@@ -598,7 +604,8 @@ func fix_page() -> void:
 		var n := fixed(q)
 		var name_: String = f.name if int(f.most) == 1 else "%s, level %d of %d" % [f.name, n, f.most]
 		if n >= int(f.most):
-			rows.append(["%s, done" % f.name, null])
+			var no := Blackout.missing() if q == "switch" else ""
+			rows.append(["%s, done%s" % [f.name, ". It would do more with %s" % no if no != "" else ""], null])
 			continue
 		var c := fix_cost(q)
 		if f.has("needs") and fixed(f.needs) == 0:

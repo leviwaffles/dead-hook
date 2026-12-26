@@ -25,7 +25,7 @@ func _exit_tree() -> void:
 
 ## Where he would like to be now.
 func wanted(dt := 0.0) -> String:
-	if not Helper.hired() or hand.h.guests.raid > 0.0 or Game.wanted > 0 and goal != "watch":
+	if not Helper.hired() or hand.h.guests.raid > 0.0 or Blackout.is_on() or Game.wanted > 0 and goal != "watch":
 		return ""
 	if Lookout.built() and Lookout.book().danny:
 		return "watch"

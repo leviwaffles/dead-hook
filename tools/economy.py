@@ -16,7 +16,7 @@ CARS = sorted(int(p) for p in re.findall(r'"pay": (\d+)', CARSPECS) if 0 < int(p
 # the rest of the garage: what it costs, and what one person brings from the street to the last handshake
 hide, folks, tips, armsf = (text(f'scripts/hideout/{q}.gd') for q in ('hideout', 'folks', 'tips', 'arms'))
 HOUSE = int(re.search(r'const PRICE := (\d+)', hide)[1])
-FIX = {k: (int(c), int(m)) for k, c, m in re.findall(r'"(\w+)": \{"name": "[^"]*", "what": "[^"]*", "cost": (\d+), "most": (\d+)\}', hide)}
+FIX = {k: (int(c), int(m)) for k, c, m in re.findall(r'"(\w+)": \{"name": "[^"]*", "what": "[^"]*", "cost": (\d+), "most": (\d+)[,}]', hide)}
 FIXALL = sum(sum(round(c * 1.6 ** i / 10) * 10 for i in range(m)) for c, m in FIX.values())
 ARMS = [int(v) for v in re.findall(r'"price": (\d+)', armsf)]
 MONEY = {k: (int(a) + int(b)) / 2 for k, a, b in re.findall(r'\t"(\w+)": \{"about":.*?"money": \[(\d+), (\d+)\]', folks)}
@@ -80,6 +80,8 @@ if __name__ == '__main__':
         print(f'{name:18} twelve upgrades {a / 60:.1f} h (quickest {low / 60:.1f} h), everything {b / 60:.1f} h')
     home = statistics.mean(play(HOUSE, random.Random(i), 0.8) for i in range(300))
     print(f'the rest of the garage ${HOUSE} after {home:.0f} minutes; fixing all of it ${FIXALL}, every weapon ${sum(ARMS)}')
+    seven = sum(FIX[k][0] for k in ('tunnel', 'bridges', 'lookout', 'floods', 'antenna', 'hangout', 'switch')); at = statistics.mean(play(truck + seven, random.Random(i), 0.8, False) - play(truck, random.Random(i), 0.8, False) for i in range(300))
+    print(f"{'ok   ' if seven == 14500 and 60 <= at <= 130 else 'BAD  '} the seven of 5.1 cost ${seven}: {at:.0f} minutes of work once the truck is finished")
     rate = {k: 60 / MINUTES[k] * (statistics.mean(CARS[-22:]) * ALLEY * (1.25 if k == 'cars' else 2.4) if k in ('cars', 'chop') else PEOPLE + TOLD + PAYOFF if k == 'shakedown' else PAYS[k] * (2.4 if k == 'scam' else 1.0)) for k in MINUTES}
     for k, v in sorted(rate.items(), key=lambda q: -q[1]): print(f'  {k:12} ${v:5.0f} an hour while nobody is wise to it')
     print(f'  one person: ${PEOPLE:.0f} on them, ${TOLD:.0f} in what they know, ${PAYOFF:.0f} to have them back')

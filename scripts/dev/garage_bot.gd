@@ -1137,3 +1137,232 @@ func _hangout_look() -> void:
 		p.cam.set_foot_shot(2)
 		await secs(1.0)
 		await snap("sit3")
+
+
+# ---------------------------------------------------------------- the raid switch
+
+func g_switch() -> void:
+	await call("_switch_" + what())
+
+
+func _state() -> Array:
+	var d := Hideout.data()
+	return [bool(d.get("barred", false)), bool(d.get("propped", false)), bool(Floods.book().on) if Floods.built() else false, bool(Bridges.book().steel) if Bridges.built() else false, bool(Bridges.book().planks) if Bridges.built() else false]
+
+
+func _lamps() -> int:
+	var n := 0
+	for q: Dictionary in Blackout.me.out:
+		if q.n is Light3D and is_instance_valid(q.n) and not q.n.visible:
+			n += 1
+	return n
+
+
+func _switch_use() -> void:
+	await roam_with(with(["hand", "tunnel", "bridges", "floods", "lights"]), 5000)
+	calm(200.0)
+	p.place(Warehouse.at(5.6, 9.1, Warehouse.HIGH), 0.0)
+	await secs(1.0)
+	check("no trace of it", not Blackout.built())
+	check("bought", H._improve("switch") and Save.cash == 2800 and Blackout.built() and Blackout.missing() == "")
+	for start: Array in [[false, false, false, true, true], [true, false, true, false, true], [false, true, false, false, false]]:
+		Hideout.data().barred = start[0]
+		Hideout.data().propped = start[1]
+		Game.world.city.garage_door.pull(Garage.lever())
+		Floods.turn(start[2])
+		Bridges.me.set_out("steel", start[3])
+		Bridges.me.set_out("planks", start[4])
+		await secs(4.0)
+		face(Warehouse.at(Blackout.AT.x, Blackout.AT.y, 5.9))
+		await secs(0.3)
+		var one := p.prompt
+		await tap("interact")
+		await secs(0.4)
+		var two := p.prompt
+		await tap("interact")
+		await secs(0.2)
+		await tap("interact") # and again at once
+		await secs(6.0)
+		check("'%s', '%s': %s, %d lamps out, shelf %s" % [one, two, _state(), _lamps(), Tunnel.me.open], _state() == [true, false, true, false, false] and _lamps() >= 14 and Tunnel.me.open and Blackout.is_on())
+		check("garage door shut: %.2f" % Game.world.city.garage_door.amount, Game.world.city.garage_door.amount < 0.02)
+		face(Warehouse.at(Blackout.AT.x, Blackout.AT.y, 5.9))
+		await secs(0.3)
+		if p.prompt == "Lift the cover":
+			await tap("interact")
+			await secs(0.4)
+		var three := p.prompt
+		await tap("interact")
+		await secs(9.0)
+		check("'%s': as it was, %s, %d lamps out" % [three, _state(), _lamps()], _state() == start and Blackout.me.out.is_empty() and not Blackout.is_on())
+	# out by every way, in by the small door
+	Blackout.pull(true)
+	await secs(5.0)
+	p.place(Vector3(Garage.SIDE, 0.05, -5.0), PI)
+	await secs(0.6)
+	check("from outside: '%s'" % p.prompt, p.prompt == "Open the door")
+	await tap("interact")
+	await secs(0.5)
+	check("and it opens", Game.world.city.side_door.open)
+	p.place(Vector3(Garage.SIDE, 0.05, -2.6), 0.0)
+	await secs(4.0)
+	check("from inside: '%s'" % p.prompt, p.prompt == "Open the door")
+	p.place(low(0.0, 8.0), 0.0)
+	await secs(0.3)
+	await tap("lights")
+	await secs(0.3)
+	check("a flashlight for the way", p.torch != null and p.torch.visible)
+
+
+func _switch_bare() -> void:
+	await roam_with(with(["switch"]))
+	calm(100.0)
+	p.place(Warehouse.at(5.6, 9.1, Warehouse.HIGH), 0.0)
+	await secs(0.5)
+	var notes: Array = []
+	Game.notice.connect(func(s: String) -> void: notes.append(s))
+	Blackout.pull(true)
+	await secs(5.0)
+	check("alone: %s" % [notes], Blackout.is_on() and Garage.barred() and notes.any(func(s: String) -> bool: return s.contains("floodlights, the shelf and the bridges")))
+	var pages: Array = []
+	Game.page_opened.connect(func(d: Dictionary) -> void: pages.append(d))
+	H.fix_page()
+	check("the page says so too", pages[-1].rows.any(func(r: Array) -> bool: return str(r[0]).begins_with("Raid switch, done. It would do more")))
+
+
+func _switch_busy() -> void: # doors, shelf and bridges while they are moving or somebody is on them
+	await roam_with(with(["switch", "tunnel", "bridges", "floods"]))
+	calm(200.0)
+	p.place(roof(35.0, 3.2), 0.0)
+	Bridges.me.set_out("planks", false)
+	await secs(0.7)
+	Bridges.me.set_out("planks", true)
+	p.place(Vector3(0.0, 10.6, Bridges.ALLEY), 0.0) # on the planks
+	await secs(1.2)
+	Blackout.pull(true)
+	Tunnel.me.swing()
+	await secs(4.0)
+	check("nobody loses the planks under his feet: planks %s, steel %s, at %s" % [Bridges.book().planks, Bridges.book().steel, here()], Bridges.book().planks == (p.global_position.y > 9.5) and not Bridges.book().steel)
+	p.place(roof(33.0, 4.0), 0.0)
+	await secs(5.0)
+	check("then they come in", not Bridges.book().planks)
+	Blackout.pull(false)
+	await secs(0.5)
+	Blackout.pull(true) # within the second: too soon
+	check("not twice in a second", not Blackout.is_on())
+	await secs(1.0)
+	Blackout.pull(true)
+	await secs(1.2)
+	Blackout.pull(false)
+	await secs(10.0)
+	check("all back: %s" % [_state()], _state() == [false, false, false, true, true])
+
+
+## A raid with the switch pulled at some moment of it. --at=seconds after the start, -1 before, -2 never
+func _switch_raid() -> void:
+	var at := float(str(Settings.user_args.get("at", "-2")))
+	var kit_: Array = str(Settings.user_args.get("has", "switch tunnel bridges floods")).split(",") if str(Settings.user_args.get("has", "")).contains(",") else ["switch", "tunnel", "bridges", "floods"]
+	await roam_with(with(kit_))
+	calm(300.0)
+	if Bridges.built():
+		Bridges.me.set_out("steel", false)
+		Bridges.me.set_out("planks", false)
+	var n := await bundle(low(-3.0, 11.2))
+	H.guests.put(n, 9)
+	p.place(roof(33.0, 12.0), 0.0)
+	if at == -1.0:
+		Blackout.pull(true)
+	await secs(4.0)
+	H.guests.start_raid()
+	var t := 0.0
+	var in_at := -1.0
+	var pulled := at < 0.0
+	var slow := 9.0
+	var last_ := {}
+	while H.guests.raid > 0.0 and t < 190.0 and not Guests.list().is_empty():
+		await secs(0.25)
+		t += 0.25
+		if not pulled and t >= at:
+			pulled = true
+			Blackout.pull(true)
+		if in_at < 0.0 and Game.world.city.side_door.held:
+			in_at = t
+	print("     in after %.1f, rooms empty after %.1f, %d with flashlights" % [in_at, t, Blackout.me.torches.size() if Blackout.built() else 0])
+	check("a raid goes through all the same", Guests.list().is_empty())
+	var left_ := 0.0
+	while H.guests.raid > 0.0 and left_ < 120.0:
+		await secs(0.5)
+		left_ += 0.5
+	await secs(3.0)
+	check("and ends: door shut %s, %d officers left" % [not Game.world.city.side_door.open, H.guests.squad.size()], H.guests.raid <= 0.0 and not Game.world.city.side_door.held)
+	if Blackout.is_on():
+		Blackout.pull(false)
+		await secs(9.0)
+		check("light again", Blackout.me.out.is_empty())
+
+
+func _switch_seen() -> void: # officers with flashlights
+	await roam_with(with(["switch", "lights"]))
+	calm(300.0)
+	p.place(Warehouse.at(3.2, 8.0, Warehouse.HIGH), 0.0)
+	p.visible = false
+	await secs(2.0)
+	Blackout.pull(true)
+	var n := await bundle(low(-3.0, 11.2))
+	H.guests.put(n, 9)
+	await secs(3.0)
+	H.guests.start_raid()
+	H.guests.raid = 15.0
+	await until(func() -> bool: return Game.world.city.side_door.held, 30.0)
+	for i in 4:
+		await secs(3.0)
+		var c: Npc = H.guests.squad[0]
+		var f := -c.global_basis.z
+		look_from(c.global_position + f * 5.5 + c.global_basis.x * 1.4 + Vector3.UP * 1.6, c.global_position + Vector3.UP * 1.1, 66.0)
+		await secs(0.3)
+		await snap("r%d" % i)
+
+
+func _switch_look() -> void:
+	await roam_with(with(["switch", "tunnel", "floods", "lights", "hand"] if str(Settings.user_args.get("before", "0")) == "0" else ["tunnel", "lights"]))
+	calm(300.0)
+	p.place(Warehouse.at(3.2, 8.0, Warehouse.HIGH), 0.0)
+	p.visible = false
+	await secs(3.0)
+	var views := [[Warehouse.at(3.4, 6.2, 6.3), Warehouse.at(5.6, 9.9, 5.8)], [Warehouse.at(5.5, 8.95, 6.0), Warehouse.at(5.35, 9.9, 5.9)], [Vector3(27.0, 1.7, 12.0), Vector3(17.0, 1.4, -3.0)], [Warehouse.at(18.0, 11.8, 6.2), Warehouse.at(6.0, 11.8, 5.6)], [Warehouse.at(4.0, 19.0, 6.2), Warehouse.at(20.0, 19.0, 5.6)]]
+	var i := 0
+	for q: Array in views.slice(0, 5):
+		look_from(q[0], q[1], 70.0)
+		await secs(0.6)
+		await snap("on%d" % i)
+		i += 1
+	if not Blackout.built():
+		return
+	Blackout.me.lift = 3.0
+	look_from(views[1][0], views[1][1], 70.0)
+	await secs(0.5)
+	await snap("cover")
+	Blackout.pull(true)
+	await secs(6.0)
+	for l: Node in main.session.find_children("*", "Light3D", true, false):
+		if l.is_visible_in_tree() and l.light_energy > 0.4 and l.global_position.y < 7.8 and l.global_position.x > 4.0 and l.global_position.x < 60.0 and l.global_position.z > -3.7 and l.global_position.z < 24.0:
+			print("     still lit: %s %s %.1f %s" % [l.global_position.snapped(Vector3.ONE * 0.1), l.light_color, l.light_energy, l.get_path()])
+	i = 0
+	for q: Array in views:
+		look_from(q[0], q[1], 70.0)
+		await secs(0.8)
+		await snap("off%d" % i)
+		i += 1
+	var n := await bundle(low(-3.0, 11.2))
+	H.guests.put(n, 9)
+	H.guests.start_raid()
+	H.guests.raid = 24.0
+	await until(func() -> bool: return Game.world.city.side_door.held, 30.0)
+	await secs(4.5)
+	print("     squad %s" % [H.guests.squad.map(func(c: Variant) -> String: return "%s %s" % [c.global_position.snapped(Vector3.ONE * 0.1), c.state])])
+	look_from(H.guests.squad[0].global_position + Vector3(1.5, 1.6, 4.5), H.guests.squad[0].global_position + Vector3.UP, 70.0)
+	await secs(0.4)
+	await snap("raid0")
+	await secs(3.0)
+	look_from(H.guests.squad[2].global_position + Vector3(4.0, 1.6, 2.5), H.guests.squad[2].global_position + Vector3.UP, 70.0)
+	await secs(0.3)
+	await snap("raid1")
