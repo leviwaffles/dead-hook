@@ -6,13 +6,13 @@ A native game for Windows and Linux, made with Godot 4.8 (Vulkan). No browser ne
 
 ## Install
 
-Run `DeadHook-Setup-5.1.2.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
+Run `DeadHook-Setup-5.1.3.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
 
 The game looks on GitHub for a newer version when it starts. If there is one, the title screen says so, and the game downloads it, checks it and installs it when you tell it to. Your saved progress stays. You can turn this off in the settings, or check by hand there.
 
  Your game settings stay in `%APPDATA%\DeadHook`.
 
-**Linux:** unpack `DeadHook-Linux-5.1.2.tar.gz` anywhere and run `./play.sh`. It has been tested in a virtual Ubuntu 24.04 without a graphics card, where only the loading screen could be seen, and not yet on a real Linux PC. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
+**Linux:** unpack `DeadHook-Linux-5.1.3.tar.gz` anywhere and run `./play.sh`. It has been tested in a virtual Ubuntu 24.04 without a graphics card, where only the loading screen could be seen, and not yet on a real Linux PC. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
 
 ## Two ways to play
 

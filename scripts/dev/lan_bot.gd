@@ -107,8 +107,12 @@ func _process(dt: float) -> void:
 
 ## A garage with something in it, for the scenes that need one.
 func setup_save() -> void:
-	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses", "strip", "break", "upgrades"]:
+	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses", "strip", "break", "upgrades", "far"]:
 		return
+	if part == "far":
+		for i in 5:
+			Save.garage.append({"kind": ["sedan", "wedge", "sports", "luxury", "turbo"][i], "color": Color(0.1 * i, 0.2, 0.3), "opts": {"seed": 40 + i}, "hp": 90.4 - i})
+		Save.yard.append({"kind": "wagon", "color": Color(0.3, 0.2, 0.1), "opts": {"seed": 77}, "hp": 61.3, "at": Vector3(17.0, 0.0, -17.0), "yaw": 0.0})
 	var d := Hideout.data()
 	d.own = true
 	d.fix = {"cots": 1, "locks": 1, "lights": 2, "armory": 1}
@@ -3028,3 +3032,45 @@ func l_upgrades() -> void:
 			marks.erase(k)
 	await agreed("last look", [Blackout.is_on(), Hideout.data().fix.keys().size(), Save.cash, Tunnel.book().lock])
 	await secs(1.0)
+
+
+## The host goes to the other end of town and comes back, twice, while the guest stays by the cars. They are still the same ones.
+func l_far() -> void:
+	calm_all()
+	var tr: Traffic = main.session.traffic
+	var cars := func() -> int: return tr.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.kind != "tow" and (Garage.inside(v.global_position) or Garage.me.in_yard(v.global_position))).size()
+	await secs(3.0)
+	await all_at("start")
+	check("written down %d and %d, standing here %d" % [Save.garage.size(), Save.yard.size(), cars.call()], Save.garage.size() == 5 and Save.yard.size() == 1 and cars.call() == 6)
+	for turn in 2:
+		if host_:
+			p.place(Vector3(CityFar.x, 0.2, CityFar.z), 0.0)
+			await secs(7.0)
+			print("     from here %d of them can be seen" % cars.call())
+			mark("away%d" % turn)
+			await wait_for("been%d" % turn)
+			p.place(Vector3(17.0, 0.15, -8.0), 0.0)
+			await secs(7.0)
+		else:
+			p.place(Vector3(20.0 - turn * 3.0, 0.15, 12.0 - turn * 20.0), 0.0)
+			await wait_for("away%d" % turn)
+			await secs(1.0)
+			mark("been%d" % turn)
+			await secs(7.0)
+		await all_at("back%d" % turn)
+		check("back again: written down %d and %d, standing here %d" % [Save.garage.size(), Save.yard.size(), cars.call()], Save.garage.size() == 5 and Save.yard.size() == 1 and cars.call() == 6)
+		if host_:
+			var known: int = tr.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and (v.has_meta("slot") or v.has_meta("yard"))).size()
+			check("and each is the one in the book: %d" % known, known == 6)
+	if host_: # he leaves while the host is far off: they are not lost
+		p.place(Vector3(CityFar.x, 0.2, CityFar.z), 0.0)
+		await secs(7.0)
+		mark("last")
+		await until(func() -> bool: return net.nicks.is_empty(), 20.0, "he is gone")
+		p.place(Vector3(17.0, 0.15, -8.0), 0.0)
+		await secs(3.0)
+		check("alone again: written down %d and %d, standing here %d" % [Save.garage.size(), Save.yard.size(), cars.call()], Save.garage.size() == 5 and Save.yard.size() == 1 and cars.call() == 6)
+	else:
+		await wait_for("last", 30.0)
+		await main.lobby.leave()
+const CityFar := Vector3(462.0, 0.0, 360.0)

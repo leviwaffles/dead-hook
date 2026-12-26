@@ -466,6 +466,20 @@ func _wear_more(v: Vehicle, x: Dictionary) -> void:
 		v.get_node("tarp").queue_free()
 	if not net.hosting:
 		_keep(v, x.get("kept", []))
+	elif not v.has_meta("slot") and not v.has_meta("yard"): # he has been away from it, and it comes back as a new one: it still is the one in the book
+		_claim(v, x.get("kept", []))
+
+
+## The host's: the line in the book for a car that has come back into sight, unless another one stands for it already.
+func _claim(v: Vehicle, k: Array) -> void:
+	if k.is_empty():
+		return
+	for e: Dictionary in (Save.garage if k[0] == "slot" else Save.yard):
+		if e.get("id", 0) == k[1]:
+			if not Game.world.traffic.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o != v and o.has_meta(k[0]) and is_same(o.get_meta(k[0]), e)):
+				v.set_meta(k[0], e)
+				v.keep = true
+			return
 
 
 ## Finds the line in the book that belongs to a car.
@@ -1047,6 +1061,12 @@ func left(who: int) -> void:
 				e.node.engine_on = false
 			if e.car and kept(e.node).is_empty() or not e.car and not e.node.him and not e.node.has_meta("regular"): # nobody needs them for anything now
 				e.node.keep = false
+	if net.hosting and net.nicks.keys().all(func(q: int) -> bool: return q == who) and Garage.me: # and what was only in sight for him stands in its place again
+		for q: String in ["slot", "yard"]:
+			for b: Dictionary in (Save.garage if q == "slot" else Save.yard):
+				if b.has("at") and not Game.world.traffic.cars.any(func(v: Variant) -> bool: return is_instance_valid(v) and v.has_meta(q) and is_same(v.get_meta(q), b)):
+					b.out = false
+					Garage.me._stand(b).set_meta(q, b)
 	for v: Variant in [Game.world.traffic.tow, Game.world.traffic.spare]: # what hung on his hook hangs there still
 		if is_instance_valid(v) and v.hitch and is_instance_valid(v.hitch.load) and not v.ghost and not v.hitch.load.ghost:
 			v.hitch.load.hitched = true

@@ -277,7 +277,7 @@ func _walk(dt: float) -> void:
 		stuck = 0.0
 		crowd.turn_back(self)
 		return
-	_move(to.normalized(), pace, dt)
+	_move(((crowd.ahead(self) - global_position) * Vector3(1, 0, 1)).normalized(), pace, dt)
 	_gait(pace)
 	if role == "thug" and dist_to_player() < 9.0 and Game.playing() and Game.player().car == null:
 		say("hostile")
@@ -290,11 +290,13 @@ func _flee(dt: float) -> void:
 	var away := global_position - Game.player_pos()
 	away.y = 0.0
 	var along := Vector3(signf(away.x), 0, 0) if absf(goal.x - global_position.x) > absf(goal.z - global_position.z) else Vector3(0, 0, signf(away.z))
-	_move((along + away.normalized() * 0.3).normalized(), 4.6, dt)
+	_move((along + away.normalized() * 0.3 + Crowd.kerb(global_position).limit_length(1.0)).normalized(), 4.6, dt) # and out of the road
 	_gait(4.6)
 	if timer > 0.0:
 		return
-	if reported_heat > 0.0 and dist_to_player() > 9.0:
+	if Crowd.in_road(global_position):
+		timer = 0.4
+	elif reported_heat > 0.0 and dist_to_player() > 9.0:
 		state = S.REPORT
 		timer = 4.2
 	elif dist_to_player() > 26.0:
@@ -648,10 +650,18 @@ func _look_ahead(dir: Vector3) -> void:
 		dodge = 0.0
 		return
 	var first := 1.0 if dodge >= 0.0 else -1.0
+	var last := 0.0
+	var off := not Crowd.in_road(global_position)
 	for a: float in [0.55, -0.55, 1.1, -1.1, 1.6, -1.6]:
 		if not blocked.call(a * first):
+			if off and Crowd.in_road(global_position + dir.rotated(Vector3.UP, a * first) * 1.5): # round it by way of the road only if there is no other
+				last = a * first if last == 0.0 else last
+				continue
 			dodge = a * first
 			return
+	if last != 0.0:
+		dodge = last
+		return
 	dodge = PI
 
 

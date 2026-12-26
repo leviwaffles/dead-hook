@@ -57,6 +57,26 @@ static func put_by() -> void:
 		DirAccess.copy_absolute(ProjectSettings.globalize_path(_path()), ProjectSettings.globalize_path(to))
 
 
+## With several playing, 5.0 to 5.1.2 could write a car down a second time when it came back into sight of the host: the very same one, down to
+## the dents, with its health rounded. The second one goes.
+static func _twins() -> void:
+	var had := {}
+	var list := garage + yard
+	for e: Dictionary in list:
+		var o: Dictionary = e.get("opts", {})
+		var st: Dictionary = e.get("st", {})
+		if not o.has("seed") or st.is_empty():
+			continue
+		var key := var_to_str([e.kind, o.seed, e.get("color"), st.get("dents")])
+		if not had.has(key):
+			had[key] = e
+		elif float(e.get("hp", 0.0)) == roundf(float(e.get("hp", 0.0))) and absf(float(had[key].get("hp", 0.0)) - float(e.get("hp", 0.0))) <= 0.5 and int(had[key].get("id", 0)) != int(e.get("id", 0)):
+			for l: Array in [garage, yard]:
+				for i in range(l.size() - 1, -1, -1):
+					if is_same(l[i], e):
+						l.remove_at(i)
+
+
 static func fetch() -> void:
 	if read:
 		return
@@ -70,6 +90,7 @@ static func fetch() -> void:
 		truck = c.get_value("roam", "truck", {})
 		garage = c.get_value("roam", "garage", []).filter(func(e: Variant) -> bool: return e is Dictionary and CarSpecs.knows(e.get("kind", "")))
 		yard = c.get_value("roam", "yard", []).filter(func(e: Variant) -> bool: return e is Dictionary and CarSpecs.knows(e.get("kind", "")) and e.get("at") is Vector3)
+		_twins()
 		known = clampf(float(c.get_value("city", "known", 0.0)), 0.0, 1.0)
 		known2 = clampf(float(c.get_value("city", "known2", 0.0)), 0.0, 1.0)
 		beaten = int(c.get_value("city", "beaten", 0))

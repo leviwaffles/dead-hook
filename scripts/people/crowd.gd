@@ -152,6 +152,14 @@ func nearest_goal(n: Npc) -> void:
 		n.goal = n.get_meta("route")[0]
 		return
 	var c := City.cell_of(n.global_position)
+	var side := _side(n.global_position)
+	if not side.is_empty(): # beside a pavement: along that one, whichever end is nearer
+		n.node_from = side[1]
+		n.node_to = side[0]
+		n.goal = npos(side[0]) + _spread()
+		if n.role == "ped":
+			n.way_out = Garage.way_out(n.global_position)
+		return
 	var best := Vector3i(c.x, c.y, 0)
 	for i in 4:
 		var k := Vector3i(c.x, c.y, i)
@@ -176,6 +184,50 @@ func add_driver(v: Vehicle) -> void:
 
 ## The people who hang about in the yards: put there before they can be seen, and only once a visit.
 var posts := {}
+## In the road, between the kerbs.
+static func in_road(p: Vector3) -> bool:
+	var l := p - City.cell_pos(City.cell_of(p))
+	return absf(l.x) > 60.2 or absf(l.z) > 34.2
+
+
+## The way from here to the nearest pavement, or nothing for whoever isn't in the road.
+static func kerb(p: Vector3) -> Vector3:
+	if not in_road(p):
+		return Vector3.ZERO
+	var l := p - City.cell_pos(City.cell_of(p))
+	return Vector3(clampf(l.x, -58.4, 58.4) - l.x, 0, clampf(l.z, -32.4, 32.4) - l.z)
+
+
+## The two ends of the pavement somebody is on or next to, the nearer one first. Empty for whoever is further in, behind the houses.
+func _side(p: Vector3) -> Array[Vector3i]:
+	var c := City.cell_of(p)
+	var l := p - City.cell_pos(c)
+	if absf(c.x) > City.EDGE or absf(c.y) > City.EDGE:
+		return []
+	var dx := absf(absf(l.x) - 57.8)
+	var dz := absf(absf(l.z) - 31.9)
+	if minf(dx, dz) > (10.0 if in_road(p) else 2.5):
+		return []
+	var x := 1 if l.x > 0.0 else 0
+	var z := 2 if l.z > 0.0 else 0
+	var near := Vector3i(c.x, c.y, x | z)
+	return [near, Vector3i(c.x, c.y, near.z ^ (2 if dx < dz else 1))]
+
+
+## Where somebody heads for next: a few steps on along the pavement, so whoever has been pushed off it gets back on at once, and not only at the corner.
+func ahead(n: Npc) -> Vector3:
+	if n.has_meta("route") or n.node_from == n.node_to:
+		return n.goal
+	var a := npos(n.node_from)
+	var b := npos(n.node_to)
+	var way := (b - a).normalized()
+	var on := (n.global_position - a).dot(way)
+	if on > a.distance_to(b) - 6.0:
+		return n.goal
+	var off := ((n.goal - b) - way * (n.goal - b).dot(way))
+	return a + way * (on + 5.0) + off
+
+
 func _hang_about() -> int:
 	var most := roundi([5, 9, 12][Settings.quality] * Share.room())
 	var count := 0

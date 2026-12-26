@@ -522,3 +522,9 @@ Alone, for 5.1, in this order:
 4. A quiet evening on the roof with Danny and the dog.
 5. Listen: the fire, the grill, the lever, the police radio and the 93 new lines. They were checked by a speech recogniser, not by an ear.
 6. All of it on a gamepad. No button on a real one was pressed.
+
+## 5.1.3: the ground, people in the road, cars written down twice
+- **The ground lies still.** It was one slab of 900 m that moved along with the player, so whatever was more than 450 m off fell, and round the subway stairs it was in the wrong place for a moment after each move. Now it is one slab under the whole city (`City.FLOOR`), and only the holes at the stairs and the tunnel change.
+- **Off the road.** Whoever is pushed or frightened into the road goes to the nearest pavement first, not straight to the far corner, and phones the police from there. Round an obstacle they take the side away from the road when there is one.
+- **A car stays the same car over LAN.** When the host went more than 245 m away from the garage while a guest was there, the cars came back as new ones and were written down again. The host now finds them in the book (`Share._claim`), and puts back what only a guest could see when the last guest leaves.
+- **Saves from 5.0 to 5.1.2 are put right on loading** (`Save._twins`): only a second entry with the same kind, color, seed and dents, whose health was rounded on its way over the network, is taken out.

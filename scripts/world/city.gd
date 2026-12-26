@@ -7,6 +7,8 @@ const CX := BX + RW * .5; const CZ := BZ + RW * .5                  # street cen
 const PX := 132.; const PZ := 80.                                   # block spacing
 const EDGE := 6                                                      # blocks each way from the story block that can be reached
 const EX := CX + PX * EDGE; const EZ := CZ + PZ * EDGE              # centre lines of the outermost streets
+## The ground under every street. It lies still: it used to move along with the player and end 450 m from them, and whatever was further away fell.
+const FLOOR := Rect2(-EX - 420., -EZ - 420., EX * 2. + 840., EZ + 420. + Waterfront.QUAY)
 const NX := 2; const NZ := 3                                        # blocks kept loaded each way
 const AVENUES := ["PIKE ST", "ORCHARD AV", "LUDLOW AV", "CLINTON AV", "BAYARD AV", "DOYER AV", "TILLARY AV", "SUTTER AV", "RIDGE AV", "COLUMBIA AV", "MARKET AV", "HARLAN AV"]
 var signals := {}; var signal_time := 0.; var spots := {}; var payphone_pos := Vector3.ZERO; var payphone: Node3D; var payphone_box: CollisionShape3D
@@ -41,7 +43,7 @@ func stream(p: Vector3) -> void:
 	if skyline: skyline.position = Vector3(p.x, 0, p.z)
 	var c := cell_of(p); if c == here: return
 	if here.x != 9999 and absf(p.x / PX - here.x) < .56 and absf(p.z / PZ - here.y) < .56: return # no flapping on the line
-	here = c; floor_body.position = cell_pos(c); floor_body.position.z = minf(floor_body.position.z, Waterfront.QUAY - 450.)
+	here = c
 	for k: Vector2i in cells.keys():
 		if absi(k.x - c.x) > NX or absi(k.y - c.y) > NZ:
 			var e: Dictionary = cells[k]; e.node.visible = false; Dumpster.empty(e.node); Junk.restore(e.node); if Under.up_and_running(): Under.me.lifted(e.node)
@@ -79,7 +81,7 @@ func parking_in(k: Vector2i) -> Array[Transform3D]:
 	return out
 
 func _floor() -> void:
-	floor_body = StaticBody3D.new(); floor_body.collision_layer = 1; floor_body.collision_mask = 0; var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(900, 1, 900); cs.shape = b; cs.position.y = -.5; floor_body.add_child(cs); add_child(floor_body)
+	floor_body = StaticBody3D.new(); floor_body.collision_layer = 1; floor_body.collision_mask = 0; var cs := CollisionShape3D.new(); var b := BoxShape3D.new(); b.size = Vector3(FLOOR.size.x, 1, FLOOR.size.y); cs.shape = b; cs.position = Vector3(FLOOR.get_center().x, -.5, FLOOR.get_center().y); floor_body.add_child(cs); add_child(floor_body)
 
 ## Where the reachable streets end: barriers, a fence from wall to wall, signs and flashing lamps.
 func _closures() -> void:

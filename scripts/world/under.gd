@@ -404,16 +404,15 @@ func _plate(p: Vector3) -> void:
 			best = i
 	var whole: CollisionShape3D = body.get_child(0)
 	var dug := Tunnel.built()
-	if best < 0 and not dug and plate_at != -1 or (best >= 0 or dug) and (plate_at != best or plate_dug != dug or plates[0].get_meta("at", Vector3.INF) != body.position):
+	if best < 0 and not dug and plate_at != -1 or (best >= 0 or dug) and (plate_at != best or plate_dug != dug):
 		plate_at = best
 		plate_dug = dug
 		whole.disabled = best >= 0 or dug
-		var at_ := body.global_position
 		if best < 0 and not dug:
 			for c in plates:
 				c.disabled = true
 			return
-		var r := Rect2(at_.x - 450.0, at_.z - 450.0, 900.0, 900.0)
+		var r := City.FLOOR
 		var parts: Array[Rect2] = [r]
 		if best >= 0:
 			parts = around(r, hole(best))
@@ -428,8 +427,7 @@ func _plate(p: Vector3) -> void:
 			if c.disabled:
 				continue
 			(c.shape as BoxShape3D).size = Vector3(parts[i].size.x, 1.0, parts[i].size.y)
-			c.position = Vector3(parts[i].get_center().x - at_.x, -0.5, parts[i].get_center().y - at_.z)
-		plates[0].set_meta("at", body.position)
+			c.position = Vector3(parts[i].get_center().x, -0.5, parts[i].get_center().y)
 
 
 # ---------------------------------------------------------------- putting it up and taking it down

@@ -10090,3 +10090,142 @@ func h_derby() -> void:
 		await until(func() -> bool: return d.phase == "", 14.0)
 		await secs(0.4)
 		check("on foot by the desk (%s, %.1f m off), %d cars left, $%d" % [p.car, p.global_position.distance_to(Derby.at(Derby.DESK.x, Derby.DESK.z)), main.session.traffic.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.has_meta("derby")).size(), Save.cash - cash], p.car == null and not Derby.in_mud(p.global_position) and main.session.traffic.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.has_meta("derby")).is_empty())
+
+
+## Is there ground everywhere? All over the city on the save that is given, as fast as a car: rays down round the player every step, and
+## whoever and whatever sinks, or walks in the road where nobody crosses. --what=drive|jump|under
+func h_ground() -> void:
+	Save.fetch()
+	await _free_roam()
+	print("     tunnel %s, bridges %s" % [Tunnel.built(), Bridges.built()])
+	var kind := str(Settings.user_args.get("what", "drive"))
+	var space := p.get_world_3d().direct_space_state
+	var holes := {}
+	var sunk := {}
+	var road := {}
+	var seen := {"n": 0, "low": 0.0}
+	var look := func(tag: String) -> void:
+		seen.n += 1
+		var o := p.global_position
+		if o.y < -0.8:
+			return
+		seen.low = minf(seen.low, o.y)
+		for i in 60:
+			var q := Vector3(o.x + randf_range(-26, 26), 0, o.z + randf_range(-26, 26))
+			if absf(q.x) > City.EX or absf(q.z) > City.EZ:
+				continue
+			var stair := false
+			for j in Under.STATIONS.size():
+				stair = stair or (not Under.STATIONS[j].get("dead", false) and Under.hole(j).grow(0.4).has_point(Vector2(q.x, q.z)))
+			if stair or Tunnel.HOLE.grow(0.3).has_point(Vector2(q.x, q.z)):
+				continue
+			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(q + Vector3.UP * 1.0, q + Vector3.DOWN * 3.0, 1))
+			if hit.is_empty() or hit.position.y < -0.3:
+				var key := "%s cell %s local %s" % [tag, City.cell_of(q), ((q - City.cell_pos(City.cell_of(q))) / 8.0).round() * 8.0]
+				holes[key] = int(holes.get(key, 0)) + 1
+		for n: Variant in main.session.crowd.npcs:
+			if not is_instance_valid(n) or n.state == Npc.S.DRIVE:
+				continue
+			var a: Vector3 = n.lying_at() if n.state == Npc.S.DOWN else n.global_position
+			if a.y < -0.4 and not Under.holds(a):
+				sunk["%s %s state %d" % [tag, n.role, n.state]] = a.snapped(Vector3.ONE * 0.1)
+			elif a.y < 1.0 and a.y > -0.4 and n.state in [Npc.S.WALK, Npc.S.WAIT] and n.role != "cop": # an officer at a checkpoint belongs there
+				var l := a - City.cell_pos(City.cell_of(a))
+				if (absf(l.x) > 60.6 and absf(l.z) < 26.0) or (absf(l.z) > 34.6 and absf(l.x) < 52.0):
+					road["%s id %d state %d meta %s" % [n.role, n.get_instance_id() % 10000, n.state, n.get_meta_list()]] = l.snapped(Vector3.ONE * 0.1)
+		for v: Variant in main.session.traffic.cars:
+			if is_instance_valid(v) and v.global_position.y < -0.6 and not Under.holds(v.global_position) and not Harbor.wet(v.global_position):
+				sunk["%s %s" % [tag, v.spec.name]] = v.global_position.snapped(Vector3.ONE * 0.1)
+	if kind == "drive": # along the streets, 20 m a second
+		var at := Vector3(City.CX, 0.3, City.CZ)
+		var way := Vector3(1, 0, 0)
+		for i in 1500:
+			at += way * 0.66
+			if absf(at.x - City.avenue_x(at.x)) < 0.34 and absf(at.z - City.street_z(at.z)) < 0.34:
+				at = Vector3(City.avenue_x(at.x), 0.3, City.street_z(at.z))
+				way = [way, way.cross(Vector3.UP), Vector3.UP.cross(way)].pick_random()
+				if absf(at.x + way.x * 132.0) > City.EX + 1.0 or absf(at.z + way.z * 80.0) > City.EZ + 1.0:
+					way = -way
+				at += way * 0.7
+			p.global_position = at
+			await get_tree().physics_frame
+			await get_tree().physics_frame
+			look.call("drive")
+	elif kind == "jump": # all at once, the way somebody is put somewhere
+		for i in 90:
+			p.place(main.session.crowd.npos(Vector3i(randi_range(-City.EDGE, City.EDGE), randi_range(-City.EDGE, City.EDGE), randi() % 4)) + Vector3.UP * 0.1, 0.0)
+			for j in 8:
+				await secs(0.08)
+				look.call("jump%d" % j)
+	else: # down and up again at each station
+		for no in [0, 1, 2, 3, 4]:
+			await sub_at(no, Vector3(6.6, UnderBuild.P + 0.1, 4.0))
+			await secs(2.0)
+			var to: int = [1, 2, 3, 4, 0][no]
+			await sub_at(to, Vector3(6.6, UnderBuild.P + 0.1, 4.0))
+			await secs(1.0)
+			p.place(Under.spot(to, Vector3(-26.0, 0.3, 8.05)), 0.0)
+			for j in 60:
+				await secs(0.1)
+				look.call("up%d" % to)
+	print("     %d looks, the player's lowest %.2f" % [seen.n, seen.low])
+	for d: Array in [["no ground", holes], ["sunk", sunk], ["in the road", road]]:
+		var ks: Array = d[1].keys()
+		check("%s: %d" % [d[0], ks.size()], ks.is_empty())
+		for q: String in ks.slice(0, 14):
+			print("       %s: %s" % [q, d[1][q]])
+
+
+## People who have ended up in the road get off it, and those on the pavement stay there.
+func h_kerb() -> void:
+	await roam_with()
+	calm(900.0)
+	main.session.mission.set_physics_process(false)
+	var crowd: Crowd = main.session.crowd
+	var on := func(a: Vector3) -> bool:
+		var l := a - City.cell_pos(City.cell_of(a))
+		return absf(l.x) > 60.3 or absf(l.z) > 34.3
+	crowd.set_process(false)
+	for q: Array in [["walking off", Npc.S.WALK], ["frightened", Npc.S.FLEE], ["a witness", Npc.S.REPORT]]:
+		p.place(City.cell_pos(Vector2i(2, 1)) + Vector3(20.0, 0.2, 31.0), 0.0)
+		var them: Array[Npc] = []
+		for i in 12:
+			var at := City.cell_pos(Vector2i(2, 1)) + (Vector3(-42.0 + i * 7.0, 0.1, 37.0 + (i % 4) * 2.0) if i < 8 else Vector3(63.0 + (i % 3) * 2.0, 0.1, -20.0 + (i - 8) * 11.0))
+			var n := crowd.spawn_at(Crowd.LOOKS[i], "ped", at)
+			them.append(n)
+			n.state = Npc.S.FLEE if q[1] != Npc.S.WALK else Npc.S.WALK
+			n.timer = 2.0
+			n.keep = true
+			if q[1] == Npc.S.REPORT:
+				n.reported_heat = 0.01
+			if n.state == Npc.S.WALK:
+				crowd.nearest_goal(n)
+		var long := 0.0
+		var phoned := 0
+		var each := {}
+		for i in 180:
+			await secs(0.1)
+			for n in them:
+				if is_instance_valid(n) and n.state != Npc.S.DOWN and on.call(n.global_position) and not crowd._is_crossing(n.node_from, n.node_to):
+					each[n] = float(each.get(n, 0.0)) + 0.1
+					phoned += int(n.state == Npc.S.REPORT)
+		for n in them:
+			long = maxf(long, float(each.get(n, 0.0)))
+		check("%s: %d of 12 were in the road, the longest for %.1f s, on the phone there %.1f s" % [q[0], each.size(), long, phoned * 0.1], long < 9.0 and phoned == 0)
+		for n in them:
+			if is_instance_valid(n):
+				crowd.npcs.erase(n)
+				n.queue_free()
+		await secs(0.2)
+	crowd.set_process(true)
+	var strays := 0
+	var looks := 0
+	for k: Vector2i in [Vector2i(2, 1), Vector2i(-3, 2), Vector2i(1, -4)]:
+		p.place(City.cell_pos(k) + Vector3(20.0, 0.2, 31.5), 0.0)
+		for i in 40:
+			await secs(0.5)
+			for n: Variant in crowd.npcs:
+				if is_instance_valid(n) and n.role == "ped" and n.state == Npc.S.WALK and not n.keep:
+					looks += 1
+					strays += int(on.call(n.global_position) and not crowd._is_crossing(n.node_from, n.node_to))
+	check("out for a walk: %d of %d looks in the road" % [strays, looks], looks > 100 and strays <= looks / 200)
