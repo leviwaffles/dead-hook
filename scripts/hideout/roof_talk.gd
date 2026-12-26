@@ -28,12 +28,14 @@ const RADIO := [
 const ABOUT := {
 	"tow": ["Another car gone from the curb. Third caller tonight says a tow truck. They all say a tow truck.", "He says his car was towed. We didn't tow it. Did anybody here tow it?"],
 	"rob": ["Somebody robbed a store and said please. That's him again.", "The clerk can't describe him. He says he had kind eyes and a crowbar."],
+	"shots": ["Shots fired. The caller says two. The caller's wife says one and an echo.", "Everybody heard a shot. Nobody saw one. Write down everybody."],
 	"crash": ["Hit and run. The caller got the plate. The caller has the whole bumper.", "Unit on scene says there's no accident. There's just half of one."],
 	"gone": ["He got away on foot. We had four cars. I don't want to talk about it.", "Subject lost. He went left. We all went left. It was the other left."],
 	"raid": ["The tow yard on Mercer. It went dark in there. We'd like to go home now."],
 	"sent": ["We got a tip. We went. There was nothing there but a very surprised man.", "Somebody keeps sending us places. I've seen more of this city than my wife."],
 	"quiet": ["Quiet night at the tow yard. Too quiet. I'd like it on record that I said too quiet."],
 }
+const WORD := ["Somebody wants a look inside the tow yard on Mercer. Not yet. Soon.", "Checkpoint is up. Everybody who drives past gets a look in the trunk.", "That voice again. Find out where that voice is."]
 static var used := {}
 
 

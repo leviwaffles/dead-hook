@@ -848,3 +848,123 @@ func _floods_look() -> void:
 		look_from(Vector3(27.5, 1.7, -9.0), Vector3(24.6, 1.3, -5.4), 60.0)
 		await secs(0.5)
 		await snap("raid")
+
+
+# ---------------------------------------------------------------- the antenna
+
+func g_antenna() -> void:
+	await call("_antenna_" + what())
+
+
+func _antenna_use() -> void:
+	await roam_with(with([]), 9000)
+	calm(60.0)
+	check("no trace of it", not Antenna.built())
+	check("not without a computer", not H._improve("antenna") and Save.cash == 9000)
+	H._improve("computer")
+	var c := Save.cash
+	check("bought: $%d" % (c - Save.cash), H._improve("antenna") and c - Save.cash == 1800 and Antenna.built())
+	var pages: Array = []
+	Game.page_opened.connect(func(d: Dictionary) -> void: pages.append(d))
+	p.place(Warehouse.at(3.6, 7.7, Warehouse.HIGH), 0.0)
+	await secs(0.6)
+	H.finder.page()
+	check("on the computer: %s" % [pages[-1].rows[0][0]], str(pages[-1].rows[0][0]).begins_with("Radio"))
+	(pages[-1].rows[0][1] as Callable).call()
+	await secs(0.6)
+	check("the page is open, the game goes on", Antenna.watching and Antenna.me.page.visible and not get_tree().paused and p.locked_input)
+	Antenna.send("One.", p.global_position + Vector3(90, 0, -60), "call")
+	Antenna.send("Two, far away.", p.global_position + Vector3(0, 0, -1500), "call")
+	check("alone it hears less far: %d calls" % Antenna.calls.size(), Antenna.calls.size() == 1)
+	await secs(0.3)
+	await keyed("back")
+	await secs(0.2)
+	await keyed("back")
+	await secs(0.2)
+	await keyed("interact")
+	await secs(0.3)
+	check("marked on the map: %s" % main.session.mission.waypoint, Antenna.marks().size() == 1 and main.session.mission.waypoint.distance_to(Antenna.calls[0].at) < 3.0)
+	await keyed("interact")
+	await secs(0.2)
+	check("and taken off", Antenna.marks().is_empty() and main.session.mission.waypoint == Vector3.INF)
+	Badge.heard().erase("sergeant")
+	Badge.heard().erase("code")
+	Antenna.listened = 34.5
+	await secs(1.2)
+	check("the sergeant's name", Badge.heard().has("sergeant") and not Badge.heard().has("code"))
+	Antenna.listened = 79.5
+	await secs(1.2)
+	check("the word of the night", Badge.heard().has("code"))
+	await keyed("shove")
+	await secs(0.3)
+	check("shut again", not Antenna.watching and not p.locked_input)
+	# false calls
+	var o: Array = []
+	for i in 4:
+		o.append(snappedf(Antenna.odds("shots"), 0.01))
+		Antenna.book().lies = float(i + 1)
+		Antenna.book().last = "shots"
+	check("less every time: %s" % [o], o[0] > 0.9 and o[1] < o[0] and o[2] < o[1] and o[3] <= o[2])
+	Antenna.book().lies = 3.0
+	var t := float(H.data().trouble)
+	var n := 0
+	while float(H.data().trouble) <= t and n < 40:
+		Antenna.lie(Vector3(300, 0, -300), "fight")
+		Antenna.book().lies = 3.0
+		n += 1
+	check("caught: trouble %.2f to %.2f" % [t, float(H.data().trouble)], float(H.data().trouble) > t)
+	Antenna.book().lies = 1.0
+	await secs(4.0)
+	check("wears off: %.3f" % float(Antenna.book().lies), float(Antenna.book().lies) < 0.995)
+
+
+func _antenna_early() -> void:
+	await roam_with(with(["computer", "antenna"]))
+	calm(200.0)
+	var n := await bundle(low(-3.0, 11.2))
+	H.guests.put(n, 9)
+	var notes: Array = []
+	Game.notice.connect(func(s: String) -> void: notes.append(s))
+	H.data().trouble = Guests.WARNING - 0.22
+	await secs(1.5)
+	check("warned before the old warning: %s" % [notes], notes.any(func(s: String) -> bool: return s.begins_with("On the police radio")) and Antenna.calls.any(func(c: Dictionary) -> bool: return c.sort == "raid"))
+
+
+func _antenna_look() -> void:
+	var bought := str(Settings.user_args.get("before", "0")) == "0"
+	await roam_with(with(["computer", "antenna"] if bought else ["computer"]))
+	main.session.weather.set_kind(str(Settings.user_args.get("sky", "rain")), true)
+	p.place(Warehouse.at(3.6, 7.7, Warehouse.HIGH), 0.0)
+	p.visible = false
+	await secs(3.0)
+	var i := 0
+	for q: Array in [[Vector3(33.0, 9.9, 13.0), Vector3(19.0, 13.5, 3.0)], [Vector3(25.0, 1.8, -30.0), Vector3(20.0, 10.0, 0.0)], [Vector3(24.0, 9.9, -2.0), Vector3(19.0, 11.0, 2.6)], [Warehouse.at(4.4, 6.6, 6.2), Warehouse.at(2.2, 5.4, 6.0)], [Warehouse.at(7.0, 8.6, 6.4), Warehouse.at(2.4, 5.2, 5.9)]]:
+		look_from(q[0], q[1], 62.0)
+		await secs(0.8)
+		await snap("a%d" % i)
+		i += 1
+	if bought:
+		p.visible = true
+		p.cam.make_current()
+		for k in 5:
+			Antenna.send(RoofTalk.pick(RoofTalk.RADIO), p.global_position + Vector3(80 * k - 160, 0, -60 * k), "call")
+		Antenna.me.watch()
+		Antenna.me.page.row = 3
+		await secs(0.6)
+		await snap("page")
+		Antenna.me.page.go("where")
+		await secs(0.4)
+		await snap("where")
+		Antenna.me.page.go("why", Vector3(100, 0, -100))
+		await secs(0.4)
+		await snap("why")
+
+
+## A key press as the screen gets it.
+func keyed(what_: String) -> void:
+	for down_: bool in [true, false]:
+		var e := InputEventAction.new()
+		e.action = what_
+		e.pressed = down_
+		Input.parse_input_event(e)
+		await secs(0.08)

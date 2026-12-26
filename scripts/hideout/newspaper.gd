@@ -130,6 +130,7 @@ static func note(kind: String, data := {}) -> void:
 	if Homes.ask("paper", [kind, data]):
 		return
 	log_.append([kind, data])
+	Antenna.about({"robbed": "rob", "bar": "rob", "pawn": "rob", "shots": "shots", "panic": "crash"}.get(kind, ""))
 
 
 ## A photograph of what is happening now, without the writing on the screen. A few each night at most.

@@ -72,7 +72,7 @@ static func done(what: String) -> void:
 
 func _process(dt: float) -> void:
 	var p := Game.player()
-	if p == null or Game.mode != Game.Mode.PLAY or (p.arms and p.arms.wheel) or Cameras.watching or Lookout.watching:
+	if p == null or Game.mode != Game.Mode.PLAY or (p.arms and p.arms.wheel) or Cameras.watching or Lookout.watching or Antenna.watching:
 		visible = false
 		return
 	visible = true

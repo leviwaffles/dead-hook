@@ -185,6 +185,8 @@ func use() -> void:
 func page(at := "") -> void:
 	var rows := []
 	var on := marks()
+	if Antenna.built():
+		rows.append(["Radio: what the police say", func() -> void: Antenna.me.watch()])
 	if not on.is_empty():
 		rows.append(["Take all %d marks off the map" % on.size() if on.size() > 1 else "Take the mark off the map", func() -> void:
 			for e: Dictionary in marks():

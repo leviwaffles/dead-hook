@@ -937,6 +937,7 @@ func _ram() -> void:
 ## They come in at the bottom. There is as much time as the locks give.
 func start_raid() -> void:
 	raid = 0.001
+	Antenna.about("raid")
 	upstairs = false
 	squad.clear()
 	if not (Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos())):

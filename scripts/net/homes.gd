@@ -317,6 +317,8 @@ func _told(from: int, what: String, a: Array) -> void:
 			Sfx.at("winch", Warehouse.at(-10.7, 18.4, h.w.platform.position.y), -3.0, 0.7)
 		"tally":
 			tally[from] = a[0]
+		"call":
+			Antenna.add(str(a[0]).left(220), a[1], str(a[2]).left(12))
 		"note":
 			Game.notice.emit(str(a[0]))
 
@@ -340,6 +342,8 @@ func _do(from: int, what: String, a: Array) -> void:
 			for j: Dictionary in list.duplicate():
 				if Work.words(j) == a[0]:
 					h.work.drop(j)
+		"false call":
+			Antenna.lie(a[0], str(a[1]).left(20))
 		"watch":
 			Lookout.post(a[0])
 		"come":

@@ -613,7 +613,7 @@ func _watch() -> void:
 	var n := int(Hideout.data().night_no)
 	if tr < 0.45:
 		warned = -1
-	if tr >= Guests.WARNING - 0.12 and warned < 0 and not Guests.list().is_empty(): # well before the message about it
+	if tr >= Guests.WARNING - (0.24 if Antenna.built() else 0.12) and warned < 0 and not Guests.list().is_empty(): # well before the message about it
 		warned = n
 		_walk_to(Vector3(Garage.SIDE, 0.03, -2.4), 4.0, func() -> void:
 			_settle("alert", 8.0)

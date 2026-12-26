@@ -86,6 +86,7 @@ const REST := 900.; var taken := {}
 var booked := {} # places the computer in the office has named, [block, number]: what stands there is settled. See Finder
 func _took(k: Vector2i, i: int) -> void:
 	chosen.erase([k, i]); taken[[k, i]] = {"at": Time.get_ticks_msec() * .001, "n": taken.get([k, i], {"n": 0}).n + 1}
+	Antenna.about("tow")
 	if Net.me: Net.me.tell(0, "took", [k, i, taken[[k, i]].n])
 ## Somebody else saw it go. Whoever parks there next is the same for everybody.
 func took_there(k: Vector2i, i: int, n: int, ago := 0.) -> void:

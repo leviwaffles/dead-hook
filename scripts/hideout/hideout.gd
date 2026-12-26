@@ -24,8 +24,9 @@ const FIX := {                             # what can be paid for, one level aft
 	"bridges": {"name": "Bridges", "what": "from our roof to the houses on both sides", "cost": 900, "most": 1},
 	"lookout": {"name": "Lookout post", "what": "binoculars on the roof, and marks for whoever moves", "cost": 700, "most": 1},
 	"floods": {"name": "Floodlights", "what": "four on the roof. Whoever storms the yard sees nothing for a while", "cost": 1100, "most": 1},
+	"antenna": {"name": "Radio antenna", "what": "the police band, on the office computer", "cost": 1800, "most": 1, "needs": "computer"},
 }
-const LATER := ["tunnel", "bridges", "lookout", "floods"]      # what has a script of its own
+const LATER := ["tunnel", "bridges", "lookout", "floods", "antenna"]      # what has a script of its own
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
@@ -176,6 +177,9 @@ func _later(q: String) -> void:
 		"floods":
 			if not Floods.built():
 				add_child(Floods.new(self))
+		"antenna":
+			if not Antenna.built():
+				add_child(Antenna.new(self))
 
 
 func _photo(level: int) -> void:
@@ -589,6 +593,9 @@ func fix_page() -> void:
 			rows.append(["%s, done" % f.name, null])
 			continue
 		var c := fix_cost(q)
+		if f.has("needs") and fixed(f.needs) == 0:
+			rows.append(["%s: %s. $%s. It needs the %s first" % [name_, f.what, Style.money(c), str(FIX[f.needs].name).to_lower()], null])
+			continue
 		rows.append(["%s: %s. $%s" % [name_, f.what, Style.money(c)], (func() -> void:
 			improve(q)
 			fix_page()) if Save.cash >= c else null])
@@ -602,14 +609,14 @@ func seen() -> bool:
 
 func improve(q: String) -> bool:
 	var c := fix_cost(q)
-	if fixed(q) >= int(FIX[q].most) or Save.cash < c:
+	if fixed(q) >= int(FIX[q].most) or Save.cash < c or FIX[q].has("needs") and fixed(FIX[q].needs) == 0:
 		return false
 	return Ask.first(c, "%s for $%s" % [("hire Danny" if q == "hand" else "buy the " + str(FIX[q].name).to_lower()), Style.money(c)], _improve.bind(q))
 
 
 func _improve(q: String) -> bool:
 	var c := fix_cost(q)
-	if fixed(q) >= int(FIX[q].most) or Save.cash < c:
+	if fixed(q) >= int(FIX[q].most) or Save.cash < c or FIX[q].has("needs") and fixed(FIX[q].needs) == 0:
 		return false
 	data().fix[q] = fixed(q) + 1
 	Save.earn(-c, str(FIX[q].name))
