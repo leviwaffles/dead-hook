@@ -9606,3 +9606,54 @@ func h_crush() -> void:
 		var o: Vector3 = n.lying_at() if n is Npc and n.state == Npc.S.DOWN else n.global_position
 		check("%s clear at %s" % [n.tag if n is Junk else n.get_script().get_global_name(), o.snapped(Vector3.ONE * 0.1)], absf(o.z - Garage.DOOR.z - 0.3) > 0.15 and o.y > -0.5)
 	await snap("shut")
+
+
+## In Nick's room with people after him below, outside the wall and next door: nobody reaches him. In the room with him they do.
+func h_through() -> void:
+	await roam_with({"own": true, "fix": {"bedroom": 1}}, 9000)
+	calm(300.0)
+	main.session.police.set_physics_process(false)
+	var here := up(24.0, 2.0)
+	p.place(here, 0.0)
+	await secs(0.8)
+	var spots := {"below": Vector3(here.x, 0.1, here.z), "on the sidewalk": Vector3(here.x, 0.1, Warehouse.FRONT - 0.9), "next door": up(19.6, 2.0)}
+	for q: String in spots:
+		p.place(here if q != "next door" else up(20.9, 2.0), 0.0)
+		p.hp = 100.0
+		p.arrest = 0.0
+		var two: Array = []
+		for i in 2:
+			var n := somebody(spots[q] + Vector3(0.7 * i, 0, 0))
+			n.state = Npc.S.FIGHT if i == 0 else Npc.S.PURSUE
+			n.timer = 60.0
+			if i == 1:
+				n.role = "cop"
+			two.append(n)
+		Game.set_wanted(1)
+		var t := 0.0
+		var least := 100.0
+		var worst := 0.0
+		while t < 7.0:
+			await secs(0.1)
+			t += 0.1
+			least = minf(least, p.hp)
+			worst = maxf(worst, p.arrest)
+			for i in 2: # kept where they are, or the clever one comes up the stairs
+				if is_instance_valid(two[i]):
+					two[i].global_position = spots[q] + Vector3(0.7 * i, 0, 0)
+					two[i].state = Npc.S.FIGHT if i == 0 else Npc.S.PURSUE
+		check("%s: %.0f health left, arrest %.2f" % [q, least, worst], least >= 100.0 and worst == 0.0)
+		Game.set_wanted(0)
+		for n: Variant in two:
+			main.session.crowd.npcs.erase(n)
+			n.queue_free()
+	p.place(here, 0.0)
+	p.hp = 100.0
+	var m := somebody(here + Vector3(1.2, 0, 0))
+	m.state = Npc.S.FIGHT
+	m.timer = 60.0
+	var t := 0.0
+	while t < 9.0 and p.hp >= 100.0:
+		await secs(0.1)
+		t += 0.1
+	check("in the room with him: hit after %.1f s" % t, p.hp < 100.0)

@@ -408,13 +408,21 @@ func evade(kind: String) -> void:
 		next_swing = minf(next_swing, 0.38) # and answers it
 
 
+## Whether a blow can land there: on the same floor, with no wall between them.
+func reaches(p: Node3D) -> bool:
+	if absf(p.global_position.y - global_position.y) > 1.2:
+		return false
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.2, p.global_position + Vector3.UP * 1.2, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
 func _swing(p: Node3D, gap: float, dt: float) -> void:
 	if swing >= 0.0:
 		swing += dt
 		var k := swing / _long() # slow enough to read: a block at the last moment turns it aside
 		if not swing_hit and k > 0.5:
 			swing_hit = true
-			if gap < 1.65:
+			if gap < 1.65 and reaches(p):
 				var hurt := randf_range(8.0, 12.0) * (1.25 if role == "cop" else 1.0) * (1.6 if armed else 0.85) * might
 				if p is Player:
 					p.take_hit(hurt, global_position, self)
@@ -429,6 +437,9 @@ func _swing(p: Node3D, gap: float, dt: float) -> void:
 		return
 	next_swing -= dt
 	if next_swing <= 0.0 and gap < 1.6:
+		if not reaches(p):
+			next_swing = 0.25
+			return
 		cover = 0.0
 		swing = 0.0
 		swing_hit = false
@@ -530,7 +541,7 @@ func _pursue(dt: float) -> void:
 			return
 		_close_in(p, dt, 5.0)
 		var resisting := p.action != "" or p.knock.length() > 2.0
-		if gap < 1.7 and not resisting:
+		if gap < 1.7 and not resisting and reaches(p):
 			p.arrest += dt * (0.75 if not p.blocking else 0.55)
 		return
 	var v := p.car
