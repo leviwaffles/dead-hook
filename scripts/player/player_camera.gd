@@ -168,7 +168,7 @@ func _process(dt: float) -> void:
 	goal.origin += goal.basis * (jolt * 0.10)
 	global_transform = goal.orthonormalized()
 	var seated := view == View.DASH and blend >= 0.6 and is_instance_valid(car)
-	rear.run(car if seated else null, car.global_transform.affine_inverse() * global_position if seated else Vector3.ZERO)
+	rear.run(car if seated and not car is Bike else null, car.global_transform.affine_inverse() * global_position if seated else Vector3.ZERO)
 	fov = lerpf(fov, want_fov * 9.0 / 16.0 * 1.12, 1.0 - exp(-dt * 5.0))
 	_lens(dt)
 
