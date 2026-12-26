@@ -2,7 +2,7 @@
 
 A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe. That's the first of forty-five nights.
 
-A native game for Windows (Linux is prepared, but not released yet), made with Godot 4.8 (Vulkan). No browser needed.
+A native game for Windows and Linux, made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
@@ -12,7 +12,7 @@ The game looks on GitHub for a newer version when it starts. If there is one, th
 
  Your game settings stay in `%APPDATA%\DeadHook`.
 
-**Linux:** there is no Linux download yet. The code and the export for it are ready, but it has not been built or run on Linux. Once `DeadHook-Linux-<version>.tar.gz` exists: unpack it anywhere and run `./play.sh`. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
+**Linux:** unpack `DeadHook-Linux-5.1.2.tar.gz` anywhere and run `./play.sh`. It has been tested in a virtual Ubuntu 24.04, but not yet on a real Linux PC with a graphics card. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
 
 ## Two ways to play
 

@@ -501,9 +501,9 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 ### Not verified in 5.0 and 5.1
 
-**Linux: nothing was run.** There is no Linux build yet: Godot's official export template for Linux is a download that hasn't been made. The export preset, the start script, the packing script and the update page for Linux are written, but nobody has started the game on a Linux PC, with or without a graphics card.
+**Linux (5.1.2)** was built with Godot's official export template and run in a virtual Ubuntu 24.04 on the Windows PC, where the processor does the drawing: four playtests alone, the saves, the menu entry, and a network game with Linux hosting and Windows joining (39 checks). Nobody has started it on a real Linux PC, so its speed, real graphics drivers, sound and gamepads there are unknown.
 
-All network tests ran with two to five copies on one Windows PC, with delay, jitter and lost packets added. No two real PCs have been connected. With real people on real PCs, in this order:
+All network tests of 5.0 and 5.1 ran with two to five copies on one Windows PC, with delay, jitter and lost packets added. No two real PCs have been connected. With real people on real PCs, in this order:
 
 1. One hosts, one joins from the list. Does Windows Firewall ask, and does the list find the game? If not, join by address.
 2. Walk, talk, and get into the same car: does riding along feel steady?
@@ -512,7 +512,7 @@ All network tests ran with two to five copies on one Windows PC, with delay, jit
 5. A crime together: first the tow scam, then the armored car, then the bank.
 6. Over Wi-Fi instead of cable, and with three and four players for an hour.
 7. Somebody closes the game in the middle of something, comes back, and looks whether everything is still there. Then the host does.
-8. A Windows PC and a Linux PC together, once there is a Linux build.
+8. A Windows PC and a real Linux PC together.
 
 Alone, for 5.1, in this order:
 

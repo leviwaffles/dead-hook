@@ -35,7 +35,7 @@ func _ready() -> void:
 		if part == "door":
 			await _knock(port)
 		while net == null or main.session == null:
-			await main.lobby.join("127.0.0.1", port, Settings.user_args.get("pw", ""))
+			await main.lobby.join(str(Settings.user_args.get("to", "127.0.0.1")), port, Settings.user_args.get("pw", ""))
 			if main.lobby.net and main.lobby.net.ledger:
 				break
 			await get_tree().create_timer(0.5).timeout
