@@ -9474,3 +9474,41 @@ func _under_shut() -> void:
 	check("three tokens: %d" % int(Under.own().tokens), int(Under.own().tokens) == 3)
 	var deep: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.global_position.y < -2.0)
 	check("nothing left below: %d" % deep.size(), deep.is_empty())
+
+
+## Pictures a second on the platform, in a moving train and in the tunnel.
+func _under_fps() -> void:
+	calm(900.0)
+	var u := Under.me
+	var count := func(label: String, long: float) -> void:
+		await secs(1.5)
+		var n := Engine.get_frames_drawn()
+		var from := Time.get_ticks_usec()
+		var worst := 0
+		var last := from
+		while Time.get_ticks_usec() - from < long * 1e6:
+			await get_tree().process_frame
+			worst = maxi(worst, Time.get_ticks_usec() - last)
+			last = Time.get_ticks_usec()
+		print("MEASURE %s %.1f fps, longest %.1f ms" % [label, (Engine.get_frames_drawn() - n) * 1e6 / (Time.get_ticks_usec() - from), worst / 1000.0])
+	p.place(Vector3(-30, 0.2, 42), 0.0)
+	await count.call("street", 6.0)
+	await sub_at(0, Vector3(-12.0, UnderBuild.P + 0.1, 4.6))
+	face(Under.spot(0, Vector3(20.0, UnderBuild.P + 1.5, 3.5)))
+	await count.call("platform", 7.0)
+	var t: Train = null
+	await until(func() -> bool: return u.trains.any(func(q: Train) -> bool: return q.live and q.open > 0.9), 25.0)
+	for q in u.trains:
+		if q.live and q.open > 0.9:
+			t = q
+	if t:
+		p.place(t.cars[1].global_transform * Vector3(0, 0.1, 0), 0.0)
+		face(t.cars[1].global_transform * Vector3(8, 1.4, 0))
+		await secs(6.0)
+		await count.call("train %.0f m/s" % t.speed, 8.0)
+	for e in u.pieces:
+		if absf(Under.along(e.s, 330.0)) < 45.0 and e.node == null:
+			u._piece(e)
+	p.place(Under.at(330.0) * Vector3(0, UnderBuild.B + 0.1, 2.5), 0.0)
+	face(Under.at(330.0) * Vector3(30, UnderBuild.B + 1.4, 2.0))
+	await count.call("tunnel", 7.0)
