@@ -34,7 +34,8 @@ func _init(mission: Mission) -> void:
 func _ready() -> void:
 	rest = maxf(0.0, Save.armored_rest)
 	_place_all()
-	_income()
+	if not Net.guest():
+		_income()
 
 
 # ---------------------------------------------------------------- heat and money
@@ -162,11 +163,15 @@ func dropped(v: Vehicle) -> bool:
 ## True when it has set the prompt.
 func run(dt: float) -> bool:
 	var me := Game.world.player
-	for k: String in Save.heat:
-		Save.heat[k] = maxf(0.0, float(Save.heat[k]) - dt * COOL)
-	rest = maxf(0.0, rest - dt)
-	CrimeBank.wait(dt)
-	Save.armored_rest = rest
+	if Net.guest(): # the clocks are the host's
+		rest = Save.armored_rest
+		pay_cd = NIGHT
+	else:
+		for k: String in Save.heat:
+			Save.heat[k] = maxf(0.0, float(Save.heat[k]) - dt * COOL)
+		rest = maxf(0.0, rest - dt)
+		CrimeBank.wait(dt)
+		Save.armored_rest = rest
 	pay_cd -= dt
 	if pay_cd <= 0.0:
 		pay_cd = NIGHT

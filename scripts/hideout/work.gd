@@ -125,7 +125,7 @@ func _slip(sort: String) -> bool:
 
 
 func say(key: String) -> void:
-	if hand.h.near and is_instance_valid(hand.man) and not gone:
+	if hand.h.seen() and is_instance_valid(hand.man) and not gone:
 		Game.shout(hand.man, LINES[key].pick_random(), 2.4)
 
 
@@ -133,8 +133,11 @@ func say(key: String) -> void:
 
 static func uid(v: Vehicle) -> int:
 	if not v.has_meta("uid"):
-		data().serial = int(data().serial) + 1
-		v.set_meta("uid", int(data().serial))
+		if Net.me:
+			v.set_meta("uid", Homes.number())
+		else:
+			data().serial = int(data().serial) + 1
+			v.set_meta("uid", int(data().serial))
 		Garage.note(v)
 	return int(v.get_meta("uid"))
 
@@ -160,6 +163,10 @@ static func kept(v: Vehicle) -> bool:
 
 
 static func mark(v: Vehicle, on: bool) -> void:
+	if Net.guest():
+		v.set_meta("mark", on)
+		Homes.ask("mark", [int(v.get_meta("ent", 0)), on])
+		return
 	v.set_meta("mark", on)
 	if on:
 		for j: Dictionary in data().list.duplicate():
@@ -199,12 +206,16 @@ func add(what: String, v: Vehicle = null, more := {}) -> Dictionary:
 	if what == "chop" and data().list.filter(func(q: Dictionary) -> bool: return q.do == "chop").size() >= CARS:
 		return {}
 	j.merge(more, true)
+	if Net.me:
+		j.who = Homes.name_()
 	data().list.append(j)
 	Save.keep()
 	return j
 
 
 func drop(j: Dictionary) -> void:
+	if Homes.ask("drop job", [words(j)]):
+		return
 	if j == now:
 		if not run.is_empty() and (j.has("e") or run.has("truck")): # he is on the road with it: that is finished first
 			return
@@ -243,7 +254,10 @@ static func words(j: Dictionary) -> String:
 
 
 ## The line in the corner of the screen while he is at it.
+var shown := ""                             # on somebody else's PC: what the host says he is at
 func status() -> String:
+	if Net.guest():
+		return shown
 	if now.is_empty() or data().stop or hand.side.out or Helper.busy():
 		return ""
 	var n: String = now.get("name", "car")
@@ -269,6 +283,11 @@ func status() -> String:
 
 func _physics_process(dt: float) -> void:
 	since += dt
+	if Net.guest():
+		return
+	if Net.me and Engine.get_physics_frames() % 60 == 0: # everybody means the same car
+		for v: Vehicle in cars():
+			uid(v)
 	if not Game.playing() or not Helper.hired() or not hand.h.m.roaming():
 		return
 	look -= dt
@@ -305,7 +324,7 @@ func tick(dt: float) -> bool:
 			acting = true
 			t = 0.0
 		return true
-	var body: bool = hand.h.near and is_instance_valid(hand.man) and not gone
+	var body: bool = hand.h.seen() and is_instance_valid(hand.man) and not gone
 	if body:
 		if step.has("face"):
 			hand.man._turn_to(step.face, dt)
@@ -332,7 +351,7 @@ func tick(dt: float) -> bool:
 func _there(dt: float) -> bool:
 	if gone or (step.way as Array).is_empty():
 		return true
-	if not hand.h.near or not is_instance_valid(hand.man):
+	if not hand.h.seen() or not is_instance_valid(hand.man):
 		if t * rush * (2.8 if not held.is_empty() else 3.8) * 0.9 >= Helper._long(at, step.way):
 			at = step.way[-1]
 			return true
@@ -671,7 +690,7 @@ func _take(v: Vehicle, e: Dictionary) -> void:
 	CrimeChop.hide(v, e)
 	v.set_meta("out", v.get_meta("out", []) + [k])
 	Sfx.at("clank", v.to_global(e.at) + Vector3.UP * 0.6, -4.0 if e.kind not in CrimeChop.SMALL else -11.0, 0.8 if e.kind not in CrimeChop.SMALL else 1.5)
-	if Garage.level("tools") == 0 and hand.h.near and randf() < 0.25 + Crimes.heat("chop") * 0.4:
+	if Garage.level("tools") == 0 and hand.h.seen() and randf() < 0.25 + Crimes.heat("chop") * 0.4:
 		Game.world.crowd.startle(v.global_position, 12.0)
 	_grip({"uid": int(now.uid), "key": k, "name": "%s, %s" % [v.spec.name, e.name], "worth": cost, "node": made[0], "kind": e.kind})
 
@@ -680,7 +699,7 @@ func _grip(q: Dictionary) -> void:
 	held = q
 	var n: Variant = q.get("node")
 	if is_instance_valid(n):
-		if q.kind in CrimeChop.SMALL or not hand.h.near or not is_instance_valid(hand.man):
+		if q.kind in CrimeChop.SMALL or not hand.h.seen() or not is_instance_valid(hand.man):
 			n.queue_free()
 		else:
 			if n.get_parent():
@@ -716,7 +735,7 @@ func _on_bench(q: Dictionary) -> void:
 		v.locked = true
 		Garage.note(v)
 	Save.keep()
-	if hand.h.near:
+	if hand.h.seen():
 		Sfx.at("block_2", Garage.BENCH + Vector3.UP, -9.0, 0.8)
 	if is_instance_valid(hand.man) and hand.man.state == Npc.S.WAIT:
 		hand.man.human.pose.ik.clear()
@@ -1137,7 +1156,7 @@ func _stand(e: Dictionary, to: Vector3, yaw: float, list: Array, kind: String) -
 
 ## He gets in and drives out through the gate; when that can't be seen, or something is in the way, it only takes as long.
 func _leave_in(v: Vehicle, then: Callable) -> void:
-	if not hand.h.near or not is_instance_valid(hand.man):
+	if not hand.h.seen() or not is_instance_valid(hand.man):
 		then.call()
 		return
 	var curve: Curve3D
@@ -1215,7 +1234,7 @@ func _drive(dt: float) -> void:
 	if drive.get("hidden", false):
 		if is_instance_valid(hand.man) and hand.man.state == Npc.S.WAIT:
 			hand.man.human.play("idle")
-		var seen: bool = hand.h.near and (v.global_position.distance_to(Game.player_pos()) < 7.0 or Game.world.crowd._visible(v.global_position))
+		var seen: bool = hand.h.seen() and (v.global_position.distance_to(Game.player_pos()) < 7.0 or Game.world.crowd._visible(v.global_position))
 		if v.is_player or v.hitched:
 			drive = {}
 			say("taken")
@@ -1232,7 +1251,7 @@ func _drive(dt: float) -> void:
 			data().list.erase(j)
 			data().list.append(j)
 		return
-	if not hand.h.near:
+	if not hand.h.seen():
 		_finish_drive()
 		return
 	var c: Curve3D = drive.curve
@@ -1296,7 +1315,7 @@ func list_page() -> void:
 	var out := []
 	for j: Dictionary in data().list:
 		var no := why_not(j) if j != now else ""
-		out.append(["%s%s. Take it off the list" % [words(j), ". Now" if j == now else ". Waiting: %s" % no if no != "" and no != "gone" else ""], func() -> void: drop(j); list_page()])
+		out.append(["%s%s%s. Take it off the list" % [words(j), ", for %s" % j.who if Net.me and j.has("who") else "", ". Now" if j == now else ". Waiting: %s" % no if no != "" and no != "gone" else ""], func() -> void: drop(j); list_page()])
 	if out.is_empty():
 		out.append(["Nothing on it", null])
 	out.append(["Back to %s" % Helper.NAME, hand.page])

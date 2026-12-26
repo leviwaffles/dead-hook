@@ -69,6 +69,14 @@ static func keeps_seat(v: Vehicle) -> bool:
 
 
 func start() -> void:
+	if Homes.ask("come"):
+		return
+	begin()
+	if Net.me:
+		Homes.tell("%s is out with %s" % [Helper.NAME, Homes.name_()])
+
+
+func begin() -> void:
 	out = true
 	hand.work.pause()
 	hand.stage = ""
@@ -91,6 +99,8 @@ func _over(mode: int) -> void:
 			Game.world.crowd.npcs.erase(hand.man)
 			hand.man.queue_free()
 		hand.man = null
+		if Homes.me:
+			Homes.me.bring_back(null, true)
 
 
 ## Back to his post, on foot from wherever they are.
@@ -108,12 +118,18 @@ func home() -> void:
 	_stand(false)
 	var at := man.global_position
 	if hand.h.near and (Garage.in_yard(at, 1.0) or Garage.inside(at) or Warehouse.inside(at)):
+		if Net.guest():
+			Homes.me.bring_back(man, false)
+			return
 		hand._home()
 		return
 	Game.shout(man, "I'll walk back.", 2.2)
 	man.role = "ped"
 	hand.h.leads._walks(man)
 	hand.man = null
+	if Homes.me:
+		man.him = false
+		Homes.me.bring_back(man, true)
 
 
 func tick(dt: float) -> void:
@@ -144,6 +160,8 @@ func tick(dt: float) -> void:
 		job = {}
 		out = false
 		hand.stage = ""
+		if Net.guest():
+			Homes.me.bring_back(man, true)
 		Game.notice.emit("%s is down. He'll be back at the garage later" % Helper.NAME)
 		if not hand.h.near:
 			man.keep = false

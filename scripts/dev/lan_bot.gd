@@ -32,6 +32,8 @@ func _ready() -> void:
 	else:
 		await get_tree().create_timer(0.3).timeout
 		Save.cash = 7
+		if part == "door":
+			await _knock(port)
 		while net == null or main.session == null:
 			await main.lobby.join("127.0.0.1", port, Settings.user_args.get("pw", ""))
 			if main.lobby.net and main.lobby.net.ledger:
@@ -47,14 +49,19 @@ func _ready() -> void:
 	log_ = FileAccess.open("res://.cache/lan_%s_%s.csv" % [Settings.user_args.get("tag", part), Settings.user_args.get("who", Settings.user_args.lan)], FileAccess.WRITE)
 	await until(func() -> bool: return other() != null and not other().buf.is_empty(), 20.0, "somebody else is there")
 	await call("l_" + part)
+	if not is_instance_valid(net):
+		print("LAN %s %s: %d ok, %d BAD, finished" % [part, Settings.user_args.lan, good, bad])
+		get_tree().quit()
+		return
 	var s := net.share.stats
 	var err: Array = s.err
 	err.sort()
 	var secs_ := (Time.get_ticks_msec() - began) / 1000.0
 	print("  numbers: given %d, asked %d, got %d, refused %d, clash %d, jumps %d (%.1f m); follow error half %.2f m, 95%% %.2f m, worst %.2f m; %.0f kbit/s out, rtt %.0f ms" % [s.give, s.want, s.own, s.no, s.clash, s.jumps, s.jump, err[err.size() / 2] if err.size() else 0.0, err[err.size() * 95 / 100] if err.size() else 0.0, err[-1] if err.size() else 0.0, net.out_bytes * 8.0 / 1000.0 / maxf(1.0, secs_), net.rtt.values()[0] if net.rtt.size() else 0.0])
 	print("LAN %s %s: %d ok, %d BAD, finished" % [part, Settings.user_args.lan, good, bad])
-	await mark("end")
-	await secs(1.0)
+	if is_instance_valid(net):
+		await mark("end")
+	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
 
 
@@ -84,6 +91,11 @@ func setup_save() -> void:
 	d.own = true
 	d.fix = {"cots": 1, "locks": 1, "lights": 2, "armory": 1}
 	d.safe = 1000
+	if part == "house":
+		d.fix.hand = 1
+		d.food = 6
+		for i in 3:
+			d.guests.append(_person(900 + i, ["Ann Lee", "Bo Marsh", "Cy Dunn"][i], i))
 
 
 func _ready_() -> void:
@@ -122,7 +134,7 @@ func wait_for(m: String, limit := 25.0) -> bool:
 
 
 func _physics_process(_dt: float) -> void:
-	if log_ == null or p == null or other() == null or not is_instance_valid(other()):
+	if log_ == null or not is_instance_valid(p) or not is_instance_valid(net) or main.session == null or other() == null or not is_instance_valid(other()):
 		return
 	var o := other()
 	var a := p.where()
@@ -458,3 +470,339 @@ func _r(tr: Traffic, s: Array) -> RandomNumberGenerator:
 	r.seed = hash(s[0]) + int(s[1]) * 7919 + tr.salt
 	r.randf()
 	return r
+
+
+# ---------------------------------------------------------------- Part 2
+
+var heard: Array = []
+
+
+## Everything that can go wrong at the door, before the right way in.
+func _knock(port: int) -> void:
+	var l: Lobby = main.lobby
+	l.news.connect(func(t: String) -> void: heard.append(t))
+	await l.join("127.0.0.1", port, "wrong")
+	await get_tree().create_timer(0.5).timeout
+	check("wrong password: '%s'" % heard[-1], "password" in heard[-1] and main.session == null)
+	var v: Variant = ProjectSettings.get_setting("application/config/version")
+	ProjectSettings.set_setting("application/config/version", "4.1.0")
+	await l.join("127.0.0.1", port, "yes")
+	await get_tree().create_timer(0.5).timeout
+	ProjectSettings.set_setting("application/config/version", v)
+	check("another version: '%s'" % heard[-1], "4.1.0" in heard[-1] and str(v) in heard[-1] and main.session == null)
+	await l.join("127.0.0.1", port + 77, "yes")
+	check("nobody there: '%s'" % heard[-1], "firewall" in heard[-1] and main.session == null)
+	await l.join("not an address", port, "yes")
+	check("not an address: '%s'" % heard[-1], main.session == null and heard[-1] != "")
+	check("my own save is untouched: $%d, guest %s" % [Save.cash, Save.guest], Save.cash == 7 and not Save.guest)
+
+
+## What the title says about how it ended.
+func said_why() -> String:
+	return " ".join(main.menus.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)) + main.lobby.why
+
+
+func l_door() -> void:
+	if host_:
+		await wait_for("in")
+		var who: int = other().id
+		await secs(0.5)
+		net.kick(who)
+		await until(func() -> bool: return net.nicks.is_empty(), 4.0, "taken out")
+		check("my game goes on", main.session != null and Game.mode == Game.Mode.PLAY)
+	else:
+		check("the right password lets me in", main.session != null and Save.guest and Save.cash == 20000)
+		mark("in")
+		await until(func() -> bool: return main.lobby.net == null and Game.mode == Game.Mode.TITLE, 8.0, "back at the title")
+		check("and told why: '%s'" % said_why(), "taken you out" in said_why())
+		check("with my own save: $%d" % Save.cash, Save.cash != 20000 and not Save.guest)
+
+
+## Both at the same moment, as near as clocks allow.
+func together(name_: String) -> void:
+	mark(name_)
+	await wait_for(name_)
+
+
+func l_book() -> void:
+	var said: Array = []
+	Game.notice.connect(func(t: String) -> void: said.append(t))
+	await secs(1.0)
+	if host_:
+		Save.cash = 500
+		Save.yard.append({"kind": "sedan", "id": 777, "at": Vector3(30, 0, -20)})
+		Hideout.data().guests.append(_person(901, "Test", 1))
+	await until(func() -> bool: return Save.cash == 500 and Save.yard.any(func(e: Dictionary) -> bool: return e.get("id", 0) == 777), 4.0, "the same money and the same yard")
+	await together("a")
+	if Save.cash >= 400:
+		Save.earn(-400)
+	await secs(1.5)
+	check("the last $500, both wanted $400: $%d left" % Save.cash, Save.cash == 100)
+	await together("b")
+	var mine: Array = Save.yard.filter(func(e: Dictionary) -> bool: return e.get("id", 0) == 777)
+	if not mine.is_empty():
+		Save.yard.erase(mine[0])
+		Save.earn(1000)
+	await secs(1.5)
+	check("one car, sold by both: $%d" % Save.cash, Save.cash == 1100 and not Save.yard.any(func(e: Dictionary) -> bool: return e.get("id", 0) == 777))
+	await together("c")
+	var g: Dictionary = Hideout.data().guests.filter(func(e: Dictionary) -> bool: return e.id == 901)[0]
+	if host_:
+		g.fed = 1.0
+	else:
+		g.mood = 0.9
+	await secs(1.5)
+	g = Hideout.data().guests.filter(func(e: Dictionary) -> bool: return e.id == 901)[0]
+	check("fed by one, cheered up by the other: %.2f %.2f" % [g.fed, g.mood], absf(g.fed - 1.0) < 0.02 and is_equal_approx(g.mood, 0.9))
+	# a lot of money
+	if host_:
+		Save.earn(19000)
+	await secs(1.0)
+	await together("d")
+	if host_:
+		await until(func() -> bool: return Ask.me.words() != "", 5.0, "asked: '%s'" % Ask.me.words())
+		await tap("yes")
+		await wait_for("spent")
+		await until(func() -> bool: return Ask.me.words() != "", 5.0, "asked again")
+		await tap("no")
+		await wait_for("not spent")
+	else:
+		var before := Save.cash
+		Save.earn(-7000)
+		await secs(1.5)
+		check("$7,000 without asking isn't spent: '%s'" % (said[-1] if not said.is_empty() else ""), Save.cash == before)
+		var at_once := Ask.first(7000, "spend $7,000 on a test", func() -> void: Save.earn(-7000))
+		check("asks first", not at_once and Save.cash == before)
+		await until(func() -> bool: return Save.cash == before - 7000, 6.0, "he said yes, and it is spent")
+		await secs(1.0)
+		check("and it stays spent: $%d" % Save.cash, Save.cash == before - 7000)
+		mark("spent")
+		Ask.first(7000, "do it again", func() -> void: Save.earn(-7000))
+		await until(func() -> bool: return said[-1] == "The host said no", 6.0, "he said no")
+		check("nothing spent", Save.cash == before - 7000)
+		mark("not spent")
+	# many small ones at once
+	await together("e")
+	for i in 60:
+		Save.earn(7 if host_ else 3)
+		Hideout.data().food = int(Hideout.data().get("food", 0)) + 1
+		await get_tree().physics_frame
+	await secs(2.0)
+	mark("sum", _sum())
+	await wait_for("sum")
+	check("the same books on both PCs: %s" % str(marks.sum.keys().filter(func(k: String) -> bool: return marks.sum[k] != _sum()[k])), marks.sum == _sum())
+	for k: String in marks.sum:
+		if marks.sum[k] != _sum()[k]:
+			print("     ", k, ": ", str(_sum()[k]).left(300), "  |  ", str(marks.sum[k]).left(300))
+
+
+func _sum() -> Dictionary:
+	var d := {}
+	var s := Ledger.state()
+	for k: String in s:
+		if k in Ledger.CLOCKS:
+			continue
+		if k == "house":
+			for q: String in s.house:
+				if q in ["docks", "under", "hour", "trouble"]: # clocks: told once a second
+					continue
+				d["house." + q] = _plain(s.house[q])
+		else:
+			d[k] = _plain(s[k])
+	return d
+
+
+## The order of keys and of things in a list doesn't matter.
+func _plain(v: Variant) -> String:
+	if v is Dictionary:
+		var l: Array = v.keys().map(func(k: Variant) -> String: return str(k) + ":" + _plain(v[k]))
+		l.sort()
+		return "{" + ",".join(l) + "}"
+	if v is Array:
+		var l: Array = v.map(func(e: Variant) -> String: return _plain(e))
+		l.sort()
+		return "[" + ",".join(l) + "]"
+	return str(snappedf(v, 0.1)) if v is float else str(v)
+
+
+## The guest goes home with somebody over his shoulder and shells in his pocket, and comes back.
+func l_leave() -> void:
+	if host_:
+		await wait_for("picked", 40.0)
+		var id_: int = marks.picked
+		marks.clear()
+		var e: Ent = net.share.ents.get(id_)
+		check("knows who he carries", e != null and is_instance_valid(e.node))
+		await until(func() -> bool: return net.nicks.is_empty(), 10.0, "he is gone")
+		await secs(1.5)
+		check("my game goes on", main.session != null and Game.mode == Game.Mode.PLAY)
+		check("who he carried lies in the garage", e != null and is_instance_valid(e.node) and Garage.holds(e.node.lying_at()))
+		if e and is_instance_valid(e.node):
+			print("     at ", e.node.lying_at(), " owner ", e.owner, " tied ", e.node.tied)
+		await until(func() -> bool: return other() != null and not other().buf.is_empty(), 45.0, "he is back")
+		await wait_for("again")
+	else:
+		await secs(1.0)
+		p.place(Vector3(20, 0.15, -44.5), 0.0)
+		var n: Npc = main.session.crowd.spawn_at(["denim", {}], "ped", Vector3(20.0, 0.15, -45.6))
+		n.state = Npc.S.WAIT
+		n.timer = 1e9
+		await secs(0.4)
+		n._knock_out(Vector3.ZERO, Vector3.ZERO, "Spine2")
+		await secs(2.0)
+		n.tied = true
+		p.haul.pick(n)
+		await until(func() -> bool: return p.haul.who == n and p.haul.lift >= 1.0, 4.0, "over the shoulder")
+		Save.house.shots = 17
+		var e := net.share.ent(n)
+		mark("picked", e.id if e else 0)
+		await secs(1.0)
+		await main.lobby.leave()
+		await get_tree().create_timer(3.0).timeout
+		check("at the title with my own save: $%d" % Save.cash, main.lobby.net == null and Game.mode == Game.Mode.TITLE and not Save.guest)
+		await main.lobby.join("127.0.0.1", int(Settings.user_args.get("port", str(Net.PORT))), "")
+		await until(func() -> bool: return main.session != null and main.lobby.net != null and main.lobby.net.ledger != null, 40.0, "back in")
+		_knobs()
+		p = main.session.player
+		check("my shells are still there: %s" % Save.house.get("shots"), int(Save.house.get("shots", 0)) == 17)
+		await until(func() -> bool: return other() != null and not other().buf.is_empty(), 10.0, "and so is he")
+		mark("again")
+
+
+## The host closes the game.
+func l_quit() -> void:
+	if host_:
+		await wait_for("here")
+		await secs(0.5)
+		await main.lobby.leave()
+		check("at the title", Game.mode == Game.Mode.TITLE and main.lobby.net == null)
+	else:
+		mark("here")
+		await until(func() -> bool: return main.lobby.net == null and Game.mode == Game.Mode.TITLE, 12.0, "back at the title")
+		check("told why: '%s'" % said_why(), "closed the game" in said_why())
+		check("my own save again: $%d" % Save.cash, Save.cash != 20000 and not Save.guest)
+
+
+## The host's game is gone without a word.
+func l_crash() -> void:
+	if host_:
+		await wait_for("here")
+		await secs(0.5)
+		print("LAN crash host: 1 ok, 0 BAD, finished")
+		OS.kill(OS.get_process_id())
+	else:
+		mark("here")
+		await until(func() -> bool: return main.lobby.net == null and Game.mode == Game.Mode.TITLE, 40.0, "back at the title")
+		check("told why: '%s'" % said_why(), "saved" in said_why())
+		check("my own save again: $%d" % Save.cash, Save.cash != 20000 and not Save.guest)
+
+
+func _person(id: int, name_: String, room: int) -> Dictionary:
+	return {"id": id, "name": name_, "mood": 0.5, "fed": 0.5, "room": room, "told": [], "look": ["denim", {}], "voice": 1, "woman": false, "kind": "gambler", "nerve": 0.5, "money": 10, "secret": "car", "liar": false, "trust": 0.0, "nights": 0, "tired": 0, "hurt": 0.0, "paid": false, "wear": "work", "regular": -1, "inside": true}
+
+
+# ---------------------------------------------------------------- the garage with two in it
+
+func guest_no(id: int) -> Npc:
+	var n: Variant = Hideout.me.guests.live.get(id)
+	return n if is_instance_valid(n) else null
+
+
+func l_house() -> void:
+	Game.world.player.hp = 100.0
+	var hall := Warehouse.at(9.0, 19.0, Warehouse.HIGH + 0.1)
+	p.place(hall + Vector3(0, 0, 0.8 if host_ else -0.8), 0.0)
+	await secs(3.0)
+	check("three in the rooms: %d" % Hideout.me.guests.live.size(), Hideout.me.guests.live.size() == 3 and Guests.list().size() == 3)
+	await together("a")
+	await secs(5.0)
+	var spots := {}
+	for id: int in Hideout.me.guests.live:
+		spots[id] = [guest_no(id).global_position, Hideout.me.guests.ways[id].do]
+	mark("spots", spots)
+	await wait_for("spots")
+	for id: int in spots:
+		check("does the same there: %s here, %s there, %.2f m apart" % [spots[id][1], marks.spots[id][1], spots[id][0].distance_to(marks.spots[id][0])], spots[id][1] == marks.spots[id][1] and spots[id][0].distance_to(marks.spots[id][0]) < 1.0)
+	# one is taken out by the guest and put into another room
+	if host_:
+		await wait_for("moved")
+		await secs(1.0)
+		check("Ann is in room 6 now, and only there", Hideout.guest_in(5).get("name", "") == "Ann Lee" and guest_no(900) != null and Warehouse.cell(5).has_point(Warehouse.uv(guest_no(900).global_position)) and _count("Ann Lee") == 1)
+	else:
+		Hideout.me.guests.fetch(Guests.by_id(900))
+		await secs(1.5)
+		check("she is over my shoulder", p.haul.who != null)
+		mark("carried")
+		await secs(1.0)
+		Hideout.me.guests.put(p.haul.who, 5)
+		await secs(0.6)
+		mark("moved")
+	# both reach for the same one
+	await together("b")
+	Hideout.me.guests.fetch(Guests.by_id(901))
+	await secs(2.0)
+	check("only one of us has Bo: %s, and there is one of him" % (p.haul.who != null), (p.haul.who != null) == host_ and _count("Bo Marsh") == 1)
+	await together("c")
+	if p.haul.who:
+		Hideout.me.guests.put(p.haul.who, 1)
+	await secs(1.5)
+	check("back in his room: %d in the rooms, %d of him" % [Guests.list().size(), _count("Bo Marsh")], Guests.list().size() == 3 and _count("Bo Marsh") == 1)
+	# doors and the elevator
+	await together("d")
+	var door: WalkDoor = Hideout.me.w.doors.cell2
+	if not host_:
+		door.swing(1.0)
+		await secs(0.4)
+	else:
+		check("he opens a door, and it opens here", await until(func() -> bool: return door.open, 2.0, ""))
+	# Danny
+	await together("e")
+	await until(func() -> bool: return is_instance_valid(Helper.me.man), 4.0, "Danny is there")
+	if host_:
+		await wait_for("ordered")
+		await until(func() -> bool: return Helper.busy(), 4.0, "he has an order from the other one")
+		await wait_for("home", 80.0)
+		await secs(1.0)
+		check("Cy is gone, and paid for: $%d" % Save.cash, Save.cash > 20000 and Guests.by_id(902).is_empty())
+	else:
+		Helper.me.order([Guests.by_id(902)])
+		mark("ordered")
+		await until(func() -> bool: return Helper.busy(), 4.0, "and it shows here")
+		print("     ", Helper.status())
+		await until(func() -> bool: return Guests.by_id(902).is_empty() and Save.cash > 20000 and not Helper.busy(), 70.0, "he brought him down, and the money is in")
+		mark("home")
+	await together("f")
+	# along with the guest
+	if host_:
+		await until(func() -> bool: return Homes.me.lent_to != 0, 10.0, "he goes with the other one")
+		check("and I know with whom: '%s'" % Helper.away(), Helper.away() == "Joey")
+		await until(func() -> bool: return Homes.me.lent_to == 0, 25.0, "he is back")
+		await secs(1.0)
+		check("with me again", is_instance_valid(Helper.me.man) and not Helper.me.man.ghost)
+	else:
+		await secs(1.0)
+		await until(func() -> bool: return Helper.me.stage == "", 25.0, "")
+		Helper.me.side.start()
+		await until(func() -> bool: return Helper.me.side.out and is_instance_valid(Helper.me.man) and not Helper.me.man.ghost, 5.0, "Danny is with me")
+		p.place(Garage.DOOR + Vector3(0, 0.1, -6.0), 0.0)
+		await secs(4.0)
+		check("he follows: %.1f m" % (Helper.me.man.global_position.distance_to(p.global_position) if is_instance_valid(Helper.me.man) else -1.0), is_instance_valid(Helper.me.man))
+		Helper.me.side.home()
+		await secs(1.5)
+		check("and goes home", not Helper.me.side.out)
+	await together("g")
+	mark("sum", _sum())
+	await wait_for("sum")
+	var no: Array = marks.sum.keys().filter(func(k: String) -> bool: return marks.sum[k] != _sum()[k])
+	check("the same books on both PCs: %s" % str(no), no.is_empty())
+	for k: String in no:
+		print("     ", k, ": ", str(_sum()[k]).left(300), "  |  ", str(marks.sum[k]).left(300))
+
+
+## How many of somebody there are.
+func _count(name_: String) -> int:
+	var c := 0
+	for n: Variant in main.session.crowd.npcs:
+		if is_instance_valid(n) and not n.is_queued_for_deletion() and n.has_meta("file") and n.get_meta("file").name == name_:
+			c += 1
+	return c

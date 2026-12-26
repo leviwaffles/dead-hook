@@ -99,7 +99,7 @@ func _ready() -> void:
 	w = Game.world.city.warehouse
 	if w.has_meta("stuff"):
 		w.get_meta("stuff").free()
-	if m.roaming():
+	if m.roaming() and not Net.guest():
 		_rooms_paid()
 	add_child(Cameras.new())
 	stuff = Furnish.new(w)
@@ -134,7 +134,7 @@ func _ready() -> void:
 	Closet.dress(Game.world.player, m.roaming())
 	Arms.show_rack()
 	Game.wanted_changed.connect(_photo)
-	if m.roaming():
+	if m.roaming() and not Net.guest():
 		guests.bring_in()
 	w.platform.position.y = Warehouse.HIGH
 	lift_to = Warehouse.HIGH
@@ -271,6 +271,8 @@ func call_lift() -> void:
 		fix_page()
 		return
 	lift_to = Warehouse.LOW if lift_to > Warehouse.LOW + 0.1 else Warehouse.HIGH
+	if Net.me:
+		Net.me.tell(0, "lift", [lift_to])
 	Sfx.at("winch", Warehouse.at(-10.7, 18.4, w.platform.position.y), -3.0, 0.7)
 
 
@@ -555,6 +557,11 @@ func fix_page() -> void:
 	page("The rest of the garage", "$%s in your pocket" % Style.money(Save.cash), rows)
 
 
+## Whether anybody is close enough to see what goes on in here.
+func seen() -> bool:
+	return near or (Net.me != null and Share.near_others(Warehouse.at(14, 13), 70.0))
+
+
 func improve(q: String) -> bool:
 	var c := fix_cost(q)
 	if fixed(q) >= int(FIX[q].most) or Save.cash < c:
@@ -562,6 +569,12 @@ func improve(q: String) -> bool:
 	data().fix[q] = fixed(q) + 1
 	Save.earn(-c)
 	Sfx.at("winch", Game.player_pos(), -6.0, 1.4)
+	made(q)
+	return true
+
+
+## What a level of it changes in the building.
+func made(q: String) -> void:
 	match q:
 		"cots": stuff.put("cells")
 		"lift":
@@ -572,7 +585,6 @@ func improve(q: String) -> bool:
 		"armory": stuff.put(q); Arms.show_rack()
 		_: stuff.put(q)
 	_look_of_it()
-	return true
 
 
 func board_page() -> void:

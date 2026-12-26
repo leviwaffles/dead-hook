@@ -91,6 +91,8 @@ static func known() -> bool:
 
 
 static func wait(dt: float) -> void:
+	if Net.guest():
+		return
 	var d := data()
 	if float(d.until) > 0.0:
 		d.until = maxf(0.0, float(d.until) - dt)

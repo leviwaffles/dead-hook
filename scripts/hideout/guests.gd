@@ -84,6 +84,8 @@ func _physics_process(dt: float) -> void:
 		Game.world.city.side_door.shut()
 	if not Hideout.owned():
 		return
+	if Net.me:
+		_match()
 	if h.near:
 		for g: Dictionary in list():
 			if not live.has(int(g.id)) or not is_instance_valid(live[int(g.id)]):
@@ -99,7 +101,7 @@ func _physics_process(dt: float) -> void:
 		var n: Variant = live[id]
 		if is_instance_valid(n) and n.guest:
 			_live(by_id(id), n, dt)
-	if not h.m.roaming():
+	if not h.m.roaming() or Net.guest():
 		return
 	_noise(dt)
 	_visitors(dt)
@@ -109,6 +111,25 @@ func _physics_process(dt: float) -> void:
 
 
 # ---------------------------------------------------------------- putting them somewhere
+
+## On the network somebody else may have put one in a room, or taken one out.
+func _match() -> void:
+	for id: int in live.keys():
+		var n: Variant = live[id]
+		var g := by_id(id)
+		if not is_instance_valid(n):
+			live.erase(id)
+		elif g.is_empty():
+			live.erase(id)
+			ways.erase(id)
+			if n.guest:
+				Game.world.crowd.npcs.erase(n)
+				n.queue_free()
+		elif not is_same(n.get_meta("file"), g):
+			n.set_meta("file", g)
+		if is_instance_valid(n) and not g.is_empty() and n.get_meta("room", int(g.room)) != int(g.room):
+			_settle(n, g)
+
 
 func _spawn(g: Dictionary) -> Npc:
 	var look: Array = g.look.duplicate(true)
@@ -137,6 +158,7 @@ static func seat_of(g: Dictionary) -> Vector3:
 ## From here on the room decides what they do.
 func _settle(n: Npc, g: Dictionary) -> void:
 	n.guest = true
+	n.set_meta("room", int(g.room))
 	n.keep = true
 	n.awake = false
 	n.lies_in = null
@@ -279,6 +301,8 @@ func _lying(dt: float) -> void:
 	for g: Dictionary in lain:
 		_lay_down(g)
 	lain.clear()
+	if Net.guest():
+		return
 	look_cd -= dt
 	if look_cd > 0.0:
 		return
@@ -665,14 +689,25 @@ func _live(g: Dictionary, n: Npc, dt: float) -> void:
 	var w: Dictionary = ways[int(g.id)]
 	w.t -= dt
 	var r := Warehouse.cell(room).grow(-0.75)
-	if w.t <= 0.0:
+	if Net.me: # everybody draws the same from the same clock, so they do the same on every PC without a word about it
+		var k := int(Net.common() / 14000.0)
+		if w.get("k", -1) != k:
+			w.k = k
+			seed(hash([int(g.id), k]))
+			_next(g, n, w, r)
+			randomize()
+	elif w.t <= 0.0:
 		_next(g, n, w, r)
 	if w.do != "pace":
 		return
 	var to: Vector3 = w.to - n.global_position
 	to.y = 0.0
 	if to.length() < 0.12:
+		if Net.me:
+			seed(hash([int(g.id), w.k, (w.to as Vector3).snappedf(0.1)]))
 		w.to = _spot(r, room)
+		if Net.me:
+			randomize()
 		return
 	n.facing = lerp_angle(n.facing, atan2(-to.x, -to.z), 1.0 - exp(-dt * 6.0))
 	n.rotation.y = n.facing
@@ -768,7 +803,7 @@ func _noise(dt: float) -> void:
 
 func _visitors(dt: float) -> void:
 	if is_instance_valid(visitor):
-		if visitor.state not in [Npc.S.WAIT, Npc.S.WALK] or visitor.dist_to_player() > 80.0:
+		if visitor.state not in [Npc.S.WAIT, Npc.S.WALK] or not Homes.here(visitor.global_position, 80.0):
 			visitor.keep = false
 			visitor.role = "ped"
 			visitor = null
@@ -796,7 +831,7 @@ func _visitors(dt: float) -> void:
 	if visit_cd > 0.0 or list().is_empty() or not h.m.roaming() or Game.wanted > 0:
 		return
 	visit_cd = randf_range(170.0, 300.0)
-	if Game.player_pos().distance_to(Garage.DOOR) > 70.0:
+	if not Homes.here(Garage.DOOR):
 		return
 	asking = list().pick_random()
 	visitor = Game.world.crowd.spawn_at(Crowd.LOOKS.pick_random(), "mate", Vector3(Garage.SIDE + 1.1, 0.05, -5.6))
@@ -833,7 +868,7 @@ func _police(dt: float) -> void:
 	if list().is_empty() or not h.m.roaming():
 		return
 	patrol_cd -= dt
-	if t > PATROL and patrol_cd <= 0.0 and Game.wanted == 0 and h.near:
+	if t > PATROL and patrol_cd <= 0.0 and Game.wanted == 0 and h.seen():
 		patrol_cd = 90.0
 		var u := Game.world.police.spawn_unit(55.0, "marked")
 		if u:
@@ -897,7 +932,7 @@ func start_raid() -> void:
 	else:
 		Game.say("RADIO", "Units at the tow yard on Mercer. Going in.", 3.4)
 		Game.notice.emit("A raid. They are at the yard door. Get out over the roof, or watch them on the cameras in the office")
-	if h.near:
+	if h.seen():
 		_gather()
 	for i in 3:
 		Sfx.at("siren_wail", Vector3(18, 1, -27), -2.0, 0.95, 18.0, i * 1.7)
@@ -913,7 +948,7 @@ func _raid(dt: float) -> void:
 	if before < in_ and raid >= in_:
 		Game.world.city.side_door.swing(1.0)
 		Game.world.city.side_door.held = true
-		if h.near:
+		if h.seen():
 			if squad.is_empty():
 				_gather()
 			for i in squad.size(): # in, one behind the other
@@ -927,7 +962,7 @@ func _raid(dt: float) -> void:
 			if Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos()):
 				Game.set_wanted(maxi(2, Game.wanted))
 	for n: Variant in squad:
-		if is_instance_valid(n) and n.led and n.state == Npc.S.WAIT:
+		if is_instance_valid(n) and n.led and n.state == Npc.S.WAIT and not n.ghost:
 			_storm(n, dt)
 	if not upstairs and not squad.is_empty() and not squad.any(_stands): # all four of them on the floor: nobody is left to open the rooms
 		Hideout.data().trouble = minf(float(Hideout.data().trouble), 0.5)
@@ -948,7 +983,7 @@ func _stands(n: Variant) -> bool:
 
 ## Those still standing have their hands full with the player, so nobody gets to the rooms.
 func _all_busy() -> bool:
-	return h.near and not squad.is_empty() and squad.all(func(n: Variant) -> bool: return not _stands(n) or (n.state in [Npc.S.PURSUE, Npc.S.FIGHT] and Game.wanted > 0 and n.dist_to_player() < 25.0))
+	return h.seen() and not squad.is_empty() and squad.all(func(n: Variant) -> bool: return not _stands(n) or (n.state in [Npc.S.PURSUE, Npc.S.FIGHT] and ((Game.wanted > 0 and n.dist_to_player() < 25.0) or n.ghost)))
 
 
 ## The raid is over, however it went.

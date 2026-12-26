@@ -27,10 +27,8 @@ func _init(house: Hideout) -> void:
 # ---------------------------------------------------------------- the cards
 
 static func make(g: Dictionary, lie: bool) -> Dictionary:
-	var d := Hideout.data()
-	d.serial = int(d.serial) + 1
 	var sort: String = g.secret
-	var t := {"id": int(d.serial), "sort": sort, "lie": lie, "from": g.name, "at": Vector3.INF, "worth": 0, "kind": "", "open": true}
+	var t := {"id": Homes.number(), "sort": sort, "lie": lie, "from": g.name, "at": Vector3.INF, "worth": 0, "kind": "", "open": true}
 	if sort in ["car", "stash"]:
 		var here := Crimes.fronts(City.cell_of(Warehouse.at(14, 0)) + Vector2i([-2, -1, 1, 2, 3].pick_random(), [-3, -2, -1, 1, 2, 3].pick_random()))
 		if here.is_empty():

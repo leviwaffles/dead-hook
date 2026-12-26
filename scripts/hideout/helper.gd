@@ -41,6 +41,11 @@ static func hired() -> bool:
 	return Hideout.owned() and Hideout.fixed("hand") > 0
 
 
+## Out with one of the others.
+static func away() -> String:
+	return Lobby.me.name_of(Homes.me.lent_to) if Homes.me and Homes.me.lent_to not in [0, Net.me.id] else ""
+
+
 static func busy() -> bool:
 	return me != null and not me.going.is_empty()
 
@@ -113,6 +118,11 @@ func _mark_at(p: Player) -> bool:
 ## Everybody he could bring down, with what the yard pays and what a drive pays. A press picks one or lets them stay.
 func page(at := "") -> void:
 	var rows := []
+	if away() != "":
+		rows.append(["He is out with %s" % away(), null])
+		rows.append_array(work.rows())
+		Hideout.page(NAME, "He'll do the rest when he is back", rows)
+		return
 	if busy():
 		rows.append([("To the rooms: %s" if not rooms.is_empty() else "Bringing down: %s") % ", ".join(going.map(func(g: Dictionary) -> String: return g.name)), null])
 		rows.append(["Never mind", func() -> void: stop(); page()])
@@ -188,6 +198,8 @@ func send() -> void:
 
 
 func order(who: Array) -> void:
+	if Homes.ask("order", [who.map(func(g: Dictionary) -> int: return int(g.id))]):
+		return
 	if busy() or who.is_empty():
 		return
 	side.home()
@@ -200,6 +212,8 @@ func order(who: Array) -> void:
 
 ## Whoever lies about or sits on a chair downstairs goes into an empty room, as far as there are any.
 func tidy() -> void:
+	if Homes.ask("tidy"):
+		return
 	if busy():
 		return
 	var free := range(Hideout.rooms()).filter(func(i: int) -> bool: return Hideout.guest_in(i).is_empty())
@@ -211,6 +225,8 @@ func tidy() -> void:
 
 ## The deal is off: those on their feet go into a room again.
 func stop() -> void:
+	if Homes.ask("stop"):
+		return
 	going.clear()
 	_put_back()
 	_send_buyer_off()
@@ -226,7 +242,9 @@ func _physics_process(dt: float) -> void:
 	if side.out:
 		side.tick(dt)
 		return
-	if not h.near:
+	if Net.guest() or (Homes.me and Homes.me.lent_to != 0): # the host has him, or somebody took him along
+		return
+	if not h.seen():
 		_nobody_sees(dt)
 		return
 	if work.gone or not work.drive.is_empty(): # on the road, or on the way through the yard

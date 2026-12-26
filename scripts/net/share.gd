@@ -5,8 +5,8 @@ const SEE := 215.0               # what is this near to somebody is shown to the
 const LOSE := 245.0
 const TOGETHER := 190.0          # this near to each other, one of them keeps the streets filled for all
 const ANIMS := ["idle", "look", "walk", "walk_fast", "walk_slow", "walk_cool", "walk_f", "run", "run_f", "sprint", "sit"]
-const INNER := ["out_for", "down_age", "restless", "pace", "timer", "mine", "struck", "pinned", "reported_heat", "spoke", "nick", "then"]
-const METAS := ["file", "loaded", "told"]
+const INNER := ["out_for", "down_age", "restless", "pace", "timer", "mine", "struck", "pinned", "reported_heat", "spoke", "nick", "then", "him", "led", "keep", "role"]
+const METAS := ["file", "loaded", "told", "regular", "left"]
 const FIXED := {1: "own", 2: "tow", 4: "spare"} # everybody always has these, however far off
 const OWN := 1
 const TOW := 2
@@ -125,7 +125,7 @@ static func plain(v: Vehicle) -> bool:
 # ---------------------------------------------------------------- upkeep, ten times a second
 
 func met(who: int) -> void:
-	if net.nicks.has(who) or Game.world == null:
+	if net.nicks.has(who) or Game.world == null or net.ledger == null: # until then it is the city behind the title
 		return
 	var n := Nick.new()
 	Game.world.add_child(n)
@@ -134,7 +134,7 @@ func met(who: int) -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if Game.world == null or Game.world.player == null or not net.ready_:
+	if Game.world == null or Game.world.player == null or not net.ready_ or net.ledger == null:
 		return
 	for who: int in net.cards:
 		if who != net.id and not net.nicks.has(who):
@@ -171,7 +171,7 @@ func _sweep() -> void:
 			_add(n)
 	for key: int in ents.keys():
 		var e: Ent = ents[key]
-		if not is_instance_valid(e.node) or e.node.is_queued_for_deletion() or (not e.car and _rides(e.node)): # taken away here, or he got into a car and belongs to that now
+		if not is_instance_valid(e.node) or e.node.is_queued_for_deletion() or (not e.car and (_rides(e.node) or e.node.guest)): # taken away here, or he got into a car and belongs to that now
 			_drop(e)
 			continue
 		if e.owner != net.id:
@@ -839,11 +839,14 @@ func _owned(d: Dictionary, from: int, why: String) -> void:
 			f.call()
 	elif was == net.id:
 		_guest(e)
+	if why.begins_with("danny") and d.owner == net.id:
+		Homes.me.handed(e.node, why)
 	if why == "back" and d.owner == net.id and Game.world.player.car == e.node: # let down again: he drives on
 		Game.world.player.drive_again()
 
 
 ## Somebody has left: what was his goes to whoever is nearest.
+const HALL := Vector3(20.5, 0.1, -1.4) # by the back wall of the garage
 func left(who: int) -> void:
 	for e: Ent in ents.values():
 		if e.owner != who or not is_instance_valid(e.node):
@@ -860,11 +863,11 @@ func left(who: int) -> void:
 		e.epoch += 1
 		e.owner = best
 		if best == net.id:
-			if not e.car and not e.limp.is_empty() and e.limp[1] == 1: # he was carrying them: they lie where he stood
-				var f := _frame(1, who)
+			if not e.car and not e.limp.is_empty() and e.limp[1] == 1: # he was carrying them: they lie in the garage now
+				var f := Transform3D(Basis.IDENTITY, HALL + Vector3(0.9 * (e.id % 4), 0, 0))
 				var parts := _spread(e.node, e.limp[3])
 				for b: int in parts:
-					parts[b] = (f.global_transform if is_instance_valid(f) else Transform3D.IDENTITY) * (parts[b] as Transform3D)
+					parts[b] = f * (parts[b] as Transform3D)
 				e.limp = [e.limp[0], 0, 0, _gather(e.node, parts)]
 			_master(e)
 			if not e.car and e.node.state == Npc.S.DOWN and not e.node.held:
@@ -1242,7 +1245,7 @@ func _say_limp(b: StreamPeerBuffer, e: Ent) -> void:
 # ---------------------------------------------------------------- hearing it
 
 func hear(from: int, b_: PackedByteArray) -> void:
-	if Game.world == null or Game.world.player == null:
+	if Game.world == null or Game.world.player == null or net.ledger == null:
 		return
 	var b := StreamPeerBuffer.new()
 	b.data_array = b_

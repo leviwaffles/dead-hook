@@ -44,6 +44,11 @@ var in_bytes := 0
 var out_n := 0
 
 
+## Said once the packet has been dealt with: whoever hears it closes the line, and that can't be done while it is being read.
+func _lose(text: String) -> void:
+	lost.emit.call_deferred(text)
+
+
 static func on() -> bool:
 	return me != null
 
@@ -60,12 +65,12 @@ func _init() -> void:
 	mp.auth_callback = _papers
 	mp.auth_timeout = 6.0
 	mp.peer_authenticating.connect(_at_the_door)
-	mp.peer_authentication_failed.connect(func(who: int) -> void: if who == 1 and not hosting: lost.emit("turned away"))
+	mp.peer_authentication_failed.connect(func(who: int) -> void: if who == 1 and not hosting: _lose("turned away"))
 	mp.peer_connected.connect(_connected)
 	mp.peer_disconnected.connect(_gone)
 	mp.connected_to_server.connect(_in)
-	mp.connection_failed.connect(func() -> void: lost.emit("no answer"))
-	mp.server_disconnected.connect(func() -> void: lost.emit("host left"))
+	mp.connection_failed.connect(func() -> void: _lose("no answer"))
+	mp.server_disconnected.connect(func() -> void: _lose("host left"))
 	mp.peer_packet.connect(_packet)
 
 
@@ -108,7 +113,7 @@ func _papers(who: int, b: PackedByteArray) -> void:
 		mp.complete_auth(1)
 	else:
 		sworn = true
-		lost.emit(str(a[0]))
+		_lose(str(a[0]))
 
 
 func kick(who: int) -> void:
@@ -182,6 +187,12 @@ func open_books() -> void:
 			Garage.tag(e)
 	add_child(ledger)
 	add_child(Ask.new())
+	var homes := Homes.new()
+	homes.net = self
+	add_child(homes)
+	for who: int in cards:
+		if who != id:
+			share.met(who)
 
 
 func close() -> void:
@@ -302,7 +313,7 @@ func _open(from: int, b: PackedByteArray) -> void:
 				Ask.me.hear(from, m[0], m[1])
 		"bye":
 			if from == 1:
-				lost.emit(str(m[1][0]))
+				_lose(str(m[1][0]))
 		_:
 			if share:
 				share.told(from, m[0], m[1])
@@ -330,6 +341,11 @@ func _greet() -> void:
 
 
 ## What the clock of somebody else shows at this moment, as far as can be told from here.
+## One clock for everybody, in milliseconds: the host's.
+static func common() -> float:
+	return now() if me == null or me.hosting else me.clock_of(1)
+
+
 func clock_of(who: int) -> float:
 	return now() - float(offset.get(who, 0.0)) + float(rtt.get(who, 0.0)) * 0.5
 

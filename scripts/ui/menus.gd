@@ -389,6 +389,8 @@ func _garage_page() -> void:
 
 ## A plain list of things to do or read, for everything upstairs, the shops and the people. A row without an action is only text.
 func list_page(d: Dictionary) -> void:
+	if Homes.me and Game.mode == Game.Mode.PLAY and not Homes.me.claim(str(d.title)): # somebody else is at it
+		return
 	if Game.mode != Game.Mode.PAUSE:
 		Game.set_mode(Game.Mode.PAUSE)
 	if d.has("groups"):

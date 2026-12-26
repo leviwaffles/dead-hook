@@ -122,6 +122,8 @@ static func fresh() -> void:
 
 
 static func note(kind: String, data := {}) -> void:
+	if Homes.ask("paper", [kind, data]):
+		return
 	log_.append([kind, data])
 
 

@@ -274,8 +274,9 @@ func _empty(t: Train) -> void:
 func tick(dt: float) -> void:
 	var u := Under.me
 	var d := Under.own()
-	d.case = maxf(0.0, float(d.case) - dt)
-	d.rest = maxf(0.0, float(d.rest) - dt)
+	if not Net.guest():
+		d.case = maxf(0.0, float(d.case) - dt)
+		d.rest = maxf(0.0, float(d.rest) - dt)
 	_company(dt)
 	var pos := Game.player_pos()
 	var down := Under.below(pos)

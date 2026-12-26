@@ -202,9 +202,10 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing() or not Game.world.mission.roaming():
 		return
 	var d := Hideout.data()
-	d.hour = hour() + dt / HOUR
-	if d.hour >= TILL:
-		d.hour = FROM
+	if not Net.guest():
+		d.hour = hour() + dt / HOUR
+		if d.hour >= TILL:
+			d.hour = FROM
 	_watch(dt)
 	tick -= dt
 	if tick > 0.0:
@@ -222,8 +223,10 @@ func _physics_process(dt: float) -> void:
 			continue
 		_mind(i, n)
 	var rooms := Game.world.city.rooms
+	if not Share.leads(): # whoever fills the streets has them walk there
+		return
 	for i in ALL.size():
-		if live.has(i) or missing(i):
+		if live.has(i) or missing(i) or (Net.me and _seen(i)):
 			continue
 		var c := card(i)
 		var w := where(c, hour())
@@ -249,6 +252,11 @@ func _physics_process(dt: float) -> void:
 		var n := Game.world.crowd.spawn_at(c.look, "ped", w.at)
 		tag(n, c)
 		_send(i, n, w)
+
+
+## Walking about already, on somebody else's word.
+static func _seen(i: int) -> bool:
+	return Game.world.crowd.npcs.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.has_meta("regular") and int(n.get_meta("regular")) == i)
 
 
 func _send(i: int, n: Npc, w: Dictionary) -> void:

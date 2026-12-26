@@ -193,13 +193,13 @@ func leave() -> void:
 	if net and net.hosting:
 		Garage.last_look()
 		if net.ledger:
-			net.ledger.look()
+			net.ledger.look(true)
 		Save.keep()
 		net.tell(0, "bye", ["%s has closed the game. Everything is saved there" % net.card.name])
 		net.mp.poll()
 		await get_tree().create_timer(0.25, true, false, true).timeout
 	elif net and net.ledger:
-		net.ledger.look()
+		net.ledger.look(true)
 		net.pockets(true)
 		net.mp.poll()
 		await get_tree().create_timer(0.15, true, false, true).timeout
@@ -224,11 +224,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST and net:
 		if net.hosting:
 			if net.ledger:
-				net.ledger.look()
+				net.ledger.look(true)
 			Save.keep()
 			net.tell(0, "bye", ["%s has closed the game. Everything is saved there" % net.card.name])
 		elif net.ledger:
-			net.ledger.look()
+			net.ledger.look(true)
 			net.pockets(true)
 		net.mp.poll()
 

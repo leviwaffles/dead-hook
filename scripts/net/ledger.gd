@@ -3,7 +3,7 @@ class_name Ledger extends Node
 ## The rest of the game changes Save as it always did. Once a tick the changes are found here. A guest's go to the host as one package, and
 ## the host says yes to all of it or to nothing. On a no, the package is taken back, so nobody spends the same dollar twice.
 const SHARED := ["cash", "truck", "garage", "yard", "known", "known2", "beaten", "heat", "blocks", "parts", "waiting", "armored_rest", "house", "reached"]
-const OWN := ["carry", "shots", "wear", "mates"] # in Save.house, but everybody has his own
+const OWN := ["carry", "shots", "wear", "mates", "marks", "plan"] # in Save.house, but everybody has his own
 const CLOCKS := ["armored_rest", "known", "known2", "heat"] # these run by themselves: only the host's do
 signal refused(what: Array)
 signal changed(from: int, ops: Array)
@@ -78,12 +78,47 @@ static func take_on(all: Dictionary) -> void:
 	Hideout.data()
 
 
+var tick := 0
+var drifted := 0.0
+
+
 func _physics_process(_dt: float) -> void:
-	look()
+	tick += 1
+	if tick % 4 == 0:
+		look()
 
 
-func look() -> void:
+func _only_clocks() -> bool:
+	for k: String in SHARED:
+		var v: Variant = read_of(k)
+		if k == "house":
+			for q: String in v:
+				if q not in OWN and (not was.house.has(q) or not same(v[q], was.house[q])):
+					var ops := []
+					_diff(["house", q], was.house.get(q), v[q], was.house.has(q), ops)
+					if not _drift(ops):
+						return false
+			if was.house.size() > v.size():
+				return false
+		elif not same(v, was[k]):
+			var ops := []
+			_diff([k], was[k], v, true, ops)
+			if not _drift(ops):
+				return false
+	return true
+
+
+## A clock that has run on a little, or somebody a bit hungrier: once a second is enough for that.
+static func _drift(ops: Array) -> bool:
+	return ops.all(func(o: Array) -> bool: return o[1] == "add" and o[2] is float and absf(o[2]) < 1.5)
+
+
+func look(all := false) -> void:
 	var ops := []
+	if net.hosting and not all: # is it only the clocks?
+		if Time.get_ticks_msec() - drifted < 1000.0 and _only_clocks():
+			return
+		drifted = Time.get_ticks_msec()
 	for k: String in SHARED:
 		var v: Variant = read_of(k)
 		if k == "house":
@@ -141,6 +176,8 @@ static func _diff(path: Array, a: Variant, b: Variant, had: bool, ops: Array) ->
 		ops.append([path, "add", b - a])
 	elif b is Dictionary:
 		for k: Variant in b:
+			if k is String and k == "in" and path.size() > 1 and path[1] == "gear": # what is loaded: everybody's own
+				continue
 			if not a.has(k) or not same(a[k], b[k]):
 				_diff(path + [k], a.get(k), b[k], a.has(k), ops)
 		for k: Variant in a:
@@ -299,7 +336,7 @@ func _book(who: int, ops: Array) -> void:
 
 ## Done here without being taken for a change of our own.
 func _carry_out(ops: Array) -> void:
-	look()
+	look(true)
 	for op: Array in ops:
 		_do(op)
 	var now := state()
@@ -315,6 +352,28 @@ func _carry_out(ops: Array) -> void:
 	for k: String in keys:
 		if k != "house":
 			was[k] = _copy(now[k])
+
+
+func _pending(path: Array) -> bool:
+	return sent.values().any(func(l: Array) -> bool: return l.any(func(o: Array) -> bool: return o[1] == "set" and o[0] == path))
+
+
+## Something has happened at the host's that he did before he hears of ours. What ours has to give back, if he says no, is what is there now.
+func _rebase(ops: Array) -> void:
+	for l: Array in sent.values():
+		for o: Array in l:
+			for q: Array in ops:
+				if o[0] != q[0]:
+					continue
+				if o[1] == "take" and q[1] == "take" and (o[2] == q[2] or (_mark(o[2]) != null and _mark(o[2]) == _mark(q[2]))):
+					o[1] = "void" # it is gone either way
+				elif o[1] == "set" and q[1] == "set":
+					o[3] = true
+					o[4] = q[2]
+					if o.size() < 6:
+						o.append(true)
+				elif o[1] == "del" and q[1] == "set":
+					o[2] = q[2]
 
 
 func hear(from: int, what: String, a: Array) -> void:
@@ -335,18 +394,24 @@ func hear(from: int, what: String, a: Array) -> void:
 				if who != from:
 					net.tell(who, "ledger", [0, from, a[1]])
 			Save.keep()
-		"booked":
+		"booked": # the host did it after everything he has told of since: so it holds here too
+			var ops: Array = sent.get(a[0], [])
 			sent.erase(a[0])
+			var again := ops.filter(func(o: Array) -> bool: return o[1] == "set" and o.size() > 5 and not _pending(o[0]))
+			if not again.is_empty():
+				_carry_out(again)
 		"refused":
 			if sent.has(a[0]):
 				var ops: Array = sent[a[0]].duplicate()
 				sent.erase(a[0])
 				ops.reverse()
-				_carry_out(ops.map(func(o: Array) -> Array: return _undo(o)))
+				_carry_out(ops.filter(func(o: Array) -> bool: return o[1] != "void").map(func(o: Array) -> Array: return _undo(o)))
 				said.refused += 1
 				refused.emit(ops)
 				Game.notice.emit(a[1] if a[1] != "" else "Somebody was quicker")
 		"ledger":
 			if from == 1:
+				look(true) # what was done here a moment ago comes first
+				_rebase(a[2])
 				_carry_out(a[2])
 				changed.emit(a[1], a[2])

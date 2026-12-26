@@ -1008,9 +1008,10 @@ func choice(v: Vehicle) -> void:
 				rows.append(["Part it out: %s" % ("it's on %s's list already" % Helper.NAME if not full else "%s's list is full" % Helper.NAME), null])
 			else:
 				rows.append(["Part it out: %s does it, and keeps 13%%" % Helper.NAME, done.call(func() -> void:
-					garage.keep_here(v)
-					Work.mark(v, false)
-					Work.me.add("chop", v)
+					garage.keep_here(v, true)
+					if not Net.guest():
+						Work.mark(v, false)
+						Work.me.add("chop", v)
 					Game.notice.emit("%s will take the %s apart%s" % [Helper.NAME, n, ", once you let him work again" if Work.data().stop else ""]))])
 		if crimes.active == null and jobs.job.is_empty():
 			rows.append(["Part it out yourself", done.call(func() -> void:

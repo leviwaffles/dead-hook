@@ -699,7 +699,7 @@ func _place_lamps(at: Vector3) -> void:
 
 func _clock(dt: float) -> void:
 	var d := data()
-	if lent:
+	if lent or Net.guest():
 		return
 	var was := float(d.clock)
 	d.clock = was - dt

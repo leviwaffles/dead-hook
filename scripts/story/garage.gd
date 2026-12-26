@@ -605,7 +605,9 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 
 
 ## The player has said that it stays: written down at once.
-func keep_here(v: Vehicle) -> void:
+func keep_here(v: Vehicle, chop := false) -> void:
+	if Homes.ask("keep here", [int(v.get_meta("ent", 0)), chop]):
+		return
 	v.keep = true
 	if _in_yard(v, true):
 		Save.keep()

@@ -180,6 +180,8 @@ func swing(from: float) -> void:
 	way = 1.0 if from > 0.0 else -1.0
 	open = true
 	stay = 1.3
+	if Homes.me and not Homes.me.hush:
+		Net.me.tell(0, "swing", [global_position, from])
 	Sfx.at("lock", global_position + Vector3.UP, -14.0, 1.2, 3.0)
 	Sfx.at("door_open", global_position + Vector3.UP, -13.0, 0.85, 4.0)
 	set_physics_process(true)
