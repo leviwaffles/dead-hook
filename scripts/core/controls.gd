@@ -21,7 +21,7 @@ const AXES := {
 	"look_l": [JOY_AXIS_RIGHT_X, -1.0], "look_r": [JOY_AXIS_RIGHT_X, 1.0], "look_u": [JOY_AXIS_RIGHT_Y, -1.0], "look_d": [JOY_AXIS_RIGHT_Y, 1.0],
 	"punch": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "block": [JOY_AXIS_TRIGGER_LEFT, 1.0], "gas": [JOY_AXIS_TRIGGER_RIGHT, 1.0], "brake": [JOY_AXIS_TRIGGER_LEFT, 1.0],
 }
-const LABELS := {"pocket": ["G", "B"], "ask1": ["1", "LB"], "ask2": ["2", "RB"], "left": ["A", "LEFT"], "right": ["D", "RIGHT"], "interact": ["E", "Y"], "shove": ["F", "X"], "punch": ["LMB", "RT"], "block": ["RMB", "LT"], "camera": ["C", "VIEW"], "handbrake": ["SPACE", "A"], "sprint": ["SHIFT", "L3"], "map": ["M", "D-PAD UP"], "lights": ["L", "D-PAD LEFT"], "weapon": ["X", "D-PAD DOWN"], "reload": ["R", "D-PAD RIGHT"]}
+const LABELS := {"fwd": ["W", "UP"], "back": ["S", "DOWN"], "pocket": ["G", "B"], "ask1": ["1", "LB"], "ask2": ["2", "RB"], "left": ["A", "LEFT"], "right": ["D", "RIGHT"], "interact": ["E", "Y"], "shove": ["F", "X"], "punch": ["LMB", "RT"], "block": ["RMB", "LT"], "camera": ["C", "VIEW"], "handbrake": ["SPACE", "A"], "sprint": ["SHIFT", "L3"], "map": ["M", "D-PAD UP"], "lights": ["L", "D-PAD LEFT"], "weapon": ["X", "D-PAD DOWN"], "reload": ["R", "D-PAD RIGHT"]}
 
 
 static func install() -> void:

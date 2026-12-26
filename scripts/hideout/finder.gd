@@ -100,7 +100,7 @@ static func _write() -> void:
 
 
 static func mark(e: Dictionary, on: bool) -> bool:
-	if on and marks().size() >= MOST:
+	if on and Lookout.many() >= MOST:
 		Game.notice.emit("The map has room for %d marks" % MOST)
 		return false
 	e.mark = on

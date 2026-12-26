@@ -20,6 +20,7 @@ var t := 0.0
 var way: Array = []
 var side: Sidekick                         # when he is out with the player
 var work: Work                             # what he does the rest of the time
+var aloft: Aloft                           # and when he is on the roof
 
 
 func _init(house: Hideout) -> void:
@@ -30,6 +31,8 @@ func _init(house: Hideout) -> void:
 	add_child(side)
 	work = Work.new(self)
 	add_child(work)
+	aloft = Aloft.new(self)
+	add_child(aloft)
 
 
 func _exit_tree() -> void:
@@ -79,7 +82,7 @@ func run(p: Player) -> bool:
 		return false
 	if _mark_at(p):
 		return true
-	if stage == "nap" or not is_instance_valid(man) or man.state != Npc.S.WAIT or stage != "" or p.haul.who or p.haul.thing:
+	if stage == "nap" or stage == "roof" and Lookout.asleep() or not is_instance_valid(man) or man.state != Npc.S.WAIT or stage not in ["", "roof"] or p.haul.who or p.haul.thing:
 		return false
 	var to := man.global_position - p.global_position
 	to.y = 0.0
@@ -136,6 +139,8 @@ func page(at := "") -> void:
 			Hideout.page(NAME, "He rides with you, ties up whoever you knock out and puts them in the car", rows)
 			return
 	else:
+		if not Lookout.row().is_empty():
+			rows.append(Lookout.row())
 		rows.append(["Come with me. You tie them up and load them", func() -> void: side.start(); Game.set_mode(Game.Mode.PLAY)])
 	if Mutt.home():
 		rows.append([Mutt.line(), null])
@@ -300,11 +305,19 @@ func _physics_process(dt: float) -> void:
 					_home()
 				else:
 					man.human.play("idle")
-			elif not work.tick(dt):
+			elif aloft.wanted() == "watch":
+				aloft.start("watch")
+			elif work.tick(dt):
+				aloft.bored = 0.0
+			elif aloft.wanted(dt) != "":
+				aloft.start(aloft.wanted())
+			else:
 				if Vector2(man.global_position.x - POST.x, man.global_position.z - POST.z).length() > 1.5:
 					_home()
 				else:
 					man.human.play("idle")
+		"roof":
+			aloft.tick(dt)
 		"up":
 			going = going.filter(func(g: Dictionary) -> bool: return h.guests._body(g) != null) # the player may take one along himself
 			if going.is_empty():

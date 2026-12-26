@@ -340,6 +340,8 @@ func _do(from: int, what: String, a: Array) -> void:
 			for j: Dictionary in list.duplicate():
 				if Work.words(j) == a[0]:
 					h.work.drop(j)
+		"watch":
+			Lookout.post(a[0])
 		"come":
 			_come(from)
 		"danny back":

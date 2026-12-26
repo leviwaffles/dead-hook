@@ -575,3 +575,184 @@ func _bridges_look() -> void:
 			look_from(views[i][0], views[i][1], 70.0)
 			await secs(0.5)
 			await snap("in%d" % i)
+
+
+# ---------------------------------------------------------------- the lookout
+
+func g_lookout() -> void:
+	await call("_lookout_" + what())
+
+
+## Turns the glasses towards a place.
+func _aim(at: Vector3) -> void:
+	var d := (at - Lookout.eye()).normalized()
+	Lookout.me.yaw = atan2(-d.x, -d.z)
+	Lookout.me.pitch = asin(d.y)
+	p.cam.yaw = Lookout.me.yaw
+	p.cam.pitch = Lookout.me.pitch
+
+
+func _lookout_use() -> void:
+	await roam_with(with([]), 5000)
+	calm(120.0)
+	p.place(roof(35.6, 3.4), 0.0)
+	await secs(1.0)
+	check("no trace of it", not Lookout.built() and p.prompt == "")
+	check("bought: $%d" % Save.cash, H._improve("lookout") and Save.cash == 4300 and Lookout.built())
+	await secs(0.5)
+	await walk_to(roof(Lookout.STAND.x, Lookout.STAND.y + 0.25), 6.0, 0.35)
+	face(RoofSet.at(Lookout.STAND.x, 0.0))
+	await secs(0.4)
+	check("prompt '%s' at %s" % [p.prompt, here()], p.prompt == "Look through the binoculars")
+	await tap("interact")
+	await secs(0.6)
+	check("looking", Lookout.watching and p.locked_input)
+	# somebody walks in the yard, a patrol car stands in the street, a parked car somewhere
+	var n := somebody(Vector3(10.0, 0.1, -20.0))
+	var cop: Vehicle = main.session.police.make_unit("marked", Transform3D(Basis.IDENTITY, Vector3(4.0, 0.1, -42.0)))
+	cop.hold()
+	for q: Array in [[n, "Man|Woman"], [cop, "Police car"]]:
+		_aim((q[0] as Node3D).global_position + Vector3.UP * 0.8)
+		await secs(0.5)
+		var ok := (q[1] as String).split("|").has(Lookout.me.seen_as.get_slice(",", 0))
+		check("sees '%s'" % Lookout.me.seen_as, Lookout.me.seen == q[0] and ok)
+		await tap("shove")
+		await secs(0.2)
+	check("two marks", Lookout.moving.size() == 2 and Lookout.many() == 2)
+	var near_: Vehicle = null
+	for k: Vector2i in main.session.traffic.parked:
+		for v: Variant in main.session.traffic.parked[k].values():
+			if is_instance_valid(v) and near_ == null and v.global_position.distance_to(Lookout.eye()) < 170.0 and Lookout.me._clear(Lookout.eye(), v.global_position + Vector3.UP * 0.7, v):
+				near_ = v
+	if near_:
+		_aim(near_.global_position + Vector3.UP * 0.7)
+		Lookout.me.fov = 5.0
+		await secs(0.6)
+		print("     parked: '%s' at %.0f m, wanted %s" % [Lookout.me.seen_as, near_.global_position.distance_to(Lookout.eye()), near_.kind])
+		await tap("shove")
+		await secs(0.2)
+		check("marked like the computer does", Finder.marks().size() == 1 and Lookout.many() == 3)
+	for i in 12:
+		Lookout.moving.append({"node": n, "name": "x", "police": false, "at": n.global_position, "lost": 0.0})
+	await tap("shove")
+	if Lookout.me.seen == near_ and near_:
+		await tap("shove")
+		check("one limit for all", Finder.marks().is_empty())
+	Lookout.moving.resize(2)
+	await tap("interact")
+	await secs(0.4)
+	check("away from it", not Lookout.watching and not p.locked_input)
+	check("follows whoever moves", true)
+	n.global_position = Vector3(16.0, 0.1, -24.0)
+	await secs(0.5)
+	check("mark goes along: %s" % Lookout.moving[0].at, (Lookout.moving[0].at as Vector3).distance_to(n.global_position) < 1.5)
+	p.place(low(-3.0, 6.0), 0.0)
+	Lookout.moving[0].lost = 38.5
+	Lookout.moving[1].lost = 0.0
+	await secs(3.0)
+	check("lost after a while: %d" % Lookout.moving.size(), Lookout.moving.size() == 1)
+	main.session.traffic.remove(cop)
+	await secs(0.5)
+	check("and gone with the car", Lookout.moving.is_empty())
+
+
+func _lookout_regular() -> void:
+	await roam_with(with(["lookout"]))
+	calm(120.0)
+	p.place(roof(35.6, 3.4), 0.0)
+	await secs(1.0)
+	var n := somebody(Vector3(12.0, 0.1, -18.0))
+	Regulars.tag(n, Regulars.card(0))
+	Regulars.me.live[0] = n
+	n.state = Npc.S.WALK
+	n.set_meta("route", [Vector3(12.0, 0, -30.0), Vector3(-30.0, 0, -30.0)])
+	Lookout.me.watch()
+	var was := float(Regulars._known(0).seen)
+	for i in 30:
+		if is_instance_valid(n):
+			_aim(n.global_position + Vector3.UP * 0.9)
+		await secs(0.2)
+	check("'%s', watched for %.1f s" % [Lookout.me.seen_as, float(Regulars._known(0).seen) - was], float(Regulars._known(0).seen) - was > 3.0)
+	hurt()
+	await secs(0.5)
+	check("a blow and he looks up", not Lookout.watching)
+
+
+func hurt() -> void:
+	p.hp -= 10.0
+
+
+func _lookout_danny() -> void:
+	await roam_with(with(["lookout", "hand"]))
+	calm(120.0)
+	p.place(low(-3.0, 6.0), 0.0)
+	await secs(3.0)
+	Lookout.post(true)
+	await secs(1.0)
+	print("     way %s" % [Aloft.me.way])
+	for i in 24:
+		await secs(2.0)
+		print("     %s -> %s stage '%s' t %.0f" % [Helper.me.man.global_position.snapped(Vector3.ONE * 0.1), Aloft.me.way.slice(0, 1), Helper.me.stage, Aloft.me.t])
+		if Aloft.me.there:
+			break
+	var ok := Aloft.me.there
+	var man := Helper.me.man
+	check("he is up there: %s after %.0f s" % [man.global_position.snapped(Vector3.ONE * 0.1), 60.0], ok and man.global_position.distance_to(RoofSet.at(Lookout.DANNY.x, Lookout.DANNY.y)) < 1.0)
+	p.place(roof(33.0, 4.0), 0.0)
+	var cop: Vehicle = main.session.police.make_unit("marked", Transform3D(Basis.IDENTITY, Vector3(4.0, 0.1, -42.0)))
+	cop.hold()
+	await secs(1.5)
+	check("calls it out and marks it", Lookout.moving.size() == 1 and not Lookout.me.called.is_empty())
+	Lookout.book().awake = Lookout.AWAKE - 0.5
+	await secs(2.0)
+	check("asleep", Lookout.asleep())
+	face(man.global_position)
+	await walk_to(man.global_position + Vector3(1.0, 0, 1.0), 5.0, 0.5)
+	face(man.global_position)
+	await secs(0.4)
+	check("'%s'" % p.prompt, p.prompt == "Wake Danny")
+	await tap("interact")
+	await secs(0.3)
+	check("awake", not Lookout.asleep() and Lookout.book().danny)
+	H.guests.raid = 0.0
+	Lookout.post(false)
+	ok = await until(func() -> bool: return Helper.me.stage == "", 60.0)
+	check("and down again: %s" % man.global_position.snapped(Vector3.ONE * 0.1), ok and man.global_position.distance_to(Helper.POST) < 2.0)
+
+
+func _lookout_look() -> void:
+	var bought := str(Settings.user_args.get("before", "0")) == "0"
+	await roam_with(with(["lookout", "hand"] if bought else ["hand"]))
+	main.session.weather.set_kind(str(Settings.user_args.get("sky", "rain")), true)
+	p.place(roof(30.0, 11.0), 0.0)
+	p.visible = false
+	await secs(6.0)
+	for q: Array in [[Vector3(12.5, 10.3, 4.2), Vector3(6.2, 9.3, -2.0)], [Vector3(5.2, 9.9, 1.9), Vector3(6.0, 9.4, -4.0)], [Vector3(14.0, 2.0, -22.0), Vector3(7.0, 9.0, -3.0)]]:
+		look_from(q[0], q[1], 65.0)
+		await secs(0.6)
+		await snap("a%d" % randi_range(100, 999))
+	if not bought:
+		return
+	p.cam.view = PlayerCamera.View.FOOT
+	p.place(roof(Lookout.STAND.x, Lookout.STAND.y + 0.3), 0.0)
+	Lookout.post(true)
+	Aloft.me.start("watch")
+	Helper.me.man.global_position = RoofSet.at(Lookout.DANNY.x + 0.2, Lookout.DANNY.y + 0.4)
+	p.cam.make_current()
+	Lookout.me.watch()
+	var cop: Vehicle = main.session.police.make_unit("marked", Transform3D(Basis.IDENTITY, Vector3(4.0, 0.1, -42.0)))
+	cop.hold()
+	var i := 0
+	for q: Array in [[Vector3(4.0, 0.8, -42.0), 9.0], [Vector3(60.0, 1.5, -60.0), 14.0], [Vector3(-60.0, 2.0, -80.0), 24.0], [Vector3(10.0, 6.0, -170.0), 12.0], [Vector3(180.0, 10.0, -120.0), 6.0]]:
+		_aim(q[0])
+		Lookout.me.fov = q[1]
+		await secs(1.2)
+		await snap("g%d" % i)
+		i += 1
+	Lookout.me.leave()
+	p.place(roof(30.0, 11.0), 0.0)
+	await secs(1.0)
+	Lookout.book().awake = Lookout.AWAKE + 1.0
+	look_from(Vector3(9.0, 9.7, 0.5), Vector3(6.6, 8.9, -2.0), 60.0)
+	await secs(0.8)
+	await snap("sleep")

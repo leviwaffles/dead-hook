@@ -453,6 +453,8 @@ func _draw_pins() -> void:
 	_draw_line(frame)
 	for e: Dictionary in Finder.marks():
 		_place_pin(Vector2(e.at.x, e.at.z), CarSpecs.of(e.kind).name, Finder.TINT, frame, true)
+	for e: Dictionary in Lookout.moving:
+		_place_pin(Vector2(e.at.x, e.at.z), e.name, Style.COP_BLUE if e.police else Lookout.TINT, frame, true)
 	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing and garage", Style.PALE, frame)
 	_place_pin(Vector2(Mission.ALLEY.x, Mission.ALLEY.z), "Delancey Auto Glass", Style.PALE, frame)
 	if m.roaming() and not Hideout.owned():

@@ -438,6 +438,11 @@ func _leave() -> void:
 
 # ---------------------------------------------------------------- which job, and whether it can be done
 
+## Something on the list can be done right now.
+func waiting() -> bool:
+	return not data().stop and (not now.is_empty() or data().list.any(func(j: Dictionary) -> bool: return why_not(j) == ""))
+
+
 func _next() -> bool:
 	if since < 4.0:
 		return false

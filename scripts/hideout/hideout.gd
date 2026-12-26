@@ -22,8 +22,9 @@ const FIX := {                             # what can be paid for, one level aft
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
 	"tunnel": {"name": "Secret tunnel", "what": "behind a shelf, a ramp down to the trains", "cost": 6500, "most": 1},
 	"bridges": {"name": "Bridges", "what": "from our roof to the houses on both sides", "cost": 900, "most": 1},
+	"lookout": {"name": "Lookout post", "what": "binoculars on the roof, and marks for whoever moves", "cost": 700, "most": 1},
 }
-const LATER := ["tunnel", "bridges"]      # what has a script of its own
+const LATER := ["tunnel", "bridges", "lookout"]      # what has a script of its own
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
@@ -168,6 +169,9 @@ func _later(q: String) -> void:
 		"bridges":
 			if not Bridges.built():
 				add_child(Bridges.new(self))
+		"lookout":
+			if not Lookout.built():
+				add_child(Lookout.new(self))
 
 
 func _photo(level: int) -> void:
@@ -370,6 +374,8 @@ func run(p: Player, dt: float) -> bool:
 	if m.roaming() and owned() and Helper.me and not Helper.me.side.out and Helper.me.run(p):
 		return true
 	if Bridges.built() and Bridges.me.run(p):
+		return true
+	if Lookout.built() and Lookout.me.run(p):
 		return true
 	if at.distance_to(Warehouse.at(14, 8)) > 45.0:
 		return false

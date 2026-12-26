@@ -143,6 +143,9 @@ func _process(dt: float) -> void:
 	if Mates.me and Mates.me.look(self, dt):
 		_lens(dt)
 		return
+	if Lookout.watching and Lookout.me.look(self, dt):
+		_lens(dt)
+		return
 	var goal := global_transform
 	var want_fov := Settings.fov
 	match view:

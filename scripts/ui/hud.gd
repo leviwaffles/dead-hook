@@ -167,6 +167,8 @@ func _draw() -> void:
 	for e: Dictionary in Finder.marks(): # close to a car that was marked: that one
 		if p.where().distance_squared_to(e.at) < 4900.0:
 			_draw_marker(p, e.at + Vector3.UP * 1.9, Finder.TINT)
+	for e: Dictionary in Lookout.moving:
+		_draw_marker(p, e.at + Vector3.UP * 1.9, Style.COP_BLUE.lightened(0.25) if e.police else Lookout.TINT)
 	_draw_marker(p, Game.world.mission.aside, Style.PALE)
 	_draw_marker(p, Game.world.mission.marker, Style.SODIUM)
 	if p.arrest > 0.02:
