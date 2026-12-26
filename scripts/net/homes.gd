@@ -309,6 +309,9 @@ func _told(from: int, what: String, a: Array) -> void:
 					d.swing(a[1])
 					hush = false
 					break
+		"shelf":
+			if Tunnel.built():
+				Tunnel.me.swing()
 		"lift":
 			h.lift_to = a[0]
 			Sfx.at("winch", Warehouse.at(-10.7, 18.4, h.w.platform.position.y), -3.0, 0.7)

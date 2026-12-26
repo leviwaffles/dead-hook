@@ -334,6 +334,9 @@ func _open(from: int, b: PackedByteArray) -> void:
 			world = m[1][0]
 			named = world.named
 			told.emit(from, "hello", m[1])
+		"took":
+			if Game.world and Game.world.traffic:
+				Game.world.traffic.took_there(m[1][0], m[1][1], m[1][2])
 		"package", "booked", "refused", "ledger":
 			if ledger:
 				ledger.hear(from, m[0], m[1])
@@ -367,11 +370,17 @@ func parked(k: Vector2i, i: int, r: RandomNumberGenerator, longest: float) -> St
 	return kind
 
 
+## Which parked cars have been taken, how often, and how long ago.
+func _took() -> Array:
+	var t := Game.world.traffic
+	return t.taken.keys().map(func(s: Array) -> Array: return [s[0], s[1], t.taken[s].n, Time.get_ticks_msec() * 0.001 - float(t.taken[s].at)])
+
+
 func _greet() -> void:
 	if newcomers.is_empty() or Game.world == null or Game.world.mission == null or ledger == null:
 		return
 	for who in newcomers:
-		tell(who, "hello", [{"salt": Game.world.traffic.salt, "bikes": BikeSpots.me.salt if BikeSpots.me else 7, "signal": Game.world.city.signal_time, "named": named, "save": ledger.state() if ledger else {}, "mates": Save.house.get("mates", {}).get(str(cards.get(who, {}).get("name", "")), {}), "rules": Lobby.me.rules() if Lobby.me else []}])
+		tell(who, "hello", [{"salt": Game.world.traffic.salt, "bikes": BikeSpots.me.salt if BikeSpots.me else 7, "signal": Game.world.city.signal_time, "named": named, "took": _took(), "save": ledger.state() if ledger else {}, "mates": Save.house.get("mates", {}).get(str(cards.get(who, {}).get("name", "")), {}), "rules": Lobby.me.rules() if Lobby.me else []}])
 	newcomers.clear()
 
 

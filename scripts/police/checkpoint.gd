@@ -60,6 +60,12 @@ func _up() -> void:
 	tr.reserved.append(global_position + s * 4.8 - way * 6.0)
 	var there := Law.me != null and Law.me.ups.has(Law.key(self)) and Law.me.near(global_position) != 0 # another PC has them standing there already
 	for e: Array in [] if there else [[-s * 3.35, s.rotated(Vector3.UP, 0.35)], [s * 5.0 + way * 8.5, way]]:
+		var spot: Vector3 = global_position + e[0]
+		if tr.cars.any(func(o: Variant) -> bool: return is_instance_valid(o) and o.is_police and o.global_position.distance_to(spot) < 2.5): # left standing from the last time
+			for o: Vehicle in tr.cars:
+				if is_instance_valid(o) and o.is_police and not o.ghost and o not in cars and o.global_position.distance_to(spot) < 2.5:
+					cars.append(o)
+			continue
 		var v := police.make_unit("marked", Transform3D(Basis.looking_at(e[1]), global_position + e[0] + Vector3.UP * 0.05))
 		v.keep = true
 		v.locked = true

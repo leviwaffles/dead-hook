@@ -20,7 +20,10 @@ const FIX := {                             # what can be paid for, one level aft
 	"lounge": {"name": "Lounge", "what": "a couch, then a television", "cost": 300, "most": 2},
 	"hand": {"name": "Hire Danny", "what": "he brings people down to the yard, and rides along to tie people up and load them", "cost": 5000, "most": 1},
 	"sign": {"name": "Neon sign", "what": "HOOK & SON, over the yard", "cost": 800, "most": 1},
+	"tunnel": {"name": "Secret tunnel", "what": "behind a shelf, a ramp down to the trains", "cost": 6500, "most": 1},
+	"bridges": {"name": "Bridges", "what": "from our roof to the houses on both sides", "cost": 900, "most": 1},
 }
+const LATER := ["tunnel", "bridges"]      # what has a script of its own
 const PAINTS := [ # downstairs, the front rooms, the passages, the wood
 	[Color(0.44, 0.45, 0.43), Color(0.89, 0.77, 0.59), Color(0.81, 0.76, 0.62), Color(0.30, 0.42, 0.34)], [Color(0.30, 0.42, 0.40), Color(0.70, 0.81, 0.73), Color(0.70, 0.78, 0.70), Color(0.16, 0.34, 0.38)],
 	[Color(0.46, 0.36, 0.26), Color(0.95, 0.70, 0.43), Color(0.92, 0.73, 0.51), Color(0.46, 0.20, 0.13)], [Color(0.44, 0.44, 0.45), Color(0.89, 0.89, 0.89), Color(0.81, 0.82, 0.85), Color(0.17, 0.22, 0.34)]]
@@ -126,6 +129,8 @@ func _ready() -> void:
 	finder = Finder.new(self)
 	add_child(finder)
 	add_child(Helper.new(self))
+	for q: String in LATER:
+		_later(q)
 	add_child(Badge.new())
 	if m.roaming():
 		add_child(Regulars.new())
@@ -150,6 +155,19 @@ func _rooms_paid() -> void:
 		Save.earn(back)
 		Save.keep()
 		Game.notice.emit.call_deferred("All the rooms are free now. You get back the $%s you paid" % Style.money(back))
+
+
+## What stands by itself: put up when it is bought, and at the start when it was. Only in Free Roam.
+func _later(q: String) -> void:
+	if not m.roaming() or not owned() or fixed(q) == 0:
+		return
+	match q:
+		"tunnel":
+			if not Tunnel.built():
+				add_child(Tunnel.new(self))
+		"bridges":
+			if not Bridges.built():
+				add_child(Bridges.new(self))
 
 
 func _photo(level: int) -> void:
@@ -350,6 +368,8 @@ func run(p: Player, dt: float) -> bool:
 	if _lever(p):
 		return true
 	if m.roaming() and owned() and Helper.me and not Helper.me.side.out and Helper.me.run(p):
+		return true
+	if Bridges.built() and Bridges.me.run(p):
 		return true
 	if at.distance_to(Warehouse.at(14, 8)) > 45.0:
 		return false
@@ -586,6 +606,10 @@ func _improve(q: String) -> bool:
 
 ## What a level of it changes in the building.
 func made(q: String) -> void:
+	if q in LATER:
+		_later(q)
+		_look_of_it()
+		return
 	match q:
 		"cots": stuff.put("cells")
 		"lift":

@@ -19,7 +19,9 @@ func _varied(table: Dictionary, r: RandomNumberGenerator, longest := 99.) -> Str
 	return k
 const OWN_TRUCK := Vector3(31., .05, -35.4)
 func setup(c: City, night := 1) -> void:
-	city = c; salt = 0 if Settings.user_args.has("test") and not Settings.user_args.has("mix") else randi(); salt = int(Net.me.world.salt) if Net.me and Net.me.world.has("salt") else salt; rng.seed = 77 + salt; reserved.append(OWN_TRUCK); _graph(grid, false); _graph(near_home, true); _park_cars(Game.player_pos(), true)
+	city = c; salt = 0 if Settings.user_args.has("test") and not Settings.user_args.has("mix") else randi(); salt = int(Net.me.world.salt) if Net.me and Net.me.world.has("salt") else salt
+	if Net.me: for q: Array in Net.me.world.get("took", []): took_there(q[0], q[1], q[2], q[3])
+	rng.seed = 77 + salt; reserved.append(OWN_TRUCK); _graph(grid, false); _graph(near_home, true); _park_cars(Game.player_pos(), true)
 	target_car = spawn("coupe", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-29, .05, City.CZ - 4.75)), Color(.13, .008, .012), {"age": .02}); target_car.has_alarm = true
 	if night == 1: target_car.target_car = true
 	else: target_car.set_meta("spot", Vector3i(0, 0, 91)); target_car = null # just another parked car on other nights
@@ -84,6 +86,10 @@ const REST := 900.; var taken := {}
 var booked := {} # places the computer in the office has named, [block, number]: what stands there is settled. See Finder
 func _took(k: Vector2i, i: int) -> void:
 	chosen.erase([k, i]); taken[[k, i]] = {"at": Time.get_ticks_msec() * .001, "n": taken.get([k, i], {"n": 0}).n + 1}
+	if Net.me: Net.me.tell(0, "took", [k, i, taken[[k, i]].n])
+## Somebody else saw it go. Whoever parks there next is the same for everybody.
+func took_there(k: Vector2i, i: int, n: int, ago := 0.) -> void:
+	if int(taken.get([k, i], {"n": 0}).n) < n: chosen.erase([k, i]); taken[[k, i]] = {"at": Time.get_ticks_msec() * .001 - ago, "n": n}
 ## Parked cars come and go with the blocks they stand in.
 const PARK_IN := 118.; const PARK_OUT := 165.
 func _park_cars(pp: Vector3, at_once := false) -> void:
@@ -149,7 +155,7 @@ func _process(dt: float) -> void:
 		if v.ai is TrafficDriver:
 			n += int(not v is Bike); if v.global_position.distance_to(pp) > 185. and not Share.minds(v, 185.): remove(v)
 		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and not v.hitched and v.global_position.distance_to(pp) > 120. and not Share.minds(v, 120.): remove(v)
-		if v.ghost and v.driver is Npc: n += int(not v is Bike)
+		if v.ghost and is_instance_valid(v.driver) and v.driver is Npc: n += int(not v is Bike)
 	target = roundi([7, 11, 14][Settings.quality] * Share.room())
 	if n < target and Share.leads(): _spawn_traffic(pp)
 ## The one the player sits in is the one that counts: what the city knows about each goes with it.

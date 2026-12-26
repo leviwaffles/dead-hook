@@ -307,7 +307,7 @@ func _not(from: int, ids: PackedInt64Array) -> void:
 			if e.owner != from:
 				moved[id] = [e.owner, e.epoch]
 		elif not e.seen.has(from) and net.nicks.has(from):
-			if net.nicks[from].where().distance_to(_at(e)) > LOSE:
+			if not is_instance_valid(e.node) or net.nicks[from].where().distance_to(_at(e)) > LOSE:
 				none.append(id)
 			else:
 				e.seen[from] = true
@@ -329,6 +329,8 @@ static func _rides(n: Node3D) -> bool:
 
 
 func _at(e: Ent) -> Vector3:
+	if not is_instance_valid(e.node):
+		return e.at
 	return e.node.global_position if e.car or e.node.state != Npc.S.DOWN else e.node.lying_at()
 
 
@@ -364,6 +366,8 @@ func _drop(e: Ent, tell := true) -> void:
 
 ## In somebody's hands here: nobody else may have it now.
 func _busy(e: Ent) -> bool:
+	if not is_instance_valid(e.node):
+		return true
 	var p := Game.world.player
 	if e.car:
 		var v: Vehicle = e.node
@@ -389,7 +393,7 @@ func _words(e: Ent) -> Dictionary:
 		d.merge({"kind": v.kind, "color": v.color, "seed": v.get_meta("seed", 0), "opts": v.opts, "t": v.global_transform, "v": v.linear_velocity, "w": v.angular_velocity, "mind": _mind(e)})
 		if v.has_meta("spot"):
 			d.spot = v.get_meta("spot")
-		if v.driver is Npc:
+		if is_instance_valid(v.driver) and v.driver is Npc:
 			d.man = {"look": v.driver.look, "voice": v.driver.voice, "courage": v.driver.courage, "role": v.driver.role}
 		if v.ai is TrafficDriver:
 			d.way = v.ai.heading
@@ -497,6 +501,8 @@ func _changes(e: Ent) -> void:
 
 
 func _apply(e: Ent, m: Array) -> void:
+	if not is_instance_valid(e.node):
+		return
 	if e.car:
 		var v: Vehicle = e.node
 		v.hp = m[0]
@@ -546,6 +552,8 @@ func _apply(e: Ent, m: Array) -> void:
 
 ## Takes over the part of somebody who only looks on.
 func _guest(e: Ent) -> void:
+	if not is_instance_valid(e.node):
+		return
 	e.node.set("ghost", true)
 	e.seen.clear()
 	e.t = -1.0
@@ -852,7 +860,7 @@ func _born(d: Dictionary, from: int) -> void:
 		if not is_instance_valid(e.node):
 			_drop(e, false)
 		elif e.owner == net.id: # both touched the same parked car at once: the older word, or the lower number, keeps it
-			if e.epoch > d.epoch or (e.epoch == d.epoch and net.id < from):
+			if is_instance_valid(e.node) and (e.epoch > d.epoch or (e.epoch == d.epoch and net.id < from)):
 				stats.clash += 1
 				e.seen[from] = true
 				net.tell(from, "born", [_words(e)])

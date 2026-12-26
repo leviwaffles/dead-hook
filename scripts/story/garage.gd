@@ -144,7 +144,7 @@ static func way_out(at: Vector3) -> Array:
 
 
 static func inside(at: Vector3) -> bool:
-	return HALL.has_point(Vector2(at.x, at.z)) and at.y < 3.5
+	return HALL.has_point(Vector2(at.x, at.z)) and at.y < 3.5 and at.y > -1.5
 
 
 ## On the floor of the new part, once that is the player's.
@@ -496,7 +496,7 @@ func _truck_back(what: String, v: Vehicle) -> bool:
 
 ## Whoever is left lying in here stays, until the player carries them off. The nights have rules of their own.
 static func holds(at: Vector3) -> bool:
-	return Game.world.mission != null and Game.world.mission.roaming() and (inside(at) or Warehouse.inside(at))
+	return Game.world.mission != null and Game.world.mission.roaming() and (inside(at) or Warehouse.inside(at) or Tunnel.inside(at))
 
 
 ## Locked with the lever beside it. Only in Free Roam: the nights need it to open.

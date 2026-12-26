@@ -77,7 +77,7 @@ static func world(r: Rect2) -> Rect2:
 ## In the new part downstairs, on the way up, or upstairs. The old hall is Garage.inside.
 static func inside(p: Vector3) -> bool:
 	var q := Vector2(p.x, p.z)
-	return (WING.has_point(q) and p.y < UNDER) or (RECT.grow(-0.05).has_point(q) and p.y > HIGH - 0.9 and p.y < ROOF - 0.2) or (SHAFT.has_point(q) and p.y < 7.7)
+	return (WING.has_point(q) and p.y < UNDER and p.y > -1.5) or (RECT.grow(-0.05).has_point(q) and p.y > HIGH - 0.9 and p.y < ROOF - 0.2) or (SHAFT.has_point(q) and p.y < 7.7 and p.y > -1.5)
 
 
 static func upstairs(p: Vector3) -> bool:
@@ -356,10 +356,11 @@ func _ground_floor() -> void:
 	for b: Array in [[hip, LOW, LOW + 1.25], [wall, LOW + 1.25, UNDER]]:
 		var y0: float = b[1]
 		var y1: float = b[2]
-		_lining(p, b[0], o, FLOOR.size.x, true, y0, y1, [])
+		_lining(p, b[0], o, FLOOR.size.x, true, y0, y1, [[X1 - Tunnel.X1 - o.x, X1 - Tunnel.X0 - o.x, 0.0, clampf(Tunnel.HEAD - y0, 0.0, y1 - y0)]])
 		_lining(p, b[0], Vector2(o.x, e.y - 0.02), FLOOR.size.x, true, y0, y1, [])
 		_lining(p, b[0], o, FLOOR.size.y, false, y0, y1, [])
 		_lining(p, b[0], Vector2(e.x - 0.02, o.y), FLOOR.size.y, false, y0, y1, [[0.23, 4.47, 0.0, clampf(2.97 - y0, 0.0, y1 - y0)]])
+	_plug(hip, wall)
 	var frame := Mat.surf("paintedMetal", 1.5, Color(0.33, 0.33, 0.31), {"desat": 0.7})
 	for v: float in [0.45, 4.71]: # its frame, seen from the hall as well
 		outer.late.rbox(frame, loc(e.x - 0.04, v + 0.14, 0.02), Vector3(0.70, 3.05, 0.14), 0.015)
@@ -392,6 +393,28 @@ func _ground_floor() -> void:
 	var mesh := Place._wire()
 	for q: Array in [[LIFT.position.x, LIFT.position.y, LIFT.size.x, 0.0], [LIFT.position.x, LIFT.end.y, LIFT.size.x, 0.0]]:
 		_cage(p, mesh, loc(q[0], q[1]), loc(q[0] + q[2], q[1] + q[3]), UNDER - LOW)
+
+
+var plug: Node3D                           # the piece of wall that goes when somebody digs behind it
+func _plug(hip: Material, wall: Material) -> void:
+	plug = Node3D.new()
+	low.static_root.add_child(plug)
+	var q := Kit.new()
+	var u := X1 - Tunnel.X1
+	for b: Array in [[hip, LOW, LOW + 1.25], [wall, LOW + 1.25, Tunnel.HEAD]]:
+		q.box(b[0], loc(u, FLOOR.position.y + 0.02, b[1]), Vector3(Tunnel.X1 - Tunnel.X0, float(b[2]) - float(b[1]), 0.02))
+	q.commit(plug, "plug", false)
+	var b := StaticBody3D.new()
+	b.collision_layer = 1
+	b.collision_mask = 0
+	UnderBuild.solid(b, loc(u - 0.1, FLOOR.position.y, 0.0), Vector3(Tunnel.X1 - Tunnel.X0 + 0.2, Tunnel.HEAD + 0.1, 0.5))
+	add_child(b)
+	plug.set_meta("body", b)
+
+
+func cork(on: bool) -> void:
+	plug.visible = on
+	(plug.get_meta("body") as StaticBody3D).collision_layer = 1 if on else 0
 
 
 ## A thin sheet in front of a wall, with openings, that nobody can run into: the wall behind it is solid already.

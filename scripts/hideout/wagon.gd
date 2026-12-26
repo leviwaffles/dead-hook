@@ -187,7 +187,7 @@ func _physics_process(dt: float) -> void:
 		let_go()
 	if not Loads.wagon_mine():
 		return
-	if away > 180.0 and not (Net.me and Share.near_others(global_position, 180.0)) and not Warehouse.inside(global_position) and load_() == 0: # nobody steals a wagon like that; somebody brings it back
+	if away > 180.0 and not (Net.me and Share.near_others(global_position, 180.0)) and not Warehouse.inside(global_position) and not Tunnel.inside(global_position) and load_() == 0: # nobody steals a wagon like that; somebody brings it back
 		go_home()
 	if away > 45.0:
 		return

@@ -50,7 +50,10 @@ func tick(dt: float) -> void:
 		late -= dt
 		if late <= 0.0:
 			_come_down()
-	for n: Npc in after:
+	for i in after.size():
+		var n := after[i]
+		if Tunnel.built() and Tunnel.me.keeps(n, i, dt):
+			continue
 		_hunt(n, p, dt)
 		_edge(n, pos)
 	_escape(p)
@@ -240,6 +243,8 @@ func _exits(pos: Vector3) -> void:
 func _over() -> void:
 	for n: Npc in after:
 		if not is_instance_valid(n) or n.state == Npc.S.DOWN:
+			continue
+		if Tunnel.built() and Tunnel.me.takes(n):
 			continue
 		n.keep = false
 		if n.global_position.y > -1.0:

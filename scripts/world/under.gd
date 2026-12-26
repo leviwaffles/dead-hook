@@ -37,6 +37,7 @@ var grates: Array[Dictionary] = []         # where a ladder comes up: {way, top,
 var opened := {}                           # pavements with a hole in them: node -> what to put back
 var plates: Array[CollisionShape3D] = []   # the ground round the nearest stair
 var plate_at := -2
+var plate_dug := false
 var climb := {}                            # on a ladder or over a turnstile: {from, to, t, long, up}
 var gates := {}                            # turnstiles that are open: [station, no] -> seconds
 var deep := false                          # the city above is at rest
@@ -157,6 +158,8 @@ static func busy() -> bool:
 static func holds(p: Vector3) -> bool:
 	if not is_instance_valid(me) or p.y < -12.5 or p.y > 0.4:
 		return false
+	if Tunnel.inside(p):
+		return true
 	var q := find(p)
 	return q.y > -16.0 and q.y < 14.5
 
@@ -220,7 +223,7 @@ func _ready() -> void:
 	for w: Dictionary in WAYS:
 		if w.kind == "ladder":
 			_grate(w)
-	for i in 4:
+	for i in 8:
 		var c := CollisionShape3D.new()
 		c.shape = BoxShape3D.new()
 		c.disabled = true
@@ -400,17 +403,26 @@ func _plate(p: Vector3) -> void:
 		if gap < 75.0:
 			best = i
 	var whole: CollisionShape3D = body.get_child(0)
-	if best < 0 and plate_at != -1 or best >= 0 and (plate_at != best or plates[0].get_meta("at", Vector3.INF) != body.position):
+	var dug := Tunnel.built()
+	if best < 0 and not dug and plate_at != -1 or (best >= 0 or dug) and (plate_at != best or plate_dug != dug or plates[0].get_meta("at", Vector3.INF) != body.position):
 		plate_at = best
-		whole.disabled = best >= 0
+		plate_dug = dug
+		whole.disabled = best >= 0 or dug
 		var at_ := body.global_position
-		if best < 0:
+		if best < 0 and not dug:
 			for c in plates:
 				c.disabled = true
 			return
 		var r := Rect2(at_.x - 450.0, at_.z - 450.0, 900.0, 900.0)
-		var parts := around(r, hole(best))
-		for i in 4:
+		var parts: Array[Rect2] = [r]
+		if best >= 0:
+			parts = around(r, hole(best))
+		if dug:
+			for q: Rect2 in parts.duplicate():
+				if q.intersects(Tunnel.HOLE):
+					parts.erase(q)
+					parts.append_array(around(q, Tunnel.HOLE))
+		for i in plates.size():
 			var c := plates[i]
 			c.disabled = i >= parts.size() # at the edge of it one side is missing
 			if c.disabled:
@@ -473,7 +485,7 @@ func _stream(p: Vector3) -> void:
 
 
 func _piece(q: Dictionary) -> void:
-	var n := UnderBuild.piece(float(q.long) * (1.08 if q.bend else 1.0), not q.way.is_empty(), int(q.no) % 3 == 0)
+	var n := UnderBuild.piece(float(q.long) * (1.08 if q.bend else 1.0), not q.way.is_empty(), int(q.no) % 3 == 0, int(q.no) == Tunnel.PIECE and Tunnel.built())
 	n.transform = at(q.s)
 	add_child(n)
 	q.node = n
@@ -486,6 +498,15 @@ func _piece(q: Dictionary) -> void:
 		UnderBuild.ladder(way, Vector3(float(w.x), UnderBuild.B, UnderBuild.OUT - float(w.deep) - (w.end as Vector2).y + 0.3))
 	else:
 		UnderBuild.store(way, WAYS.find(w), w.end, w.deep)
+
+
+## One piece of the tunnel has got a door, or lost it.
+func redo(no: int) -> void:
+	for q in pieces:
+		if int(q.no) == no and q.node != null:
+			q.node.queue_free()
+			q.node = null
+			_piece(q)
 
 
 ## A motorcycle left in a tunnel stays where it is when the floor under it goes.

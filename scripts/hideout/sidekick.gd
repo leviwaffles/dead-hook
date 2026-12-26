@@ -117,7 +117,7 @@ func home() -> void:
 		_get_out()
 	_stand(false)
 	var at := man.global_position
-	if hand.h.near and (Garage.in_yard(at, 1.0) or Garage.inside(at) or Warehouse.inside(at)):
+	if hand.h.near and (Garage.in_yard(at, 1.0) or Garage.inside(at) or Warehouse.inside(at)) or Tunnel.shorter(at): # through the passage, when that is the short way
 		if Net.guest():
 			Homes.me.bring_back(man, false)
 			return
@@ -212,6 +212,7 @@ const BIKE := {
 	"down": ["I told you. In my head, I told you.", "Is that my shoe over there?"]}
 var spoke := 6.0
 var used := {}
+var squeezed := false
 func quip(what: String, least := 9.0) -> void:
 	if spoke > 0.0 or not is_instance_valid(hand.man):
 		return
@@ -355,8 +356,12 @@ func _idle(man: Npc) -> void:
 ## Where the player went: the nearest place they have been, and on from there. The goal itself once that is behind him.
 func _after(man: Npc, goal: Vector3) -> Vector3:
 	var best := -1
+	var least := INF
 	for i in trail.size():
-		if absf(trail[i].y - man.global_position.y) < 1.2 and (best < 0 or trail[i].distance_to(man.global_position) <= trail[best].distance_to(man.global_position)):
+		var high := absf(trail[i].y - man.global_position.y)
+		var off := trail[i].distance_to(man.global_position) + high * 3.0 # nobody cuts under a stairway instead of going to its foot
+		if high < 1.2 and off <= least:
+			least = off
 			best = i
 	if best < 0:
 		return goal
@@ -370,6 +375,12 @@ func _follow(p: Player, man: Npc, dt: float) -> void:
 	if Under.below(p.global_position) or Under.below(man.global_position):
 		_below(p, man, dt)
 		return
+	if Bridges.near_(p.global_position) and Bridges.near_(man.global_position):
+		_aloft(p, man, dt)
+		return
+	if squeezed:
+		squeezed = false
+		p.remove_collision_exception_with(man)
 	if Rooftops.high(p) and p.global_position.y - man.global_position.y > 2.0:
 		trail.clear()
 		_idle(man)
@@ -400,6 +411,37 @@ func _follow(p: Player, man: Npc, dt: float) -> void:
 		man.march(to, dt, speed)
 	else:
 		_go(man, to, speed, dt)
+
+
+## Up on our roof and over the bridges, where the player went. He takes his time on them, and has something to say about it.
+func _aloft(p: Player, man: Npc, dt: float) -> void:
+	spoke -= dt
+	var gap := man.global_position.distance_to(p.global_position)
+	if (gap < 1.2) != squeezed: # there is no room to walk round each other up there
+		squeezed = gap < 1.2
+		if squeezed:
+			p.add_collision_exception_with(man)
+		else:
+			p.remove_collision_exception_with(man)
+	if gap < (1.9 if moving else 3.0):
+		_idle(man)
+		man._turn_to(p.global_position, dt)
+		return
+	moving = true
+	var to := _after(man, p.global_position) if gap > 2.0 else p.global_position
+	var on := Bridges.on_one(man.global_position)
+	if on and spoke <= 0.0 and not used.has("bridge"):
+		used["bridge"] = true
+		spoke = 12.0
+		RoofTalk.danny(man, "bridge")
+	astray = astray + dt if gap > 34.0 or absf(to.y - man.global_position.y) > 1.7 else 0.0
+	if astray > 3.0:
+		astray = 0.0
+		trail.clear()
+		_put(man, p.global_position - p.forward() * 1.2)
+		return
+	Helper.doors(man, to)
+	man.march(to, dt, 1.15 if on else 5.0 if gap > 6.0 else 3.2 if gap > 3.6 else 1.7)
 
 
 ## Down in the subway: along the way the player went, up and down stairs, and through the doors before they shut.

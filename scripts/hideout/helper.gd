@@ -394,6 +394,9 @@ func _look_round() -> void:
 
 ## From the open floor of the hall to a place: through the small door, over to the new part, or up the stairs.
 static func _leg(at: Vector3) -> Array:
+	if _part(at) == 4:
+		var mid := Garage.PASS.get_center()
+		return [Vector3(mid.x - 1.5, 0, mid.y), Vector3(mid.x + 1.5, 0, mid.y)] + Tunnel.way_to(at)
 	if at.y > 3.0:
 		var to := Warehouse.uv(at)
 		var out: Array = Guests.WAY_IN.map(func(q: Vector2) -> Vector3: return Warehouse.at(q.x, q.y))
@@ -407,7 +410,7 @@ static func _leg(at: Vector3) -> Array:
 
 
 static func _part(at: Vector3) -> int:
-	return 3 if at.y > 3.0 else 1 if at.z < -3.9 else 2 if at.x > Garage.PASS.position.x else 0
+	return 3 if at.y > 3.0 else 4 if Tunnel.inside(at) or at.y < -1.5 else 1 if at.z < -3.9 else 2 if at.x > Garage.PASS.position.x else 0
 
 
 func _way_to(at: Vector3) -> Array:
@@ -420,11 +423,26 @@ func _from(at: Vector3, g: Dictionary) -> Array:
 
 
 static func _between(from: Vector3, at: Vector3) -> Array:
+	if _part(from) == 4 and _part(at) == 4:
+		var a := Tunnel.way_to(from)
+		var b := Tunnel.way_to(at)
+		return b.slice(a.size() - 1) if a.size() < b.size() else [at] if a.size() == b.size() else _back(a, b, at)
+	if _part(from) == 2 and _part(at) == 4:
+		return Tunnel.way_to(at)
+	if _part(from) == 4 and _part(at) == 2:
+		return _back(Tunnel.way_to(from), [from], at)
 	if _part(from) == _part(at):
 		return [at] if _part(at) != 3 or from.distance_to(at) < 4.0 else [Warehouse.at(Warehouse.uv(from).x, 19.0), Warehouse.at(Warehouse.uv(at).x, 19.0), at]
 	var back := _leg(from)
 	back.reverse()
 	return back.slice(1) + _leg(at)
+
+
+## Up the passage from further down in it.
+static func _back(a: Array, b: Array, at: Vector3) -> Array:
+	var out := a.slice(b.size() - 1, a.size() - 1)
+	out.reverse()
+	return out + [at]
 
 
 func _fight(dt: float) -> void:
@@ -543,6 +561,8 @@ func _walk(n: Npc, points: Array, speed: float, dt: float) -> bool:
 
 ## Opens the door he is about to go through.
 static func doors(n: Node3D, to: Vector3) -> void:
+	if Tunnel.built():
+		Tunnel.me.pass_(n.global_position, to)
 	for d in WalkDoor.all:
 		if not d.open and d.is_visible_in_tree():
 			var l := d.to_local(n.global_position)
@@ -695,7 +715,9 @@ func _done() -> void:
 
 func _home() -> void:
 	stage = "home"
-	if man.global_position.x > Garage.PASS.position.x and man.global_position.y < 3.0:
+	if _part(man.global_position) == 4:
+		way = _way_to(POST)
+	elif man.global_position.x > Garage.PASS.position.x and man.global_position.y < 3.0:
 		way = _way_to(POST)
 	elif man.global_position.z < -3.9:
 		way = [DOOR[1], DOOR[0], POST]

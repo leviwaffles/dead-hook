@@ -912,7 +912,7 @@ func _along(p: Player, dt: float) -> void:
 	if gap > 3.0:
 		var best := 0
 		for i in trail.size():
-			if absf(trail[i].y - global_position.y) < 1.2 and trail[i].distance_to(global_position) <= trail[best].distance_to(global_position):
+			if absf(trail[i].y - global_position.y) < 1.2 and _off(trail[i]) <= _off(trail[best]):
 				best = i
 		if best < trail.size() and trail[best].distance_to(global_position) < 0.9:
 			best += 1
@@ -920,6 +920,11 @@ func _along(p: Player, dt: float) -> void:
 		if not trail.is_empty():
 			to = trail[0]
 	go(to, 7.2 if gap > 8.0 else 4.2 if gap > 4.0 else 2.0, dt, 0.3)
+
+
+## How far off a crumb of the trail is. One higher up counts as farther, or he would cut under a stairway instead of going to its foot.
+func _off(q: Vector3) -> float:
+	return q.distance_to(global_position) + absf(q.y - global_position.y) * 3.0
 
 
 func _board(p: Player, dt: float) -> void:

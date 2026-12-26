@@ -220,6 +220,9 @@ func _physics_process(dt: float) -> void:
 			elif saddle.unload():
 				focus = null
 				progress = 0.0
+			elif Tunnel.built() and Tunnel.me.run(self):
+				focus = null
+				progress = 0.0
 			elif Under.up_and_running() and Under.me.run(self, dt):
 				focus = null
 				progress = 0.0

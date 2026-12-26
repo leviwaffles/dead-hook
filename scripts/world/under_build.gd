@@ -661,15 +661,24 @@ static func _hall_things(root: Node3D, b: StaticBody3D, info: Dictionary) -> voi
 # ---------------------------------------------------------------- tunnel
 
 static var pieces := {}
-static func piece_mesh(open: bool) -> ArrayMesh:
-	if pieces.has(open):
-		return pieces[open]
+static func piece_mesh(open: bool, door := false) -> ArrayMesh:
+	var key: Variant = "door" if door else open
+	if pieces.has(key):
+		return pieces[key]
 	var k := Kit.new()
 	var h := PIECE * 0.5
 	var wall := rough(Color(0.30, 0.28, 0.26))
 	var dark := rough(Color(0.17, 0.155, 0.14))
 	k.box(dark, Vector3(-h, B - 0.1, OUT), Vector3(PIECE, 0.1, IN - OUT), Color.WHITE, 55)
-	k.box(wall, Vector3(-h, B, IN), Vector3(PIECE, VAULT - B - 0.7, 0.1), Color.WHITE, 47)
+	if door: # the way up to the garage, on the side where there is room to walk
+		k.box(wall, Vector3(-h, B, IN), Vector3(DOOR0 + h, VAULT - B - 0.7, 0.1), Color.WHITE, 15)
+		k.box(wall, Vector3(DOOR1, B, IN), Vector3(h - DOOR1, VAULT - B - 0.7, 0.1), Color.WHITE, 15)
+		k.box(wall, Vector3(DOOR0, B + Tunnel.TALL, IN), Vector3(DOOR1 - DOOR0, VAULT - B - 0.7 - Tunnel.TALL, 0.1), Color.WHITE, 11)
+		for x: float in [DOOR0 - 0.10, DOOR1]:
+			k.box(iron(Color(0.13, 0.11, 0.09)), Vector3(x, B, IN - 0.05), Vector3(0.10, Tunnel.TALL + 0.1, 0.12))
+		k.box(iron(Color(0.13, 0.11, 0.09)), Vector3(DOOR0, B + Tunnel.TALL, IN - 0.05), Vector3(DOOR1 - DOOR0, 0.10, 0.12))
+	else:
+		k.box(wall, Vector3(-h, B, IN), Vector3(PIECE, VAULT - B - 0.7, 0.1), Color.WHITE, 47)
 	k.quad(wall, Vector3(h, VAULT - 0.7, IN), Vector3(-h, VAULT - 0.7, IN), Vector3(-h, VAULT, IN - 0.7), Vector3(h, VAULT, IN - 0.7))
 	k.quad(wall, Vector3(-h, VAULT - 0.7, OUT), Vector3(h, VAULT - 0.7, OUT), Vector3(h, VAULT, OUT + 0.7), Vector3(-h, VAULT, OUT + 0.7))
 	k.box(dark, Vector3(-h, VAULT, OUT + 0.7), Vector3(PIECE, 0.1, IN - OUT - 1.4), Color.WHITE, 59)
@@ -697,21 +706,27 @@ static func piece_mesh(open: bool) -> ArrayMesh:
 		k.box(iron(Color(0.09, 0.085, 0.08)), Vector3(x - 0.13, VAULT - 0.25, OUT + 0.5), Vector3(0.26, 0.25, IN - OUT - 1.0))
 	for q: Array in [[B + 2.55, 0.055], [B + 2.75, 0.035], [B + 2.88, 0.035]]:
 		k.tube(iron(Color(0.13, 0.11, 0.10)), PackedVector3Array([Vector3(-h, q[0], IN - 0.12), Vector3(h, q[0], IN - 0.12)]), q[1], 7)
-	k.tube(iron(Color(0.20, 0.09, 0.05)), PackedVector3Array([Vector3(-h, B + 0.28, IN - 0.2), Vector3(h, B + 0.28, IN - 0.2)]), 0.10, 9)
+	for q: Array in ([[-h, DOOR0 - 0.25], [DOOR1 + 0.25, h]] if door else [[-h, h]]):
+		k.tube(iron(Color(0.20, 0.09, 0.05)), PackedVector3Array([Vector3(q[0], B + 0.28, IN - 0.2), Vector3(q[1], B + 0.28, IN - 0.2)]), 0.10, 9)
 	k.box(Mat.emissive(Color(1.0, 0.74, 0.40), 7.0), Vector3(2.4, B + 2.25, IN - 0.16), Vector3(0.16, 0.10, 0.08))
 	k.box(iron(), Vector3(2.36, B + 2.35, IN - 0.22), Vector3(0.24, 0.04, 0.22))
 	puddle(k, Vector3(-2.2, B + 0.012, 2.3), 0.85)
 	puddle(k, Vector3(3.4, B + 0.010, 0.0), 0.55)
-	scribble(k, Transform3D(Basis(Vector3.UP, PI), Vector3(-1.4, B + 1.35, IN - 0.02)), 5, 1.5)
+	if not door:
+		scribble(k, Transform3D(Basis(Vector3.UP, PI), Vector3(-1.4, B + 1.35, IN - 0.02)), 5, 1.5)
 	track(k, -h, h)
-	pieces[open] = k.mesh()
-	return pieces[open]
+	pieces[key] = k.mesh()
+	return pieces[key]
 
 
-static func piece(long: float, open: bool, lamp: bool) -> Node3D:
+const DOOR0 := -2.873                      # where the way up to the garage is, in its piece
+const DOOR1 := -0.473
+
+
+static func piece(long: float, open: bool, lamp: bool, door := false) -> Node3D:
 	var root := Node3D.new()
 	var i := MeshInstance3D.new()
-	i.mesh = piece_mesh(open)
+	i.mesh = piece_mesh(open, door)
 	i.scale.x = long / PIECE
 	i.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	i.visibility_range_end = 120.0
@@ -720,7 +735,12 @@ static func piece(long: float, open: bool, lamp: bool) -> Node3D:
 	var h := long * 0.5
 	var gap := (0.9 if open else 0.55) * long / PIECE
 	solid(b, Vector3(-h, B - 0.5, OUT - 0.9), Vector3(long, 0.5, IN - OUT + 1.2))
-	solid(b, Vector3(-h, B, IN), Vector3(long, VAULT - B, 0.3))
+	if door:
+		solid(b, Vector3(-h, B, IN), Vector3(DOOR0 + h, VAULT - B, 0.2))
+		solid(b, Vector3(DOOR1, B, IN), Vector3(h - DOOR1, VAULT - B, 0.2))
+		solid(b, Vector3(DOOR0, B + Tunnel.TALL, IN), Vector3(DOOR1 - DOOR0, VAULT - B - Tunnel.TALL, 0.2))
+	else:
+		solid(b, Vector3(-h, B, IN), Vector3(long, VAULT - B, 0.3))
 	solid(b, Vector3(-h, VAULT, OUT - 0.9), Vector3(long, 0.4, IN - OUT + 1.2))
 	solid(b, Vector3(-h, B, OUT - 0.3), Vector3(h - gap, VAULT - B, 0.3))
 	solid(b, Vector3(gap, B, OUT - 0.3), Vector3(h - gap, VAULT - B, 0.3))

@@ -89,7 +89,7 @@ func _drift(dt: float) -> void:
 		change -= dt
 		if change <= 0. and not Net.guest(): change = randf_range(170., 330.); set_kind(["rain", "drizzle", "after", "fog", "overcast", "storm", "overcast", "drizzle"].filter(func(n: String) -> bool: return n != kind).pick_random())
 	RenderingServer.global_shader_parameter_set("g_rain", minf(1., rain) * rain_level); RenderingServer.global_shader_parameter_set("g_wet", wet)
-	var cam := get_viewport().get_camera_3d(); var hall := cam != null and (Halls.under(cam.global_position) or Garage.inside(cam.global_position) or Warehouse.inside(cam.global_position) or Rooms.inside(cam.global_position) != "" or Under.dark(cam.global_position) > .75)
+	var cam := get_viewport().get_camera_3d(); var hall := cam != null and (Halls.under(cam.global_position) or Garage.inside(cam.global_position) or Warehouse.inside(cam.global_position) or Tunnel.inside(cam.global_position) or Rooms.inside(cam.global_position) != "" or Under.dark(cam.global_position) > .75)
 	for l in layers: l.visible = rain > .01 and not hall # a roof as big as the garage's keeps all of it out
 	env.fog_density = .0085 * lerpf(1., fog, .8); env.volumetric_fog_density = .020 * fog
 	if dripping != (rain > .1):

@@ -968,6 +968,9 @@ func _raid(dt: float) -> void:
 		if h.seen():
 			if squad.is_empty():
 				_gather()
+			var over_ := 2 if randf() < 0.75 else 0
+			if over_ > 0 and not Bridges.raid_way().is_empty():
+				Game.notice.emit("Two of them are coming over the roofs")
 			for i in squad.size(): # in, one behind the other
 				var n: Variant = squad[i]
 				if is_instance_valid(n) and n.state == Npc.S.WAIT:
@@ -976,6 +979,8 @@ func _raid(dt: float) -> void:
 					n.set_meta("way", WAY_IN + WAY_ON[i % 2])
 					n.set_meta("late", i * 0.45)
 					n.led = true
+					if i >= 2 and i - 2 < over_ and not Bridges.raid_way().is_empty(): # somebody left a bridge out
+						_over_the_roof(n, i - 2)
 			if Warehouse.inside(Game.player_pos()) or Garage.inside(Game.player_pos()):
 				Game.set_wanted(maxi(2, Game.wanted))
 	for n: Variant in squad:
@@ -992,6 +997,21 @@ func _raid(dt: float) -> void:
 		_free_all()
 	if upstairs and (raid > in_ + 40.0 or squad.is_empty()):
 		_leave()
+
+
+## From the house next door, over the bridge, in at the roof door and down the stairs.
+func _over_the_roof(n: Npc, i: int) -> void:
+	var out: Array = Bridges.raid_way()
+	n.global_position = (out[0] as Vector3) + Vector3(0, 0.05, i * 0.8)
+	n.floor_y = n.global_position.y
+	n.reset_physics_interpolation()
+	n.set_meta("way", out.slice(1).map(func(q: Vector3) -> Vector2: return Warehouse.uv(q)) + ROOF_IN + ROOF_ON[i])
+	n.set_meta("late", 1.0 + i * 0.9)
+
+
+## In at the roof door and down, past the bag, to where the other way through the rooms begins.
+const ROOF_IN := [Vector2(26.9, 9.0), Vector2(26.9, 7.1), Vector2(26.2, 7.1), Vector2(20.9, 7.1), Vector2(20.9, 9.0), Vector2(20.4, 11.4)]
+const ROOF_ON := [[Vector2(26.8, 11.7), Vector2(26.8, 16.0), Vector2(26.6, 19.0), Vector2(19.0, 19.0), Vector2(9.0, 19.0)], [Vector2(13.6, 11.7), Vector2(6.9, 11.7), Vector2(6.9, 8.6), Vector2(6.2, 7.4)]]
 
 
 func _stands(n: Variant) -> bool:
@@ -1042,6 +1062,7 @@ func _storm(n: Npc, dt: float) -> void:
 	if way.is_empty():
 		n.human.play("look")
 		return
+	Helper.doors(n, Warehouse.at(way[0].x, way[0].y, n.global_position.y))
 	if n.march(Warehouse.at(way[0].x, way[0].y), dt, n.pace):
 		way.pop_front()
 

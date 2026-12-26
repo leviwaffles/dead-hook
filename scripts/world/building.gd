@@ -47,7 +47,7 @@ func _around(g: Rect2, h: float) -> void:
 
 ## The rooms that run through the houses of the story block: x and z, and from which height to which.
 static func rooms_through() -> Array:
-	return [[Garage.HALL, 0., Garage.CEIL], [Garage.PASS, 0., 2.97], [Warehouse.WING, 0., GH - .2], [Warehouse.RECT, GH - .2, Warehouse.ROOF], [Warehouse.SHAFT, GH - .2, 7.75], [Warehouse.AIR, GH, Warehouse.ROOF]]
+	return [[Garage.HALL, 0., Garage.CEIL], [Garage.PASS, 0., 2.97], [Warehouse.WING, 0., GH - .2], [Warehouse.RECT, GH - .2, Warehouse.ROOF], [Warehouse.SHAFT, GH - .2, 7.75], [Warehouse.AIR, GH, Warehouse.ROOF], [Tunnel.SHAFT, 0., 2.7]]
 
 func _carved() -> bool:
 	return city.has_method("_garage_hall") and rooms_through().any(func(q: Array) -> bool: return rect.intersects(q[0]))

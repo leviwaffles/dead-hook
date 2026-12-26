@@ -86,7 +86,7 @@ func _ready() -> void:
 	elif Settings.user_args.has("lan"):
 		add_child(load("res://scripts/dev/lan_bot.gd").new())
 	elif Settings.user_args.has("play"):
-		var bot: Node = load("res://scripts/dev/house_bot.gd" if str(Settings.user_args["play"]).begins_with("h_") else "res://scripts/dev/autoplay.gd").new()
+		var bot: Node = load("res://scripts/dev/garage_bot.gd" if str(Settings.user_args["play"]).begins_with("g_") else "res://scripts/dev/house_bot.gd" if str(Settings.user_args["play"]).begins_with("h_") else "res://scripts/dev/autoplay.gd").new()
 		add_child(bot)
 	else:
 		show_title()
