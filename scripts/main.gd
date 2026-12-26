@@ -13,6 +13,7 @@ var fade := 1.0
 var fade_to := 0.0
 var loading: Label
 var swing: Swing
+var lobby: Lobby
 
 
 func _ready() -> void:
@@ -56,6 +57,9 @@ func _ready() -> void:
 	map = CityMap.new()
 	ui.add_child(map)
 	map.setup(city)
+	lobby = Lobby.new(self)
+	add_child(lobby)
+	ui.add_child(LanHud.new())
 	menus = Menus.new()
 	ui.add_child(menus)
 	menus.start.connect(play)
@@ -65,7 +69,11 @@ func _ready() -> void:
 	Game.page_opened.connect(menus.list_page)
 	Game.slept.connect(_sleep)
 	Game.paper_opened.connect(func(p: Dictionary) -> void: menus.paper(p, Newspaper.archive))
-	menus.to_title.connect(show_title)
+	menus.to_title.connect(func() -> void:
+		if Net.me:
+			lobby.leave()
+		else:
+			show_title())
 	menus.keep_driving.connect(_keep_driving)
 	Game.mode_changed.connect(_on_mode)
 	Sfx.active = true
@@ -155,7 +163,14 @@ func _loaded() -> void:
 		print("loaded: %d frames, the longest wait %d ms" % [swing.frames, swing.worst])
 
 
-func show_title() -> void:
+## Into the game that has been opened or found: Free Roam, and nothing else.
+func play_lan() -> void:
+	Game.night = 0
+	await play(0)
+	lobby.begun()
+
+
+func show_title(_keep := true) -> void:
 	Game.night = 1
 	Game.set_mode(Game.Mode.TITLE)
 	_new_session(0)
@@ -177,6 +192,10 @@ func play_night(night: int) -> void:
 
 
 func play(checkpoint: int) -> void:
+	if Net.me and session and session.mission and session.mission.roaming() and Net.me.ledger: # the city goes on without him: only he starts over
+		menus.clear()
+		lobby.back_home()
+		return
 	_set_fade(1.0)
 	menus.clear()
 	Game.set_mode(Game.Mode.BOOT)
@@ -211,6 +230,9 @@ func _new_session(checkpoint: int) -> void:
 
 ## The lights go out over the city and come back on another night.
 func _sleep() -> void:
+	if Net.me:
+		lobby.bed(true)
+		return
 	fade_to = 1.0
 	Game.set_mode(Game.Mode.CUTSCENE)
 	await get_tree().create_timer(1.4).timeout
@@ -219,6 +241,25 @@ func _sleep() -> void:
 		await play(0)
 		if Hideout.data().own:
 			session.player.place(Warehouse.at(24.6, 3.4, Warehouse.HIGH + 0.05), -PI * 0.5))
+
+
+## The night goes by for all of them, and the city stays as it is.
+func lan_sleep() -> void:
+	Net.me.tell(0, "night", [Newspaper.last()])
+	lan_night(Newspaper.last())
+
+
+func lan_night(paper: Dictionary) -> void:
+	fade_to = 1.0
+	Game.set_mode(Game.Mode.CUTSCENE)
+	await get_tree().create_timer(1.6).timeout
+	if Net.me == null:
+		return
+	menus.paper(paper, func() -> void:
+		menus.clear()
+		fade_to = 0.0
+		Game.set_mode(Game.Mode.PLAY))
+	fade_to = 0.0
 
 
 func _keep_driving() -> void:

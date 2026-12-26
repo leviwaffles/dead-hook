@@ -101,7 +101,7 @@ func _on_notice(text: String) -> void:
 
 
 func _process(dt: float) -> void:
-	visible = Game.playing()
+	visible = Game.playing() and (Net.me == null or Game.mode in [Game.Mode.PLAY, Game.Mode.CUTSCENE])
 	if not visible:
 		return
 	line_time -= dt

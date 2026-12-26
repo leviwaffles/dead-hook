@@ -156,6 +156,16 @@ func _sweep() -> void:
 	for v: Variant in tr.cars:
 		if is_instance_valid(v) and not of.has(v.get_instance_id()) and not plain(v):
 			_add(v)
+	for v: Variant in tr.cars:
+		if not is_instance_valid(v) or not v.has_meta("ent"):
+			continue
+		if net.hosting:
+			var k := kept(v)
+			if k != v.get_meta("told_kept", []):
+				v.set_meta("told_kept", k)
+				net.tell(0, "kept", [v.get_meta("ent"), k])
+		elif v.has_meta("kept"):
+			_keep(v, v.get_meta("kept"))
 	for n: Variant in Game.world.crowd.npcs:
 		if is_instance_valid(n) and not of.has(n.get_instance_id()) and not _rides(n) and not n.guest:
 			_add(n)
@@ -283,10 +293,76 @@ func _mind(e: Ent) -> Array:
 			for o: Vehicle in [Game.world.traffic.tow, Game.world.traffic.spare]:
 				if is_instance_valid(o) and o.hitch and o.hitch.load == v:
 					truck = ent(o)
-		return [snappedf(v.hp, 1.0), v.locked, v.stolen, v.keep, v.alarm > 0.0, v.lamp_ok.duplicate(), s.dents.duplicate(), s.blows.duplicate(true), truck.id if truck else 0, v.has_alarm]
+		return [snappedf(v.hp, 1.0), v.locked, v.stolen, v.keep, v.alarm > 0.0, v.lamp_ok.duplicate(), s.dents.duplicate(), s.blows.duplicate(true), truck.id if truck else 0, v.has_alarm, _more(v)]
 	var n: Npc = e.node
 	var inside: Ent = ent(n.lies_in) if is_instance_valid(n.lies_in) else null
 	return [n.state, snappedf(n.hp, 1.0), n.tied, n.held, inside.id if inside else 0, n.lies_at, n.lies_no, n.armed, n.gun, snappedf(n.courage, 0.01), n.awake]
+
+
+## What only some cars have: pieces missing, a tarp, a place in the garage, a word said about them.
+const NOTES := ["uid", "mark", "done", "asked", "paid", "choosing"]
+static func _more(v: Vehicle) -> Dictionary:
+	var x := {}
+	if v.has_meta("off"):
+		x.off = (v.get_meta("off") as Array).duplicate()
+	if Tarp.on(v):
+		x.tarp = true
+	for q: String in NOTES:
+		if v.has_meta(q) and (v.get_meta(q) is bool or v.get_meta(q) is int or v.get_meta(q) is String):
+			x[q] = v.get_meta(q)
+	var k := kept(v)
+	if not k.is_empty():
+		x.kept = k
+	return x
+
+
+static func kept(v: Vehicle) -> Array:
+	for q: String in ["slot", "yard"]:
+		if v.has_meta(q) and v.get_meta(q).has("id"):
+			return [q, v.get_meta(q).id]
+	return []
+
+
+## The same on a car that is shown here. Where it is kept, only the host says.
+func _wear_more(v: Vehicle, x: Dictionary) -> void:
+	for q: String in NOTES:
+		if x.has(q):
+			v.set_meta(q, x[q])
+		elif v.has_meta(q):
+			v.remove_meta(q)
+	var off: Array = x.get("off", [])
+	var had: Array = v.get_meta("off", [])
+	if off.size() > had.size():
+		CrimeChop.bare(v, off)
+	if x.has("tarp") and not Tarp.on(v):
+		CarState.cover(v)
+	elif not x.has("tarp") and Tarp.on(v):
+		v.get_node("tarp").queue_free()
+	if not net.hosting:
+		_keep(v, x.get("kept", []))
+
+
+## Finds the line in the book that belongs to a car.
+func _keep(v: Vehicle, k: Array) -> void:
+	if k.is_empty():
+		for q: String in ["slot", "yard", "kept"]:
+			if v.has_meta(q):
+				v.remove_meta(q)
+		return
+	v.set_meta("kept", k)
+	for q: String in ["slot", "yard"]:
+		if q != k[0]:
+			if v.has_meta(q):
+				v.remove_meta(q)
+			continue
+		var found := false
+		for e: Dictionary in (Save.garage if q == "slot" else Save.yard):
+			if e.get("id", 0) == k[1]:
+				v.set_meta(q, e)
+				found = true
+				break
+		if not found and v.has_meta(q):
+			v.remove_meta(q)
 
 
 func _changes(e: Ent) -> void:
@@ -311,6 +387,7 @@ func _apply(e: Ent, m: Array) -> void:
 			v.alarm = 0.0
 		v.lamp_ok = (m[5] as Array).duplicate()
 		v.has_alarm = m[9]
+		_wear_more(v, m[10])
 		var s := v.visual
 		for i in mini(4, m[6].size()):
 			if s.dents[i] != m[6][i]:
@@ -592,8 +669,10 @@ func told(from: int, what: String, a: Array) -> void:
 			if e and e.car and is_instance_valid(e.node):
 				e.doors[a[1]] = a[2]
 				e.node.visual.doors().swing(a[1], a[2])
-		"orphan":
-			pass
+		"kept":
+			var v := vehicle(a[0])
+			if v and from == 1:
+				_keep(v, a[1])
 
 
 func _away(node: Node3D) -> void:

@@ -17,10 +17,11 @@ var grain := true
 var subtitles := true
 var hints := true
 var updates := true
+var lan_name := ""; var lan_color := 0; var lan_look := 0; var lan_address := ""; var lan_hurt := false; var lan_ask := 5000 # how the others see this player, and the last address typed
 var map_list := true           # the list beside the map: open, or folded to its title
 var shake := 1.0
 var glare := 1.0
-const KEYS := ["quality", "fullscreen", "vsync", "volume", "music", "sensitivity", "pad_sensitivity", "invert_y", "fov", "motion_blur", "grain", "subtitles", "hints", "updates", "map_list", "shake", "glare"]
+const KEYS := ["quality", "fullscreen", "vsync", "volume", "music", "sensitivity", "pad_sensitivity", "invert_y", "fov", "motion_blur", "grain", "subtitles", "hints", "updates", "map_list", "lan_name", "lan_color", "lan_look", "lan_address", "lan_hurt", "lan_ask", "shake", "glare"]
 var env: Environment
 var user_args := {}
 

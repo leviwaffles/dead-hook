@@ -11,6 +11,7 @@ var at := Vector3.ZERO
 var yaw := 0.0
 var vel := Vector3.ZERO
 var weapon := ""
+var worn := ""
 var state := 0
 var label: Label3D
 var worst_jump := 0.0            # for the tests: the biggest step between two frames that speed does not explain
@@ -23,8 +24,7 @@ func setup(number: int, card: Dictionary) -> void:
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	body = Human.new()
 	add_child(body)
-	body.setup("hood", {"tint": Color(0.30, 0.31, 0.36)})
-	body.pose.hide_head = false
+	_clothe(card)
 	anchor.top_level = true
 	add_child(anchor)
 	solid = AnimatableBody3D.new()
@@ -51,6 +51,32 @@ func setup(number: int, card: Dictionary) -> void:
 	label.top_level = true
 	label.visibility_range_end = 60.0
 	add_child(label)
+
+
+func _clothe(card: Dictionary) -> void:
+	worn = str(card.get("wear", "work"))
+	var o: Dictionary = Closet.OUTFITS.get(worn, Closet.OUTFITS.work)
+	body.setup(o.model, o.opts)
+	body.pose.hide_head = false
+
+
+## Changed his clothes: the same man in another model.
+func dress(card: Dictionary) -> void:
+	label.text = str(card.get("name", "Nick"))
+	label.modulate = card.get("color", Color.WHITE)
+	if str(card.get("wear", "work")) == worn:
+		return
+	var v := car
+	var s := seat
+	if v:
+		_board(null, -1)
+	body.queue_free()
+	body = Human.new()
+	add_child(body)
+	_clothe(card)
+	body.tool(weapon)
+	if v:
+		_board(v, s)
 
 
 func where() -> Vector3:

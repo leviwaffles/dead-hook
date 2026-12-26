@@ -75,6 +75,8 @@ static func page() -> void:
 static func put_on(q: String) -> void:
 	Hideout.data().wear = q
 	dress(Game.world.player, true)
+	if Net.me:
+		Lobby.me.wear()
 	if Game.wanted > 0 and not Game.world.police.sees_player:
 		Game.set_wanted(0)
 	Save.keep()

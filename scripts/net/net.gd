@@ -15,6 +15,15 @@ var id := 0
 var hosting := false
 var ready_ := false
 var share: Share
+var ledger: Ledger
+var finder: LanFinder
+var title := ""
+var password := ""
+var port := PORT
+var told_no := Callable()        # whether the host has something against a package: see Ask
+var salts := {}
+var sworn := false
+var names := {}                  # of everybody who has been here, for a last word about them
 var nicks := {}                  # number -> Nick, the others
 var cards := {}                  # number -> {name, color, look}, everybody
 var card := {"name": "Nick", "color": Color(0.95, 0.72, 0.25), "look": 0}
@@ -48,6 +57,10 @@ func _init() -> void:
 	process_physics_priority = -20
 	mp.root_path = NodePath("/root")
 	mp.server_relay = true
+	mp.auth_callback = _papers
+	mp.auth_timeout = 6.0
+	mp.peer_authenticating.connect(_at_the_door)
+	mp.peer_authentication_failed.connect(func(who: int) -> void: if who == 1 and not hosting: lost.emit("turned away"))
 	mp.peer_connected.connect(_connected)
 	mp.peer_disconnected.connect(_gone)
 	mp.connected_to_server.connect(_in)
@@ -56,9 +69,59 @@ func _init() -> void:
 	mp.peer_packet.connect(_packet)
 
 
-func host(port := PORT) -> int:
+static func version() -> String:
+	return str(ProjectSettings.get_setting("application/config/version"))
+
+
+## Not alone, and not the one whose garage it is.
+static func guest() -> bool:
+	return me != null and not me.hosting
+
+
+# ---------------------------------------------------------------- at the door
+
+func _at_the_door(who: int) -> void:
+	if hosting:
+		salts[who] = str(randi()) + str(Time.get_ticks_usec())
+		mp.send_auth(who, var_to_bytes([salts[who], version()]))
+
+
+func _papers(who: int, b: PackedByteArray) -> void:
+	var a: Variant = bytes_to_var(b)
+	if not a is Array or a.is_empty():
+		return
+	if hosting:
+		var no := ""
+		if a.size() < 2 or str(a[0]) != version():
+			no = "This game is version %s, and yours is %s. Everybody needs the same one" % [version(), str(a[0]).left(12)]
+		elif password != "" and str(a[1]) != (password + str(salts.get(who, ""))).sha256_text():
+			no = "That is not the password"
+		elif cards.size() >= MOST:
+			no = "Four are playing already"
+		mp.send_auth(who, var_to_bytes([no]))
+		if no == "":
+			mp.complete_auth(who)
+		return
+	if a.size() == 2:
+		mp.send_auth(1, var_to_bytes([version(), (password + str(a[0])).sha256_text() if password != "" else ""]))
+	elif str(a[0]) == "":
+		mp.complete_auth(1)
+	else:
+		sworn = true
+		lost.emit(str(a[0]))
+
+
+func kick(who: int) -> void:
+	tell(who, "bye", ["The host has taken you out of the game"])
+	await get_tree().create_timer(0.3, true, false, true).timeout
+	if mp.multiplayer_peer and mp.get_peers().has(who):
+		mp.disconnect_peer(who)
+
+
+func host(on_port := PORT) -> int:
 	var e := ENetMultiplayerPeer.new()
-	var err := e.create_server(port, MOST - 1, 4)
+	port = on_port
+	var err := e.create_server(port, MOST, 4) # one more than fits, so that he can be told so
 	if err != OK:
 		return err
 	mp.multiplayer_peer = e
@@ -68,7 +131,8 @@ func host(port := PORT) -> int:
 	return OK
 
 
-func join(address: String, port := PORT) -> int:
+func join(address: String, on_port := PORT) -> int:
+	port = on_port
 	var e := ENetMultiplayerPeer.new()
 	var err := e.create_client(address, port, 4)
 	if err != OK:
@@ -84,11 +148,40 @@ func _begin() -> void:
 	share = Share.new()
 	share.net = self
 	add_child(share)
+	if hosting:
+		finder = LanFinder.new(self)
+		add_child(finder)
 
 
 func _in() -> void:
 	id = mp.get_unique_id()
 	_begin()
+
+
+## What a guest has on himself is kept by the host under his name, for when he comes back.
+var had := {}
+func pockets(now_ := false) -> void:
+	if hosting or Save.house.is_empty():
+		return
+	var d := {}
+	for k: String in ["carry", "shots", "wear"]:
+		d[k] = Save.house.get(k)
+	if now_ or d != had:
+		had = d.duplicate(true)
+		tell(1, "pockets", [had])
+
+
+## Once the session is there: from here on, what is changed in Save is everybody's.
+func open_books() -> void:
+	if ledger:
+		ledger.queue_free()
+	ledger = Ledger.new()
+	ledger.net = self
+	if hosting:
+		for e: Dictionary in Save.garage + Save.yard:
+			Garage.tag(e)
+	add_child(ledger)
+	add_child(Ask.new())
 
 
 func close() -> void:
@@ -179,8 +272,13 @@ func _open(from: int, b: PackedByteArray) -> void:
 		"pong":
 			var t := now() - float(m[1][0])
 			rtt[from] = t if not rtt.has(from) else lerpf(rtt[from], t, 0.2)
+		"look":
+			cards[from] = m[1][0]
+			if nicks.has(from):
+				nicks[from].dress(m[1][0])
 		"card":
 			cards[from] = m[1][0]
+			names[from] = str(m[1][0].get("name", "Nick"))
 			joined.emit(from)
 			if hosting:
 				newcomers.append(from)
@@ -190,6 +288,21 @@ func _open(from: int, b: PackedByteArray) -> void:
 			world = m[1][0]
 			named = world.named
 			told.emit(from, "hello", m[1])
+		"package", "booked", "refused", "ledger":
+			if ledger:
+				ledger.hear(from, m[0], m[1])
+		"pockets":
+			if hosting and names.has(from):
+				if not Save.house.has("mates"):
+					Save.house.mates = {}
+				Save.house.mates[names[from]] = m[1][0]
+				Save.keep()
+		"ask", "answer":
+			if Ask.me:
+				Ask.me.hear(from, m[0], m[1])
+		"bye":
+			if from == 1:
+				lost.emit(str(m[1][0]))
 		_:
 			if share:
 				share.told(from, m[0], m[1])
@@ -209,10 +322,10 @@ func parked(k: Vector2i, i: int, r: RandomNumberGenerator, longest: float) -> St
 
 
 func _greet() -> void:
-	if newcomers.is_empty() or Game.world == null or Game.world.mission == null:
+	if newcomers.is_empty() or Game.world == null or Game.world.mission == null or ledger == null:
 		return
 	for who in newcomers:
-		tell(who, "hello", [{"salt": Game.world.traffic.salt, "bikes": BikeSpots.me.salt if BikeSpots.me else 7, "signal": Game.world.city.signal_time, "named": named}])
+		tell(who, "hello", [{"salt": Game.world.traffic.salt, "bikes": BikeSpots.me.salt if BikeSpots.me else 7, "signal": Game.world.city.signal_time, "named": named, "save": ledger.state() if ledger else {}, "mates": Save.house.get("mates", {}).get(str(cards.get(who, {}).get("name", "")), {}), "rules": Lobby.me.rules() if Lobby.me else []}])
 	newcomers.clear()
 
 
@@ -241,5 +354,7 @@ func _physics_process(_dt: float) -> void:
 	_greet()
 	if ready_ and t - pinged > 500.0:
 		pinged = t
+		if ledger:
+			pockets()
 		for p in mp.get_peers():
 			tell(p, "ping", [t])

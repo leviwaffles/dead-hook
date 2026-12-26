@@ -17,6 +17,7 @@ static var waiting: Array = [] # owners of towed cars who still have to come to 
 static var armored_rest := 0.0 # seconds until the next armored car
 static var last_pay := 0     # what the night that just ended paid into the pocket
 static var read := false
+static var guest := false     # playing in somebody else's game: his save is his, and this one stays as it is
 
 
 static func _test() -> bool:
@@ -25,6 +26,35 @@ static func _test() -> bool:
 
 static func _path() -> String: # tests may name a file of their own, never the player's
 	return "user://%s.cfg" % Settings.user_args.savefile if Settings.user_args.has("savefile") else PATH
+
+
+## Back from somebody else's game: one's own again, read from the start.
+static func come_home() -> void:
+	guest = false
+	read = false
+	reached = 1
+	cash = 0
+	known = 0.0
+	known2 = 0.0
+	beaten = 0
+	armored_rest = 0.0
+	last_pay = 0
+	truck = {}
+	house = {}
+	heat = {}
+	blocks = {}
+	garage = []
+	yard = []
+	parts = []
+	waiting = []
+	fetch()
+
+
+## A copy from before the first game on the network, made once and never written again.
+static func put_by() -> void:
+	var to := _path().replace(".cfg", "_before_lan.cfg")
+	if not _test() and FileAccess.file_exists(_path()) and not FileAccess.file_exists(to):
+		DirAccess.copy_absolute(ProjectSettings.globalize_path(_path()), ProjectSettings.globalize_path(to))
 
 
 static func fetch() -> void:
@@ -51,7 +81,7 @@ static func fetch() -> void:
 
 
 static func keep() -> void:
-	if _test():
+	if _test() or guest:
 		return
 	var c := ConfigFile.new()
 	c.set_value("story", "reached", reached)

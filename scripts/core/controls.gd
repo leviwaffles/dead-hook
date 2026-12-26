@@ -5,7 +5,7 @@ const KEYS := {
 	"fwd": [KEY_W, KEY_UP], "back": [KEY_S, KEY_DOWN], "left": [KEY_A, KEY_LEFT], "right": [KEY_D, KEY_RIGHT],
 	"sprint": [KEY_SHIFT], "shove": [KEY_F], "interact": [KEY_E], "handbrake": [KEY_SPACE], "horn": [KEY_H], "lights": [KEY_L], "weapon": [KEY_X], "pocket": [KEY_G],
 	"camera": [KEY_C], "map": [KEY_M], "radio": [KEY_R], "reload": [KEY_R], "look_back": [KEY_Q], "pause": [KEY_ESCAPE], "punch": [], "block": [],
-	"ask1": [KEY_1], "ask2": [KEY_2],
+	"ask1": [KEY_1], "ask2": [KEY_2], "yes": [KEY_Y], "no": [KEY_N],
 	"view1": [KEY_1], "view2": [KEY_2], "view3": [KEY_3], "view4": [KEY_4], "view5": [KEY_5], "view6": [KEY_6],
 	"look_l": [], "look_r": [], "look_u": [], "look_d": [], "gas": [KEY_W, KEY_UP], "brake": [KEY_S, KEY_DOWN],
 }
@@ -46,6 +46,26 @@ static func install() -> void:
 			a.axis = AXES[action][0]
 			a.axis_value = AXES[action][1]
 			InputMap.action_add_event(action, a)
+
+
+static var muted := false
+static var held := {}
+
+## While somebody types, no key belongs to the game.
+static func mute(on: bool) -> void:
+	if on == muted:
+		return
+	muted = on
+	if on:
+		for action: String in KEYS:
+			held[action] = InputMap.action_get_events(action)
+			InputMap.action_erase_events(action)
+			Input.action_release(action)
+	else:
+		for action: String in held:
+			for e: InputEvent in held[action]:
+				InputMap.action_add_event(action, e)
+		held.clear()
 
 
 static func label(action: String) -> String:

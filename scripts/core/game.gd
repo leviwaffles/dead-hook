@@ -67,7 +67,7 @@ func reset() -> void:
 
 func set_mode(m: int) -> void:
 	mode = m as Mode
-	get_tree().paused = m == Mode.PAUSE
+	get_tree().paused = m == Mode.PAUSE and Net.me == null # the others play on
 	if not Settings.user_args.has("test"):
 		var free_mouse := m in [Mode.TITLE, Mode.PAUSE, Mode.DEAD, Mode.BUSTED, Mode.ENDED, Mode.BOOT]
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if free_mouse else Input.MOUSE_MODE_CAPTURED
@@ -75,7 +75,7 @@ func set_mode(m: int) -> void:
 
 
 func playing() -> bool:
-	return mode in [Mode.PLAY, Mode.CUTSCENE]
+	return mode in [Mode.PLAY, Mode.CUTSCENE] or (Net.me != null and mode in [Mode.PAUSE, Mode.DEAD, Mode.BUSTED])
 
 
 func player() -> Player:
@@ -178,6 +178,9 @@ func _process(_dt: float) -> void:
 	hit_stop = maxf(0.0, hit_stop - real)
 	slow_mo = maxf(0.0, slow_mo - real)
 	var ease_out := lerpf(1.0, 0.32, smoothstep(0.0, 0.2, slow_mo)) # a knock-out, slowed for a moment
+	if Net.me: # nobody slows the others down
+		Engine.time_scale = 1.0
+		return
 	Engine.time_scale = (0.12 if hit_stop > 0.0 else 0.22 if slow_hand else ease_out) if playing() else 1.0
 
 

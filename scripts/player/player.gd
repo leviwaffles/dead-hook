@@ -166,6 +166,9 @@ func can_act() -> bool:
 
 func _physics_process(dt: float) -> void:
 	if Game.mode == Game.Mode.PAUSE:
+		if Net.me and car and not car.ghost: # the world goes on, his car rolls to a stop
+			car.throttle = 0.0
+			car.brake = 0.5
 		return
 	since_hurt += dt
 	breath = maxf(0.0, breath - dt)

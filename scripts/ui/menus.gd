@@ -10,6 +10,7 @@ var page: Control
 var shade: ColorRect
 var back_to := Callable()
 var news: Updates
+var lan: LanMenu
 var on_change := Callable()                # what redraws the page that is open, when there is news
 
 
@@ -18,6 +19,7 @@ func _ready() -> void:
 		if m == Game.Mode.PLAY and page:
 			clear()
 			back_to = Callable())
+	lan = LanMenu.new(self)
 	news = Updates.new()
 	add_child(news)
 	news.changed.connect(func() -> void: if on_change.is_valid(): on_change.call())
@@ -157,6 +159,12 @@ func title() -> void:
 			b.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 			strip.add_child(b)
 	on_change.call()
+	if Lobby.me and Lobby.me.why != "": # how the last one ended
+		var l := Style.label(Lobby.me.why, 30, "BarlowCond", Style.SODIUM)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
+		strip.add_child(l)
+		l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		Lobby.me.why = ""
 	Save.fetch()
 	var finished := Save.reached > Nights.count()
 	if Save.reached == 1:
@@ -166,6 +174,8 @@ func title() -> void:
 	if Save.reached > 1:
 		box.add_child(Style.button("Choose a night", nights, 46))
 	box.add_child(Style.button("Free Roam", func() -> void: choose.emit(0), 46))
+	box.add_child(Style.button("Host a LAN game", lan.host, 46))
+	box.add_child(Style.button("Join a LAN game", lan.join, 46))
 	box.add_child(Style.button("Settings", func() -> void: settings(title), 46))
 	box.add_child(Style.button("Controls", func() -> void: controls(title), 46))
 	box.add_child(Style.button("Quit", func() -> void: get_tree().quit(), 46))
@@ -280,7 +290,7 @@ func pause() -> void:
 
 func _pause_page() -> void:
 	var box := _new_page(0.62)
-	box.add_child(Style.label("Paused", 84, "Oswald"))
+	box.add_child(Style.label("Paused" if Net.me == null else "Menu", 84, "Oswald"))
 	var m := Game.world.mission
 	var sub := "Free Roam. $%s" % Style.money(Save.cash) if m.roaming() else "Night %d: %s" % [m.night, Nights.LIST[m.night - 1].title]
 	box.add_child(Style.label(sub, 30, "BarlowCondBold", Style.SODIUM))
@@ -290,6 +300,8 @@ func _pause_page() -> void:
 	box.add_child(Style.button("Resume", _resume))
 	box.add_child(Style.button("Settings", func() -> void: settings(_pause_page)))
 	box.add_child(Style.button("Controls", func() -> void: controls(_pause_page)))
+	if Net.me:
+		box.add_child(Style.button("Players", lan.players))
 	if m.roaming():
 		box.add_child(Style.button("Back to the yard", _restart))
 	else:

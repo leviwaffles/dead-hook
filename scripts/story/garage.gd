@@ -43,6 +43,8 @@ func _exit_tree() -> void:
 func _ready() -> void:
 	me = self
 	Work.restore()
+	if Net.guest(): # the host has them all, and shows them
+		return
 	var used := []
 	var over: Array = []
 	for e: Dictionary in Save.garage: # everything kept here stands in its space, whatever was out last time included
@@ -79,6 +81,13 @@ func _ready() -> void:
 		var v := _stand(e)
 		v.set_meta("yard", e)
 	_truck_back("tow", Game.world.traffic.tow)
+
+
+## On the network every car that is written down has a number, so that all of them mean the same one.
+static func tag(e: Dictionary) -> Dictionary:
+	if Net.me and not e.has("id"):
+		e.id = randi_range(1000, 0x7ffffffffff)
+	return e
 
 
 static func bay(i: int) -> Vector3:
@@ -337,6 +346,17 @@ func _physics_process(dt: float) -> void:
 		return
 	look = 0.2
 	_mind_door()
+	if Net.guest():
+		return
+	if Net.me: # sold, given up or crushed by one of the others
+		if level("second") > 0 and not is_instance_valid(Game.world.traffic.spare):
+			_second()
+		for v: Variant in Game.world.traffic.cars:
+			if is_instance_valid(v):
+				for q: String in ["slot", "yard"]:
+					if v.has_meta(q) and not (Save.garage if q == "slot" else Save.yard).any(func(o: Dictionary) -> bool: return is_same(o, v.get_meta(q)) or o.get("id", 0) == v.get_meta(q).get("id", 1)):
+						v.remove_meta(q)
+						v.set_meta("asked", true)
 	_fetch_spare()
 	_unpack()
 	var changed := _trucks()
@@ -418,7 +438,7 @@ static func put_down(v: Vehicle) -> void:
 
 ## Before the game is left: every car once more, so nothing of the last few seconds is lost.
 static func last_look() -> void:
-	if me == null or not me.is_inside_tree() or Game.world == null or not Game.world.mission.roaming():
+	if me == null or Net.guest() or not me.is_inside_tree() or Game.world == null or not Game.world.mission.roaming():
 		return
 	for v: Variant in Game.world.traffic.cars: # what was still in the back of a truck stands beside it
 		if is_instance_valid(v) and v is Bike and is_instance_valid(v.aboard) and (holds(v.global_position) or in_yard(v.global_position)):
@@ -509,6 +529,8 @@ func _mind_door() -> void:
 		want = true
 	if Work.door_up():
 		want = true
+	if Net.me and not barred() and Share.near_others(DOOR, 8.0):
+		want = true
 	if d.open and not want:
 		for v: Variant in Game.world.traffic.cars:
 			if is_instance_valid(v) and absf(v.global_position.x - DOOR.x) < 9.0 and absf(v.global_position.z - DOOR.z) < 9.0 and touch(DOOR, 0.0, Vector2(2.12, 0.75), v.global_position, v.global_rotation.y, half_of(v.kind)): # only what really stands under it
@@ -539,7 +561,7 @@ func _in_hall(v: Vehicle, still: bool) -> bool:
 		Game.notice.emit(no)
 		return false
 	var i := bay_of(v.global_position, v.d.length)
-	var e := {"out": false}
+	var e := tag({"out": false})
 	_write(e, v)
 	Save.garage.append(e)
 	v.set_meta("slot", e)
@@ -565,7 +587,7 @@ func _in_yard(v: Vehicle, still: bool) -> bool:
 		return true
 	if not here or not still or v.has_meta("slot") or not v.stolen or v.has_meta("paid") or v.has_meta("choosing") or v.target_car:
 		return false
-	var e := {}
+	var e := tag({})
 	_write(e, v)
 	Save.yard.append(e)
 	v.set_meta("yard", e)
@@ -610,7 +632,7 @@ func out_now() -> Array:
 func take(v: Vehicle) -> void:
 	if v.has_meta("slot") or v.has_meta("yard") or v.has_meta("mine") or refuses(v) != "":
 		return
-	var e := {"out": false}
+	var e := tag({"out": false})
 	_write(e, v)
 	Save.garage.append(e)
 	v.set_meta("slot", e)

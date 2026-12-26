@@ -20,33 +20,30 @@ func _ready() -> void:
 	seed(11 if host_ else 23)
 	began = Time.get_ticks_msec()
 	Game.notice.connect(func(t: String) -> void: print("     - ", t))
-	net = Net.new()
-	net.slow_ms = float(Settings.user_args.get("slow", "0"))
-	net.jitter_ms = float(Settings.user_args.get("jitter", "0"))
-	net.loss = float(Settings.user_args.get("loss", "0"))
-	main.add_child(net)
-	net.told.connect(func(_f: int, w: String, a: Array) -> void:
-		if w == "mark":
-			marks[a[0]] = a[1])
-	net.lost.connect(func(w: String) -> void: print("  LOST ", w))
 	Save.fetch()
 	Save.reached = 41
 	Save.cash = 20000
+	Settings.lan_name = "Hosty" if host_ else str(Settings.user_args.get("who", "Joey"))
+	Settings.lan_color = 0 if host_ else 1
+	setup_save()
 	var port := int(Settings.user_args.get("port", str(Net.PORT)))
 	if host_:
-		check("hosting", net.host(port) == OK)
-		await _roam()
+		check("hosting", await main.lobby.host("Test", Settings.user_args.get("pw", ""), port) == "")
 	else:
 		await get_tree().create_timer(0.3).timeout
-		net.join("127.0.0.1", port)
-		var w := 0.0
-		while net.world.is_empty() and w < 60.0:
-			await get_tree().create_timer(0.1).timeout
-			w += 0.1
-			if net.mp.multiplayer_peer.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
-				net.join("127.0.0.1", port)
-		check("the host answers", not net.world.is_empty())
-		await _roam()
+		Save.cash = 7
+		while net == null or main.session == null:
+			await main.lobby.join("127.0.0.1", port, Settings.user_args.get("pw", ""))
+			if main.lobby.net and main.lobby.net.ledger:
+				break
+			await get_tree().create_timer(0.5).timeout
+			if (Time.get_ticks_msec() - began) > 60000:
+				break
+		check("the host answers", main.lobby.net != null)
+	if main.lobby.net == null:
+		get_tree().quit()
+		return
+	await _ready_()
 	log_ = FileAccess.open("res://.cache/lan_%s_%s.csv" % [Settings.user_args.get("tag", part), Settings.user_args.get("who", Settings.user_args.lan)], FileAccess.WRITE)
 	await until(func() -> bool: return other() != null and not other().buf.is_empty(), 20.0, "somebody else is there")
 	await call("l_" + part)
@@ -61,9 +58,35 @@ func _ready() -> void:
 	get_tree().quit()
 
 
-func _roam() -> void:
-	Game.night = 0
-	await main.play(0)
+func _knobs() -> void:
+	if main.lobby.net == null or main.lobby.net == net:
+		return
+	net = main.lobby.net
+	net.slow_ms = float(Settings.user_args.get("slow", "0"))
+	net.jitter_ms = float(Settings.user_args.get("jitter", "0"))
+	net.loss = float(Settings.user_args.get("loss", "0"))
+	net.told.connect(func(_f: int, w: String, a: Array) -> void:
+		if w == "mark":
+			marks[a[0]] = a[1])
+	net.lost.connect(func(w: String) -> void: print("  LOST ", w))
+
+
+func _process(_dt: float) -> void:
+	if main:
+		_knobs()
+
+
+## A garage with something in it, for the scenes that need one.
+func setup_save() -> void:
+	if part not in ["book", "yard", "grab", "house"]:
+		return
+	var d := Hideout.data()
+	d.own = true
+	d.fix = {"cots": 1, "locks": 1, "lights": 2, "armory": 1}
+	d.safe = 1000
+
+
+func _ready_() -> void:
 	p = main.session.player
 	await secs(1.0)
 	main.session.mission.word.crew_cd = 1e9
