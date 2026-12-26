@@ -93,6 +93,7 @@ const ROAM := [
 	["crime:insurance", "CAR DROWNS IN SUSPICIOUSLY DRY STREET", "Its owner was 'devastated' and 'already looking at coupes'."],
 	["crime:scam", "TOW COMPANY OFFERS FAIR PRICE, CUSTOMERS FRIGHTENED", "Nobody could explain the fee. Everybody had paid it."],
 	["crime:armored", "ARMORED CAR FOLLOWS HOOK HOME", "The guards noticed when they reached for the radio and got a street lamp."],
+	["crime:money", "TOKEN MONEY MISSES ITS STOP", "Six bags of small change left the train between stations. Police are looking for somebody who jingles."],
 	["crime:protection", "BLOCK NOW SAFE FROM MAN WHO MAKES IT UNSAFE", "Shop owners praise the new arrangement in identical handwriting."],
 	["crime:smuggle", "TRUNK FULL OF NOTHING, SAYS MAN SWEATING", "The nothing was later valued at several hundred dollars."],
 	["crime:chop", "ONE CAR FOUND IN NINE PLACES", "Its owner has identified the doors."],

@@ -799,6 +799,11 @@ func step(p: Player, dt: float) -> void:
 		if c.kind == "ladder":
 			Sfx.at("clank", end, -8.0, 0.7, 6.0)
 			_follow_up(p)
+			var known: Array = own().get("ladders", [])
+			for i in grates.size():
+				if not known.has(i) and (end.distance_to(grates[i].top) < 1.0 or end.distance_to(grates[i].foot) < 1.0):
+					known.append(i)
+			own()["ladders"] = known
 
 
 ## Whoever came along is there too: nobody is left standing at the foot of a ladder.
@@ -924,7 +929,7 @@ func _fare(p: Player, no: int, l: Vector3) -> bool:
 				if not Badge.uniform():
 					jumped(no)
 			return true
-	if l.z > 10.9 and l.z < 12.0 and x > -1.6 or absf(l.x - (UnderBuild.BOOTH.x - 1.9)) < 0.7 and l.z > 11.6:
+	if l.z > 10.9 and absf(l.x - (UnderBuild.BOOTH.x - 1.9)) < 1.3 or l.z > 11.9 and l.z < 12.0 and x > -1.6:
 		p.prompt = "Buy a token for $1  (%d in the pocket)" % int(d.tokens)
 		if Input.is_action_just_pressed("interact"):
 			if Save.cash < 1:

@@ -236,6 +236,8 @@ func _physics_process(dt: float) -> void:
 				rooms.leave(seated)
 				_send(i, seated, w)
 			continue
+		if i in UnderLife.BELOW and Under.up_and_running() and (w.place == "subway" or Under.me.life.has(i)): # they are down there
+			continue
 		var gap := Game.player_pos().distance_to(w.at)
 		if gap > NEAR or (w.place in Rooms.LIST) or w.place == "home":
 			continue
@@ -305,6 +307,13 @@ func _mind(i: int, n: Npc) -> void:
 	var to: String = n.get_meta("to", "home")
 	if to == "home":
 		if not Game.world.crowd._visible(n.global_position) or gap > 35.0:
+			_forget(i, n)
+		return
+	if to == "subway" and i in UnderLife.BELOW and Under.up_and_running():
+		if Under.me.clerks_at(0): # down the stairs, to the bench they always sit on
+			live.erase(i)
+			Under.me.life.take(n, i)
+		elif gap > 35.0 or not Game.world.crowd._visible(n.global_position):
 			_forget(i, n)
 		return
 	if to in Rooms.LIST:
