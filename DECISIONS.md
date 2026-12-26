@@ -398,3 +398,36 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 - **Bought furniture keeps out of doorways** ("make it so futniture i buy dosen block doorways"): the record player and the rubber plant stood in the way from the lounge into the office, the globe in the way out of it. They stand along the lounge wall and under the map in the office now. `h_doorways` walks a person's width through all 26 openings with everything bought.
 - **The list beside the map folds away** ("minimize the map key and it stays minimized"): H, Y on a gamepad, or a click on its title. Kept with the settings, so it is still folded another day.
+- **The office computer is a flat screen** ("make the computer look more modern"), with a page that fills it.
+
+## 4.2.0: Motorcycles
+
+- **Their own class, not a narrow car** (`cars/bike.gd`, extends `Vehicle`). It has its own answers for wheels, doors, glass, trunk and seats, and stands up by balance: the bars set a turn, the turn sets the lean, and the lean turns it. How cars drive is untouched.
+- **Their own table** (`CarSpecs.BIKES`). Whatever goes through `ALL` still sees only cars, so nothing in the story can pick a motorcycle.
+- Models come from `tools/build-bikes.py`, sounds from `tools/build-bike-sounds.py`.
+- The number of vehicles stays as it was. Bikes stand in gaps between parked cars and in alleys (`BikeSpots`).
+- The mirrors on a motorcycle are plain chrome. A live picture in them would cost a second view of the street.
+- `tools/economy.py` lists what they earn. They aren't the best way to make money by the hour.
+- Danny follows in a car if somebody lies across the back.
+
+## 4.2.0: The dog
+
+- **Built here** (`tools/build-dog.py`), as the people and cars are. He is sculpted from smoothly joined shapes, with 31 bones, and his fur is a shell shader that gets wet. The walk is worked out from the ground under each paw.
+- In the code he is `Mutt` (what he does) and `DogBody` (how he looks and moves).
+- **Nothing can touch him**: he isn't on any collision layer, so no bullet, car or fist meets him, and nobody gets stuck behind him in a doorway. He still jumps clear of cars.
+- Between garage and yard he takes the doors, as Danny does.
+- On a motorcycle he stays home.
+
+## 4.2.0: The subway
+
+- **Everything below lies deeper than 4 m** and counts as its own floor. Whatever compares heights asks `Under.below` or `Haul.same_floor`.
+- **The city above rests** while you're down there, and nothing below is built until you come near a stair. The tunnel is made of ten-metre pieces, a few at a time.
+- **The timetable is arithmetic**: where a train is follows from the clock alone, so it keeps time while nobody looks. Three trains, one loop of 1.7 km, five stops.
+- **Trains never run anybody over.** They brake and sound the horn. If that isn't enough, you're knocked aside. You wake up beside the track or on the platform.
+- Going down the stairs costs the police more than half of what they can see, but not all of it: with full cover the chase was over after two seconds.
+- The fare line stands seven metres from the stair, so a motorcycle can get round the corner.
+- A ladder has to be used once before the map shows it.
+- The graffiti is made by `tools/build-graffiti.py`, the sounds by `tools/build-under-sounds.py`.
+- Blue lamps mark the niches, as in the real tunnels. Without them nobody could find one in time.
+- **The money train** pays about $1,140, between hijacking and the armored car, and rests for 30 minutes.
+- In the story the stair is barred, as before.

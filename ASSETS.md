@@ -151,3 +151,11 @@ Spoken lines in `assets/voice`, the announcers included, are computer speech: [C
 
 - The bank, the precinct, the roofs, the pier, the ship, the crane and the containers are built in code from the textures and models listed above. The bank, the ship and the people in them are made up.
 - The new lines are spoken with the same model and the same donated voices as before (`tools/build-voices.py`).
+
+
+## Version 4.2.0
+
+- The five motorcycles (`tools/build-bikes.py`) and the dog (`tools/build-dog.py`) are modeled in code. Makes and names are made up.
+- The subway stations, trains and tunnels are built in code from the textures listed above. The graffiti is drawn by `tools/build-graffiti.py`, and station names and tags are made up.
+- The sounds of the motorcycles, the dog and the subway are made from noise and tones by `tools/build-bike-sounds.py`, `tools/build-dog-sounds.py` and `tools/build-under-sounds.py`. Nothing in them is recorded.
+- The new lines are spoken with the same model and the same donated voices as before (`tools/build-voices.py`).
