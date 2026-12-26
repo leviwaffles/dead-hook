@@ -159,3 +159,8 @@ Spoken lines in `assets/voice`, the announcers included, are computer speech: [C
 - The subway stations, trains and tunnels are built in code from the textures listed above. The graffiti is drawn by `tools/build-graffiti.py`, and station names and tags are made up.
 - The sounds of the motorcycles, the dog and the subway are made from noise and tones by `tools/build-bike-sounds.py`, `tools/build-dog-sounds.py` and `tools/build-under-sounds.py`. Nothing in them is recorded.
 - The new lines are spoken with the same model and the same donated voices as before (`tools/build-voices.py`).
+
+## Version 5.0.0
+
+- The people watching the derby from the stands (`assets/people/fans`) are the same Rocketbox people as in the street (MIT, see above), frozen in two poses each by `scripts/dev/house_bot.gd`.
+- Nothing new was downloaded. The new lines are spoken with the same model and the same donated voices as before.

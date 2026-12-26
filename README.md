@@ -206,14 +206,14 @@ Graphics presets (Low, Medium, High), full screen, vsync and volume are in Setti
 
 ## Working on it
 
-The engine lives in `.engine/` and is not in git: put `Godot_v4.8-stable_win64.exe` and its `_console.exe` there, and the Windows release template at `.engine/tpl/windows_release_x86_64.exe`. Both come from the official Godot 4.8 downloads.
+The engine lives in `.engine/` and is not in git: put `Godot_v4.8-stable_win64.exe` and its `_console.exe` there, and the release templates at `.engine/tpl/windows_release_x86_64.exe` and `.engine/tpl/linux_release.x86_64`. All come from the official Godot 4.8 downloads.
 
 Run these in Git Bash. They all run off-screen.
 
 - `tools/check.sh` checks every script for errors
 - `tools/play.sh opening brawl chase` runs scripted playtests side by side
 - `tools/shots.sh 2` renders the 8 fixed viewpoints on High
-- `tools/export.sh` builds `build/DeadHook.exe`
+- `tools/export.sh` builds the game for both systems from the same code: `build/DeadHook.exe` and `build/DeadHook-Linux-<version>.tar.gz`. `tools/export.sh windows` or `linux` builds one. A system without its template is left out, and it says so
 - `tools/installer.sh` packs that into `build/DeadHook-Setup-<version>.exe` (needs [Inno Setup 6](https://jrsoftware.org/isinfo.php))
 
 See [DECISIONS.md](DECISIONS.md) for design choices and measurements, and [ASSETS.md](ASSETS.md) for sources and licences.
