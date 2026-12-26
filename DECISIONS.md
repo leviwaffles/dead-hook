@@ -431,3 +431,5 @@ For the forty nights, a scripted player finished every night, came back from eve
 - Blue lamps mark the niches, as in the real tunnels. Without them nobody could find one in time.
 - **The money train** pays about $1,140, between hijacking and the armored car, and rests for 30 minutes.
 - In the story the stair is barred, as before.
+- Medium at 1080p: 144 fps on the platform, 153 in a train standing at a station, 154 in the tunnel, 78 in the street beside it.
+- **Not verified in 4.2.0**: the 135 new lines have no voice yet and show as subtitles. Nobody has listened to the sounds of the motorcycles, the dog and the trains, tried any of it on a gamepad, or played it by hand. The frame rate in a moving train wasn't measured. To try first: a motorcycle down the Mercer Street stairs and through the tunnel, the dog in the truck bed, and the money train.
