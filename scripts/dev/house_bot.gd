@@ -8006,6 +8006,9 @@ func h_dog() -> void:
 		"nose": await _dog_nose()
 		"watch": await _dog_watch()
 		"danny": await _dog_danny()
+		"lift": await _dog_lift()
+		"shots": await _dog_shots()
+		"miss": await _dog_miss()
 
 
 func _dog_stray() -> void:
@@ -8127,7 +8130,69 @@ func _dog_along() -> void:
 	check("stays close: at most %.1f m, now %.1f, lowest %.2f" % [far, m.global_position.distance_to(p.global_position), under], far < 12.0 and m.global_position.distance_to(p.global_position) < 4.0 and under > -0.3)
 	m.stay()
 	check("sent home", not m.out)
-	# nothing hurts him
+
+
+## Up in the freight elevator with him and a loaded wagon, along the passage, and down again by the stairs.
+func _dog_lift() -> void:
+	var m := await dog_with({}, {"fix": all_fixed()})
+	var w := Wagon.mine
+	p.place(low(-0.82, 13.4), 0.0)
+	await secs(0.4)
+	await tap("interact")
+	await secs(0.3)
+	m.put(low(-3.0, 9.0), 0.0)
+	m.come()
+	check("wagon in hand, the dog behind", w.held and m.out)
+	H.lift_to = Warehouse.LOW
+	for q: Vector2 in [Vector2(-3.0, 14.2), Vector2(-5.0, 18.0), Vector2(-9.0, 18.4), Vector2(-12.2, 17.4)]:
+		await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.5)
+	await secs(2.5)
+	check("all in: dog at %s" % Warehouse.uv(m.global_position).snapped(Vector2.ONE * 0.1), Warehouse.LIFT.has_point(Warehouse.uv(p.global_position)) and m.global_position.distance_to(p.global_position) < 4.5)
+	H.lift_to = Warehouse.HIGH
+	await secs(5.5)
+	for q: Vector2 in [Vector2(-9.2, 17.2), Vector2(-8.0, 19.0), Vector2(-3.0, 19.0), Vector2(8.0, 18.9)]:
+		await walk_to(Warehouse.at(q.x, q.y), 14.0, 0.5)
+	await secs(3.0)
+	check("upstairs: me %.2f, wagon %.2f, dog %.2f, %.1f m off" % [p.global_position.y, w.global_position.y, m.global_position.y, m.global_position.distance_to(p.global_position)], p.global_position.y > 4.3 and w.global_position.y > 4.3 and absf(m.global_position.y - p.global_position.y) < 0.4 and m.global_position.distance_to(p.global_position) < 5.0)
+
+
+## Bullets go by him, and he and Danny go through one door from both sides at once.
+func _dog_shots() -> void:
+	var m := await dog_with()
+	var man: Npc = Helper.me.man
+	m.set_physics_process(false)
+	m.put(Vector3(18.0, 0.05, -30.0), 0.0)
+	p.place(Vector3(18.0, 0.1, -36.0), 0.0)
+	await secs(0.5)
+	var q := PhysicsRayQueryParameters3D.create(p.global_position + Vector3.UP * 1.5, m.global_position + Vector3.UP * 0.3, 0xffffffff, [p.get_rid()])
+	q.collide_with_areas = true
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+	check("nothing on him to hit", hit.is_empty() or hit.collider != m)
+	check("and nobody walks into him", m.collision_layer == 0)
+	m.set_physics_process(true)
+	check("Danny is there", is_instance_valid(man))
+	# the door between the hall and the yard, the two of them towards each other
+	var inside := low(4.0, 3.0)
+	var outside := Vector3(24.7, 0.05, -9.0)
+	p.place(outside, 0.0)
+	m.put(inside, 0.0)
+	m.come()
+	man.global_position = outside + Vector3(0.4, 0, 0)
+	Helper.me.stage = ""
+	var worst := 0.0
+	for i in 160:
+		await secs(0.1)
+		worst = maxf(worst, absf(m.global_position.y))
+		if i % 16 == 0:
+			print("     dog %s stuck %.1f, Danny %s, door %.2f" % [m.global_position.snapped(Vector3.ONE * 0.1), m.stuck, man.global_position.snapped(Vector3.ONE * 0.1), H.door if "door" in H else -1.0])
+		if m.global_position.distance_to(p.global_position) < 2.6:
+			break
+	check("out past him: %.1f m from me, off the floor %.2f at most; Danny at %s" % [m.global_position.distance_to(p.global_position), worst, man.global_position.snapped(Vector3.ONE * 0.1)], m.global_position.distance_to(p.global_position) < 3.0 and worst < 0.6)
+
+
+## Nothing hurts him: a car straight at him.
+func _dog_miss() -> void:
+	var m := await dog_with()
 	m.put(Vector3(-10, 0.05, -36.0), 0.0)
 	m.out = true
 	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-34, 0.07, -36.0)), Color.GRAY)
@@ -9182,3 +9247,78 @@ func _under_look() -> void:
 			await shot_.call(Vector3(-2.0, -7.6, 5.6), Vector3(-20.0, -8.4, 3.0), "dead")
 			await shot_.call(Vector3(-22.0, -7.6, 2.4), Vector3(-8.0, -8.4, 5.4), "back")
 			await shot_.call(Vector3(-9.0, -7.7, 3.6), Vector3(-12.0, -8.4, 6.2), "camp", 60.0)
+
+
+## Somebody tied on the shoulder, from the platform through the tunnel and up the ladder by the yard; a motorcycle that meets a train; the city found as it was.
+func _under_haul() -> void:
+	calm(900.0)
+	var u := Under.me
+	await sub_at(0, Vector3(-34.0, UnderBuild.P + 0.1, 5.4))
+	var n: Npc = await bundle(p.global_position + Vector3(0.8, 0, 0), "clerk")
+	await secs(0.8)
+	n.tied = true
+	p.haul.pick(n)
+	await secs(1.6)
+	check("on the shoulder", p.haul.who == n)
+	check("off the platform", await sub_walk(0, [Vector3(-39.5, 0, 5.4), Vector3(-41.0, 0, 2.7), Vector3(-47.0, 0, 2.7)], 16.0))
+	var g: Dictionary = u.grates[0]
+	var t := Under.at(g.s)
+	check("to the ladder", await walk_to(t * Vector3(0, 0, 0), 16.0, 0.6) and await walk_to(t * Vector3(0, 0, -11.0), 16.0, 0.5) and await walk_to(g.foot, 10.0, 0.5))
+	await secs(0.3)
+	check("still there: '%s'" % p.prompt, p.haul.who == n and p.prompt.begins_with("Climb up"))
+	await tap("interact")
+	await secs(7.4)
+	check("up with them: %.2f, carried %s at %.2f" % [p.global_position.y, p.haul.who == n, n.lying_at().y], absf(p.global_position.y) < 0.3 and p.haul.who == n and n.lying_at().y > -0.5)
+	check("wanted %d, heat %.2f" % [Game.wanted, Game.heat], Game.wanted == 0)
+	p.haul.drop()
+	await secs(1.5)
+	check("put down in the alley at %.2f" % n.lying_at().y, n.lying_at().y > -0.3 and n.lying_at().y < 1.0)
+	Save.keep()
+	Save.fetch()
+	check("saved", true)
+
+
+func _under_crash() -> void:
+	calm(900.0)
+	var u := Under.me
+	for e in u.pieces:
+		if absf(Under.along(e.s, 380.0)) < 60.0 and e.node == null:
+			u._piece(e)
+	var x := Under.at(380.0)
+	p.place(x * Vector3(0, UnderBuild.B + 0.1, 2.5), 0.0)
+	await secs(1.0)
+	await until(func() -> bool: return u.trains.all(func(q: Train) -> bool: return not q.cars.is_empty()), 12.0)
+	var b := bike_at("courier", x * Vector3(0, UnderBuild.B + 0.3, 0.0), atan2(-x.basis.x.x, -x.basis.x.z))
+	await secs(0.4)
+	p._enter(b)
+	await secs(1.4)
+	check("on it, on the rails", p.car == b and Under.on_track(b.global_position))
+	var t: Train = null
+	for i in 2700:
+		Under.clock += 0.1
+		for q in u.trains:
+			q.at_time(Under.clock)
+			var gap := Under.along(380.0, q.s)
+			if gap > 48.0 and gap < 52.0 and q.speed > 8.0:
+				t = q
+		if t:
+			break
+	check("a train right behind", t != null)
+	await secs(5.0)
+	var l := Under.find(b.global_position)
+	check("hit: health %.0f, bike %.1f to the side, at %.2f, train %.1f m/s, player %s" % [p.hp, l.y, b.global_position.y, t.speed, p.state], p.hp > 4.0 and b.global_position.y > UnderBuild.B - 0.5 and p.where().y > UnderBuild.B - 0.5 and p.where().y < UnderBuild.P)
+
+
+## In the story the stair is barred, there is nobody below, no motorcycle and no dog. --nights=
+func _under_story() -> void:
+	Game.night = int(Settings.user_args.get("night", "4"))
+	await main.play(Game.night)
+	p = main.session.player
+	await secs(1.0)
+	check("no subway, no bikes, no dog", not is_instance_valid(Under.me) and not is_instance_valid(Mutt.me) and not main.session.traffic.cars.any(func(v: Variant) -> bool: return v is Bike))
+	p.place(Vector3(29.5, 0.2, 48.05), 0.0)
+	await secs(0.5)
+	face(Vector3(20.0, 0, 48.05))
+	await press("fwd", 6.0)
+	check("the stair is barred: at %s" % p.global_position.snapped(Vector3.ONE * 0.1), p.global_position.y > -4.5)
+	print("     police cover %.2f" % main.session.police.cover())

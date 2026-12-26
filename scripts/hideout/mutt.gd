@@ -337,7 +337,13 @@ func go(to: Vector3, speed: float, dt: float, near := 0.4) -> bool:
 		_ground(dt)
 		return true
 	if ghost > 0.0 or Garage.inside(global_position) or Warehouse.inside(global_position):
-		march(to, speed, dt)
+		var by := to
+		if ghost <= 0.0 and flat.length() > 2.0 and Helper._part(global_position) != Helper._part(to): # out by the door, not at the wall
+			var list := Helper._between(global_position, to)
+			while list.size() > 1 and (((list[0] - global_position) * Vector3(1, 0, 1)).length() < 0.5 or global_position.distance_to(list[1]) < (list[0] as Vector3).distance_to(list[1])):
+				list.pop_front()
+			by = list[0]
+		march(by, speed, dt)
 		return false
 	var via := ways.next(self, to, dt)
 	Helper.doors(self, via)
