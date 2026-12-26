@@ -13,7 +13,7 @@ const NEAR := Vector3(4.45, 9.16, 4.0)
 const FAR := Vector3(-4.62, 11.02, 4.0)
 const THERE := 10.60
 const IN := [Vector3(13.8, 8.16, 5.35), Vector3(4.73, 8.16, 5.35)]
-const LONG := 3.0
+const LONG := 1.5                          # seconds to pull one in
 static var me: Bridges
 var h: Hideout
 var slide := Node3D.new()
@@ -305,28 +305,42 @@ static func on_one(p: Vector3) -> bool:
 	return built() and p.y > Warehouse.ROOF + 0.4 and (p.x > 38.2 and p.x < 42.3 and p.z > -3.0 and p.z < 10.3 and p.y < 15.8 or p.x > -6.0 and p.x < 6.9 and absf(p.z - ALLEY) < 0.9 and p.y > 8.3 and p.y < 11.8)
 
 
+## Where one can take hold of them: anywhere along the lower end on our roof, and from the roof at the other end.
+const GRIPS := [
+	["steel", Vector3(EAST, Warehouse.ROOF, FOOT + 0.75), Vector3(EAST, Warehouse.ROOF, 3.0)], ["steel", Vector3(42.6, NEXT, GANG), Vector3(42.6, NEXT, GANG)],
+	["planks", Vector3(7.5, Warehouse.ROOF, ALLEY), Vector3(NEAR.x, Warehouse.ROOF, ALLEY)], ["planks", Vector3(-6.6, THERE, ALLEY), Vector3(-6.6, THERE, ALLEY)]]
+const REACH := 3.0
+
+
+## Which of them somebody at this place means, or "". Right beside it, it doesn't matter where they look.
+static func meant(at: Vector3, look: Vector3) -> String:
+	var best := ""
+	var score := REACH
+	for q: Array in GRIPS:
+		var to: Vector3 = Geometry3D.get_closest_point_to_segment(at, q[1], q[2]) - at
+		if absf(to.y) > 0.5:
+			continue
+		to.y = 0.0
+		var far := to.length()
+		if far < score and (far < 1.5 or look.dot(to / far) > 0.4):
+			best = q[0]
+			score = far
+	return best
+
+
 ## What there is to do here for somebody on foot.
 func run(p: Player) -> bool:
-	if not p.can_act() or p.action != "" or p.haul.who or p.haul.thing or p.global_position.y < Warehouse.ROOF - 0.4 or p.global_position.y > Warehouse.ROOF + 0.5:
+	if not p.can_act() or p.action != "" or p.haul.who or p.haul.thing or p.global_position.y < Warehouse.ROOF - 0.4:
 		return false
-	var at := p.global_position
-	for q: Array in [["steel", Vector3(EAST, 0, FOOT + 0.75), "the stairway"], ["planks", Vector3(7.5, 0, ALLEY), "the planks"]]:
-		var to: Vector3 = ((q[1] as Vector3) - at) * Vector3(1, 0, 1)
-		if to.length() > 1.5:
-			continue
-		var out: bool = book()[q[0]]
-		var ahead := Vector3(0, 0, -1) if q[0] == "steel" else Vector3(-1, 0, 0)
-		if p.forward().dot(ahead) < 0.3:
-			continue
-		p.prompt = ("Pull in %s" if out else "Put out %s") % q[2]
-		p.prompt_action = "interact"
-		if Input.is_action_just_pressed("interact"):
-			if get(q[0]) not in [0.0, 1.0]:
-				return true
-			if not set_out(q[0], not out):
-				Game.notice.emit("Not while somebody is on it")
-		return true
-	return false
+	var what := meant(p.global_position, p.forward())
+	if what == "":
+		return false
+	var out: bool = book()[what]
+	p.prompt = ("Pull in %s" if out else "Put out %s") % ("the stairway" if what == "steel" else "the planks")
+	p.prompt_action = "interact"
+	if Input.is_action_just_pressed("interact") and get(what) in [0.0, 1.0] and not set_out(what, not out):
+		Game.notice.emit("Not while somebody is on it")
+	return true
 
 
 # ---------------------------------------------------------------- those who come over them in a raid

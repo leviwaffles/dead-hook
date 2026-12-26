@@ -391,8 +391,6 @@ func run(p: Player, dt: float) -> bool:
 		return true
 	if m.roaming() and owned() and Helper.me and not Helper.me.side.out and Helper.me.run(p):
 		return true
-	if Bridges.built() and Bridges.me.run(p):
-		return true
 	if Lookout.built() and Lookout.me.run(p):
 		return true
 	if Blackout.built() and Blackout.me.run(p):
@@ -400,6 +398,8 @@ func run(p: Player, dt: float) -> bool:
 	if Floods.built() and Floods.me.run(p):
 		return true
 	if Hangout.built() and Hangout.me.run(p):
+		return true
+	if Bridges.built() and Bridges.me.run(p): # has a long reach, so it comes after what stands close by
 		return true
 	if at.distance_to(Warehouse.at(14, 8)) > 45.0:
 		return false

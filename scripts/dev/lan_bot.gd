@@ -2896,6 +2896,18 @@ func l_upgrades() -> void:
 		check("now it goes", Bridges.me.set_out("planks", false))
 	await secs(5.0)
 	await agreed("the bridges", [Bridges.book().steel, Bridges.book().planks, Bridges.me.planks])
+	var steel_was: bool = Bridges.book().steel
+	await all_at("steel")
+	if me == "Joey": # a friend works the stairway from beside it
+		p.place(Vector3(37.0, Warehouse.ROOF + 0.05, 6.5), 0.0)
+		await secs(0.6)
+		face(p.global_position + Vector3(3, 0, 0))
+		await secs(0.4)
+		check("prompt '%s'" % p.prompt, p.prompt.contains("the stairway"))
+		await tap("interact")
+	await secs(5.0)
+	check("the stairway has moved: %.1f" % Bridges.me.steel, Bridges.book().steel != steel_was and Bridges.me.steel == (0.0 if steel_was else 1.0))
+	await agreed("the stairway", [Bridges.book().steel, Bridges.me.steel])
 	# the lookout: one of them looks, the other sends Danny up
 	if me == "Joey":
 		p.place(up.call(Lookout.STAND.x, Lookout.STAND.y + 0.25), 0.0)

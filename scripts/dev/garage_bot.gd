@@ -543,10 +543,31 @@ func _bridges_walk() -> void:
 		check("%s in: %.1f" % [w[0], Bridges.me.get(w[0])], Bridges.me.get(w[0]) == 0.0 and not Bridges.book()[w[0]])
 	check("nobody can come over", Bridges.raid_way().is_empty())
 	await tap("interact")
-	await secs(1.2)
+	await secs(0.5)
 	check("half way it waits for no key", Bridges.me.steel > 0.0 and Bridges.me.steel < 1.0)
 	await secs(3.0)
 	check("out again: %.1f" % Bridges.me.steel, Bridges.me.steel == 1.0)
+	# from beside it, from the other roofs, and not from far away or with the back to it
+	for w: Array in [["beside", Vector3(37.0, 8.15, 6.5), Vector3(1, 0, 0), true], ["at the foot, looking away", Vector3(38.9, 8.15, 11.6), Vector3(0, 0, 1), true], ["back to it", Vector3(36.8, 8.15, 6.5), Vector3(-1, 0, 0), false],
+			["far", Vector3(33.0, 8.15, 6.5), Vector3(1, 0, 0), false], ["next door", Vector3(43.8, 13.95, -1.7), Vector3(-1, 0, 0), true], ["beside the planks", Vector3(6.6, 8.15, 6.0), Vector3(0, 0, -1), true], ["over the alley", Vector3(-7.4, 10.7, 4.0), Vector3(1, 0, 0), true]]:
+		p.place(w[1], 0.0)
+		await secs(0.5)
+		face(p.global_position + w[2] * 3.0)
+		await secs(0.4)
+		var what_ := "planks" if "planks" in w[0] or "alley" in w[0] else "steel"
+		var was: bool = Bridges.book()[what_]
+		var word := p.prompt
+		if w[3]:
+			await tap("interact")
+			await secs(2.2)
+			check("%s: '%s' at %s" % [w[0], word, here()], Bridges.book()[what_] != was and Bridges.me.get(what_) == (0.0 if was else 1.0))
+			await tap("interact")
+			await secs(2.2)
+			check("and back again", Bridges.book()[what_] == was)
+		else:
+			check("%s: '%s'" % [w[0], word], not word.contains("stairway"))
+	Bridges.me.set_out("steel", true)
+	await secs(2.0)
 	p.place(Vector3(Bridges.EAST, 12.2, 3.4), 0.0)
 	await secs(0.6)
 	check("not with somebody on it: %s" % here(), not Bridges.me.set_out("steel", false) and p.global_position.y > 11.0)

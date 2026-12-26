@@ -273,7 +273,11 @@ func _chase(dt: float) -> Transform3D:
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	if hit:
 		at = hit.position + (pivot - at).normalized() * 0.35
-	at.y = maxf(at.y, 0.45)
+	at.y = maxf(at.y, minf(0.45, xf.origin.y + 0.45)) # above the street, or above the floor of whatever is under it
+	if xf.origin.y < -0.5: # low ceilings, on the stairs and in the passage
+		var roof := get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(at, at + Vector3.UP * 0.3, 1))
+		if roof:
+			at.y = roof.position.y - 0.3
 	var aim := pivot + dir * 6.0 + Vector3(0, 0.02, 0)
 	var t := Transform3D(Basis.IDENTITY, at).looking_at(aim)
 	roll = lerpf(roll, clampf(car.angular_velocity.y * 0.05 * (0.5 + fast), -0.09, 0.09), 1.0 - exp(-dt * 4.0))

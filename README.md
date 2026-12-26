@@ -6,7 +6,7 @@ A native game for Windows (Linux is prepared, but not released yet), made with G
 
 ## Install
 
-Run `DeadHook-Setup-5.1.1.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
+Run `DeadHook-Setup-5.1.2.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
 
 The game looks on GitHub for a newer version when it starts. If there is one, the title screen says so, and the game downloads it, checks it and installs it when you tell it to. Your saved progress stays. You can turn this off in the settings, or check by hand there.
 
@@ -95,7 +95,7 @@ All three are for Free Roam.
 - Tell him "Come on" and he follows you, or rides along on a seat or in the truck bed. He stops people who run, finds people and cars you've seen before, and digs through trash.
 - Nothing hurts him. If you forget him he sulks, but he never leaves.
 
-**The subway.** Five stations on a loop: Mercer Street, Orchard Avenue, River Road, the docks and Columbia Avenue. The map shows the line and when the next train comes.
+**The subway.** Five stations on a loop: Mercer Street, Orchard Avenue, River Road, the docks and Columbia Avenue. The map shows the line and when the next train comes. Below the street, M opens a map of the subway instead: where you are, the trains, the next one at each station, and where to get off for your marker. V goes back and forth between that and the city.
 
 - A token costs $1 at the booth. Put it in with E, or jump the turnstile with Space. In uniform nobody stops you. Push the service gate if you're carrying somebody or riding a motorcycle.
 - The tunnels can be walked from end to end. When you hear a train, step into a niche: a blue lamp marks each one. Trains brake for you, but one can still knock you aside.
@@ -136,7 +136,7 @@ After each night a newspaper reports what you really did.
 On the garage page, Free Roam only. All seven cost $14,500, and there is no trace of one until you buy it.
 
 - **Secret tunnel** ($6,500): a shelf in the new part of the hall swings aside (E), and a ramp goes down to a door in the subway tunnel. On foot, with the wagon, on a motorcycle, or with Danny and a line of people. The police don't know the door until they see you use it; then they stand there for a while. A lever on the inside locks it.
-- **Bridges** ($900): a steel stairway to the roof next door and planks across the alley. E at the end pulls one in or puts it out. In a raid, officers come over one you left out.
+- **Bridges** ($900): a steel stairway to the roof next door and planks across the alley. E pulls one in or puts it out, from anywhere beside its lower end or from the roof on the other side. In a raid, officers come over one you left out.
 - **Lookout post** ($700): binoculars on the roof. E on somebody marks them, and they stay on your map while they move. Danny can keep watch and calls out patrols, until he falls asleep.
 - **Floodlights** ($1,100): four on the edge of the roof, with a switch by the roof door and one by the small door. Officers who storm the yard see nothing for about five seconds. They can be shot out ($45 to mend), and light all night annoys the neighbors.
 - **Radio antenna** ($1,800, needs the office computer): the police radio, with a map, and a warning before a raid. You can also call something in yourself to send patrols elsewhere. They believe it less each time.

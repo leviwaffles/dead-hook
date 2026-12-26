@@ -432,6 +432,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **The money train** pays about $1,140, between hijacking and the armored car, and rests for 30 minutes.
 - In the story the stair is barred, as before.
 - Medium at 1080p: 144 fps on the platform, 153 in a train standing at a station, 154 in the tunnel, 78 in the street beside it.
+- **The chase camera goes down with a motorcycle** (after 5.1.1): it was kept above the street everywhere, also when the street was the ceiling.
 - **Not verified in 4.2.0**: the 135 new lines have no voice yet and show as subtitles. Nobody has listened to the sounds of the motorcycles, the dog and the trains, tried any of it on a gamepad, or played it by hand. The frame rate in a moving train wasn't measured. To try first: a motorcycle down the Mercer Street stairs and through the tunnel, the dog in the truck bed, and the money train.
 
 ## 5.0: playing on the local network
@@ -482,7 +483,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 - **Nothing of it is there until it is bought**, and nothing that was there before has moved. Each of the seven is one node of its own that reads its state from the shared save, so on the network every PC shows the same without a message of its own.
 - **The tunnel** starts behind a shelf in the new part of the hall, goes down under the house next door and comes out at a steel door in the subway tunnel, 10.4 m below. Neither shelf nor door shuts on anybody. The police learn about the door only by seeing it used; then they stand there for 150 seconds.
-- **Bridges**: an officer needs longer over the roofs than through the door, but comes in behind you. Pulled in, nobody comes. One that somebody stands on doesn't move.
+- **Bridges**: an officer needs longer over the roofs than through the door, but comes in behind you. Pulled in, nobody comes. One that somebody stands on doesn't move. (after 5.1.1) E reaches 3 m along the lower end, from either roof, and it takes a second and a half; before, there was one spot to stand on and it had to be faced.
 - **Lookout**: marks count against the same twelve as the office computer's. Danny lasts 260 seconds of quiet, then he sleeps.
 - **Floodlights** blind each officer once, for about five seconds, on the way across the yard. They don't blind you.
 - **Antenna**: false calls work 94, 62, 34 and 14 times in a hundred, and are forgotten after eight minutes each.

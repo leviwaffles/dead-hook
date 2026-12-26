@@ -29,6 +29,7 @@ var feet := {}               # building footprints per block kind: [Rect2, heigh
 var hint: Label
 var side: Control            # places to go, at the right: see Places
 var title: Label
+var line: LineMap            # the subway instead of the city, for somebody who is down there
 static var me: CityMap
 var route: Array = []         # corners picked for a race, the start first
 var route_n := 0
@@ -100,6 +101,8 @@ func setup(c: City) -> void:
 	add_child(pins)
 	side = Places.new(self)
 	add_child(side)
+	line = LineMap.new()
+	add_child(line)
 	title = Style.label("", 40, "Oswald")
 	title.position = Vector2(64, 40)
 	add_child(title)
@@ -130,9 +133,17 @@ func open() -> void:
 	cursor = size * 0.5
 	moved = 0.0
 	side.fill()
+	_subway(LineMap.wanted() and not route_done.is_valid())
 	Hints.done("map")
 	Sfx.ui("ui", -14.0, 1.2)
 	_place()
+
+
+## The subway or the city. V, or a click of the right stick, goes from one to the other below the street.
+func _subway(on: bool) -> void:
+	line.visible = on
+	for n: Control in [sheet, ways, pins, side]:
+		n.visible = not on
 
 
 func close() -> void:
@@ -160,6 +171,11 @@ func _input(event: InputEvent) -> void:
 		return
 	if event.is_action_pressed("pause") or event.is_action_pressed("ui_cancel"):
 		close()
+	elif (line.visible or LineMap.wanted()) and not route_done.is_valid() and ((event is InputEventKey and event.keycode == KEY_V and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_RIGHT_STICK and event.pressed)):
+		_subway(not line.visible)
+		Sfx.ui("ui", -12.0, 1.2)
+	elif line.visible: # nothing to pick on it
+		pass
 	elif side.takes(event):
 		pass
 	elif event is InputEventMouseButton:
@@ -236,6 +252,9 @@ func _mark(at: Vector2) -> void:
 func _process(dt: float) -> void:
 	if not visible:
 		return
+	if line.visible:
+		_place()
+		return
 	var stick := Vector2(Input.get_axis("look_l", "look_r"), Input.get_axis("look_u", "look_d")) + Input.get_vector("left", "right", "fwd", "back")
 	centre += stick * dt * 900.0 / zoom
 	if Game.using_pad:
@@ -260,6 +279,11 @@ func _place() -> void:
 	if route_done.is_valid():
 		title.text = "Pick %d corners" % route_n if route.size() == 1 else "Corner %d of %d" % [route.size(), route_n]
 		hint.text = "Click a crossing. The last one again takes it back. Esc: never mind" if not Game.using_pad else "Stick: move    A: the crossing in the middle    B: never mind"
+	if line.visible:
+		title.text = "Subway"
+		hint.text = "Right stick click: city map    D-pad up: close" if Game.using_pad else "V: city map    M: close"
+	elif LineMap.wanted() and not route_done.is_valid():
+		hint.text += "    Right stick click: subway map" if Game.using_pad else "    V: subway map"
 	pins.queue_redraw()
 
 

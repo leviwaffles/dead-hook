@@ -8731,6 +8731,88 @@ func _under_walk() -> void:
 	check("people in the street: %d" % some, some > 4)
 
 
+## The map of the subway: it opens below the street and not above it, says where one is, and V shows the city. --part=map
+func _under_map() -> void:
+	calm(900.0)
+	var map: CityMap = main.map
+	p.place(Under.spot(0, Vector3(-26.0, 0.3, 8.05)), 0.0)
+	main.session.city.stream(p.global_position)
+	await secs(1.0)
+	map.open()
+	await get_tree().process_frame
+	check("in the street it is the city", map.visible and not map.line.visible and map.pins.visible)
+	map._input(_key_v())
+	check("and V does nothing", not map.line.visible)
+	map.close()
+	Under.own().ladders = [0, 1, 2]
+	map.line.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	map.line.size = Vector2(1920, 1080)
+	for no in [0, 2, 3, 5]:
+		if no == 3:
+			Hideout.data().own = true
+			Save.cash = 20000
+			Hideout.me._improve("tunnel")
+			await secs(0.5)
+			check("with the tunnel", Tunnel.built())
+		await sub_at(no, Vector3(6.6, UnderBuild.P + 0.1, 4.0))
+		await secs(1.0)
+		main.session.mission.waypoint = Vector3(-190, 1.6, 300) if no == 2 else Vector3.INF
+		map.open()
+		await get_tree().process_frame
+		var w := LineMap.words(p.where())
+		check("station %d: %s" % [no, w], map.line.visible and not map.pins.visible and not map.side.visible and w[0] == "You're at %s" % LineMap.called(no))
+		var on := map.line.put(p.where()).distance_to(map.line.put(Under.at(Under.STATIONS[no].s).origin))
+		check("the arrow is by the station: %.0f px" % on, on < 45.0)
+		await get_tree().process_frame
+		_line_words(map.line)
+		await snap("station%d" % no)
+		map._input(_key_v())
+		await get_tree().process_frame
+		check("V: the city", not map.line.visible and map.pins.visible and "V: subway map" in map.hint.text)
+		map._input(_key_v())
+		check("V: the subway", map.line.visible)
+		map.close()
+		await secs(0.3)
+	check("the marker in the west: Columbia Av", LineMap.nearest(Vector3(-190, 0, 300)) == 4)
+	p.place(Under.at(590.0) * Vector3(0, UnderBuild.B + 0.2, 0), 0.0)
+	await secs(1.0)
+	map.open()
+	await get_tree().process_frame
+	var w := LineMap.words(p.where())
+	check("in the tunnel: %s" % [w], map.line.visible and w[0] == "You're in the tunnel" and "River Road" in w[1] and "Orchard Av" in w[1])
+	await get_tree().process_frame
+	_line_words(map.line)
+	await snap("tunnel")
+	map.close()
+	await secs(0.3)
+	check("and the game goes on", Game.mode == Game.Mode.PLAY)
+
+
+## Nothing on the sheet covers anything else or runs off it.
+func _line_words(l: LineMap) -> void:
+	var bad := []
+	var room := Rect2(20, LineMap.TOP, l.size.x - 40.0, l.size.y - LineMap.TOP - LineMap.LOW)
+	for i in l.said.size():
+		if not room.encloses(l.said[i][0]):
+			bad.append("off the sheet: %s %s" % [l.said[i][1], l.said[i][0]])
+		for j in i:
+			if (l.said[i][0] as Rect2).intersects(l.said[j][0]):
+				bad.append("%s over %s" % [l.said[i][1], l.said[j][1]])
+		for q in l.ring:
+			if (l.said[i][0] as Rect2).grow(6.0).has_point(q):
+				bad.append("the line runs through %s" % l.said[i][1])
+				break
+	check("%d words on a sheet of %s, all to be read: %s" % [l.said.size(), l.size, bad], l.said.size() > 10 and bad.is_empty())
+	print("DUMP ", JSON.stringify({"size": [l.size.x, l.size.y], "ring": Array(l.ring).map(func(q: Vector2) -> Array: return [q.x, q.y]), "words": l.said.map(func(w: Array) -> Array: return [w[0].position.x, w[0].position.y, w[1], w[2], "#" + (w[3] as Color).to_html(false)])}))
+
+
+func _key_v() -> InputEventKey:
+	var e := InputEventKey.new()
+	e.keycode = KEY_V
+	e.pressed = true
+	return e
+
+
 ## A ride from one station to the next, and what the timetable says about it. --no=
 func _under_ride() -> void:
 	calm(900.0)
@@ -9115,6 +9197,11 @@ func _under_bike() -> void:
 	p._enter(b)
 	await secs(1.4)
 	check("on it", p.car == b)
+	p.cam.set_shot(int(Settings.user_args.get("shot", "1")))
+	var high := 0.0 # how far the camera ever was above the motorcycle, and how often something stood between them
+	var far := 0.0
+	var hidden := 0
+	var looks := 0
 	var turns := func(from: Vector2, mid: Vector2, to: Vector2) -> Array: # a bend a motorcycle can take
 		return range(7).map(func(i: int) -> Vector3:
 			var q := from.bezier_interpolate(from.lerp(mid, 0.6), to.lerp(mid, 0.6), to, i / 6.0)
@@ -9148,6 +9235,13 @@ func _under_bike() -> void:
 			else:
 				Input.action_release(q[0])
 		await secs(0.05)
+		if t0 > 1.0:
+			var eye: Vector3 = p.cam.global_position
+			looks += 1
+			high = maxf(high, eye.y - b.global_position.y)
+			far = maxf(far, eye.distance_to(b.global_position))
+			if p.get_world_3d().direct_space_state.intersect_ray(PhysicsRayQueryParameters3D.create(b.global_position + Vector3.UP * 0.9, eye, 1)):
+				hidden += 1
 		t0 += 0.05
 		slow = slow + 0.05 if absf(b.speed) < 0.25 else 0.0
 		if slow > 1.0:
@@ -9164,6 +9258,7 @@ func _under_bike() -> void:
 			print("     %.0f s at %s height %.2f speed %.1f, wheels %s contacts %d ang %.2f pitch %.2f roll %.2f steer %.2f" % [t0, l.snapped(Vector3.ONE * 0.1), b.global_position.y, b.speed, b.wheels.map(func(w: Dictionary) -> float: return snappedf(w.get("c", -1.0), 0.01)), b.get_contact_count(), ang, b.rotation.x, b.rotation.z, b.steer])
 	keys_up()
 	check("the whole way in %.0f s, %.2f m off the line at most" % [t0, worst], k >= line.size() - 10)
+	check("the camera stays with it: %.1f m above it and %.1f m off at most, in the way %d of %d times" % [high, far, hidden, looks], high < 4.2 and far < 12.0 and hidden <= looks / 50)
 	check("in the tunnel at %.2f, upright %s, health %.0f" % [b.global_position.y, not b.fallen, p.hp], b.global_position.y < -9.8 and not b.fallen)
 
 
