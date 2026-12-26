@@ -179,6 +179,8 @@ func bed() -> Vector3:
 
 
 func _night() -> void:
+	if Kennel.me and not Kennel.me.mine():
+		return
 	if out:
 		out = false
 	var d := data()
@@ -205,6 +207,9 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing() or Game.world == null or Game.world.player == null:
 		return
 	var p := Game.world.player
+	if Kennel.me and not Kennel.me.mine():
+		Kennel.me.show(self, dt)
+		return
 	var here := (bool(data().home) or strays()) and (out or h.near)
 	visible = here
 	if not here:
@@ -582,8 +587,8 @@ func _at_home(p: Player, dt: float) -> void:
 		_walk_to(KENNEL + Vector3(0, 0, -1.0), 1.4, func() -> void: _settle("lie", randf_range(15, 30)))
 	elif r < 0.74 and Helper.hired() and is_instance_valid(Helper.me.man) and Garage.inside(Helper.me.man.global_position):
 		_walk_to(Helper.me.man.global_position + Vector3(0.9, 0, 0.7), 1.6, func() -> void: _settle("sit", 10.0))
-	elif r < 0.84 and Garage.holds(p.global_position):
-		_walk_to(p.global_position + (global_position - p.global_position).normalized() * 1.6, 2.2, func() -> void: _settle("sit", 9.0))
+	elif r < 0.84 and Garage.holds(_friend(p)):
+		_walk_to(_friend(p) + (global_position - _friend(p)).normalized() * 1.6, 2.2, func() -> void: _settle("sit", 9.0))
 	else:
 		var spots: Array = [Vector3(20.0, 0.03, 6.0), Vector3(12.0, 0.03, 4.0), Vector3(24.0, 0.03, 12.0), Vector3(17.0, 0.03, -9.0), Vector3(21.0, 0.03, -14.0), Warehouse.at(-4.0, 8.0), Warehouse.at(11.4, 12.0, Warehouse.HIGH), Warehouse.at(9.0, 2.4, Warehouse.HIGH)]
 		_walk_to(spots.pick_random(), 1.3, func() -> void:
@@ -592,6 +597,12 @@ func _at_home(p: Player, dt: float) -> void:
 			Sfx.at("dog_sniff", global_position, -14.0, 1.0, 2.0)
 			wait = 3.2
 			data().at = [global_position.x, global_position.y, global_position.z])
+
+
+## Who he goes to sit with: the player, or with several about the one he likes best.
+func _friend(p: Player) -> Vector3:
+	var at: Vector3 = Kennel.me.pal() if Kennel.me else Vector3.INF
+	return at if at.is_finite() and Garage.holds(at) else p.global_position
 
 
 ## What he hears and smells before anybody else does.
@@ -705,6 +716,10 @@ func _done() -> void:
 static func growl_at(c: CrimeShakedown) -> void:
 	if not home() or me.out or sulks() or me.mood not in ["idle", "eat"] or not Garage.holds(me.global_position):
 		return
+	if Kennel.me and not Kennel.me.mine():
+		if Kennel.me.with != 0:
+			return
+		Kennel.me.claim()
 	me.mood = "growl"
 	me.t = 0.0
 	me.growled = false
@@ -1209,6 +1224,7 @@ func _let_go() -> void:
 func _care(n: float) -> void:
 	data().cared = int(Hideout.data().night_no)
 	data().trust = minf(1.0, float(data().trust) + n)
+	Kennel.fond(Homes.name_(), n)
 
 
 func pet() -> void:
@@ -1250,6 +1266,11 @@ func run(p: Player) -> bool:
 	to.y = 0.0
 	if to.length() > 1.9 or (to.length() > 0.5 and to.normalized().dot(p.forward()) < 0.55):
 		return false
+	if Kennel.me and not Kennel.me.mine():
+		if Kennel.me.with != 0:
+			return Kennel.me.offer(p, self)
+		if Input.is_action_just_pressed("interact"):
+			Kennel.me.claim()
 	p.prompt_action = "interact"
 	if not data().home:
 		if int(data().last) == int(Hideout.data().night_no):
@@ -1288,14 +1309,14 @@ static func about() -> String:
 	var tr := float(data().trust)
 	if sulks():
 		return "He isn't looking at you. Feed him, or sit with him for a minute"
-	return "Medium size, one bent ear, wet. %s" % ("He is still deciding about you" if tr < 0.4 else "He follows you with his eyes" if tr < 0.75 else "He would go anywhere with you. Not on a motorcycle")
+	return "Medium size, one bent ear, wet. %s" % ("He is still deciding about you" if tr < 0.4 else "He follows you with his eyes" if tr < 0.75 else "He would go anywhere with you. Not on a motorcycle") + (". He likes %s best" % ("you" if Kennel.best() == Homes.name_() else Kennel.best()) if Net.me and Kennel.best() != "" else "")
 
 
 ## For Danny's page and the board upstairs.
 static func line() -> String:
 	if not home():
 		return ""
-	return "%s: %s" % [called(), "with you" if me.out else "sulking. Nobody has looked after him" if sulks() else "asleep by the small door" if me.body.pose in ["rest", "back"] else "around here somewhere"]
+	return "%s: %s" % [called(), "with you" if me.out else "out with %s" % Lobby.me.name_of(Kennel.me.with) if Kennel.me and Kennel.me.with not in [0, Net.me.id] else "sulking. Nobody has looked after him" if sulks() else "asleep by the small door" if me.body.pose in ["rest", "back"] else "around here somewhere"]
 
 
 func buy(what: String) -> void:

@@ -10,6 +10,8 @@ var mine := ""                   # and what this one has open
 var fixed := {}
 var said := []
 var beat := 0.0
+var tally := {}                  # what the others have done tonight, for the paper: number -> their numbers
+var counted := {}
 var hush := false                # a door that is opened because somebody else opened it
 
 
@@ -93,6 +95,8 @@ func fresh(ops: Array) -> void:
 		h.stuff.put("board")
 	if what.has("barred") or what.has("propped"):
 		Game.world.city.garage_door.pull(Garage.lever())
+	if what.has("dog") and Mutt.me:
+		Mutt.me.furnish()
 	if what.has("tips"):
 		h.stuff.put("wall")
 	if what.has("arms") or what.has("gear"):
@@ -146,7 +150,13 @@ func _physics_process(dt: float) -> void:
 		if d != said:
 			said = d
 			net.tell(0, "danny", [d])
-	elif not is_instance_valid(Helper.me.man) and not Helper.me.side.out:
+		return
+	var q := Game.stats.duplicate()
+	q.erase("time")
+	if q != counted:
+		counted = q
+		net.tell(1, "tally", [q])
+	if not is_instance_valid(Helper.me.man) and not Helper.me.side.out:
 		for n: Variant in Game.world.crowd.npcs:
 			if is_instance_valid(n) and n.him:
 				Helper.me.man = n
@@ -302,6 +312,8 @@ func _told(from: int, what: String, a: Array) -> void:
 		"lift":
 			h.lift_to = a[0]
 			Sfx.at("winch", Warehouse.at(-10.7, 18.4, h.w.platform.position.y), -3.0, 0.7)
+		"tally":
+			tally[from] = a[0]
 		"note":
 			Game.notice.emit(str(a[0]))
 

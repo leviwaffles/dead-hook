@@ -30,6 +30,7 @@ const SAY := {
 	"dare": ["Say that again.", "You're standing on my night.", "Outside. No. Here. Here's fine."],
 	"cheer": ["Finally. Entertainment.", "Five on the tow guy!", "Mind the jukebox!"],
 }
+static var me: Rooms
 var here := ""                             # the one that is furnished now
 var body: StaticBody3D
 var k: Kit
@@ -37,6 +38,7 @@ var r: Dictionary
 var people: Array = []                     # everybody inside; the first stands behind the counter
 var seats: Array[Dictionary] = []
 var door: Node3D
+var hush := false                         # somebody else frightened them
 var job: Robbery                           # a robbery that is on
 var going: Array = []                      # whoever is on the way out of the door
 var aimed := 0.0
@@ -46,6 +48,15 @@ var greeted := false
 var brawl: Npc
 var listen := 0.0
 var chat := 8.0
+
+
+func _enter_tree() -> void:
+	me = self
+
+
+func _exit_tree() -> void:
+	if me == self:
+		me = null
 
 
 # ---------------------------------------------------------------- walls
@@ -568,6 +579,11 @@ static func stand(n: Npc) -> void:
 
 func _people() -> void:
 	var crowd := Game.world.crowd
+	var g := RandomNumberGenerator.new()
+	if Net.me: # the same people on the same chairs for everybody
+		g.seed = hash([here, int(Hideout.data().get("night_no", 0))])
+	else:
+		g.randomize()
 	var c := counter()
 	var back := {"diner": Vector2(6.0, 7.6), "clothes": Vector2(6.7, 7.5), "pawn": Vector2(4.2, 6.5), "bar": Vector2(5.4, 4.62), "guns": Vector2(4.5, 9.8)}
 	var q: Vector2 = back[here]
@@ -583,8 +599,12 @@ func _people() -> void:
 	if c == Vector3.ZERO or seats.is_empty():
 		return
 	var free := seats.duplicate()
-	free.shuffle()
-	var most: int = maxi(0, int(r.who) - (2 if Settings.quality == 0 else 0))
+	for i in range(free.size() - 1, 0, -1):
+		var j := g.randi() % (i + 1)
+		var w: Dictionary = free[i]
+		free[i] = free[j]
+		free[j] = w
+	var most: int = maxi(0, int(r.who) - (2 if Settings.quality == 0 and Net.me == null else 0))
 	for reg: Dictionary in Regulars.at_place(here): # their own stool, always the same one
 		var s: Dictionary = seats[int(reg.id) * 3 % seats.size()]
 		if s not in free:
@@ -596,18 +616,20 @@ func _people() -> void:
 		Regulars.tag(m, reg)
 		sit(m, at(s.at.x, s.at.y), s.yaw, s.h)
 		m.set_meta("seat", s)
+		m.set_meta("no", people.size())
 		people.append(m)
 		most -= 1
 	while most > 0 and not free.is_empty():
 		most -= 1
-		if randf() < 0.25:
+		if g.randf() < 0.25:
 			continue
 		var s: Dictionary = free.pop_back()
-		var look: Array = Crowd.LOOKS.pick_random().duplicate(true)
+		var look: Array = Crowd.LOOKS[g.randi() % Crowd.LOOKS.size()].duplicate(true)
 		look[1].erase("umbrella")
 		var m := crowd.spawn_at(look, "ped", at(s.at.x, s.at.y))
 		sit(m, at(s.at.x, s.at.y), s.yaw, s.h)
 		m.set_meta("seat", s)
+		m.set_meta("no", people.size())
 		people.append(m)
 
 
@@ -726,10 +748,13 @@ func panic() -> void:
 	if upset or people.is_empty():
 		return
 	upset = true
+	if Net.me and not hush:
+		Net.me.tell(0, "room run", [here])
 	_voice("run")
 	people[0].human.play("crouch")
 	people[0].human.position.y = -0.35
-	Game.crime(0.8, Game.player_pos())
+	if not hush:
+		Game.crime(0.8, Game.player_pos())
 	Newspaper.note("panic", {"place": LIST[here].name})
 	for i in range(1, people.size()):
 		var n: Npc = people[i]

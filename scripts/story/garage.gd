@@ -775,7 +775,7 @@ func upgrade(what: String) -> bool:
 	var c := cost(what)
 	if c == 0 or Save.cash < c:
 		return false
-	return Ask.first(c, "buy %s for $%s" % [str(UPGRADES[what].name).to_lower(), Style.money(c)], _upgrade.bind(what))
+	return Ask.first(c, "buy the %s for $%s" % [str(UPGRADES[what].name).to_lower(), Style.money(c)], _upgrade.bind(what))
 
 
 func _upgrade(what: String) -> bool:

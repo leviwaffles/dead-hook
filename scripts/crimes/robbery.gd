@@ -44,6 +44,15 @@ var wants_f := false
 var took := {}                             # patrons whose wallets are gone
 var part := 0.0
 var turned := 0.0                          # how long nobody has pointed anything at Wayne
+var lead := 0                              # who works it out: 0 is this PC
+var crew := {}                             # who else is in here: number -> {held, sum}
+var begun: Array = []                      # everybody who was in here, in the order they came
+var total := 0                             # what the others have taken out so far
+var hand := {}                             # who is at which drawer: words -> [who, when]
+var told_ := 0
+var told_t := 0.0
+var friend_holds := false
+var did := false                           # whether this one had a part in it
 var trouble := false                       # the cook, the regulars, Wayne: whoever does something about it has begun
 
 
@@ -55,9 +64,11 @@ static func can(rooms: Rooms) -> bool:
 	return Game.world.mission.roaming() and rooms.job == null and not rooms.upset and rooms.brawl == null and not robbed(rooms.here) and not rooms.people.is_empty()
 
 
-func _init(rooms: Rooms) -> void:
+func _init(rooms: Rooms, lead_ := 0) -> void:
 	o = rooms
+	lead = lead_
 	id = o.here
+	begun = o.people.duplicate()
 	clerk = o.people[0]
 	clerk.role = "ped"
 	clerk.keep = false
@@ -66,6 +77,10 @@ func _init(rooms: Rooms) -> void:
 	for q: Array in STORES[id].loot:
 		loot.append([q[0], roundi(q[1] * less / 10.0) * 10, q[2], 0.0])
 	call_in = float(STORES[id].call) * lerpf(1.0, 0.6, Crimes.heat("robbery"))
+	if lead != 0:
+		_hands(true)
+		return
+	did = true
 	Hints.tell("rob", true)
 	_hands(true)
 	if id == "guns":
@@ -100,6 +115,10 @@ func _send_out(stay: int) -> void:
 
 
 func held() -> bool:
+	return friend_holds or i_hold()
+
+
+func i_hold() -> bool:
 	return Game.world.player.grab.stage in ["hold", "keep", "tie"]
 
 
@@ -110,6 +129,13 @@ func tick(dt: float, p: Player) -> void:
 	var in_ := p.car == null and o.inside(p.global_position) == id
 	if not in_:
 		_finish(p)
+		return
+	if Net.me:
+		_tell_on(dt, p)
+	if lead != 0:
+		if is_instance_valid(clerk) and clerk.guest and clerk.state != Npc.S.DOWN:
+			var to := p.global_position - clerk.global_position
+			clerk.human.pose.head_look = Vector2(0, clampf(wrapf(atan2(-to.x, -to.z) - clerk.rotation.y, -PI, PI), -0.9, 0.9))
 		return
 	_clerk(dt, p)
 	call("_" + id, dt, p)
@@ -132,7 +158,7 @@ func _police() -> void:
 
 ## Hands up, on the way out here, held, let go, or on the floor.
 func _clerk(dt: float, p: Player) -> void:
-	if not is_instance_valid(clerk) or clerk.state == Npc.S.DOWN or trouble and id == "guns":
+	if not is_instance_valid(clerk) or clerk.ghost or clerk.state == Npc.S.DOWN or trouble and id == "guns":
 		return
 	if p.grab.who == clerk:
 		out_here = true
@@ -198,6 +224,12 @@ func _pawn(_dt: float, _p: Player) -> void:
 		Sfx.at("car_alarm", o.at(4.5, 5.0, 2.5), -9.0, 1.6, 9.0)
 		Game.shout(clerk, SAY.lock.pick_random(), 2.4)
 		Game.notice.emit("He pushed a button. The door is locked")
+		_bolt()
+
+
+func _bolt() -> void:
+	locked = true
+	if not is_instance_valid(lock_body):
 		lock_body = StaticBody3D.new()
 		lock_body.collision_layer = 1
 		var cs := CollisionShape3D.new()
@@ -278,6 +310,8 @@ func run(p: Player, dt: float) -> bool:
 				Sfx.at("crash_%d" % (randi() % 4), p.global_position + Vector3.UP, -12.0, 0.8, 5.0)
 			if force >= 1.0:
 				_unlock()
+				if lead != 0:
+					Net.me.tell(lead, "rob do", ["unlock", []])
 		p.progress = force
 		return true
 	var c := o.counter()
@@ -309,6 +343,11 @@ func _clerk_waits() -> bool:
 
 
 func _come_out() -> void:
+	if lead != 0:
+		Net.me.tell(lead, "rob do", ["come", []])
+		return
+	if not way.is_empty() or out_here or not is_instance_valid(clerk) or clerk.state == Npc.S.DOWN:
+		return
 	way = WAY[id].duplicate()
 	clerk.led = true
 	clerk.state = Npc.S.WAIT
@@ -320,8 +359,14 @@ func _take(p: Player, dt: float) -> void:
 	p.prompt = "%s%s" % [q[0], ". $%d" % (int(q[1]) - _paid(q)) if int(q[1]) > 0 else ""]
 	p.prompt_action = "interact"
 	p.progress = q[3]
+	var at_it: Array = hand.get(q[0], [0, 0.0])
+	if Net.me and at_it[0] not in [0, Net.me.id] and Net.now() - float(at_it[1]) < 600.0:
+		p.prompt = "%s is emptying it" % Lobby.me.name_of(at_it[0])
+		p.prompt_action = ""
+		return
 	if not Input.is_action_pressed("interact"):
 		return
+	did = true
 	var was := _paid(q)
 	if q[3] == 0.0 and (q[0] as String).begins_with("Break"):
 		Sfx.at("glass_0", p.global_position + Vector3.UP, 0.0, 1.0, 7.0)
@@ -331,6 +376,8 @@ func _take(p: Player, dt: float) -> void:
 		sum += now - was
 		Save.cash += now - was
 		Sfx.ui("ui", -12.0, 1.5)
+	if Net.me and (q[3] >= 1.0 or Engine.get_physics_frames() % 9 == 0):
+		_do("take", [q[0], q[3], sum])
 	if q[3] >= 1.0:
 		loot.pop_front()
 		if id == "bar" and loot.is_empty():
@@ -376,6 +423,9 @@ func _wallet(p: Player, dt: float) -> bool:
 				var got := randi_range(3, 14) * 5
 				sum += got
 				Save.earn(got)
+				did = true
+				if Net.me:
+					_do("wallet", [int(n.get_meta("no", -1)), sum])
 				Sfx.ui("ui", -12.0, 1.4)
 				Game.notice.emit("$%d" % got)
 		else:
@@ -412,13 +462,165 @@ func _coat(p: Player, dt: float) -> bool:
 	return true
 
 
-# ---------------------------------------------------------------- afterwards
+# ---------------------------------------------------------------- with friends (see Holdup)
 
-func _finish(p: Player) -> void:
+func _do(what: String, args: Array) -> void:
+	if lead != 0:
+		Net.me.tell(lead, "rob do", [what, args])
+	else:
+		if what == "take":
+			hand[args[0]] = [Net.me.id, Net.now()]
+		told_t = minf(told_t, 0.1)
+
+
+## What the others have to know: from whoever runs it how it stands, from the others whether they hold somebody.
+func _tell_on(dt: float, p: Player) -> void:
+	told_t -= dt
+	if told_t > 0.0:
+		return
+	told_t = 0.2
+	var mine := i_hold()
+	if lead != 0:
+		did = did or mine or p.arms.showing()
+		if mine != (told_ == 1):
+			told_ = int(mine)
+			Net.me.tell(lead, "rob do", ["held", [mine]])
+		return
+	friend_holds = crew.values().any(func(c: Dictionary) -> bool: return c.held)
+	var s := state()
+	if s.hash() != told_ or Engine.get_physics_frames() % 90 < 13:
+		told_ = s.hash()
+		Net.me.tell(0, "rob", [s])
+
+
+func state() -> Dictionary:
+	var gone := []
+	for i in begun.size():
+		var n: Variant = begun[i]
+		if not is_instance_valid(n) or not n.guest:
+			gone.append(i)
+	var busy := {}
+	for w: String in hand:
+		if Net.now() - float(hand[w][1]) < 500.0:
+			busy[w] = hand[w][0]
+	total = 0
+	for c: Dictionary in crew.values():
+		total += int(c.sum)
+	return {"id": id, "loot": loot.map(func(q: Array) -> Array: return [q[0], snappedf(q[3], 0.01)]), "gone": gone, "took": range(begun.size()).filter(func(i: int) -> bool: return is_instance_valid(begun[i]) and took.has(begun[i])), "called": called, "locked": locked, "trouble": trouble, "out": out_here or not way.is_empty(), "held": held(), "sum": sum + total, "hand": busy, "call": ceilf(call_in), "lot": loot.map(func(q: Array) -> int: return int(q[1]))}
+
+
+## As it stands on the PC that runs it.
+func wear(s: Dictionary) -> void:
+	for i: int in s.gone:
+		if i < begun.size() and is_instance_valid(begun[i]) and begun[i].guest:
+			var n: Npc = begun[i]
+			o.people.erase(n)
+			Game.world.crowd.npcs.erase(n)
+			n.queue_free()
+	for i: int in s.took:
+		if i < begun.size() and is_instance_valid(begun[i]):
+			took[begun[i]] = true
+	var left := {}
+	for i in s.loot.size():
+		left[s.loot[i][0]] = i
+	loot = loot.filter(func(q: Array) -> bool: return left.has(q[0]))
+	for q: Array in loot:
+		q[3] = maxf(q[3], float(s.loot[left[q[0]]][1]))
+		q[1] = int(s.lot[left[q[0]]])
+	hand = {}
+	for w: String in s.hand:
+		if s.hand[w] != Net.me.id:
+			hand[w] = [s.hand[w], Net.now()]
+	total = int(s.sum) - sum
+	trouble = s.trouble
+	call_in = s.call
+	friend_holds = s.held and not i_hold()
+	out_here = s.out
+	if s.locked and not locked:
+		_bolt()
+	elif locked and not s.locked:
+		_unlock()
+	if s.called and not called:
+		called = true
+		if did: # they are after everybody who had a hand in it
+			Game.set_wanted(2)
+
+
+## Somebody else in here has done something. Only on the PC that runs it.
+func helped(who: int, what: String, a: Array) -> void:
+	if not crew.has(who):
+		crew[who] = {"held": false, "sum": 0}
+	match what:
+		"held": crew[who].held = a[0]
+		"come": _come_out()
+		"unlock": _unlock()
+		"out": crew.erase(who) if a.is_empty() else crew.set(who, {"held": false, "sum": a[0], "gone": true})
+		"wallet":
+			crew[who].sum = a[1]
+			if a[0] >= 0 and a[0] < begun.size() and is_instance_valid(begun[a[0]]):
+				took[begun[a[0]]] = true
+		"take":
+			crew[who].sum = a[2]
+			hand[a[0]] = [who, Net.now()]
+			for q: Array in loot.duplicate():
+				if q[0] == a[0]:
+					q[3] = maxf(q[3], a[1])
+					if q[3] >= 1.0:
+						loot.erase(q)
+	told_t = 0.0
+
+
+func gone_away(who: int) -> void:
+	if lead == who:
+		lead = 0
+	elif crew.has(who):
+		crew[who].held = false
+		crew[who].gone = true
+
+
+## The one who ran it has walked out. It goes on here.
+func take_over(s: Dictionary) -> void:
+	wear(s)
+	lead = 0
+	did = true
+	crew = {0: {"held": false, "sum": int(s.sum) - sum, "gone": true}}
+	friend_holds = false
+
+
+## Out of the door, but others are still at it: true when this one is done and it isn't over.
+func _hand_on() -> bool:
+	if lead != 0:
+		Net.me.tell(lead, "rob do", ["out", [sum]])
+	else:
+		var next := 0
+		for who: int in crew:
+			if who != 0 and not crew[who].has("gone") and Net.me.nicks.has(who):
+				next = who
+		if next == 0:
+			Net.me.tell(0, "rob over", [])
+			total = 0
+			for c: Dictionary in crew.values():
+				total += int(c.sum)
+			return false
+		Net.me.tell(next, "rob lead", [state()])
+		Net.me.tell(0, "rob over", [])
 	o.job = null
 	o.upset = true
 	_unlock_quietly()
-	if sum == 0 and not called and t < 6.0: # waved something about, thought better of it
+	if sum > 0:
+		Game.notice.emit("$%d in your pocket. The others are still in there" % sum)
+	return true
+
+
+# ---------------------------------------------------------------- afterwards
+
+func _finish(p: Player) -> void:
+	if Net.me and _hand_on():
+		return
+	o.job = null
+	o.upset = true
+	_unlock_quietly()
+	if sum + total == 0 and not called and t < 6.0: # waved something about, thought better of it
 		Game.crime(0.4, p.global_position)
 		return
 	var d: Dictionary = Save.house.get("robbed", {})
@@ -426,8 +628,8 @@ func _finish(p: Player) -> void:
 	Save.house["robbed"] = d
 	Crimes.warm("robbery", 0.25)
 	Save.keep()
-	Game.notice.emit("$%d out of %s" % [sum, Rooms.LIST[id].name])
-	Newspaper.note("robbed", {"place": Rooms.LIST[id].name, "sum": sum})
+	Game.notice.emit("$%d out of %s" % [sum + total, Rooms.LIST[id].name])
+	Newspaper.note("robbed", {"place": Rooms.LIST[id].name, "sum": sum + total})
 	if took.has("coat") and Game.wanted > 0 and not held() and Standoff.me == null:
 		Game.set_wanted(1)
 	elif not called and call_in > 0.0:

@@ -570,7 +570,7 @@ func improve(q: String) -> bool:
 	var c := fix_cost(q)
 	if fixed(q) >= int(FIX[q].most) or Save.cash < c:
 		return false
-	return Ask.first(c, "buy %s for $%s" % [str(FIX[q].name).to_lower(), Style.money(c)], _improve.bind(q))
+	return Ask.first(c, "%s for $%s" % [("hire Danny" if q == "hand" else "buy the " + str(FIX[q].name).to_lower()), Style.money(c)], _improve.bind(q))
 
 
 func _improve(q: String) -> bool:

@@ -98,6 +98,11 @@ const ROAM := [
 	["crime:smuggle", "TRUNK FULL OF NOTHING, SAYS MAN SWEATING", "The nothing was later valued at several hundred dollars."],
 	["crime:chop", "ONE CAR FOUND IN NINE PLACES", "Its owner has identified the doors."],
 	["rich", "SOMEBODY IS DOING WELL", "Banks report a quiet night. A man in a wet coat reports a heavy pocket."],
+	["nicks", "WITNESSES AGREE: IT WAS NICK", "Asked which Nick, they agreed again."],
+	["nicks", "MAN SEEN IN %(nicks) PLACES AT ONCE", "The department has ruled out twins. It is looking into buses."],
+	["nicks", "POLICE DRAWING SHOWS SAME MAN %(nicks) TIMES", "The artist was asked to try again. He has asked for a bigger sheet of paper."],
+	["nicks", "SUSPECT PASSES SUSPECT, BOTH WAVE", "An officer who followed one of them says he is no longer sure which."],
+	["nicks", "ONE TOW COMPANY, %(nicks) DRIVERS, ONE SIGNATURE", "A clerk calls the handwriting 'different every time, and always Nick'."],
 	["", "MAN DESCRIBES SUSPECT AS 'MAN'", "Police have thanked him. A drawing has been made. It's a man."],
 	["", "STREET LAMP ON HARLAN FIXED, RESIDENTS MISS THE DARK", "It shows the street, they say. Nobody had asked to see the street."],
 	["", "PARKING SIGN CONTRADICTS PARKING SIGN", "A third sign has been put up to settle it. It says 'Maybe'."],
@@ -165,6 +170,17 @@ static func _facts() -> Dictionary:
 		t.append("wanted%d" % f.peak)
 	if f.cars == 0 and f.kos == 0 and f.peak == 0 and f.taken == 0:
 		t.append("quiet")
+	f.nicks = 1 + (Homes.me.tally.size() if Homes.me else 0)
+	if f.nicks > 1: # all of them together, and nobody can say who did what
+		t.erase("quiet")
+		for s2: Dictionary in Homes.me.tally.values():
+			for q: Array in [["cars", "cars"], ["kos", "knockouts"], ["taken", "taken"], ["freed", "freed"], ["raids", "raids"], ["shots", "shots"]]:
+				if q[0] != "raids":
+					f[q[0]] = int(f.get(q[0], 0)) + int(s2.get(q[1], 0))
+			f.peak = maxi(f.peak, int(s2.get("peak", 0)))
+		for q: Array in [["nicks", true], ["towed", f.cars >= 1], ["cars3", f.cars >= 3], ["ko", f.kos >= 1], ["ko5", f.kos >= 5], ["quiet", f.cars + f.kos + f.peak + f.taken == 0]]:
+			if q[1] and q[0] not in t:
+				t.append(q[0])
 	for q: Array in [["taken", f.taken > 0], ["taken2", f.taken > 1], ["held5", f.held >= 5], ["freed", f.freed > 0], ["raid", f.raids > 0], ["shots", f.shots > 0], ["rich", Save.cash > 20000]]:
 		if q[1]:
 			t.append(q[0])
@@ -179,7 +195,7 @@ static func _facts() -> Dictionary:
 
 
 static func _fill(text: String, f: Dictionary) -> String:
-	for k: String in ["cars", "kos", "minutes", "taken", "freed", "held", "shots", "sum", "place"]:
+	for k: String in ["cars", "kos", "minutes", "taken", "freed", "held", "shots", "sum", "place", "nicks"]:
 		text = text.replace("%(" + k + ")", str(f.get(k, "STORE")))
 	return text
 
@@ -214,6 +230,8 @@ static func _numbers(f: Dictionary) -> String:
 	if f.taken > 0:
 		out.append("%d %s not come home" % [f.taken, "has" if f.taken == 1 else "have"])
 	var tail: String = ["Police had no part in any of it.", "One patrol car was involved.", "Several patrol cars were involved.", "Every patrol car was involved."][clampi(f.peak, 0, 3)]
+	if int(f.get("nicks", 1)) > 1:
+		tail += " Everybody who saw anything saw the same man, in %d different coats." % f.nicks
 	return ("%s in %d minutes. %s" % [", ".join(out).left(1).to_upper() + ", ".join(out).substr(1), f.minutes, tail]) if not out.is_empty() else "Nothing else was reported in %d minutes. %s" % [f.minutes, tail]
 
 

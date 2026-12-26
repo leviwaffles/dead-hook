@@ -85,12 +85,14 @@ func _process(_dt: float) -> void:
 
 ## A garage with something in it, for the scenes that need one.
 func setup_save() -> void:
-	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid"]:
+	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses"]:
 		return
 	var d := Hideout.data()
 	d.own = true
 	d.fix = {"cots": 1, "locks": 1, "lights": 2, "armory": 1}
 	d.safe = 1000
+	if part == "bosses":
+		d.fix.hand = 1
 	if part == "house":
 		d.fix.hand = 1
 		d.food = 6
@@ -1361,6 +1363,251 @@ func _play_money(c: CrimeMoney) -> void:
 			Game.set_wanted(0)
 			p.place((Under.me.grates[1].top as Vector3) + Vector3(0, 0.1, 0), 0.0)
 			await secs(1.0)
+
+
+## The dog: the same one on both, petted by one, taken along by the other, home again, and who he likes best.
+func l_dog() -> void:
+	calm_all()
+	var k := Kennel.me
+	var m := Mutt.me
+	if host_:
+		Mutt.data().home = true
+		Mutt.data().name = "Rex"
+		Mutt.data().trust = 0.6
+		Hideout.data().food = 4
+		m._begin()
+	p.place(Mutt.BED + Vector3(1.6 if host_ else 2.6, 0.05, 1.4), 0.0)
+	await secs(3.0)
+	await together("a")
+	check("the host has him: %s, visible %s" % [k.mine(), m.visible], k.mine() == host_ and m.visible)
+	mark("at", m.global_position)
+	await wait_for("at")
+	check("at the same place: %.2f m apart" % m.global_position.distance_to(marks.at), m.global_position.distance_to(marks.at) < 1.0)
+	if not host_: # I want something of him: he comes over to my PC
+		p.place(m.global_position + Vector3(0, 0.05, 1.2), 0.0)
+		await secs(0.4)
+		face(m.global_position + Vector3.UP * 0.3)
+		await secs(0.4)
+		print("     prompt '%s'" % p.prompt)
+		press("interact", 0.1)
+		await secs(0.5)
+		check("mine now: %s" % k.mine(), k.mine())
+		m.feed()
+		await secs(1.0)
+		m.pet()
+		await secs(1.0)
+		check("he likes me: %s" % [Mutt.data().get("fond")], Kennel.best() == "Joey")
+		mark("fed")
+	else:
+		await wait_for("fed")
+		await secs(1.0)
+		check("not mine any more", not k.mine())
+		check("he likes Joey best: '%s', food %d" % [Mutt.about(), int(Hideout.data().food)], Kennel.best() == "Joey" and int(Hideout.data().food) == 3)
+	await together("b")
+	if not host_:
+		m.come()
+		p.place(Vector3(20, 0.05, -14.0), 0.0)
+	else:
+		p.place(Vector3(16.5, 0.05, -12.0), 0.0)
+	await secs(5.0)
+	mark("at2", m.global_position)
+	await wait_for("at2")
+	if host_:
+		check("out with Joey: %d, he walks along, %.2f m from where he is there" % [k.with, m.global_position.distance_to(marks.at2)], k.with != 0 and k.with != net.id and m.global_position.distance_to(marks.at2) < 1.2 and not m.out)
+		p.place(m.global_position + Vector3(0, 0.05, 1.1), 0.0)
+		face(m.global_position + Vector3.UP * 0.3)
+		await secs(0.4)
+		print("     prompt '%s', he says '%s'" % [p.prompt, Mutt.line()])
+		press("interact", 0.1)
+		await secs(1.0)
+		check("petted, and still Joey's: %s" % [Mutt.data().get("fond")], not k.mine() and float(Mutt.data().get("fond", {}).get("Hosty", 0.0)) > 0.0)
+	await together("c")
+	if not host_: # by car
+		var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis.IDENTITY, Vector3(24, 0.1, -16)), Color.RED, {})
+		v.locked = false
+		p._enter(v)
+		await secs(4.0)
+		check("he is in the car: %s" % m.car, m.car == v)
+	else:
+		await secs(4.0)
+	await together("d")
+	if host_:
+		var c: Vehicle = other().car
+		check("he sits in Joey's car: %.2f m" % (m.global_position.distance_to(c.global_position) if c else 99.0), c != null and m.global_position.distance_to(c.global_position) < 1.8 and int(k.buf[-1].car) != 0)
+	await together("e")
+	if not host_:
+		p._exit_car()
+		await secs(1.5)
+		m.stay()
+		await secs(0.5)
+	else:
+		await secs(2.0)
+	await together("f")
+	if not host_: # far away: the host has to look after him
+		p.place(Vector3(300, 0.2, 210), 0.0)
+	else:
+		p.place(Mutt.BED + Vector3(1.6, 0.05, 1.4), 0.0)
+	await secs(7.0)
+	check("whoever is at home has him: %s" % k.mine(), k.mine() == host_)
+	if host_:
+		check("he is there: %s %s" % [m.visible, m.global_position.round()], m.visible)
+
+
+## Who bought what: the list on the computer, and asking the host first.
+func l_books() -> void:
+	calm_all()
+	if host_:
+		Save.cash = 40000
+	await secs(3.0)
+	if not host_:
+		check("the host is not asked for a small thing", Hideout.me.improve("coffee"))
+		await secs(0.5)
+		Garage.me.upgrade("second")
+		check("not yet: %d" % Garage.level("second"), Garage.level("second") == 0)
+		await secs(1.0)
+		mark("asked")
+		await until(func() -> bool: return Garage.level("second") == 1, 8.0, "he said yes: a second truck")
+		var v := Work.cars()
+		print("     cars here: ", v)
+	else:
+		await wait_for("asked")
+		check("a small question: '%s'" % Ask.me.words(), "second tow truck for $6,500" in Ask.me.words())
+		press("yes", 0.1)
+		await until(func() -> bool: return Garage.level("second") == 1, 5.0, "it is there")
+		Hideout.me.improve("sign")
+		await secs(0.5)
+		Save.earn(120)
+	await secs(3.0)
+	await together("a")
+	var l: Array = Save.house.get("till", [])
+	for e: Dictionary in l:
+		print("     ", e)
+	mark("list", l)
+	await wait_for("list")
+	check("the same list on both, %d lines" % l.size(), str(l) == str(marks.list) and l.size() == 5)
+	check("who bought what", l.any(func(e: Dictionary) -> bool: return e.n == "Joey" and e.w == "Tow truck: second tow truck" and e.m == -6500) and l.any(func(e: Dictionary) -> bool: return e.n == "Hosty" and e.w == "Neon sign"))
+	if not host_:
+		await secs(2.0)
+		return
+	Till.page()
+	await secs(0.5)
+	check("the page opens", Game.mode == Game.Mode.PAUSE)
+	Game.set_mode(Game.Mode.PLAY)
+
+
+## One store, two of them: one holds the clerk, the other empties the drawer. Whoever began walks out first.
+func l_rob() -> void:
+	calm_all()
+	var id := str(Settings.user_args.get("store", "diner"))
+	var ro: Rooms = main.city.rooms
+	var b := Rooms.box(id)
+	Arms.own().arms = ["crowbar", "revolver"]
+	Arms.own().carry = ["crowbar", "revolver"]
+	Arms.own().shots = {"revolver": 10}
+	p.place(Vector3(b.get_center().x + (0.8 if host_ else -0.8), 0.2, Rooms.FRONT - 1.8), 0.0)
+	await secs(3.0)
+	await together("a")
+	mark("folk", ro.people.map(func(n: Npc) -> Vector3: return n.global_position.snapped(Vector3.ONE * 0.1)))
+	await wait_for("folk")
+	check("the same %d people in there" % ro.people.size(), ro.people.map(func(n: Npc) -> Vector3: return n.global_position.snapped(Vector3.ONE * 0.1)) == marks.folk)
+	var cash := Save.cash
+	var c := ro.counter()
+	if host_:
+		p.place(ro.at(c.x, c.y - 0.3), 0.0)
+		face(ro.people[0].global_position)
+		p.draw("revolver" if id == "guns" else "crowbar")
+	await until(func() -> bool: return ro.job != null, 9.0, "it's a robbery here")
+	var j: Robbery = ro.job
+	if j == null:
+		return
+	check("led by the host: %d" % j.lead, (j.lead == 0) == host_)
+	await secs(0.6)
+	if not host_: # get them out here, and hold them
+		p.place(ro.at(c.x - 0.9, c.y - 0.3), 0.0)
+		await secs(0.4)
+		print("     prompt '%s'" % p.prompt)
+		p.arms.put_away() if p.arms.has_method("put_away") else p.draw("")
+		press("shove", 0.1)
+		await secs(0.4)
+		await until(func() -> bool: return j.out_here and not is_instance_valid(j.clerk), 9.0, "my own copy of the clerk is gone, there is one for both")
+		await secs(3.0)
+		var man: Npc = null
+		for n: Variant in main.session.crowd.npcs:
+			if is_instance_valid(n) and not n.guest and ro.inside(n.global_position) == id and (man == null or n.global_position.distance_to(ro.at(c.x, c.y)) < man.global_position.distance_to(ro.at(c.x, c.y))):
+				man = n
+		check("there he stands: %s" % man, man != null)
+		if man:
+			p.place(man.global_position + man.global_basis.z * 0.75, man.rotation.y)
+			await secs(0.3)
+			print("     prompt '%s'" % p.prompt)
+			Input.action_press("interact")
+			await secs(2.6)
+			Input.action_release("interact")
+			check("held: '%s' %s" % [p.grab.stage, p.grab.who], p.grab.who != null)
+			await secs(0.6)
+		mark("held")
+		await wait_for("empty", 20.0)
+		await secs(0.5)
+		check("the drawer is empty here too: %d left" % j.loot.size(), j.loot.is_empty())
+		check("he took $%d" % j.total, j.total > 60)
+		await wait_for("out")
+		await secs(1.0)
+		check("now it's mine: %d" % j.lead, ro.job == j and j.lead == 0)
+		p.grab._drop_hold() if p.grab.who else null
+		p.place(Vector3(b.get_center().x, 0.2, 35.0), 0.0)
+		await secs(1.0)
+		check("over, and remembered", ro.job == null and Robbery.robbed(id))
+	else:
+		await wait_for("held", 25.0)
+		await secs(0.5)
+		check("somebody is held, says the friend: %s" % j.friend_holds, j.friend_holds)
+		p.place(ro.at(c.x, c.y - 0.3), 0.0)
+		face(ro.at(c.x, c.y + 1.0, 1.4))
+		Input.action_press("interact")
+		await until(func() -> bool: return j.loot.is_empty(), 14.0, "emptied")
+		Input.action_release("interact")
+		mark("empty")
+		await secs(1.0)
+		p.place(Vector3(b.get_center().x + 1.0, 0.2, 35.0), 0.0)
+		await secs(0.6)
+		check("out, and it goes on without me", ro.job == null and not Robbery.robbed(id))
+		mark("out")
+	await secs(3.0)
+	await together("end")
+	check("$%d between us, robbed: %s" % [Save.cash - cash, Robbery.robbed(id)], Save.cash - cash > 100 and Robbery.robbed(id))
+	mark("cash", Save.cash)
+	await wait_for("cash")
+	check("the same money: %d" % Save.cash, marks.cash == Save.cash)
+
+
+## Danny and his four bosses.
+func l_bosses() -> void:
+	calm_all()
+	p.place(Helper.POST + Vector3(-2.0, 0.05, 2.0 if host_ else 1.0), 0.0)
+	var heard := []
+	Game.subtitle.connect(func(_w: String, t: String, _s: float) -> void: heard.append(t))
+	await secs(4.0)
+	await together("a")
+	if host_:
+		check("he has something to say", Bosses.me._him() != null)
+		for q: String in ["two", "many", "wait"]:
+			Bosses.me.say(q)
+			await secs(1.0)
+	else:
+		await secs(4.0)
+	mark("heard", heard)
+	await wait_for("heard")
+	print("     ", heard)
+	var mine_: Array = heard.filter(func(t: String) -> bool: return Bosses.LINES.values().any(func(l: Array) -> bool: return t in l))
+	check("both heard it: %d" % mine_.size(), mine_.size() >= 3 and mine_.all(func(t: String) -> bool: return t in marks.heard))
+	await together("b")
+	if not host_:
+		Homes.ask("come")
+		await until(func() -> bool: return Helper.me.side.out, 6.0, "he comes along")
+	else:
+		await until(func() -> bool: return Homes.me.lent_to != 0, 8.0, "he is out with %d" % Homes.me.lent_to)
+		await secs(1.5)
+		print("     ", heard.slice(-3))
 
 
 ## A race for the cup: the host opens it, the other comes to the line. Both drive by jumping from corner to corner.

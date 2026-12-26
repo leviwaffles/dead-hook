@@ -193,6 +193,12 @@ func open_books() -> void:
 	var bosses := Bosses.new()
 	bosses.net = self
 	add_child(bosses)
+	var kennel := Kennel.new()
+	kennel.net = self
+	add_child(kennel)
+	var holdup := Holdup.new()
+	holdup.net = self
+	add_child(holdup)
 	var loads := Loads.new()
 	loads.net = self
 	add_child(loads)
@@ -251,6 +257,11 @@ func tell(to: int, what: String, args: Array = []) -> void:
 	_send(var_to_bytes([what, args]), to, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 1)
 
 
+## A message that may get lost: the next one says it again.
+func fling(to: int, what: String, args: Array = []) -> void:
+	_send(var_to_bytes([what, args]), to, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE, 3)
+
+
 ## Steady state: what gets lost is replaced by the next one.
 func stream(to: int, bytes: PackedByteArray) -> void:
 	_send(bytes, to, MultiplayerPeer.TRANSFER_MODE_UNRELIABLE, 2)
@@ -259,7 +270,7 @@ func stream(to: int, bytes: PackedByteArray) -> void:
 func _send(b: PackedByteArray, to: int, mode: int, channel: int) -> void:
 	if mp.multiplayer_peer == null or mp.multiplayer_peer.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 		return
-	var head := PackedByteArray([1 if mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE else 0])
+	var head := PackedByteArray([1 if mode == MultiplayerPeer.TRANSFER_MODE_RELIABLE else 2 if channel == 3 else 0])
 	head.append_array(b)
 	out_bytes += head.size() * (maxi(1, mp.get_peers().size()) if to == 0 else 1)
 	out_n += 1
