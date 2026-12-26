@@ -160,6 +160,7 @@ func settle(st: int) -> void:
 			var c := Regulars.card(id)
 			var e := _person(c.look, here.call(-21.9 if id == 6 else 12.4, b.P, 5.98), turn, "regular", st, "sit")
 			e.n.set_meta("who", id)
+			Regulars.tag(e.n, c)
 	for i in [3, 4, 6][Settings.quality]:
 		var bench: bool = int(i) % 3 == 0
 		var x: float = [-30.6, -22.8, -13.4, 20.8, 29.0, -5.0][i % 6] + r.randf_range(-0.5, 0.5)
@@ -167,6 +168,26 @@ func settle(st: int) -> void:
 			_person(_look(), here.call([-30.6, 21.0][i / 3 % 2] + 0.5, b.P, 5.98), turn, "wait", st, "sit")
 		else:
 			_person(_look(), here.call(x, b.P, r.randf_range(3.6, 5.2)), turn + r.randf_range(-0.6, 0.6), "wait", st, ["idle", "look", "phone"][0 if i % 2 == 0 else 1])
+
+
+## Whether one of the regulars is somewhere below, or on the stairs.
+func has(id: int) -> bool:
+	return all.any(func(e: Dictionary) -> bool: return is_instance_valid(e.n) and int(e.n.get_meta("who", -1)) == id)
+
+
+## One of those who come by here every night, down from the street and to a bench.
+func take(n: Npc, id: int) -> void:
+	n.keep = true
+	n.led = true
+	n.state = Npc.S.WAIT
+	n.timer = 1e9
+	n.set_meta("who", id)
+	var g: float = UnderBuild.GATES[1 if id == 6 else 2]
+	var x := -21.9 if id == 6 else 12.4
+	var e := {"n": n, "st": 0, "role": "regular", "path": [], "speed": 1.35, "train": null, "pose": "", "t": 4.0, "scare": 0.0, "gate": g}
+	e.path = [Vector3(-25.0, 0, 8.05), Vector3(-15.0, 0, 8.05), Vector3(-8.4, 0, g), Vector3(-5.6, 0, g), Vector3(-1.2, 0, 4.3), Vector3(8.0, 0, 4.3), Vector3(8.0, 0, 2.3), Vector3(x, 0, 2.3), Vector3(x, 0, 5.2)].map(func(q: Vector3) -> Vector3: return Under.spot(0, q))
+	all.append(e)
+	_pose(e, "walk")
 
 
 func leave(st: int) -> void:
@@ -354,6 +375,12 @@ func _one(e: Dictionary, dt: float, pos: Vector3) -> void:
 		return
 	if e.pose == "crouch" and e.role != "home":
 		_pose(e, "idle" if e.role != "ride" else "hang")
+	if e.role == "regular" and e.t <= 0.0:
+		e.t = 3.0
+		var id := int(n.get_meta("who", 6))
+		if Regulars.where(Regulars.card(id), Regulars.hour()).to != "subway": # due somewhere else
+			_go_up(e, e.st)
+			return
 	var p := Game.world.player
 	if gap < 7.0 and (p.action != "" and p.combat > 0.0 or p.weapon not in ["", "crowbar"] and p.action != "") and e.role != "clerk" and n.global_position.distance_to(pos) > 0.5:
 		e.scare = 5.0
@@ -387,8 +414,12 @@ func _arrived(e: Dictionary) -> void:
 			_gone(e)
 			return
 		all.erase(e)
-		n.keep = false
 		n.led = false
+		if n.has_meta("who") and Regulars.me and not Regulars.me.live.has(int(n.get_meta("who"))): # on with their evening
+			var id := int(n.get_meta("who"))
+			Regulars.me._send(id, n, Regulars.where(Regulars.card(id), Regulars.hour()))
+			return
+		n.keep = false
 		n.state = Npc.S.WALK
 		n.floor_y = City.KERB
 		Game.world.crowd.nearest_goal(n)
@@ -402,6 +433,12 @@ func _arrived(e: Dictionary) -> void:
 		_pose(e, "hang")
 		return
 	e.erase("gate")
+	if e.role == "regular":
+		n.global_position = Under.spot(0, Vector3(-21.9 if int(n.get_meta("who")) == 6 else 12.4, UnderBuild.P, 5.98))
+		n.facing = way(0)
+		n.rotation.y = n.facing
+		_pose(e, "sit")
+		return
 	_pose(e, "idle")
 	n.facing = way(e.st) + randf_range(-0.5, 0.5)
 	n.rotation.y = n.facing

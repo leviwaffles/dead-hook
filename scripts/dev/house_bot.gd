@@ -8984,3 +8984,93 @@ func _under_company() -> void:
 	await walk_to(c * Vector3(0, 0, 2.6), 5.0, 0.4)
 	await secs(4.0)
 	where.call("out on the platform at %s" % Under.STATIONS[no].name)
+
+
+## Everybody who has something to offer below: the token window, chess, the briefcase, the pickpocket, the man at Clay Street, the lockers.
+func _under_people() -> void:
+	calm(900.0)
+	var u := Under.me
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void:
+		page.clear()
+		page.merge(d))
+	Save.earn(400 - Save.cash)
+	print("     own %s" % Under.own())
+	Under.own().tokens = 0
+	await sub_at(0, Vector3(-9.0, UnderBuild.H + 0.1, 11.4))
+	check("the window: '%s'" % p.prompt, p.prompt.begins_with("Buy a token"))
+	await tap("interact")
+	await secs(0.3)
+	check("a dollar for a token: %d, $%d" % [Under.own().tokens, Save.cash], int(Under.own().tokens) == 1 and Save.cash == 399)
+	print("     at Mercer: %s" % [u.life.all.map(func(e: Dictionary) -> String: return "%s %s" % [e.role, e.pose])])
+	for no in 5:
+		await sub_at(no, Vector3(6.0, UnderBuild.P + 0.1, 4.6))
+		await until(func() -> bool: return u.life.clerks.has(no), 5.0)
+		for e: Dictionary in u.life.all.duplicate():
+			if e.st != no or e.role in ["wait", "clerk", "up"] or not is_instance_valid(e.n):
+				continue
+			var n: Npc = e.n
+			page.clear()
+			p.place(n.global_position + n.global_basis.z * -1.3 + Vector3.UP * 0.05, 0.0)
+			await secs(0.3)
+			face(n.global_position)
+			await secs(0.2)
+			var said := p.prompt
+			await tap("interact")
+			await secs(0.4)
+			check("%s at %s: '%s' -> page %s" % [e.role, Under.STATIONS[no].name, said, page.get("title", page.get("head", "-"))], said != "")
+			if not page.is_empty():
+				print("       rows %s" % [page.get("rows", []).map(func(r: Array) -> String: return str(r[0]))])
+			Game.set_mode(Game.Mode.PLAY)
+			await secs(0.2)
+	var dead := Under.STATIONS.size() - 1
+	await sub_at(dead, Vector3(-6.0, UnderBuild.P + 0.1, 4.6))
+	print("     at Clay St: %s" % [u.life.all.filter(func(e: Dictionary) -> bool: return e.st == dead).map(func(e: Dictionary) -> String: return "%s %s %s" % [e.role, e.pose, (Under.at(Under.STATIONS[dead].s).affine_inverse() * e.n.global_position).snapped(Vector3.ONE * 0.1)])])
+	for e: Dictionary in u.life.all.duplicate():
+		if e.st == dead and e.role == "trader":
+			p.place(e.n.global_position + e.n.global_basis.z * -1.3 + Vector3.UP * 0.05, 0.0)
+			await secs(0.4)
+			var said := p.prompt
+			page.clear()
+			await tap("interact")
+			await secs(0.4)
+			check("the trader: '%s', rows %s" % [said, page.get("rows", []).map(func(r: Array) -> String: return str(r[0]))], not page.is_empty())
+			Game.set_mode(Game.Mode.PLAY)
+	for q in u.pieces:
+		if q.way.get("kind", "") != "store":
+			continue
+		for e in u.pieces:
+			if absf(Under.along(e.s, q.s)) < 45.0 and e.node == null:
+				u._piece(e)
+		p.place(Under.at(q.s) * Vector3(0, UnderBuild.B + 0.05, 2.4), 0.0)
+		await secs(0.4)
+		var c := Under.at(q.s)
+		var ok := await walk_to(c * Vector3(0, 0, UnderBuild.OUT - 1.0), 8.0, 0.4) and await walk_to(c * Vector3(-1.6, 0, UnderBuild.OUT - 5.0), 8.0, 0.4)
+		await secs(0.2)
+		print("     store at %.0f: reached %s, prompt '%s', at %s" % [q.s, ok, p.prompt, (c.affine_inverse() * p.global_position).snapped(Vector3.ONE * 0.1)])
+
+
+## June Castile on her way down, and up again when she is due elsewhere.
+func _under_regular() -> void:
+	calm(900.0)
+	Hideout.data()["hour"] = 20.05
+	for i: int in Regulars.me.live.keys():
+		Regulars.me._forget(i, Regulars.me.live[i])
+	await sub_at(0, Vector3(-20.0, UnderBuild.P + 0.1, 4.0))
+	var them := func() -> Array: return Under.me.life.all.filter(func(e: Dictionary) -> bool: return e.role == "regular" and is_instance_valid(e.n))
+	check("she sits below: %s" % [them.call().map(func(e: Dictionary) -> String: return e.n.nick)], them.call().size() == 1)
+	if them.call().is_empty():
+		return
+	var n: Npc = them.call()[0].n
+	Hideout.data()["hour"] = 21.02
+	await secs(8.0)
+	check("due in the alley: she gets up, at %s" % (Under.at(200.0).affine_inverse() * n.global_position).snapped(Vector3.ONE * 0.1), them.call().filter(func(e: Dictionary) -> bool: return e.n == n).is_empty())
+	p.place(Under.spot(0, Vector3(-27.0, 0.3, 9.5)), 0.0)
+	for k in 11:
+		if not is_instance_valid(n) or n.global_position.y > -0.2 and not n.led:
+			break
+		print("     %d s: %s %s" % [k * 5, (Under.at(200.0).affine_inverse() * n.global_position).snapped(Vector3.ONE * 0.1), Under.me.life.all.filter(func(e: Dictionary) -> bool: return e.n == n).map(func(e: Dictionary) -> Array: return [e.role, e.path.size(), e.speed, e.scare, n.state, n.stun])])
+		await secs(5.0)
+	if is_instance_valid(n):
+		print("     metas %s live %s led %s state %d at %s role %s" % [n.get_meta_list(), Regulars.me.live, n.led, n.state, n.global_position, Under.me.life.all.filter(func(e: Dictionary) -> bool: return e.n == n)])
+	check("in the street, on her way to '%s'" % (n.get_meta("to", "-") if is_instance_valid(n) else "gone"), is_instance_valid(n) and n.get_meta("to", "-") == "alley")

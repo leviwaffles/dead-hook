@@ -11,7 +11,8 @@ ALLEY = float(re.search(r'const ALLEY := ([\d.]+)', crimes)[1])
 DROP = float(re.search(r'return 1\.0 - ([\d.]+) \* heat', crimes)[1])
 REST = float(re.search(r'\trest = ([\d.]+)', crimes)[1])
 COST = {k: [int(x) for x in v.split(',')] for k, v in re.findall(r'"(\w+)": \{"name": "[^"]*", "what": "[^"]*", "cost": \[([^\]]*)\]', garage)}
-CARS = sorted(int(p) for p in re.findall(r'"pay": (\d+)', specs) if 0 < int(p) < 3500)
+CARSPECS, BIKESPECS = specs.split('const BIKES')
+CARS = sorted(int(p) for p in re.findall(r'"pay": (\d+)', CARSPECS) if 0 < int(p) < 3500)
 # the rest of the garage: what it costs, and what one person brings from the street to the last handshake
 hide, folks, tips, armsf = (text(f'scripts/hideout/{q}.gd') for q in ('hideout', 'folks', 'tips', 'arms'))
 HOUSE = int(re.search(r'const PRICE := (\d+)', hide)[1])
@@ -38,6 +39,16 @@ PAYS['ship'] = SHIP
 PAYS['bank'] = 9.5 * num('WORTH', bank)                                     # seven to eleven bags, and one thrown or left now and then
 MINUTES |= {'stops': 1.5, 'ship': (num('PORT', docks) + num('AWAY', docks)) / 60, 'bank': 24.0}          # the bank: a look inside, the wall upstairs, the uniform or the rope, the job, and losing three badges
 WAIT = {'armored': REST, 'bank': num('REST', bank)}
+# 4.2: motorcycles, the money train, and what a dog turns up
+spots, under, mutt = text('scripts/cars/bike_spots.gd'), text('scripts/crimes/money_train.gd'), text('scripts/hideout/mutt.gd')
+KINDS = {k: int(n) for k, n in re.findall(r'"(\w+)": (\d+)', re.search(r'const KINDS := \{(.*?)\}', spots)[1])}
+BIKE = {k: int(p) for k, p in re.findall(r'"(\w+)": \{"name".*?"pay": (\d+)', BIKESPECS)}
+BIKES = sum(BIKE[k] * n for k, n in KINDS.items()) / sum(KINDS.values())    # as they stand about, and what somebody picky finds, who rides past the scooters
+PAYS['bikes'] = max(BIKES, (BIKE['cruiser'] + BIKE['sport']) * 0.5 * 0.7) * ALLEY
+PAYS['money'] = int(num('BAGS', under)) * num('EACH', under)
+MINUTES |= {'bikes': 3.0, 'money': 9.0}                                     # down, a wait for the right train, two guards, the pin, six bags, and up a ladder with the police behind
+WAIT['money'] = float(re.search(r'\.rest = ([\d.]+)', under)[1])
+DIG = [int(q) for q in re.search(r'randi_range\((\d+), (\d+)\) \* 5\n\t\tSave\.earn', mutt).groups()]
 FIRST = ['engine', 'winch', 'armor', 'ram']
 
 def play(goal, rng, luck, bank=True):
@@ -51,7 +62,7 @@ def play(goal, rng, luck, bank=True):
             return pay * (1 - (TIRED if k == 'ship' else DROP) * heat[k])
         k = max((k for k in MINUTES if (bank or k != 'bank') and t >= ready.get(k, 0.0)), key=lambda k: worth(k) / MINUTES[k])
         took = MINUTES[k] * rng.uniform(0.85, 1.3); cash += worth(k) if rng.random() < luck else 0
-        heat[k] = min(1.0, heat[k] + (0.16 if k == 'cars' else EACH * CARGO if k == 'ship' else STIR)); t += took
+        heat[k] = min(1.0, heat[k] + (0.16 if k in ('cars', 'bikes') else EACH * CARGO if k == 'ship' else STIR)); t += took
         if k == 'ship': heat['cars'] = min(1.0, heat['cars'] + 0.05 * CARGO)       # the same garages hear about it
         if k == 'protection': blocks = min(3, blocks + 1)                        # each block looked after pays every ten minutes
         while t >= nxt: cash += blocks * 45; nxt += 10.0
@@ -76,7 +87,7 @@ if __name__ == '__main__':
     def alone(k, hours=2.0): # nothing but this one thing, with the city getting wiser
         t = cash = heat = 0.0
         while t < hours * 60:
-            took = MINUTES[k] + (max(0.0, WAIT[k] / 60 - MINUTES[k]) if k in WAIT else 0.0); cash += rate[k] * MINUTES[k] / 60 * (1 - (TIRED if k == 'ship' else DROP) * heat); heat = max(0.0, min(1.0, heat + (0.16 if k == 'cars' else EACH * CARGO if k == 'ship' else STIR)) - took * 60 * (1 / FRESH if k == 'ship' else COOL)); t += took
+            took = MINUTES[k] + (max(0.0, WAIT[k] / 60 - MINUTES[k]) if k in WAIT else 0.0); cash += rate[k] * MINUTES[k] / 60 * (1 - (TIRED if k == 'ship' else DROP) * heat); heat = max(0.0, min(1.0, heat + (0.16 if k in ('cars', 'bikes') else EACH * CARGO if k == 'ship' else STIR)) - took * 60 * (1 / FRESH if k == 'ship' else COOL)); t += took
         return cash / hours
     last = sorted(((alone(k), k) for k in MINUTES), reverse=True); print('doing only one thing for two hours: ' + ', '.join(f'{k} ${v:.0f}' for v, k in last))
     mixed = truck / (statistics.mean(play(truck, random.Random(i), 1.0) for i in range(300)) / 60); print(f'mixing them all: ${mixed:.0f} an hour'); print('ok    mixing beats any one of them' if mixed > last[0][0] else 'BAD   one thing alone beats mixing')
@@ -97,3 +108,7 @@ if __name__ == '__main__':
     print(f'one car taken apart: ${whole * 0.8:.0f} in {me:.1f} minutes by the player, ${whole * cheap * (1 - cut):.0f} in {him[0][1]:.1f} minutes by Danny, {him[-1][1]:.1f} at his best')
     print('ok    doing it myself pays better by the hour' if mine > him[-1][0] else 'BAD   Danny earns more by the hour than the player', f'(${mine:.0f}, ${him[0][0]:.0f} to ${him[-1][0]:.0f})')
     print(f'ok    a car left for him brings ${whole * cheap * (1 - cut):.0f}, sold whole ${whole / 2.4:.0f}, taken apart by hand ${whole * 0.8:.0f}' if whole / 2.4 < whole * cheap * (1 - cut) < whole * 0.8 else 'BAD   what he does with a car is worth too much or nothing')
+    best = sorted(((v, k) for k, v in rate.items()), reverse=True)
+    print(f"one bike ${PAYS['bikes']:.0f}, the money train ${PAYS['money']:.0f} every {WAIT['money'] / 60:.0f} minutes, what the dog digs out ${statistics.mean(DIG) * 5:.0f}")
+    print('ok    the money train pays between a truck and the armored car' if PAYS['hijack'] < PAYS['money'] < PAYS['armored'] else 'BAD   the money train is out of line')
+    print('ok    neither bikes nor the money train are the best by the hour' if best[0][1] not in ('bikes', 'money') and last[0][1] not in ('bikes', 'money') else 'BAD   something new is the best by the hour')

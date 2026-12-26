@@ -406,6 +406,7 @@ func _draw_pins() -> void:
 				if zoom > 1.5:
 					pins.draw_string_outline(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, 5, Color(INK, 0.85))
 					pins.draw_string(fb, at + Vector2(18, 6), Crime.KINDS[s.kind].name, HORIZONTAL_ALIGNMENT_LEFT, 200, 18, Style.PALE)
+	_draw_line(frame)
 	for e: Dictionary in Finder.marks():
 		_place_pin(Vector2(e.at.x, e.at.z), CarSpecs.of(e.kind).name, Finder.TINT, frame, true)
 	_place_pin(Vector2(Mission.YARD.x, Mission.YARD.z), "Kessler Towing and garage", Style.PALE, frame)
@@ -459,6 +460,32 @@ func _draw_pins() -> void:
 	pins.draw_colored_polygon(PackedVector2Array([at + d * 17.0, at - d * 11.0 + side * 11.0, at - d * 5.0, at - d * 11.0 - side * 11.0]), Color.WHITE)
 
 
+## The subway: its loop, the five stations with the minutes to the next train, and the ladders that have been climbed.
+const LINE := Color(0.86, 0.50, 0.22)
+func _draw_line(frame: Rect2) -> void:
+	if not Under.up_and_running():
+		return
+	if loop.is_empty():
+		for i in 180:
+			var q := Under.at(Under.LOOP * i / 180.0).origin
+			loop.append(Vector2(q.x, q.z))
+		loop.append(loop[0])
+	var line := PackedVector2Array()
+	for q in loop:
+		line.append(to_screen(q))
+	pins.draw_polyline(line, Color(INK, 0.55), 6.0, true)
+	pins.draw_polyline(line, Color(LINE, 0.55), 2.5, true)
+	for i in Under.stops.size():
+		var no: int = Under.stops[i].no
+		var at := Under.spot(no, Vector3(-24.0, 0, 8.05))
+		var left := int(Under.wait_at(i))
+		_place_pin(Vector2(at.x, at.z), "Subway, %s%s" % [str(Under.STATIONS[no].name).capitalize(), "  %d:%02d" % [left / 60, left % 60] if left > 0 else "  now"], LINE, frame)
+	for i: int in Under.own().get("ladders", []):
+		var g: Dictionary = Under.me.grates[i]
+		_place_pin(Vector2(g.top.x, g.top.z), "Ladder to the tunnel", Style.DIM, frame)
+var loop: PackedVector2Array = []
+
+
 ## Which of the three things the map can show: everything, crimes only, jobs only, or neither.
 var filter := 0
 func shows(what: String) -> bool:
@@ -486,6 +513,9 @@ func _crime_icon(at: Vector2, kind: String, r: float) -> void:
 				pins.draw_circle(at + Vector2(x, 0.62) * s, s * 0.26, c)
 		"armored": # a shield
 			line.call([Vector2(-0.8, -0.8), Vector2(0.8, -0.8), Vector2(0.7, 0.2), Vector2(0, 0.95), Vector2(-0.7, 0.2), Vector2(-0.8, -0.8)])
+		"money": # a coin with a hole in it
+			pins.draw_arc(at, s * 0.85, 0.0, TAU, 18, c, w, true)
+			pins.draw_arc(at, s * 0.30, 0.0, TAU, 10, c, w, true)
 		"chop": # a wheel
 			pins.draw_arc(at, s * 0.8, 0.0, TAU, 16, c, w, true)
 			line.call([Vector2(-0.8, 0), Vector2(0.8, 0)])
