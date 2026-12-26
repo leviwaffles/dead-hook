@@ -192,6 +192,8 @@ func page(at := "") -> void:
 				_no_arrows(e)
 			_write()
 			page()])
+	if not Save.house.get("till", []).is_empty():
+		rows.append(["Who bought, sold and earned what", Till.page.bind(page)])
 	var kinds := CarSpecs.weights("parked").keys()
 	kinds.append_array(BikeSpots.KINDS.keys())
 	kinds.sort_custom(func(a: String, b: String) -> bool: return CarSpecs.of(a).type < CarSpecs.of(b).type)

@@ -94,7 +94,7 @@ func _physics_process(dt: float) -> void:
 ## Nobody came, or the police did: at the garage, and it costs what it always costs.
 func _home() -> void:
 	var lost := roundi(Save.cash * (0.25 if jailed else 0.1))
-	Save.earn(-lost)
+	Save.earn(-lost, "Arrested" if jailed else "A doctor")
 	var was := jailed
 	_up()
 	Lobby.me.back_home()

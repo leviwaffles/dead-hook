@@ -163,6 +163,12 @@ static func kept(v: Vehicle) -> bool:
 
 
 static func mark(v: Vehicle, on: bool) -> void:
+	if Net.guest() and not on and kept(v):
+		Ask.first(0, "let the %s go, which is marked keep" % v.spec.name, func() -> void:
+			if is_instance_valid(v):
+				v.set_meta("mark", false)
+				Homes.ask("mark", [int(v.get_meta("ent", 0)), false]), true)
+		return
 	if Net.guest():
 		v.set_meta("mark", on)
 		Homes.ask("mark", [int(v.get_meta("ent", 0)), on])
@@ -799,7 +805,7 @@ func _sold() -> void:
 	var sum := roundi(whole / 5.0) * 5
 	var n := Save.parts.size()
 	Save.parts.clear()
-	Save.earn(sum)
+	Save.earn(sum, "%s sold parts" % Helper.NAME)
 	Sfx.ui("ui", -10.0, 1.3)
 	Game.notice.emit("%s sold %d parts for $%s" % [Helper.NAME, n, Style.money(sum)])
 	say("sold")
@@ -824,7 +830,7 @@ func _body_work(v: Vehicle) -> void:
 		return
 	match j.do:
 		"fix":
-			Save.earn(-Garage.fix_cost(v))
+			Save.earn(-Garage.fix_cost(v), "%s repaired the %s" % [Helper.NAME, v.spec.name])
 			v.repair(v.color)
 			v.set_meta("done", true)
 			say("fixed")
@@ -833,7 +839,7 @@ func _body_work(v: Vehicle) -> void:
 			say("washed")
 		"paint":
 			if not j.get("redo", false):
-				Save.earn(-PAINT)
+				Save.earn(-PAINT, "%s painted the %s" % [Helper.NAME, v.spec.name])
 			var c: Color = COLORS.get(j.tint, COLORS.black)
 			if _slip("paint") and not j.get("redo", false):
 				var other: String = COLORS.keys().filter(func(q: String) -> bool: return q != j.tint).pick_random()
@@ -846,7 +852,7 @@ func _body_work(v: Vehicle) -> void:
 			_spray(v, c)
 			say("painted")
 		"plate":
-			Save.earn(-PLATE)
+			Save.earn(-PLATE, "Other plates")
 			v.plate += 1
 			v.visual.look("serial", randf() * 97.0)
 			say("plated")
@@ -903,7 +909,7 @@ func _shop() -> void:
 			var c := _basket()
 			if Save.cash >= c.sum and c.sum > 0:
 				var d := Hideout.data()
-				Save.earn(-int(c.sum))
+				Save.earn(-int(c.sum), "%s went shopping" % Helper.NAME)
 				d.food = int(d.food) + int(c.food)
 				d.tarp = int(d.tarp) + int(c.tarp)
 				var n := 0

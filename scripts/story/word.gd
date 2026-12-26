@@ -135,7 +135,7 @@ func _settled(how: String) -> void:
 		Save.beaten += 1
 		if m.roaming():
 			var found := 150 + 50 * mini(Save.beaten, 6)
-			Save.earn(found)
+			Save.earn(found, "Costa's men")
 			Game.notice.emit("Costa's men had $%d on them. He will send more" % found)
 		else:
 			Save.keep()

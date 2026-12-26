@@ -544,7 +544,7 @@ func _mind_gate(p: Player, dt: float) -> void:
 				p.prompt = "Pay the watchman $%d" % ENTRY if Save.cash >= ENTRY else "The watchman wants $%d" % ENTRY
 				p.prompt_action = "shove" if Save.cash >= ENTRY else ""
 				if Save.cash >= ENTRY and Input.is_action_just_pressed("shove"):
-					Save.earn(-ENTRY)
+					Save.earn(-ENTRY, "The watchman")
 					data().entry = data().no
 					Save.keep()
 					Sfx.ui("ui", -8.0, 1.2)
@@ -765,7 +765,7 @@ func _sail() -> void:
 			if is_instance_valid(gone):
 				gone.queue_free())
 	Crimes.warm("cars", 0.05 * b.cars.size())
-	Save.earn(int(sum[0]))
+	Save.earn(int(sum[0]), "Cars on the ship")
 	Game.notice.emit("The %s has sailed. %d car%s%s: $%s" % [ship_name(d.no).capitalize(), b.cars.size(), "" if b.cars.size() == 1 else "s", ", " + sum[1] if sum[1] != "" else "", Style.money(int(sum[0]))])
 	Sfx.ui("ui", -6.0, 1.3)
 
@@ -814,7 +814,7 @@ func sunk(n: Box) -> void:
 
 func rent(size: int) -> void:
 	var c: int = RENT[size][0]
-	Save.earn(-c)
+	Save.earn(-c, "A container")
 	var i := _free_row()
 	var b := {"size": size, "cars": [], "at": Vector3(Waterfront.ROWS[i], 0.0, Waterfront.PAD_Z), "row": i, "shut": false}
 	data().box = b
@@ -1055,7 +1055,7 @@ func page() -> void:
 	var rows: Array = []
 	var pay := func(text: String, cost: int, what: Callable, when := true) -> void:
 		rows.append([text, (func() -> void:
-			Save.earn(-cost)
+			Save.earn(-cost, "At the pier office")
 			what.call()
 			Save.keep()
 			page()) if when and Save.cash >= cost else null])

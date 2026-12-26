@@ -95,6 +95,7 @@ for f in glob.glob('scripts/crimes/*.gd') + ['scripts/police/badge.gd', 'scripts
 for f in ('sidekick', 'helper'):                                                                                    # Danny out with the player, and at his post
     for t in re.findall(r'shout\((?:hand\.)?man, ' + STR, text(f'scripts/hideout/{f}.gd')): lines.add(('DANNY', t))
 lines |= {('DANNY', t) for l in table(text('scripts/hideout/work.gd'), 'const LINES').values() for t in l}                       # and at his work
+lines |= {('DANNY', t) for l in table(text('scripts/net/bosses.gd'), 'const LINES').values() for t in l}                              # 5.0: four bosses, all named Nick
 # 4.2: on the back of a motorcycle, the dog, and the subway
 for f, name_ in [('sidekick', 'const BIKE'), ('mutt', 'const DANNY')]:
     c = text(f'scripts/hideout/{f}.gd'); at = c.index(name_); lines |= {('DANNY', t) for l in re.findall(r'"\w+": \[(.*?)\][,}]', c[at:c.index(']}', at) + 2], re.S) for t in re.findall(STR, l)}

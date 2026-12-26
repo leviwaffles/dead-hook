@@ -36,6 +36,7 @@ var bits: Array = []                      # goods, props and sounds that go when
 var prompted := false
 var held := 0.0                           # how long the key has been down
 var over := false
+var copy := 0                              # whose crime this only shows: a copy decides nothing, see Joint
 
 
 static func of(kind_: String, mission: Mission, opts: Dictionary) -> Crime:
@@ -81,10 +82,12 @@ func run(dt: float) -> void:
 		return
 	t += dt
 	age += dt
+	if Joint.me:
+		Joint.me.hands.clear()
 	if not Input.is_action_pressed("shove"):
 		held = 0.0
 	if not story and home != Vector3.INF:
-		away = away + dt if Game.player_pos().distance_to(home) > 330.0 else 0.0
+		away = away + dt if Game.player_pos().distance_to(home) > 330.0 and gap(home) > 330.0 else 0.0
 		if away > 25.0:
 			fail("You walked away from it")
 			return
@@ -94,6 +97,8 @@ func run(dt: float) -> void:
 func go(next: String) -> void:
 	stage = next
 	t = 0.0
+	if Joint.me:
+		Joint.me.done.clear()
 	held = 0.0
 
 
@@ -104,9 +109,88 @@ func fail(text: String) -> void:
 
 func win(amount: int, text: String) -> void:
 	if failed == "" and not done:
-		pay = roundi(amount / 5.0) * 5
+		pay = roundi(amount * (1.0 + Joint.MORE * Joint.extra()) / 5.0) * 5
 		note = text
 		done = true
+
+
+# ---------------------------------------------------------------- with others
+
+## What it has standing about besides people and cars, in plain words, for a copy of it on another PC.
+func shown() -> Dictionary:
+	return {}
+
+
+## The other side of that: called on the copy, again and again.
+func mirror(_d: Dictionary, _dt: float) -> void:
+	pass
+
+
+## The copy goes, with everything it has put up.
+func vanish() -> void:
+	for b: Variant in bits:
+		if is_instance_valid(b):
+			b.queue_free()
+	bits.clear()
+
+
+## Somebody has come to help.
+func joined(_who: int) -> void:
+	pass
+
+
+## The car of the job has hit something with one of the others at the wheel.
+func bumped(_dv: float) -> void:
+	pass
+
+
+## A piece of the work that one of the others can do just as well. The number of whoever has just done it.
+func lend(key: String, text: String, at: Vector3, reach := 1.9, seconds := 0.0, with_thing := 0, on := -1) -> int:
+	return Joint.me.lend(key, text, at, reach, seconds, with_thing, on) if Joint.me and not story else 0
+
+
+## How near any of us is.
+func gap(at: Vector3) -> float:
+	var best := flat(p().where(), at)
+	for n in Joint.mates():
+		best = minf(best, flat(n.where(), at))
+	return best
+
+
+## One of us sits in it.
+func aboard(v: Vehicle) -> bool:
+	if p().car == v:
+		return true
+	for n in Joint.mates():
+		if n.car == v:
+			return true
+	return false
+
+
+## The police are after one of us who is right here.
+func chased() -> bool:
+	if Game.wanted > 0:
+		return true
+	for n in Joint.mates():
+		if n.wanted > 0 and flat(n.where(), p().where()) < 90.0:
+			return true
+	return false
+
+
+## Those who have to be dealt with turn to whoever is nearest to them.
+func spread(list: Array) -> void:
+	if Joint.me == null or Engine.get_physics_frames() % 45 != 0:
+		return
+	for n: Variant in list:
+		if not is_instance_valid(n) or n.ghost or n.state != Npc.S.FIGHT or n.grabbed():
+			continue
+		var own := flat(n.global_position, p().where()) + (0.0 if p().car == null else 12.0)
+		for q in Joint.mates():
+			if q.car == null and not q.down and flat(n.global_position, q.where()) < own - 3.0:
+				var e := Joint.me.net.share.ent(n)
+				if e:
+					Joint.me.net.share.give(e, q.id, "job")
+				break
 
 
 ## A hook let go of a car.
@@ -130,12 +214,14 @@ func quit() -> void:
 		if is_instance_valid(n):
 			n.keep = false
 			n.pinned = false
+			n.remove_meta("job")
 			if n.role == "mate":
 				n.role = "ped"
 	for v: Variant in cars:
 		if is_instance_valid(v) and v != Game.world.traffic.tow:
 			v.keep = false
 			v.target_car = false
+			v.remove_meta("job")
 			if v.has_meta("grab"):
 				v.remove_meta("grab")
 			if v.ai is Runner:
@@ -149,6 +235,7 @@ func quit() -> void:
 	for b: Variant in bits:
 		if is_instance_valid(b):
 			if b is Junk:
+				Joint.scrap(b)
 				if h.thing == b:
 					h.drop()
 				if b.body:
@@ -226,6 +313,8 @@ func man(look: Array, role: String, at: Vector3, yaw := 0.0) -> Npc:
 	n.facing = yaw
 	n.rotation.y = yaw
 	people.append(n)
+	if Net.me:
+		n.set_meta("job", Net.me.id)
 	return n
 
 
@@ -256,6 +345,8 @@ func car(kind_: String, at: Transform3D, color: Color, opts := {}) -> Vehicle:
 	var v := tr.spawn(kind_, at.translated(Vector3.UP * 0.05), color, opts)
 	v.keep = true
 	cars.append(v)
+	if Net.me:
+		v.set_meta("job", Net.me.id)
 	return v
 
 
@@ -264,6 +355,8 @@ func runner(kind_: String, at: Vector3, way: Vector3, color: Color, stops: Array
 	var v := car(kind_, Transform3D(Basis.looking_at(way), at + way.cross(Vector3.UP) * 1.8), color, opts)
 	Game.world.crowd.add_driver(v)
 	(v.driver as Npc).keep = true
+	if Net.me:
+		v.driver.set_meta("job", Net.me.id)
 	people.append(v.driver)
 	v.locked = false
 	v.engine_on = true
@@ -310,6 +403,7 @@ func alert(level: int) -> void:
 		level = mini(3, level + 1)
 	if level > Game.wanted:
 		m._alert(level)
+	Joint.hot(level)
 
 
 func sound(name_: String, at: Vector3, vol := -3.0, far := 110.0) -> Node3D:

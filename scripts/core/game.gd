@@ -97,6 +97,8 @@ func shout(n: Npc, text: String, seconds: float, who := "") -> void:
 	var by := "DANNY" if who == "" and Sidekick.is_him(n) else who # his name isn't written over it, but it is his voice
 	var long := Sfx.speak_at(by if by != "" and Sfx.line_stream(by, text) != null else ("f" if n.voice >= 4 else "m"), text, n)
 	subtitle.emit(who, text, maxf(seconds, long + 0.2))
+	if Bosses.me:
+		Bosses.me.loud(n, text, seconds, who)
 
 
 ## How long a line takes to say.
@@ -135,7 +137,7 @@ func _refresh_wanted() -> void:
 
 ## Something illegal happened. Officers who see it react at once; otherwise a bystander has to report it.
 func crime(amount: float, pos: Vector3) -> void:
-	if world == null or quiet:
+	if world == null or quiet or Derby.riding(player()):
 		return
 	if Law.me and Law.me.blamed("crime", [amount, pos]):
 		return
@@ -153,6 +155,8 @@ func crime(amount: float, pos: Vector3) -> void:
 
 
 func car_rammed(v: Vehicle, force: float) -> void:
+	if v.has_meta("derby"):
+		return
 	if v.ai is TrafficDriver:
 		v.ai.hit_by_player(force)
 	if v.is_police:

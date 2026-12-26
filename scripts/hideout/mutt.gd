@@ -1093,7 +1093,7 @@ func _dig(dt: float) -> void:
 		Sfx.at("bodyfall_1", global_position, -14.0, 1.6, 3.0)
 	if t > 2.6:
 		var n := randi_range(3, 16) * 5
-		Save.earn(n)
+		Save.earn(n, "The dog found it")
 		Game.notice.emit(["%s digs out a paper bag with $%d in it", "%s has found an envelope. $%d, and a tooth mark now", "%s pulls a sock out of the trash. There's $%d in it"].pick_random() % [called(), n])
 		bark()
 		_settle("stand", 2.0)
@@ -1303,7 +1303,7 @@ func buy(what: String) -> void:
 	if Save.cash < cost:
 		Game.notice.emit("You need $%d" % cost)
 		return
-	Save.earn(-cost)
+	Save.earn(-cost, "For the dog: %s" % str(SHOP[what][0]).to_lower())
 	data().own.append(what)
 	furnish()
 	Save.keep()
@@ -1322,7 +1322,7 @@ func _wear(i: int) -> void:
 	if Save.cash < 25:
 		Game.notice.emit("You need $25")
 		return
-	Save.earn(-25)
+	Save.earn(-25, "A collar for the dog")
 	data().collar = i
 	body.collar(i)
 	Save.keep()

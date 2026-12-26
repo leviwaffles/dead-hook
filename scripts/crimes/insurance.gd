@@ -56,6 +56,10 @@ func _take(c: Vehicle) -> void:
 	c.crashed.connect(_crash)
 
 
+func bumped(dv: float) -> void:
+	_crash(dv)
+
+
 func _crash(dv: float) -> void:
 	bang = maxf(bang, dv)
 
@@ -73,10 +77,10 @@ func work(dt: float) -> void:
 	match stage:
 		"get":
 			goal("Take the %s. He left it open" % v.spec.name, v.global_position)
-			if me.car == v:
+			if aboard(v):
 				go("drive")
 		"drive":
-			if Game.wanted > 0:
+			if chased():
 				likely = maxf(0.15, likely - dt * 0.02)
 			_drive(me, dt)
 		"walk":
@@ -84,7 +88,7 @@ func work(dt: float) -> void:
 
 
 func _drive(me: Player, dt: float) -> void:
-	if me.car != v and hits == 0 and bang < 1.0 and j.way != "strip":
+	if not aboard(v) and hits == 0 and bang < 1.0 and j.way != "strip":
 		goal("Get back in the car", v.global_position)
 		return
 	match j.way:
@@ -109,7 +113,7 @@ func _drive(me: Player, dt: float) -> void:
 				fail("IT DIED IN THE WRONG PLACE" if story else "It died in the wrong place")
 		"strip":
 			var quiet := eyes_on(v.global_position, 24.0) == 0
-			if me.car == v:
+			if aboard(v):
 				goal("Leave it somewhere dark, then take the glass out" if v.linear_velocity.length() > 1.0 or not quiet else "Get out here")
 			else:
 				goal("Smash it up. Windows, lights, doors (%d of 6)" % mini(6, hits), v.global_position)
@@ -139,20 +143,20 @@ func _dead(text: String) -> void:
 
 ## Out, and away on foot, and nobody who can say what you looked like.
 func _walk(me: Player, dt: float) -> void:
-	var gap := flat(me.where(), v.global_position)
+	var off := gap(v.global_position)
 	goal("Walk away before anybody looks" if me.car == null else "Get out")
-	if me.car == v:
+	if aboard(v):
 		v.hold()
 		walk += dt
 		if walk > 25.0:
 			fail("THEY FOUND YOU SITTING IN IT" if story else "They found you sitting in it")
 		return
 	var on_me := 0
-	if gap < 26.0:
+	if off < 26.0:
 		for n in Game.world.crowd.npcs:
 			if is_instance_valid(n) and n.role == "ped" and n not in people and n.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.REPORT] and flat(n.global_position, me.global_position) < 11.0 and Game.world.crowd.can_see(n, me.global_position, 11.0):
 				on_me += 1
-	var police := Game.world.police.sees_player and gap < 40.0
+	var police := Game.world.police.sees_player and off < 40.0
 	if on_me > 0 or police:
 		seen += dt * (1.0 + float(police) * 2.0) * (1.4 if me.velocity.length() > 4.0 else 1.0)
 		likely = maxf(0.0, likely - dt * 0.09)
@@ -160,5 +164,5 @@ func _walk(me: Player, dt: float) -> void:
 		if seen > 5.0:
 			fail("SOMEBODY SAW YOU WALK AWAY" if story else "Somebody saw you walk away. No claim, no money")
 			return
-	if gap > 38.0 and (me.car == null or me.car != v):
+	if off > 38.0:
 		win(roundi(250.0 * lerpf(0.35, 1.15, likely)), "%s." % ("An accident. A terrible accident" if likely > 0.8 else "They'll call it an accident, more or less" if likely > 0.45 else "The insurance man has questions"))

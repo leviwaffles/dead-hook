@@ -43,7 +43,8 @@ func work(dt: float) -> void:
 				if j.lies_in == null and j != p().haul.thing and flat(j.global_position, p().where()) < flat(near, p().where()):
 					near = j.global_position
 			goal("Load the goods in a %s (%d of %d)" % [SIZES[size].name, n, goods.size()], near)
-			if n == goods.size() or (n > 0 and p().car and _in(p().car) > 0 and flat(p().where(), home) > 40.0):
+			var off := Joint.extra() > 0 and left.any(func(j: Junk) -> bool: return j.lies_in is Vehicle and flat(j.lies_in.global_position, home) > 40.0 and j.lies_in.driver != null)
+			if n == goods.size() or off or (n > 0 and p().car and _in(p().car) > 0 and flat(p().where(), home) > 40.0):
 				posts = _posts()
 				go("drive")
 		"drive":
@@ -52,23 +53,23 @@ func work(dt: float) -> void:
 			if v:
 				if v.hp < worst:
 					worst = v.hp
-			var near := flat(p().where(), to) < 26.0
+			var near := gap(to) < 26.0
 			goal(("Unload them here (%d left)" % _far()) if near else "Bring the goods to %s" % where(to), to)
-			if Game.wanted > 0 and near:
+			if chased() and near:
 				goal("Lose the police first")
 				return
 			if _in(null) == 0 and _here() == 0:
 				away += dt * 2.0
 				if away > 24.0:
 					fail("There's nothing left to deliver")
-			if near and _here() > 0 and _in(null) == 0 and p().haul.thing not in goods:
+			if near and _here() > 0 and _in(null) == 0 and p().haul.thing not in goods and not left.any(func(j: Junk) -> bool: return Loads.taken(j)):
 				var got := _here()
 				var share := float(got) / goods.size()
 				win(roundi((float(SIZES[size].pay) + posts * 60.0) * share * clampf(worst / 80.0, 0.5, 1.0)), "%d of %d arrived." % [got, goods.size()])
 
 
 func _here() -> int:
-	return goods.filter(func(j: Variant) -> bool: return is_instance_valid(j) and j.lies_in == null and j != p().haul.thing and flat(j.global_position, to) < 16.0).size()
+	return goods.filter(func(j: Variant) -> bool: return is_instance_valid(j) and j.lies_in == null and j != p().haul.thing and not Loads.taken(j) and flat(j.global_position, to) < 16.0).size()
 
 
 func _far() -> int:

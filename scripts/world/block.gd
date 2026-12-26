@@ -1,7 +1,7 @@
 class_name Block extends Place
 ## Builds one of the generated block types around its own centre. City copies the result and slides the copies about.
 const KINDS := 13
-const ALL := 15 # and two that stand in one place only: 13 is the block of the precinct, 14 that of the bank
+const ALL := 16 # and three that stand in one place only: 13 is the block of the precinct, 14 that of the bank, 15 the muddy lot
 const LIKE := {13: 12, 14: 2}
 const S := "street"
 const N := ""
@@ -20,7 +20,7 @@ func pick() -> Dictionary: shop_i += 1; return shop_list[shop_i % shop_list.size
 func _fl() -> int: return rng.randi_range(lo, hi)
 
 func make(k: int) -> void:
-	kind = k; var like: int = LIKE.get(k, k); open_site(400 + k * 31); merge = Kit.new(); bseed = 1000 + k * 60; shop_list = SHOPS[["mixed", "neon", "homes", "works", "mixed", "homes", "mixed", "works", "homes", "homes", "market", "market", "neon"][like]]
+	kind = k; var like: int = LIKE.get(k, k); open_site(400 + k * 31); merge = Kit.new(); bseed = 1000 + k * 60; shop_list = SHOPS[["mixed", "neon", "homes", "works", "mixed", "homes", "mixed", "works", "homes", "homes", "market", "market", "neon"][mini(like, 12)]]
 	if Alleys.MOUTHS.has(like): gap_s = Alleys.MOUTHS[like][0]; gap_n = Alleys.MOUTHS[like][1]
 	match k:
 		0: _full()
@@ -37,6 +37,7 @@ func make(k: int) -> void:
 		11: _full()
 		13: lo = 4; hi = 6; _full(); _blade(Vector3(-24.4, 12.5, 30.1), "HOTEL", Color(1, .3, .12))
 		14: lo = 4; hi = 5; _full()
+		15: _derby()
 		12: lo = 6; hi = 8; _full(); _blade(Vector3(-24.4, 12.5, 30.1), "HOTEL", Color(1, .3, .12)); _scaffold(Vector3(12, KERB, 28.4), 16.)
 	_kerbs(); _flush(); merge = null
 	for d in drips: static_root.add_child(Weather.make_drip(d))
@@ -235,6 +236,48 @@ func _court() -> void:
 		Props.hoop(self, Props.at(Vector3(s * 14., KERB, 15), -PI * .5 * s)); add_fence(Vector3(s * 20, 0, 1), Vector3(s * 20, 0, 29.6)); _pole(Vector3(s * 21., KERB, 15), Color(.8, .92, 1.), 17.)
 		for i in 3: _tree(Vector3(s * (28. + i * 9.), KERB, rng.randf_range(8, 22)), rng.randf_range(7., 10.)); _bench(Vector3(s * (32. + i * 8.), KERB, 27.5), 0.)
 	add_fence(Vector3(-20, 0, 29.6), Vector3(-3, 0, 29.6)); add_fence(Vector3(3, 0, 29.6), Vector3(20, 0, 29.6))
+
+## The muddy lot: a ring of old tyres and concrete, wire behind it, benches on two sides and four lamps on poles. See Derby.
+func _derby() -> void:
+	var y := KERB; var soil := Mat.surf("roof", 2.6, Color(.24, .185, .13), {"desat": .25, "normal_power": 1.6}); var mud := Mat.surf("roof", 3.4, Color(.17, .125, .085), {"desat": .2, "normal_power": 2.2, "rough_mul": .62}); var h := Derby.HALF
+	_yard(Rect2(-56, -30, 112, 60), soil); late.quad(mud, Vector3(-h.x, y + .006, h.y), Vector3(h.x, y + .006, h.y), Vector3(h.x, y + .006, -h.y), Vector3(-h.x, y + .006, -h.y))
+	var wet := StandardMaterial3D.new(); wet.albedo_color = Color(.055, .042, .032); wet.roughness = .06; wet.metallic_specular = .55
+	for i in 11: # standing water
+		var c := Vector3(rng.randf_range(-31., 31.), y + .012, rng.randf_range(-15., 15.)); var r := rng.randf_range(1.2, 3.2); var pr := []; for j in 18: pr.append(r * rng.randf_range(.72, 1.1))
+		for j in 18: var a := TAU * j / 18.; var b := TAU * (j + 1) / 18.; late.quad(wet, c, c + Vector3(cos(b) * pr[(j + 1) % 18] * 1.5, 0, sin(b) * pr[(j + 1) % 18]), c + Vector3(cos(a) * pr[j] * 1.5, 0, sin(a) * pr[j]), c)
+	var con := Mat.surf("concrete", 1.6, Color(.56, .55, .52), {"grime": .9}); var red := Props.red(); var tyre := Props.rubber(); var cut := 6.; var ring := [Vector2(-h.x + cut, -h.y), Vector2(h.x - cut, -h.y), Vector2(h.x, -h.y + cut), Vector2(h.x, h.y - cut), Vector2(h.x - cut, h.y), Vector2(-h.x + cut, h.y), Vector2(-h.x, h.y - cut), Vector2(-h.x, -h.y + cut)]
+	for i in 8: # eight straight pieces, so nobody gets stuck in a corner
+		var a2: Vector2 = ring[i]; var b2: Vector2 = ring[(i + 1) % 8]; var a := Vector3(a2.x, y, a2.y); var b := Vector3(b2.x, y, b2.y); var l := a.distance_to(b); var n := maxi(1, roundi(l / 3.)); var ang := atan2(-(b - a).z, (b - a).x)
+		var out := Vector3((b - a).normalized().z, 0, -(b - a).normalized().x); if out.dot(a + b) < 0.: out = -out
+		for j in n:
+			late.xf = Transform3D(Basis(Vector3.UP, ang), a.lerp(b, float(j) / n) + out * .35); var w := l / n
+			late.rbox(con, Vector3(.03, 0, -.3), Vector3(w - .06, .34, .6), .03); late.rbox(con if (i + j) % 4 else red, Vector3(.03, .30, -.17), Vector3(w - .06, .74, .34), .05)
+		late.xf = Transform3D.IDENTITY
+		for j in n * 2: # tyres in front, two high
+			var q := a.lerp(b, (j + .5) / (n * 2.)) - out * .18
+			for k in 2: late.lathe(tyre, q + Vector3(rng.randf_range(-.05, .05), .01 + k * .22, 0), PackedVector2Array([Vector2(.18, .02), Vector2(.31, 0), Vector2(.335, .06), Vector2(.335, .15), Vector2(.31, .21), Vector2(.18, .19)]), 12)
+		add_box((a + b) * .5 + out * .35 + Vector3(0, 2., 0), Vector3(l + .3, 4., .9), ang)
+		add_fence(a + out * 1.2, b + out * 1.2, 3.)
+	var wood := Mat.surf("wood", 1.4, Color(.46, .38, .29)); var pipe := Mat.surf("shutter", 1.2, Color(.36, .37, .38), {"metal": .7})
+	for q: Array in [[-1., -31., 31.], [1., -31., -9.], [1., 9., 31.]]: # benches, four rows
+		for r in 4:
+			var z: float = q[0] * (22.9 + r * 1.35) if q[0] > 0. else -(23.1 + r * 1.35); var top := y + .42 * (r + 1); var w: float = q[2] - q[1]
+			late.rbox(wood, Vector3(q[1], top - .06, z - .55), Vector3(w, .06, 1.1), .012); late.rbox(wood, Vector3(q[1], top - .30, z - q[0] * .56 - .02), Vector3(w, .22, .04), .01)
+			for i in int(w / 4.) + 1: late.box(pipe, Vector3(minf(q[1] + i * 4., q[2] - .08), y, z - .04), Vector3(.07, top - .06 - y, .07))
+			add_box(Vector3((q[1] + q[2]) * .5, y + (top - y) * .5, z), Vector3(w, top - y, 1.1))
+	for q: Array in [[Vector3(-37.8, y, -21.), Vector3(-8, 0, 3)], [Vector3(37.8, y, 21.), Vector3(8, 0, -3)], [Vector3(37.8, y, -21.), Vector3(8, 0, 3)], [Vector3(-37.8, y, 21.), Vector3(-8, 0, -3)]]:
+		_yard_flood(q[0], q[1]); var s: SpotLight3D = static_root.get_child(static_root.get_child_count() - 1); s.spot_range = 62.; s.spot_angle = 62.; s.light_energy = 46.; s.light_color = Color(1., .88, .70); s.shadow_enabled = q[0].x * q[0].z > 0.; s.distance_fade_begin = 120.; s.distance_fade_length = 30.
+	var ply := Mat.surf("wood", 1.5, Color(.52, .47, .38)); late.rbox(ply, Vector3(3.2, y, 25.4), Vector3(2.8, 1.05, .7), .02); late.rbox(ply, Vector3(3.0, y + 1.05, 25.3), Vector3(3.2, .05, .95), .01); add_box(Vector3(4.6, .6, 25.75), Vector3(2.8, 1.1, .8)) # the desk, a roof over it, the board
+	for x: float in [3.05, 6.05]: late.box(wood, Vector3(x, y, 25.2), Vector3(.1, 2.7, .1))
+	late.rbox(Mat.surf("corrugated", 1.4, Color(.46, .44, .40)), Vector3(2.8, y + 2.68, 24.9), Vector3(3.6, .07, 1.9), .01); add_light(Vector3(4.6, 2.6, 26.), Color(1, .82, .55), 5., 8.)
+	for x: float in [-8.4, 8.4]: late.tube(pipe, PackedVector3Array([Vector3(x, y, 29.3), Vector3(x, 6.4, 29.3)]), .09, 8); add_box(Vector3(x, 2., 29.3), Vector3(.25, 4., .25))
+	late.rbox(Mat.surf("wood", 2., Color(.10, .10, .11)), Vector3(-8.6, 4.3, 29.2), Vector3(17.2, 2.1, .16), .02); add_text(Transform3D(Basis.IDENTITY, Vector3(0, 5.45, 29.37)), "DEMOLITION DERBY", Color(.95, .72, .14), .92, 16., "Oswald"); add_text(Transform3D(Basis.IDENTITY, Vector3(0, 4.68, 29.37)), "LAST ONE MOVING WINS  ·  NO REFUNDS  ·  NO BRAKES NEEDED", Color(.86, .84, .78), .34, 16., "Oswald")
+	for x: float in [-5.5, 0., 5.5]: add_light(Vector3(x, 6.2, 30.4), Color(1, .84, .58), 4., 7.)
+	for s: float in [-1., 1.]: add_fence(Vector3(s * 55.6, 0, -29.7), Vector3(s * 55.6, 0, 29.7)); add_fence(Vector3(s * 9., 0, 29.7), Vector3(s * 55.6, 0, 29.7)); add_fence(Vector3(0, 0, -29.7), Vector3(s * 55.6, 0, -29.7))
+	for i in 9: # what is left of earlier evenings
+		var c := Vector3(-48. + rng.randf_range(-4., 4.), y, -20. + i * 5.); for j in rng.randi_range(3, 8): add_model("old_tyre", Transform3D(Basis(Vector3.UP, rng.randf() * TAU), c + Vector3(rng.randf_range(-.8, .8), 0, rng.randf_range(-.8, .8))))
+	for z: float in [-12., -4., 6., 14.]: parking.append(Transform3D(Basis(Vector3.UP, PI * .5), Vector3(47.5, .15, z)))
+	Alleys.place(self, "derby", Derby.DESK, PI); Alleys.people(self, Vector3(-3., y, 26.6), 3, 1.1); _pole(Vector3(-46., y, 22.), Color(1, .78, .5)); _pole(Vector3(46., y, -22.), Color(1, .78, .5))
 
 func _towers() -> void: # housing project: two slabs in a wet plaza
 	_yard(Rect2(-56, -30, 112, 60), Mat.surf("concreteDirty", 3., Color(.38, .38, .39)))

@@ -27,6 +27,11 @@ func start() -> void:
 		g.role = "thug"
 		g.led = false
 		g.hp = 95.0
+		g.remove_meta("under")
+		if Net.me:
+			g.set_meta("job", Net.me.id)
+			if g.ghost: # one of the others had put them there
+				Net.me.share.want(g, "job")
 		g.might = 1.3
 		g.courage = 1.0
 		g.keep = true
@@ -62,16 +67,17 @@ func work(dt: float) -> void:
 		_street()
 		return
 	var gone := _car().origin.distance_to(p().where())
-	if took == 0 and (gone > 90.0 or not inside() and tr.loose < 0.0 and tr.stop < 0 and gone > 20.0):
+	if took == 0 and not _somebody() and (gone > 90.0 or not inside() and tr.loose < 0.0 and tr.stop < 0 and gone > 20.0):
 		fail("The money rides on without you")
 		return
 	_law(dt)
 	match stage:
 		"guards":
 			for n: Npc in up():
-				if n.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.FLEE]:
+				if n.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.FLEE] and not n.ghost:
 					n._start_fight()
 					n.timer = 1e9
+			spread(up())
 			goal("Deal with the guards", (up()[0] as Npc).global_position if not up().is_empty() else _car().origin)
 			if up().is_empty():
 				go("bags")
@@ -82,12 +88,24 @@ func work(dt: float) -> void:
 				go("out")
 				return
 			goal("Take the bags (%d of %d)" % [took, BAGS], _car() * _shelf(took))
+			if tr.loose < 0.0 and tr.stop < 0 and absf(Under.along(tr.car_at(3), Under.STATIONS[Under.stops[tr.next].no].s)) >= 62.0 and lend("pin", "Hold to pull the pin", Vector3(7.0, 0, 0), 1.0, 2.6, 0, tr.no):
+				tr.loose = tr.car_at(3)
+				roll = tr.speed
+				Sfx.at("clank", _car() * Vector3(8.2, 0, 0), 2.0, 0.5, 9.0)
+			for i in range(took, mini(took + 2, BAGS)): # the one behind the one he is at
+				if (i > took or not inside()) and lend("bag%d" % i, "Hold to take a bag", _shelf(i), 1.7, 1.9, 0, tr.no):
+					took += 1
+					return
 			if not _pin(dt) and p().state == Player.State.FOOT and p().where().distance_to(_car() * _shelf(took)) < 1.7 and p().haul.who == null:
 				if keep_at("Hold to take a bag", 1.9, dt):
 					took += 1
 					Sfx.at("bodyfall_1", p().where(), -9.0, 1.4)
 		"out":
 			goal("Up to the street with it", _exit())
+
+
+func _somebody() -> bool:
+	return Joint.mates().any(func(n: Nick) -> bool: return tr.holds(n.where()) == 3)
 
 
 func _shelf(i: int) -> Vector3:
@@ -161,6 +179,8 @@ func quit() -> void:
 		return
 	super.quit()
 	Under.own().rest = 1800.0
+	if Net.guest():
+		Net.me.tell(1, "train rest", [])
 	for g: Variant in guards:
-		if is_instance_valid(g) and g.state != Npc.S.DOWN and g.global_position.y < -2.0:
+		if is_instance_valid(g) and g.state != Npc.S.DOWN and not g.ghost and g.global_position.y < -2.0:
 			Under.me.life.adopt(g) if Under.up_and_running() else null

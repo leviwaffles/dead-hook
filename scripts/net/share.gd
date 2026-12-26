@@ -4,9 +4,9 @@ class_name Share extends Node
 const SEE := 215.0               # what is this near to somebody is shown to them
 const LOSE := 245.0
 const TOGETHER := 190.0          # this near to each other, one of them keeps the streets filled for all
-const ANIMS := ["idle", "look", "walk", "walk_fast", "walk_slow", "walk_cool", "walk_f", "run", "run_f", "sprint", "sit"]
+const ANIMS := ["idle", "look", "walk", "walk_fast", "walk_slow", "walk_cool", "walk_f", "run", "run_f", "sprint", "sit", "crouch", "angry", "phone"]
 const INNER := ["out_for", "down_age", "restless", "pace", "timer", "mine", "struck", "pinned", "reported_heat", "spoke", "nick", "then", "him", "led", "keep", "role"]
-const METAS := ["file", "loaded", "told", "regular", "left"]
+const METAS := ["file", "loaded", "told", "regular", "left", "job", "under"]
 const FIXED := {1: "own", 2: "tow", 4: "spare"} # everybody always has these, however far off
 const OWN := 1
 const TOW := 2
@@ -49,6 +49,8 @@ static func leads() -> bool:
 		return false
 	var pp := Game.player_pos()
 	for n: Nick in Net.me.nicks.values():
+		if n.where().y < Under.DEEP and pp.y > Under.DEEP: # he is below, where the streets stand still
+			continue
 		if n.id < Net.me.id and n.where().distance_to(pp) < TOGETHER and not n.buf.is_empty():
 			return false
 	return true
@@ -226,11 +228,24 @@ func _sweep() -> void:
 				e.seen.erase(who)
 				net.tell(who, "gone", [e.id, e.epoch, false])
 		var own := Game.player_pos().distance_to(at)
+		if Under.rests() and at.y > -4.0 and best != 0 and net.nicks[best].where().y > Under.DEEP: # it stands still here, but not for him
+			if not _busy(e) and gap < SEE:
+				_rouse(e.node)
+				give(e, best)
+				continue
 		if best != 0 and not FIXED.has(e.id) and own > (100.0 if e.car else 60.0) and gap < own - 25.0 and not _busy(e):
 			give(e, best)
 			continue
 		if not e.seen.is_empty():
 			_changes(e)
+
+
+func _rouse(node: Node3D) -> void:
+	for q: Array in Under.me.slept.duplicate():
+		if is_same(q[0], node):
+			node.process_mode = Node.PROCESS_MODE_INHERIT
+			node.visible = q[3]
+			Under.me.slept.erase(q)
 
 
 static func _rides(n: Node3D) -> bool:
@@ -282,7 +297,7 @@ func _busy(e: Ent) -> bool:
 			return true
 		if v.hitch and v.hitch.load:
 			return true
-		if v.is_police and v.ai:
+		if (v.is_police and v.ai) or v.has_meta("derby"):
 			return true
 		return p.state == Player.State.BREAK_IN and p.focus == v
 	var n: Npc = e.node
@@ -331,7 +346,7 @@ func _mind(e: Ent) -> Array:
 
 
 ## What only some cars have: pieces missing, a tarp, a place in the garage, a word said about them.
-const NOTES := ["uid", "mark", "done", "asked", "paid", "choosing"]
+const NOTES := ["uid", "mark", "done", "asked", "paid", "choosing", "job"]
 static func _more(v: Vehicle) -> Dictionary:
 	var x := {}
 	if v.has_meta("off"):
@@ -598,10 +613,14 @@ func _may(e: Ent, who: int, why: String) -> bool:
 		return false
 	if e.car and why == "tow" and e.node == Game.world.player.car and not (e.node.hitch and e.node.hitch.load): # he sits in it, and it goes on somebody's hook
 		return true
+	if e.car and e.node.ai is Runner: # part of somebody's job, on its way: only once it stands, or on a hook
+		return why == "tow" or (e.node.linear_velocity.length() < 1.5 and (e.node.driver == null or e.node.kind != "armored"))
 	if why == "check": # an officer at a checkpoint, for whoever has driven up to it
 		return not Law.me.needed(e.node) and net.nicks.has(who) and net.nicks[who].where().distance_to(_at(e)) < Game.player_pos().distance_to(_at(e))
 	if why == "law": # he has seen somebody they are after, and here they are after nobody
 		return Game.wanted == 0 and not e.node.keep and e.node.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.PURSUE] and not (Game.world.player.grab.who == e.node or Game.world.player.haul.who == e.node)
+	if why == "job" and not e.car: # somebody starts something they are part of
+		return e.node.has_meta("under")
 	if why == "seat" and e.car and e.node == Game.world.player.car and Game.world.player.rides > 0 and e.node.driver == null and not e.node.hitched: # I only sit beside it
 		return true
 	if _busy(e):
@@ -707,6 +726,11 @@ func told(from: int, what: String, a: Array) -> void:
 			if e and e.car and is_instance_valid(e.node):
 				e.doors[a[1]] = a[2]
 				e.node.visual.doors().swing(a[1], a[2])
+		"bump":
+			var v := vehicle(a[0])
+			if v and mine(v) and (v.ai is Runner or v.is_police):
+				v.wake()
+				v.apply_central_impulse((a[1] as Vector3).limit_length(v.mass * 9.0))
 		"kept":
 			var v := vehicle(a[0])
 			if v and from == 1:
@@ -973,6 +997,13 @@ func free_seat(v: Vehicle) -> int:
 		if is_instance_valid(n) and n.state == Npc.S.DRIVE and n.car == v:
 			list.erase(int(n.seat))
 	return list[0] if not list.is_empty() else -1
+
+
+## Ran into a car that somebody else works out and won't hand over: he hears how hard.
+func bump(other: Vehicle, push: Vector3) -> void:
+	var e := ent(other)
+	if e and e.owner != net.id:
+		net.tell(e.owner, "bump", [e.id, push])
 
 
 func door(v: Vehicle, part: String, on: bool) -> void:
@@ -1588,6 +1619,7 @@ func walk(n: Npc, _dt: float) -> void:
 	var p: Vector3 = (a.at as Vector3).lerp(b.at, k)
 	if t > b.t:
 		p += (b.vel as Vector3) * minf(t - b.t, 250.0) * 0.001
+	p = Below.moved_on(p, (behind(e.owner) + 40.0) * 0.001)
 	if n.global_position.distance_to(p) > 3.0:
 		n.global_position = p
 		n.reset_physics_interpolation()

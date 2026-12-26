@@ -448,10 +448,14 @@ func _for_sale(p: Player) -> bool:
 
 
 func buy() -> void:
+	Ask.first(PRICE, "buy the rest of the building for $%s" % Style.money(PRICE), _buy)
+
+
+func _buy() -> void:
 	if Save.cash < PRICE or data().own:
 		return
 	data().own = true
-	Save.earn(-PRICE)
+	Save.earn(-PRICE, "The rest of the building")
 	Sfx.ui("ui", -6.0, 1.3)
 	_look_of_it()
 	_wagon()
@@ -566,8 +570,15 @@ func improve(q: String) -> bool:
 	var c := fix_cost(q)
 	if fixed(q) >= int(FIX[q].most) or Save.cash < c:
 		return false
+	return Ask.first(c, "buy %s for $%s" % [str(FIX[q].name).to_lower(), Style.money(c)], _improve.bind(q))
+
+
+func _improve(q: String) -> bool:
+	var c := fix_cost(q)
+	if fixed(q) >= int(FIX[q].most) or Save.cash < c:
+		return false
 	data().fix[q] = fixed(q) + 1
-	Save.earn(-c)
+	Save.earn(-c, str(FIX[q].name))
 	Sfx.at("winch", Game.player_pos(), -6.0, 1.4)
 	made(q)
 	return true

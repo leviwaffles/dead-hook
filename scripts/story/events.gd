@@ -42,7 +42,7 @@ func quit() -> void:
 
 func _earn(text: String, amount: int) -> void:
 	quit()
-	Save.earn(amount)
+	Save.earn(amount, "Somebody on the road")
 	Sfx.ui("ui", -8.0, 1.3)
 	Game.notice.emit("%s $%d" % [text, amount])
 

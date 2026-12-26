@@ -114,6 +114,11 @@ func work(dt: float) -> void:
 	who.human.pose.head_look = Vector2(0.10 + near * 0.12 + sin(t0 * 1.3) * 0.05, sin(t0 * (0.7 + near * 2.0)) * (0.15 + near * 0.18))
 	who.human.pose.lean = Vector3(-0.04 + near * 0.16, 0, sin(t0 * 11.0) * 0.012 * near)
 	talking -= dt
+	if stage == "play" and not has_meta("bad") and lend("bad", "Hold to lean on them too", who.global_position, 2.8, 2.0): # the one across the table is the nice one now
+		set_meta("bad", true)
+		pressure += 0.12
+		trust = clampf(trust + 0.08, 0.0, 1.0)
+		_answer("near" if over_nerve() > -0.16 else "stall")
 	if talking > 0.0:
 		return
 	if busy:

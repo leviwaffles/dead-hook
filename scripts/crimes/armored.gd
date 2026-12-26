@@ -42,7 +42,7 @@ func work(dt: float) -> void:
 	if tow.hp <= 0.0 and stage in ["ram", "hook", "home"]:
 		fail("YOUR TRUCK IS DEAD" if story else "Your truck is dead")
 		return
-	if flat(truck.global_position, p().where()) > 240.0:
+	if flat(truck.global_position, p().where()) > (290.0 if gap(truck.global_position) < 70.0 else 240.0):
 		lost += dt
 		if lost > 12.0:
 			fail("IT GOT AWAY" if story else "The armored car got away")
@@ -77,6 +77,8 @@ func work(dt: float) -> void:
 					n.step_out(truck, -1.0)
 					guards.append(n)
 				guards.append(man(["cop", {}], "thug", truck.door_pos(1.0)))
+				for i in ceili(Joint.extra() / 2.0): # one more for every two who came along
+					guards.append(man(["cop", {}], "thug", truck.to_global(Vector3(1.0 - i * 2.0, 0, float(truck.d.length) * 0.5 + 0.8))))
 				for g: Npc in guards:
 					g.role = "thug"
 					g.hp = 95.0
@@ -93,11 +95,14 @@ func work(dt: float) -> void:
 			var up := guards.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.state != Npc.S.DOWN)
 			for n: Npc in up:
 				if n.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.FLEE] and p().car == null:
+					if n.ghost:
+						continue
 					n._start_fight()
 					n.timer = 1e9
-				elif n.state != Npc.S.FIGHT:
+				elif n.state != Npc.S.FIGHT and not n.ghost:
 					n.state = Npc.S.WAIT
 					n.timer = 1.0
+			spread(guards)
 			goal("Deal with the guards, or hook it under their noses", up[0].global_position if not up.is_empty() else truck.global_position)
 			if up.is_empty():
 				go("hook")
@@ -108,11 +113,11 @@ func work(dt: float) -> void:
 		"home":
 			if tow.hitch.load != truck and flat(truck.global_position, Mission.YARD) > 17.0:
 				goal("Hook it up again", truck.global_position)
-			elif Game.wanted > 0 and flat(p().where(), Mission.YARD) < 40.0:
+			elif chased() and gap(Mission.YARD) < 40.0:
 				goal("Not with the police behind you")
 			else:
 				goal("Bring it to the yard. It's heavy", Mission.YARD)
-				if tow.hitch.load == truck and flat(tow.global_position, Mission.YARD) < 14.0 and absf(tow.speed) < 1.6 and Game.wanted == 0:
+				if tow.hitch.load == truck and flat(tow.global_position, Mission.YARD) < 14.0 and absf(tow.speed) < 1.6 and Game.wanted == 0 and (p().car == tow or Net.me == null):
 					tell("Let it down here")
 					if p().prompt_action == "":
 						p().prompt_action = "shove"
@@ -146,20 +151,36 @@ func _open(dt: float) -> void:
 		say("RADIO", "Units to the tow yard on Mercer. Report of an armored car. Being towed.")
 	var at := truck.to_global(Vector3(0, 0, float(truck.d.length) * 0.5 + 0.7))
 	goal("Break it open with the crowbar" if stage == "open" else "Take the bags (%d of %d)" % [took, bags], at)
+	if stage == "open" and lend("pry", "Hold to pry the doors open", at, 1.9, 9.0 - 2.0 * Garage.level("tools")):
+		_opened(at)
+		return
+	if stage == "bags" and lend("bag", "Hold to take a bag", at, 1.9, 2.2):
+		_bag(at)
+		return
 	if p().car or flat(p().global_position, at) > 1.9 or p().haul.thing or p().haul.who:
 		return
 	if stage == "open":
 		if keep_at("Hold to pry the doors open", 9.0 - 2.0 * Garage.level("tools"), dt):
-			for q: String in truck.visual.doors().names(["trunk", "hatch", "gate", "roll"]):
-				truck.visual.doors().swing(q, true)
-			Sfx.at("clank", at, 0.0, 0.6)
-			m._say(o.get("open_say", [["NICK", "There it is. Somebody's whole Friday."]]))
-			go("bags")
+			_opened(at)
 	elif keep_at("Hold to take a bag", 2.2, dt):
-		took += 1
-		Sfx.at("bodyfall_1", at, -8.0, 1.3)
-		if took >= bags:
-			_paid()
+		_bag(at)
+
+
+func _opened(at: Vector3) -> void:
+	for q: String in truck.visual.doors().names(["trunk", "hatch", "gate", "roll"]):
+		truck.visual.doors().swing(q, true)
+		if Net.me:
+			Net.me.share.door(truck, q, true)
+	Sfx.at("clank", at, 0.0, 0.6)
+	m._say(o.get("open_say", [["NICK", "There it is. Somebody's whole Friday."]]))
+	go("bags")
+
+
+func _bag(at: Vector3) -> void:
+	took += 1
+	Sfx.at("bodyfall_1", at, -8.0, 1.3)
+	if took >= bags:
+		_paid()
 
 
 func _paid() -> void:

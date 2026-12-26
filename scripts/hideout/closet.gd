@@ -89,5 +89,5 @@ static func buy(q: String) -> bool:
 	if q in d.clothes or OUTFITS[q].has("found") or Save.cash < int(OUTFITS[q].price):
 		return false
 	d.clothes.append(q)
-	Save.earn(-int(OUTFITS[q].price))
+	Save.earn(-int(OUTFITS[q].price), "Clothes: %s" % str(OUTFITS[q].name).to_lower())
 	return true

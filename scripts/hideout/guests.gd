@@ -542,7 +542,7 @@ const CAB := 40
 ## A cab at the yard door, a scarf over their eyes, and money for the driver to forget it. As good as letting them go far away. Somebody
 ## who is broke pays what they have.
 func send_home(who: Array, more := false) -> void:
-	Save.earn(-mini(CAB * who.size(), Save.cash))
+	Save.earn(-mini(CAB * who.size(), Save.cash), "A cab home")
 	Sfx.at("phone_pick", Game.player_pos() + Vector3.UP, -4.0)
 	var quiet_ := 0
 	for g: Dictionary in who:

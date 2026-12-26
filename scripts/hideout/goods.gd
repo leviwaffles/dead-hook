@@ -129,7 +129,7 @@ static func _once(list: Dictionary, ids: Array, back: Callable, then: Callable) 
 		rows.append(["%s. %s. $%s" % [e[0], e[2], Style.money(int(e[1]))], (func() -> void:
 			if has(id):
 				return
-			Save.earn(-int(e[1]))
+			Save.earn(-int(e[1]), str(e[0]))
 			own().kit.append(id)
 			Save.keep()
 			Sfx.ui("ui", -8.0, 1.2)

@@ -345,7 +345,7 @@ func run(dt: float) -> bool:
 	if t.lie:
 		_nothing(t)
 	else:
-		Save.earn(int(t.worth))
+		Save.earn(int(t.worth), "A hidden stash")
 		Sfx.ui("ui", -8.0, 1.3)
 		Game.notice.emit("$%d, and a sandwich from August" % int(t.worth))
 		done(t)
@@ -452,7 +452,7 @@ func paid(who: Npc, deal: Dictionary) -> void:
 	var g: Dictionary = deal.g
 	var man: Variant = deal.get("man")
 	g.paid = true
-	Save.earn(int(deal.pay))
+	Save.earn(int(deal.pay), "Somebody was given back")
 	Sfx.ui("ui", -8.0, 1.3)
 	if who:
 		Game.shout(who, Folks.say(g, "thanks"), 2.8, Folks.first(g).to_upper())

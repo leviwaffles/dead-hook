@@ -39,6 +39,8 @@ func begin(c: City, w: Weather, lens_mat: ShaderMaterial, checkpoint: int) -> vo
 	if free:
 		add_child(BikeSpots.new(traffic))
 		add_child(Under.new())
+		add_child(Derby.new())
+		add_child(Cup.new())
 	add_child(Bank.new())
 	mission = Mission.new()
 	add_child(mission)

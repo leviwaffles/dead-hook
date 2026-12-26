@@ -1221,3 +1221,324 @@ func l_raid() -> void:
 		await until(func() -> bool: return Game.wanted >= 2, 24.0, "they are in, and I am in here")
 		await until(func() -> bool: return main.session.crowd.npcs.any(func(n: Variant) -> bool: return is_instance_valid(n) and n.role == "cop" and not n.ghost and n.state == Npc.S.PURSUE), 14.0, "one of them comes for me")
 		await wait_for("end of it")
+
+
+# ---------------------------------------------------------------- Part 6: a crime begun by one, and joined by the other. --kind= --starter=host/join --way=
+
+func l_crime() -> void:
+	var kind := str(Settings.user_args.get("kind", "protection"))
+	var first: bool = host_ == (str(Settings.user_args.get("starter", "host")) == "host")
+	var m: Mission = main.session.mission
+	calm_all()
+	if kind == "bank" and host_:
+		Hideout.data().bank = {"prep": {}, "way": str(Settings.user_args.get("way", "front")), "seed": 7, "until": 0.0, "danny": "watch", "ruth": "phone", "looked": {"in": true}, "set": true, "done": 0, "parts": {"Hosty": "front", "Joey": "vault"}}
+		m.crimes._place_all()
+	await secs(3.0)
+	await until(func() -> bool: return m.crimes.spots.size() > 8, 6.0, "")
+	mark("spots", m.crimes.spots.map(func(s: Dictionary) -> Vector3: return s.at))
+	await wait_for("spots")
+	check("the same %d places" % m.crimes.spots.size(), m.crimes.spots.map(func(s: Dictionary) -> Vector3: return s.at) == marks.spots)
+	var cash := Save.cash
+	var helped := {}
+	if first:
+		var c: Crime = await _begin_crime(kind)
+		check("started: %s" % c, c != null)
+		if c == null:
+			mark("over", "")
+			return
+		var t := 0.0
+		await until(func() -> bool: return Joint.me.crew.size() == 1, 14.0, "he is in on it")
+		var end := float(Settings.user_args.get("end", "85"))
+		var began_ := Time.get_ticks_msec()
+		while is_instance_valid(c) and m.crimes.active == c and (Time.get_ticks_msec() - began_) / 1000.0 < end:
+			p.hp = 100.0
+			p.arrest = 0.0
+			t = 0.0
+			while is_instance_valid(c) and m.crimes.active == c and not Joint.me.hands.is_empty() and t < 9.0 and (kind != "bank" or Joint.me.hands.keys().any(func(k: String) -> bool: return k in ["bell", "lock", "sky", "keys", "vault", "take0", "put"])):
+				Game.set_wanted(0)
+				if c.stage == "ask" or c.kind == "scam":
+					break
+				await secs(0.25)
+				t += 0.25
+			if is_instance_valid(c) and m.crimes.active == c:
+				if c.failed != "":
+					print("     failed: ", c.failed)
+				if Settings.user_args.has("say"):
+					var tw: Vehicle = main.session.traffic.tow
+					print("     . %s in %s, hook %s, %s" % [c.stage, p.car.kind if p.car else "nothing", tw.hitch.load, p.where().round()])
+				if kind == "money":
+					await _play_money(c)
+				else:
+					await play_crime(c)
+		check("done, and paid: $%d" % (Save.cash - cash), Save.cash > cash)
+		await secs(1.0)
+		mark("over", Save.cash)
+		await wait_for("helped", 12.0)
+		await secs(3.0)
+		print("     he did: ", marks.get("helped"))
+	else:
+		await until(func() -> bool: return not Joint.me.jobs.is_empty(), 25.0, "I hear of it")
+		await secs(0.5)
+		var last := {}
+		while not marks.has("over") and is_instance_valid(net):
+			p.hp = 100.0
+			p.arrest = 0.0
+			Game.set_wanted(0)
+			if Joint.me.jobs.is_empty():
+				await secs(0.2)
+				continue
+			var from: int = Joint.me.jobs.keys()[0]
+			var j: Dictionary = Joint.me.jobs[from]
+			if j.text != last.get("text", ""):
+				print("     %s | hands %s | %s" % [j.text, j.hands.keys(), p.prompt])
+				last = {"text": j.text}
+			if Joint.me.with == 0 and not is_nan(p.global_position.x):
+				if p.car:
+					await _out()
+				var by: Vector3 = j.first if (j.home as Vector3).is_finite() else other().where()
+				p.place(Vector3(by.x + 3.0, maxf(by.y, 0.15) if by.y > -1.0 else other().where().y, by.z + 1.0) if (j.home as Vector3).is_finite() else other().where() + Vector3(0.4, 0.05, 0), 0.0)
+				await secs(1.2)
+				continue
+			var did := false
+			for k: String in j.hands.keys():
+				var h: Array = j.hands[k]
+				if h[4] == 2 or (h[4] == 1) != (p.haul.thing != null):
+					continue
+				var at: Vector3 = h[1]
+				if h[5] >= 0:
+					if Under.me.trains.size() <= h[5] or not Under.me.trains[h[5]].live:
+						continue
+					at = Under.me.trains[h[5]].cars[3].global_transform * at
+				p.place(at + Vector3(0.3, 0.1, 0.2), 0.0)
+				await secs(0.3)
+				var had := p.prompt
+				Input.action_press("shove")
+				await secs(float(h[3]) + 0.25)
+				Input.action_release("shove")
+				await secs(0.35)
+				var now: Dictionary = Joint.me.jobs.get(from, {})
+				if now.is_empty() or not now.hands.has(k) or now.text != j.text or k.begins_with("take") or k.begins_with("put") or now.hands[k][0] != h[0]:
+					helped[k.rstrip("0123456789")] = int(helped.get(k.rstrip("0123456789"), 0)) + 1
+				else:
+					print("     tried %s: '%s' at %.1f m" % [k, had, Crime.flat(p.global_position, at)])
+				did = true
+				break
+			if not did:
+				await secs(0.2)
+		mark("helped", helped)
+		print("     I did: ", helped)
+		check("nothing left over from it", Joint.me.jobs.is_empty() and Joint.me.with == 0 and Joint.me.copies.is_empty())
+		await secs(0.5)
+		check("the same money: $%d, he has $%s" % [Save.cash, marks.over], Save.cash == marks.over)
+		var left: Array = net.share.ents.values().filter(func(e: Ent) -> bool: return is_instance_valid(e.node) and e.node.has_meta("job"))
+		check("nobody still belongs to it: %d" % left.size(), left.is_empty())
+
+
+func _play_money(c: CrimeMoney) -> void:
+	var tr: Train = c.tr
+	if c.stage != str(get_meta("said", "")):
+		set_meta("said", c.stage)
+		print("     money: %s | %s" % [c.stage, main.session.mission.objective])
+	match c.stage:
+		"guards":
+			await secs(3.0)
+			for g: Npc in c.up():
+				if g.ghost:
+					Input.action_press("attack")
+					p.place(g.global_position + Vector3(0.9, 0.05, 0), 0.0)
+					face(g.global_position)
+					await secs(0.2)
+					Input.action_release("attack")
+				else:
+					g._knock_out(Vector3.ZERO, Vector3.UP, "Head")
+			await secs(0.5)
+		"bags":
+			if c.took < CrimeMoney.BAGS:
+				p.place(tr.cars[3].global_transform * (c._shelf(c.took) + Vector3(0, 0.05, 0)), 0.0)
+				await secs(0.2)
+				await press("shove", 2.1)
+		"out":
+			Game.set_wanted(0)
+			p.place((Under.me.grates[1].top as Vector3) + Vector3(0, 0.1, 0), 0.0)
+			await secs(1.0)
+
+
+## A race for the cup: the host opens it, the other comes to the line. Both drive by jumping from corner to corner.
+func l_cup() -> void:
+	calm_all()
+	main.session.police.set_physics_process(false)
+	var s := {}
+	for x in range(-4, 5):
+		for z in range(-4, 5):
+			for q: Dictionary in Jobs.spots(main.session.city, Vector2i(x, z)):
+				if q.kind == "race" and (s.is_empty() or q.at.length() < s.at.length()):
+					s = q
+	var from := Cup.corner_at(s.at)
+	var spot := Cup.crossing(from)
+	var tr: Traffic = main.session.traffic
+	p.place(spot + Vector3(20.0 if host_ else 40.0, 0.2, 9.5), 0.0)
+	main.session.city.stream(spot)
+	await secs(3.0)
+	var v := tr.spawn("sports" if host_ else "muscle", Transform3D(Basis.IDENTITY, spot + Vector3(0, 0.1, 14.0 if host_ else 24.0)), Color.RED, {})
+	v.locked = false
+	p._enter(v)
+	v.engine_on = true
+	await secs(2.0)
+	await together("there")
+	var cup := Cup.me
+	if host_:
+		var route: Array = []
+		for w: Vector2i in [Vector2i(1, 0), Vector2i(1, 1), Vector2i(0, 1), Vector2i(-1, 1), Vector2i(-1, 0)]:
+			route.append(from + w * (1 if from.x < 3 else -1))
+		cup.begin(from, route)
+	await until(func() -> bool: return cup.phase == "open" and cup.in_it(), 8.0, "in it")
+	check("five corners: %s" % [cup.stops.map(func(q: Vector3) -> Vector2i: return Cup.corner_at(q))], cup.stops.size() == 5)
+	await until(func() -> bool: return cup.riders.size() == 2, 6.0, "two of us")
+	await secs(0.5)
+	_jump(v, cup.slot(int(cup.riders[net.id].slot)), cup.dir)
+	await until(func() -> bool: return cup.phase in ["count", "run"], 10.0, "the count starts")
+	check("four on the grid: %d" % cup.riders.size(), cup.riders.size() == 4)
+	await until(func() -> bool: return cup.phase == "run" and Net.common() > cup.until, 8.0, "go")
+	await secs(1.0)
+	check("still beside the other: %.1f m" % other().where().distance_to(p.where()), other().where().distance_to(p.where()) < 30.0)
+	for i in 5:
+		await secs(1.4 if host_ else 1.9)
+		_jump(v, cup.stops[i], Vector3.RIGHT)
+		await secs(0.4)
+	check("home: %s" % Cup.words(cup.riders[net.id].time if cup.in_it() else 0.0), not cup.in_it() or cup.riders[net.id].time > 0.0)
+	await until(func() -> bool: return cup.phase == "", 40.0, "over")
+	await secs(1.5)
+	var d := Cup.data()
+	print("     ", d)
+	mark("d", d)
+	await wait_for("d")
+	check("the same list on both, the cup is the host's", str(marks.d) == str(d) and d.cup == "Hosty" and d.times[d.last[0]].size() == 2)
+	check("I can do something else now", main.session.mission.jobs.job.is_empty())
+
+
+## Eight lent cars, two of them ours. --kinds of car: --mine= --his=
+func l_derby() -> void:
+	calm_all()
+	p.place(Derby.at(Derby.DESK.x - 0.5 + (0.0 if host_ else 1.4), Derby.DESK.z + 0.6, 0.3), 0.0)
+	var d := Derby.me
+	await secs(6.0)
+	var cash := Save.cash
+	await together("there")
+	if host_:
+		check("the desk: '%s'" % p.prompt, p.prompt.begins_with("Demolition derby"))
+		d._sign(str(Settings.user_args.get("mine", "sedan")))
+		check("the list is open", d.phase == "open" and d.list.size() == 1)
+		await until(func() -> bool: return d.list.size() == 2, 12.0, "he is on it too")
+		await secs(0.4)
+		check("the desk: '%s'" % p.prompt, p.prompt.begins_with("Start now"))
+		await tap("shove")
+	else:
+		await until(func() -> bool: return d.phase == "open", 10.0, "I hear of it")
+		await secs(0.4)
+		check("the desk: '%s'" % p.prompt, p.prompt.begins_with("Sign up too"))
+		d._sign(str(Settings.user_args.get("his", "wagon")))
+	await until(func() -> bool: return d.phase == "run", 12.0, "it begins")
+	await until(func() -> bool: return Derby.riding(p), 5.0, "I sit in one")
+	var me_ := d.mine()
+	var v := p.car
+	await secs(2.0)
+	var all := range(d.list.size()).map(func(i: int) -> Vehicle: return d.car(i))
+	check("eight on the mud: %d" % all.filter(func(q: Vehicle) -> bool: return q != null).size(), not null in all)
+	check("standing on it: %.2f" % v.global_position.y, absf(v.global_position.y - 0.15) < 0.3 and Derby.in_mud(v.global_position))
+	await together("ready")
+	await until(func() -> bool: return Net.common() > d.until, 8.0, "go")
+	var a := DerbyDriver.new() # somebody has to drive
+	var far := 0.0
+	var last := p.where()
+	var t := 0.0
+	var outside := 0
+	add_child(a)
+	a.set_physics_process(false)
+	a.v = v
+	while d.phase == "run" and t < 150.0:
+		await get_tree().physics_frame
+		t += 1.0 / 60.0
+		if p.car == v and is_instance_valid(v) and not d.list[me_].out:
+			a._physics_process(1.0 / 60.0)
+			_axis("gas", "brake", v.throttle - v.brake)
+			_axis("left", "right", v.steer)
+			far += p.where().distance_to(last)
+			last = p.where()
+		else:
+			release()
+		for i in d.list.size():
+			var q := d.car(i)
+			if q and not Derby.in_mud(q.global_position):
+				outside += 1
+	release()
+	check("over in %.0f s: %s" % [t, d.list.map(func(e: Dictionary) -> String: return "%s %d%s" % [e.name, e.place, "+%d" % e.hits if e.hits else ""])], d.phase == "over")
+	check("I drove %.0f m" % far, far > 20.0)
+	check("nobody left the mud: %d" % outside, outside < 30)
+	check("nobody hurt, nobody wanted: %.0f, %d" % [p.hp, Game.wanted], p.hp > 90.0 and Game.wanted == 0)
+	mark("order", d.list.map(func(e: Dictionary) -> Array: return [e.name, e.place, e.hits]))
+	await wait_for("order")
+	check("the same order on both", marks.order == d.list.map(func(e: Dictionary) -> Array: return [e.name, e.place, e.hits]))
+	await until(func() -> bool: return d.phase == "", 14.0, "cleared")
+	await secs(0.6)
+	check("on foot by the desk, %.1f m" % p.global_position.distance_to(Derby.at(Derby.DESK.x, Derby.DESK.z)), p.car == null and not Derby.in_mud(p.global_position))
+	check("the lent cars are gone", main.session.traffic.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.has_meta("derby")).is_empty())
+	await secs(1.0)
+	mark("cash", Save.cash)
+	await wait_for("cash")
+	check("the same money: $%d, was $%d" % [Save.cash, cash], Save.cash == marks.cash)
+
+
+func calm_all() -> void:
+	main.session.mission.events.set_physics_process(false)
+	main.session.police.checks.clear()
+
+
+func _out() -> void:
+	p.place(p.car.global_position + Vector3(3, 0.2, 0), 0.0) if p.car == null else await _afoot(p.car.global_position + Vector3(3, 0.2, 0))
+
+
+func _begin_crime(kind: String) -> Crime:
+	var m: Mission = main.session.mission
+	var s := {}
+	for q: Dictionary in m.crimes.spots:
+		if q.kind == kind:
+			s = q
+			break
+	if kind == "money":
+		var tr: Train = null
+		await _afoot(Under.spot(0, Vector3(-3.0, UnderBuild.P + 0.1, 4.0)))
+		Under.own().rest = 0.0
+		for i in 80:
+			await secs(0.25)
+			for t in Under.me.trains:
+				if t.money and not t.cars.is_empty():
+					tr = t
+			if tr:
+				break
+		check("a yellow car is on: %s" % tr, tr != null)
+		if tr == null:
+			return null
+		for i in 60: # he rides along two cars ahead of it
+			tr.late = 0.0
+			if tr.live:
+				break
+			p.place(Under.at(tr.s).origin + Vector3(0, UnderBuild.P + 0.1, 0), 0.0)
+			await secs(0.2)
+		p.place(tr.cars[3].global_transform * Vector3(3.0, 0.1, 0.0), 0.0)
+		await secs(1.0)
+		p.place(tr.cars[3].global_transform * Vector3(3.0, 0.1, 0.0), 0.0)
+		m.crimes.begin("money", {"train": tr}, s)
+		return m.crimes.active
+	if s.is_empty():
+		return null
+	var o := s.duplicate()
+	if kind == "hijack":
+		o.to = Vector3(s.at.x + 200.0 * (1.0 if s.at.x < 0.0 else -1.0), 0, City.street_z(s.at.z))
+	if kind in ["hijack", "armored"]:
+		o.at = Police.street_spot(s.at + Vector3(City.PX, 0, City.PZ), true)
+	await _afoot((s.at as Vector3) + (s.get("out", Vector3.BACK) as Vector3) * 2.5)
+	await secs(1.0)
+	if kind == "bank":
+		_jump(main.session.traffic.tow, Bank.at(-14.0, -6.5, 0.0), Bank.way(1, 0))
+	m.crimes.begin(kind, o, s)
+	return m.crimes.active

@@ -42,13 +42,16 @@ func setup(k: String, opts := {}) -> void:
 
 func _materials(id: String, opts: Dictionary) -> void:
 	for i in mesh.mesh.get_surface_count():
-		var n := String(mesh.mesh.surface_get_material(i).resource_name); var tint: Color = opts.get("tint", Color.WHITE) if n.contains("body") else Color(.86, .82, .80); var kk := "%s|%s|%s" % [id, n, tint]
-		if not mats.has(kk):
-			var base := "res://assets/people/%s/%s" % [id, n.replace("m172", "m156").replace("equpiment", "equipment")]; var m := ShaderMaterial.new(); m.shader = load("res://shaders/cloth.gdshader"); var c := base + "_color.webp"; if not ResourceLoader.exists(c): c = base + ".webp"
-			if ResourceLoader.exists(c): m.set_shader_parameter("t_c", load(c))
-			var nn := base + "_normal.webp"; m.set_shader_parameter("has_n", ResourceLoader.exists(nn)); if ResourceLoader.exists(nn): m.set_shader_parameter("t_n", load(nn))
-			m.set_shader_parameter("t_weave", Mat.tex("denim_n")); m.set_shader_parameter("cut", n.contains("opacity")); m.set_shader_parameter("tint", tint); m.set_shader_parameter("weave", .35 if n.contains("body") else .06); m.set_shader_parameter("tint", Color(.03, .03, .035) if n.contains("pistol") else tint); mats[kk] = m
-		mesh.set_surface_override_material(i, mats[kk])
+		var n := String(mesh.mesh.surface_get_material(i).resource_name); mesh.set_surface_override_material(i, cloth(id, n, opts.get("tint", Color.WHITE) if n.contains("body") else Color(.86, .82, .80)))
+
+static func cloth(id: String, n: String, tint: Color) -> ShaderMaterial:
+	var kk := "%s|%s|%s" % [id, n, tint]
+	if not mats.has(kk):
+		var base := "res://assets/people/%s/%s" % [id, n.replace("m172", "m156").replace("equpiment", "equipment")]; var m := ShaderMaterial.new(); m.shader = load("res://shaders/cloth.gdshader"); var c := base + "_color.webp"; if not ResourceLoader.exists(c): c = base + ".webp"
+		if ResourceLoader.exists(c): m.set_shader_parameter("t_c", load(c))
+		var nn := base + "_normal.webp"; m.set_shader_parameter("has_n", ResourceLoader.exists(nn)); if ResourceLoader.exists(nn): m.set_shader_parameter("t_n", load(nn))
+		m.set_shader_parameter("t_weave", Mat.tex("denim_n")); m.set_shader_parameter("cut", n.contains("opacity")); m.set_shader_parameter("tint", tint); m.set_shader_parameter("weave", .35 if n.contains("body") else .06); m.set_shader_parameter("tint", Color(.03, .03, .035) if n.contains("pistol") else tint); mats[kk] = m
+	return mats[kk]
 
 func _attach(bone: String, kit: Kit, t := Transform3D.IDENTITY) -> Node3D: # t is in model space at rest
 	var ba := BoneAttachment3D.new(); ba.bone_name = "Bip01 " + bone; sk.add_child(ba); var mi := kit.commit(ba, "gear"); mi.transform = sk.get_bone_global_rest(sk.find_bone("Bip01 " + bone)).affine_inverse() * t; return mi

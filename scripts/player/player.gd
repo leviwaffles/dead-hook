@@ -643,6 +643,8 @@ func _strike() -> void:
 ## A heavy one on something that is in the way of a job.
 func _smash() -> bool:
 	var crimes := Game.world.mission.crimes
+	if weapon == "sledge" and Joint.me:
+		Joint.me.smash(global_position + forward() * 1.2, 0.34 if action == "heavy" else 0.2)
 	if weapon != "sledge" or crimes == null or crimes.active == null or not crimes.active.smash(global_position + forward() * 1.2, 0.34 if action == "heavy" else 0.2):
 		return false
 	cam.shake(0.6)
@@ -1019,7 +1021,7 @@ func _exit_car() -> void:
 	cam.shake(clampf(going.length() * 0.07, 0.2, 1.1))
 	cam.kick(Vector3(-0.25, 0.15, 0.35) * clampf(going.length() / 14.0, 0.2, 1.0))
 	Sfx.at(Sfx.rand("bodyfall", 3), global_position, -2.0)
-	if going.length() > 7.0:
+	if going.length() > 7.0 and not v.has_meta("derby"):
 		Sfx.voice("hurt", VOICE, global_position, -5.0, 0.08)
 		hurt(minf((going.length() - 7.0) * 1.7, 48.0))
 
@@ -1134,7 +1136,7 @@ func _on_crash(force: float) -> void:
 		Badge.me.crashed(force)
 	cam.shake(clampf(force / 9.0, 0.15, 1.2))
 	cam.kick(Vector3(0.05, 0, 0.04) * clampf(force / 6.0, 0.2, 1.5))
-	if force > 5.5 and not car is Bike: # coming off one of those has its own price
+	if force > 5.5 and not car is Bike and not car.has_meta("derby"): # coming off one of those has its own price
 		hurt((force - 5.0) * 2.0)
 
 

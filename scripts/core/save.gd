@@ -110,6 +110,7 @@ static func night_done(night: int) -> void:
 	keep()
 
 
-static func earn(amount: int) -> void:
+static func earn(amount: int, why := "") -> void:
+	Till.said(amount if amount > 0 else maxi(amount, -cash), why)
 	cash = maxi(0, cash + amount)
 	keep()

@@ -6,7 +6,7 @@ const INK := Color(0.030, 0.036, 0.046)
 const ROAD := Color(0.190, 0.205, 0.235)
 const AVENUE := Color(0.245, 0.262, 0.298)
 const PAVE := Color(0.062, 0.070, 0.086)
-const JOB_TINTS := {"dice": Color(0.93, 0.90, 0.82), "fights": Color(0.86, 0.16, 0.12), "race": Color(0.98, 0.80, 0.12), "shop": Color(0.20, 0.82, 0.90), "food": Color(0.42, 0.82, 0.32), "bounty": Color(0.93, 0.45, 0.62), "courier": Color(0.66, 0.48, 0.98), "tow": Color(0.98, 0.64, 0.20)}
+const JOB_TINTS := {"derby": Color(0.80, 0.55, 0.30), "dice": Color(0.93, 0.90, 0.82), "fights": Color(0.86, 0.16, 0.12), "race": Color(0.98, 0.80, 0.12), "shop": Color(0.20, 0.82, 0.90), "food": Color(0.42, 0.82, 0.32), "bounty": Color(0.93, 0.45, 0.62), "courier": Color(0.66, 0.48, 0.98), "tow": Color(0.98, 0.64, 0.20)}
 const FILTERS := ["showing everything", "crimes only", "jobs only", "streets only"]
 const NAMES := {1: "Movie theater", 3: "Warehouses", 4: "Parking lot", 5: "Park", 6: "Gas station", 7: "Construction site", 8: "Basketball court", 9: "Apartment towers", 11: "Market", 12: "Hotel"}
 
@@ -29,9 +29,43 @@ var feet := {}               # building footprints per block kind: [Rect2, heigh
 var hint: Label
 var side: Control            # places to go, at the right: see Places
 var title: Label
+static var me: CityMap
+var route: Array = []         # corners picked for a race, the start first
+var route_n := 0
+var route_done := Callable()
+
+
+## Opened to pick corners for a race: click a crossing to add it, the last one again to take it back.
+func pick_corners(from: Vector2i, n: int, done: Callable) -> void:
+	await get_tree().process_frame # the page that asked for it closes first
+	route = [from]
+	route_n = n
+	route_done = done
+	open()
+
+
+func _corner(at: Vector2) -> void:
+	var q := to_world(at)
+	var c := Cup.corner_at(Vector3(q.x, 0, q.y))
+	if to_screen(Vector2(Cup.crossing(c).x, Cup.crossing(c).z)).distance_to(at) > maxf(34.0, 30.0 * zoom) or not City.inside(Cup.crossing(c), 1.0):
+		return
+	if route.size() > 1 and route[-1] == c:
+		route.pop_back()
+		Sfx.ui("ui", -12.0, 0.9)
+		return
+	if c in route:
+		return
+	route.append(c)
+	Sfx.ui("ui", -10.0, 1.4)
+	if route.size() > route_n:
+		var list := route.slice(1)
+		var done := route_done
+		close()
+		done.call(list)
 
 
 func setup(c: City) -> void:
+	me = self
 	city = c
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -103,6 +137,7 @@ func open() -> void:
 
 func close() -> void:
 	visible = false
+	route_done = Callable()
 	Game.set_mode(Game.Mode.PLAY)
 
 
@@ -137,6 +172,8 @@ func _input(event: InputEvent) -> void:
 		elif b.button_index == MOUSE_BUTTON_LEFT:
 			if b.pressed:
 				moved = 0.0
+			elif moved < 6.0 and route_done.is_valid():
+				_corner(cursor)
 			elif moved < 6.0:
 				_mark(cursor)
 		elif b.button_index == MOUSE_BUTTON_RIGHT and b.pressed:
@@ -149,7 +186,10 @@ func _input(event: InputEvent) -> void:
 			moved += by.length()
 			centre -= by / zoom
 	elif event is InputEventJoypadButton and event.button_index == JOY_BUTTON_A and event.pressed:
-		_mark(size * 0.5)
+		if route_done.is_valid():
+			_corner(size * 0.5)
+		else:
+			_mark(size * 0.5)
 	elif (event is InputEventKey and event.keycode == KEY_F and event.pressed and not event.echo) or (event is InputEventJoypadButton and event.button_index == JOY_BUTTON_X and event.pressed):
 		filter = (filter + 1) % 4
 		Sfx.ui("ui", -12.0, 1.2)
@@ -217,6 +257,9 @@ func _place() -> void:
 	var m := Game.world.mission
 	title.text = "Free Roam   $%s   Paid double: %s" % [Style.money(Save.cash), m.jobs.hot_name() if m.jobs else ""] if m.roaming() else ("Night %d: %s" % [m.night, m.objective] if m.objective != "" else Nights.LIST[m.night - 1].title)
 	hint.text = "LB, RB: choose a place    Stick: move    Triggers: zoom    A: arrows to the middle    X: %s    D-pad up: close" % FILTERS[filter] if Game.using_pad else "Click a place, or anywhere on the map: arrows    Right click: no arrows    Drag: move    Wheel: zoom    F: %s    M: close" % FILTERS[filter]
+	if route_done.is_valid():
+		title.text = "Pick %d corners" % route_n if route.size() == 1 else "Corner %d of %d" % [route.size(), route_n]
+		hint.text = "Click a crossing. The last one again takes it back. Esc: never mind" if not Game.using_pad else "Stick: move    A: the crossing in the middle    B: never mind"
 	pins.queue_redraw()
 
 
@@ -256,7 +299,7 @@ func _draw_pier() -> void:
 ## One block as it looks from the air, turned the way it stands. Past the closures the city goes on in the dark.
 func _draw_photo(c: Vector2i) -> void:
 	var hand := City.by_hand(c)
-	var n := 14 + c.y if hand else int(Block.LIKE.get(City.kind_at(c), City.kind_at(c)))
+	var n := 14 + c.y if hand else (7 if City.kind_at(c) == 15 else int(Block.LIKE.get(City.kind_at(c), City.kind_at(c))))
 	var turned := posmod(c.x * 7 + c.y * 11 + c.x * c.y, 2) == 1 and not hand
 	var tile := Vector2(photo.get_width() / float(PHOTO_COLS), photo.get_height() / 4.0)
 	var from := Rect2(Vector2(n % PHOTO_COLS, n / PHOTO_COLS) * tile, tile).grow(-1.0)
@@ -310,9 +353,10 @@ func _draw_block(c: Vector2i) -> void:
 	match kind:
 		4: open = Rect2(-56, 2, 112, 28)
 		5: open = Rect2(-56, -30, 112, 60)
+		15: open = Rect2(-56, -30, 112, 60)
 		6, 7, 8: open = Rect2(-56, -16 if kind == 6 else 0, 112, 46 if kind == 6 else 30)
 	if open.size != Vector2.ZERO:
-		var col := Color(0.070, 0.180, 0.110) if kind == 5 else (Color(0.150, 0.162, 0.182) if kind in [4, 6] else (Color(0.230, 0.175, 0.100) if kind == 7 else Color(0.090, 0.140, 0.190)))
+		var col := Color(0.070, 0.180, 0.110) if kind == 5 else Color(0.200, 0.140, 0.085) if kind == 15 else (Color(0.150, 0.162, 0.182) if kind in [4, 6] else (Color(0.230, 0.175, 0.100) if kind == 7 else Color(0.090, 0.140, 0.190)))
 		sheet.draw_rect(_put(open, o, flip), col)
 	if kind == 5:
 		for i in 12:
@@ -449,6 +493,24 @@ func _draw_pins() -> void:
 			if is_instance_valid(u):
 				var at := to_screen(Vector2(u.global_position.x, u.global_position.z))
 				pins.draw_circle(at, 7.0, Style.COP_BLUE if fmod(Time.get_ticks_msec() * 0.004, 1.0) < 0.5 else Style.BLOOD)
+	if route_done.is_valid() or (Cup.me and Cup.me.phase != "" and Cup.me.in_it()):
+		var pts: Array = route.map(Cup.crossing) if route_done.is_valid() else [Cup.me.spot] + Cup.me.stops
+		var before := Vector2(pts[0].x, pts[0].z)
+		for i in pts.size():
+			var q := Vector2(pts[i].x, pts[i].z)
+			if i > 0:
+				var leg := PackedVector2Array()
+				for k: Vector2 in way(before, q):
+					leg.append(to_screen(k))
+				if leg.size() > 1:
+					pins.draw_polyline(leg, Color(INK, 0.8), 9.0, true)
+					pins.draw_polyline(leg, JOB_TINTS.race, 4.0, true)
+			before = q
+		for i in pts.size():
+			var at := to_screen(Vector2(pts[i].x, pts[i].z))
+			pins.draw_circle(at, 17.0, Color(INK, 0.92))
+			pins.draw_circle(at, 14.0, JOB_TINTS.race)
+			pins.draw_string(fb, at + Vector2(-20, 7), "S" if i == 0 else str(i), HORIZONTAL_ALIGNMENT_CENTER, 40, 20, INK)
 	pins.draw_rect(Rect2(0, 0, size.x, 104), Color(INK, 0.82))
 	pins.draw_rect(Rect2(0, size.y - 78, size.x, 78), Color(INK, 0.82))
 	if Net.me:

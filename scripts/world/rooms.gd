@@ -714,7 +714,7 @@ func _folk(dt: float, p: Player) -> void:
 	if brawl != null:
 		if not is_instance_valid(brawl) or brawl.state == Npc.S.DOWN:
 			brawl = null
-			Save.earn(80)
+			Save.earn(80, "Bets at the bar")
 			Game.notice.emit("Somebody was holding the bets. $80")
 			Newspaper.note("bar", {})
 		elif not in_ and p.global_position.distance_to(clerk.global_position) > 25.0:
@@ -876,7 +876,7 @@ func _sell(p: Player) -> bool:
 		p.haul.thing = null
 		p.haul.lift = 0.0
 		j.queue_free()
-		Save.earn(worth)
+		Save.earn(worth, "Sold something")
 		Sfx.ui("ui", -8.0, 1.3)
 		Game.notice.emit("$%d. He didn't ask" % worth)
 		Newspaper.note("pawn", {"sum": worth})
@@ -906,7 +906,7 @@ func _page_road() -> void:
 	if Hideout.owned() and Game.world.mission.roaming():
 		for q: Array in [["Six plates to go, for upstairs. $30", 6, 30], ["Twelve plates to go. $55", 12, 55]]:
 			rows.append([q[0], (func() -> void:
-				Save.earn(-int(q[2]))
+				Save.earn(-int(q[2]), "Plates to go")
 				Hideout.data().food = mini(13, int(Hideout.data().food) + int(q[1]))
 				Save.keep()
 				_page_road()) if Save.cash >= int(q[2]) and int(Hideout.data().food) < 13 else null])
@@ -920,14 +920,14 @@ func _page_bar() -> void:
 	rows.append_array(Goods.pocket(["flask", "jerky"], _page_bar))
 	if Game.world.mission.roaming():
 		rows.append(["Buy the room a round. $40. People forget things", (func() -> void:
-			Save.earn(-40)
+			Save.earn(-40, "A round at the bar")
 			d.trouble = maxf(0.0, float(d.trouble) - 0.12)
 			Closet.fade(0.15)
 			Save.keep()
 			_page_bar()) if Save.cash >= 40 else null])
 		if Hideout.owned() and not Hideout.lent:
 			rows.append(["Ask what he heard tonight. $60. It goes on the planning wall", (func() -> void:
-				Save.earn(-60)
+				Save.earn(-60, "A tip")
 				var t := Tips.make({"secret": ["car", "stash", "stash", "crime"].pick_random(), "name": "the bartender"}, false)
 				Tips.pin(t)
 				Game.notice.emit("On the planning wall: %s" % t.text)

@@ -192,7 +192,7 @@ func _lost(v: Vehicle) -> void:
 		else:
 			Game.world.mission._move_car(v, Transform3D(Basis.IDENTITY, Mission.YARD + Vector3(0, 0.1, 0)))
 		var c := mini(300, Save.cash)
-		Save.earn(-c)
+		Save.earn(-c, "A diver and a crane")
 		Game.notice.emit("A diver, a crane and $%d later, your truck is back in the yard. It drips" % c)
 		return
 	if v.has_meta("slot") or v.has_meta("yard"):

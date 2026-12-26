@@ -746,13 +746,17 @@ func fix(v: Vehicle) -> void:
 	var c := fix_cost(v)
 	if c <= 0 or Save.cash < c:
 		return
-	Save.earn(-c)
+	Save.earn(-c, "Repaired the %s" % v.spec.name)
 	v.repair(v.color)
 	Sfx.at("winch", v.global_position, -6.0, 1.5)
 
 
 ## Gives a space up. The car stays where it stands, but nobody looks after it any more.
 func let_go(v: Vehicle) -> void:
+	Ask.first(0, "give up the %s, which is marked keep" % v.spec.name, func() -> void: if is_instance_valid(v): _let_go(v), Work.kept(v))
+
+
+func _let_go(v: Vehicle) -> void:
 	gone(v)
 	v.keep = false
 	v.set_meta("asked", true)
@@ -771,8 +775,15 @@ func upgrade(what: String) -> bool:
 	var c := cost(what)
 	if c == 0 or Save.cash < c:
 		return false
+	return Ask.first(c, "buy %s for $%s" % [str(UPGRADES[what].name).to_lower(), Style.money(c)], _upgrade.bind(what))
+
+
+func _upgrade(what: String) -> bool:
+	var c := cost(what)
+	if c == 0 or Save.cash < c:
+		return false
 	Save.truck[what] = level(what) + 1
-	Save.earn(-c)
+	Save.earn(-c, "Tow truck: %s" % str(UPGRADES[what].name).to_lower())
 	if what == "second":
 		_second()
 	for v: Variant in [Game.world.traffic.tow, Game.world.traffic.spare]:

@@ -35,7 +35,7 @@ func build() -> void:
 ## Which block type stands where: a lattice, so equal blocks are never neighbours, with some turned round.
 static func kind_at(c: Vector2i) -> int:
 	if absi(c.x) > EDGE or absi(c.y) > EDGE: return [0, 2, 3, 10, 11, 12, 1][posmod(c.x * 3 + c.y * 2, 7)] # beyond the closures: unbroken fronts
-	return 13 if c == Halls.STATION else 14 if c == Halls.BANK else posmod(c.x * 5 + c.y * 3, Block.KINDS)
+	return 13 if c == Halls.STATION else 14 if c == Halls.BANK else 15 if c == Derby.CELL else posmod(c.x * 5 + c.y * 3, Block.KINDS)
 
 func stream(p: Vector3) -> void:
 	if skyline: skyline.position = Vector3(p.x, 0, p.z)

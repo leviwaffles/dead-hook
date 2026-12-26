@@ -141,13 +141,13 @@ func look(all := false) -> void:
 	if ops.is_empty():
 		return
 	if net.hosting:
-		_book(1, ops)
+		_book(1, ops, Till.taken())
 		net.tell(0, "ledger", [0, 1, ops])
 		return
 	serial += 1
 	sent[serial] = ops
 	said.packages += 1
-	net.tell(1, "package", [serial, ops])
+	net.tell(1, "package", [serial, ops, Till.taken()])
 
 
 static func same(a: Variant, b: Variant) -> bool:
@@ -325,7 +325,9 @@ static func _fits(ops: Array) -> bool:
 	return true
 
 
-func _book(who: int, ops: Array) -> void:
+func _book(who: int, ops: Array, why := []) -> void:
+	if net.hosting:
+		Till.book(Lobby.me.name_of(who) if Lobby.me else "Nick", ops, why)
 	for op: Array in ops:
 		if op[1] == "add" and op[0] == ["cash"]:
 			var e: Array = by.get(who, [0, 0])
@@ -388,7 +390,7 @@ func hear(from: int, what: String, a: Array) -> void:
 				net.tell(from, "refused", [a[0], no])
 				return
 			_carry_out(a[1])
-			_book(from, a[1])
+			_book(from, a[1], a[2] if a.size() > 2 and a[2] is Array else [])
 			net.tell(from, "booked", [a[0]])
 			for who in net.mp.get_peers():
 				if who != from:

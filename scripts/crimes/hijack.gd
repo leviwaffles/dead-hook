@@ -50,7 +50,7 @@ func work(dt: float) -> void:
 		fail("THE LOAD IS ALL OVER THE STREET" if story else "The load is all over the street")
 		return
 	var tow := Game.world.traffic.tow
-	var mine: bool = tow.hitch.load == truck or p().car == truck
+	var mine: bool = tow.hitch.load == truck or aboard(truck)
 	home = truck.global_position if stage == "find" else p().where()
 	match stage:
 		"find":
@@ -58,14 +58,15 @@ func work(dt: float) -> void:
 			if truck.ai is Runner and truck.ai.arrived and truck.hp > 48.0:
 				truck.ai.arrived = false
 				truck.ai.stops.assign(o.route)
-			if flat(truck.global_position, p().where()) > 230.0:
+			var off := flat(truck.global_position, p().where())
+			if off > (290.0 if gap(truck.global_position) < 70.0 else 230.0):
 				lost += dt
 				if lost > 12.0:
 					fail("HE GOT AWAY" if story else "The truck got away")
 					return
 			else:
 				lost = 0.0
-			if tow.hitch.load == truck and tow.hitch.state == TowHitch.S.HELD or (p().car == truck and p().state == Player.State.CAR):
+			if tow.hitch.load == truck and tow.hitch.state == TowHitch.S.HELD or (p().car == truck and p().state == Player.State.CAR) or (truck.driver is Nick and aboard(truck)):
 				truck.stolen = true
 				truck.target_car = false
 				alert(o.get("wanted", 1))
@@ -76,12 +77,17 @@ func work(dt: float) -> void:
 			if not mine and p().car != null:
 				goal("Get back to the truck", truck.global_position)
 				return
-			if Game.wanted > 0:
+			if chased():
 				goal("Lose the police first")
 				return
 			var still := truck.linear_velocity.length() < 0.7
 			var many := eyes_on(truck.global_position, 22.0)
 			goal("Stop somewhere quiet and open it" if many > 0 or not still else "Get out and open the back", truck.global_position if p().car == null else Vector3.INF)
+			if still and not aboard(truck) and lend("open", "Open the back", truck.to_global(Vector3(0, 0, float(truck.d.length) * 0.5 + 0.6)), 2.0):
+				for q: String in truck.visual.doors().names(["trunk", "hatch", "gate", "roll"]):
+					truck.visual.doors().swing(q, true)
+				_reveal()
+				return
 			if still and p().car == null and Sleepers.lid_up(truck):
 				if many > 1:
 					Game.crime(0.4, truck.global_position)
@@ -132,7 +138,7 @@ func _selling(dt: float, mine: bool) -> void:
 	if not mine and (p().car != null or flat(truck.global_position, to) > 14.0):
 		goal("Get back to the truck", truck.global_position)
 		return
-	if Game.wanted > 0:
+	if chased():
 		goal("Lose the police first")
 		return
 	goal(o.get("sell_text", "Bring the %s to %s" % [LOADS[load_].name, where(to)]), to)
@@ -145,6 +151,6 @@ func _selling(dt: float, mine: bool) -> void:
 		elif tow.hitch.load == truck:
 			if ask("Let the truck down") or story:
 				tow.hitch.release()
-		if tow.hitch.load != truck and p().car != truck:
+		if tow.hitch.load != truck and not aboard(truck):
 			var kept := 1.0 if goods.is_empty() else goods.filter(func(j: Variant) -> bool: return is_instance_valid(j) and j.lies_in == truck).size() / float(goods.size())
 			win(roundi(880.0 * float(LOADS[load_].worth) * clampf(truck.hp / 85.0, 0.3, 1.0) * maxf(0.2, kept)), "They take the %s." % LOADS[load_].name)

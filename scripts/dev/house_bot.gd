@@ -9702,3 +9702,144 @@ func h_wedge() -> void:
 		for v: Vehicle in two:
 			main.session.traffic.remove(v)
 		await secs(0.2)
+
+
+## Cuts the people on the derby's benches out of the ones that walk the streets: two still poses of each, thinned out.
+func h_fans() -> void:
+	await roam_with({}, 0)
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://assets/people/fans"))
+	for look: String in Derby.FANS:
+		for way in 2:
+			var h := Human.new()
+			main.session.add_child(h)
+			h.global_position = p.global_position + Vector3(2, 0, 0)
+			h.setup(look, {})
+			for i in 10:
+				if way == 1:
+					h.arm("R", Vector3(.26, 1.80, -.26), 1.0, {"fist": 1.0, "dir": Vector3(-.1, 1, -.2), "palm": Vector3(-.4, 0, -1), "pole": Vector3(.8, -.7, .1)})
+					h.arm("L", Vector3(-.30, 1.62, -.30), 1.0, {"fist": 1.0, "dir": Vector3(.1, 1, -.2), "palm": Vector3(.4, 0, -1), "pole": Vector3(-.8, -.7, .1)})
+				await get_tree().process_frame
+			var still: ArrayMesh = h.mesh.bake_mesh_from_current_skeleton_pose()
+			var to: Transform3D = h.global_transform.affine_inverse() * h.mesh.global_transform
+			var im := ImporterMesh.new()
+			var before := 0
+			for s in still.get_surface_count():
+				var a := still.surface_get_arrays(s)
+				var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+				var n: PackedVector3Array = a[Mesh.ARRAY_NORMAL]
+				for i in v.size():
+					v[i] = to * v[i]
+					n[i] = (to.basis * n[i]).normalized()
+				a[Mesh.ARRAY_VERTEX] = v
+				a[Mesh.ARRAY_NORMAL] = n
+				var g: Variant = a[Mesh.ARRAY_TANGENT]
+				if g != null:
+					var g2: PackedFloat32Array = g
+					for i in range(0, g2.size(), 4):
+						var q := (to.basis * Vector3(g2[i], g2[i + 1], g2[i + 2])).normalized()
+						g2[i] = q.x
+						g2[i + 1] = q.y
+						g2[i + 2] = q.z
+					a[Mesh.ARRAY_TANGENT] = g2
+				a[Mesh.ARRAY_BONES] = null
+				a[Mesh.ARRAY_WEIGHTS] = null
+				before += (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+				im.add_surface(Mesh.PRIMITIVE_TRIANGLES, a, [], {}, null, String(h.mesh.mesh.surface_get_material(s).resource_name))
+			im.generate_lods(60.0, 25.0, [])
+			var out := ArrayMesh.new()
+			var after := 0
+			for s in im.get_surface_count():
+				var a := im.get_surface_arrays(s)
+				var full := (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size()
+				for l in im.get_surface_lod_count(s):
+					var ix := im.get_surface_lod_indices(s, l)
+					if ix.size() < full * 0.14:
+						break
+					a[Mesh.ARRAY_INDEX] = ix
+				after += (a[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
+				# only the points still in use
+				var seen := {}
+				var order := PackedInt32Array()
+				var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+				for i in idx.size():
+					if not seen.has(idx[i]):
+						seen[idx[i]] = order.size()
+						order.append(idx[i])
+					idx[i] = seen[idx[i]]
+				var slim: Array = []
+				slim.resize(Mesh.ARRAY_MAX)
+				var vv := PackedVector3Array()
+				var nn := PackedVector3Array()
+				var uu := PackedVector2Array()
+				var tt := PackedFloat32Array()
+				for i in order:
+					vv.append(a[Mesh.ARRAY_VERTEX][i])
+					nn.append(a[Mesh.ARRAY_NORMAL][i])
+					uu.append(a[Mesh.ARRAY_TEX_UV][i])
+					for q in 4:
+						tt.append(a[Mesh.ARRAY_TANGENT][i * 4 + q])
+				slim[Mesh.ARRAY_VERTEX] = vv
+				slim[Mesh.ARRAY_NORMAL] = nn
+				slim[Mesh.ARRAY_TEX_UV] = uu
+				slim[Mesh.ARRAY_TANGENT] = tt
+				slim[Mesh.ARRAY_INDEX] = idx
+				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, slim, [], {}, Mesh.ARRAY_FLAG_COMPRESS_ATTRIBUTES)
+				out.surface_set_name(s, im.get_surface_name(s))
+			var box := out.get_aabb()
+			var path := "res://assets/people/fans/%s_%d.res" % [look, way]
+			check("%s: %d of %d faces, %.2f m tall, feet at %.2f" % [path.get_file(), after, before, box.size.y, box.position.y], ResourceSaver.save(out, path, ResourceSaver.FLAG_COMPRESS) == OK and box.size.y > 1.5 and absf(box.position.y) < 0.08)
+			h.queue_free()
+
+
+## A derby alone against seven of the city's drivers. --kind=, --times=
+func h_derby() -> void:
+	await roam_with({}, 5000)
+	calm(900.0)
+	var d := Derby.me
+	p.place(Derby.at(Derby.DESK.x, Derby.DESK.z + 0.6, 0.3), 0.0)
+	main.session.city.stream(p.global_position)
+	await secs(4.0)
+	for no in int(Settings.user_args.get("times", "2")):
+		var cash := Save.cash
+		await secs(0.5)
+		check("the desk: '%s'" % p.prompt, p.prompt.begins_with("Demolition derby"))
+		var kind: String = Settings.user_args.get("kind", ["", "citybus", "econo", "tow"][no % 4])
+		d._sign(kind)
+		await until(func() -> bool: return Derby.riding(p), 8.0)
+		check("I sit in one: %s" % p.car, Derby.riding(p))
+		if not Derby.riding(p):
+			return
+		var v := p.car
+		await until(func() -> bool: return d.now() > d.until, 8.0)
+		check("eight on the mud: %s" % ", ".join(d.list.map(func(e: Dictionary) -> String: return e.kind)), range(8).all(func(i: int) -> bool: return d.car(i) != null and Derby.in_mud(d.car(i).global_position)))
+		await snap("derby_%d" % no)
+		var a := DerbyDriver.new()
+		add_child(a)
+		a.set_physics_process(false)
+		a.v = v
+		var t := 0.0
+		var outside := 0
+		var i0 := d.mine()
+		while d.phase == "run" and t < 200.0:
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+			if is_instance_valid(v) and p.car == v and not d.list[i0].out:
+				a._physics_process(1.0 / 60.0)
+				_axis("gas", "brake", v.throttle - v.brake)
+				_axis("left", "right", v.steer)
+			else:
+				release()
+			for i in 8:
+				if d.car(i) and not Derby.in_mud(d.car(i).global_position):
+					outside += 1
+			if int(t * 60.0) == 600:
+				await snap("derby_%d_mid" % no)
+		release()
+		a.queue_free()
+		var l := d.list.duplicate(true)
+		l.sort_custom(func(x: Dictionary, y: Dictionary) -> bool: return x.place < y.place)
+		check("over after %.0f s: %s" % [t, ", ".join(l.map(func(e: Dictionary) -> String: return "%d %s %s%s %s" % [e.place, e.name, e.kind, " +%d" % e.hits if e.hits else "", e.get("why", "")]))], d.phase == "over")
+		check("nobody left the mud: %d, health %.0f, wanted %d" % [outside, p.hp, Game.wanted], outside < 30 and p.hp > 90.0 and Game.wanted == 0)
+		await until(func() -> bool: return d.phase == "", 14.0)
+		await secs(0.4)
+		check("on foot by the desk (%s, %.1f m off), %d cars left, $%d" % [p.car, p.global_position.distance_to(Derby.at(Derby.DESK.x, Derby.DESK.z)), main.session.traffic.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.has_meta("derby")).size(), Save.cash - cash], p.car == null and not Derby.in_mud(p.global_position) and main.session.traffic.cars.filter(func(q: Variant) -> bool: return is_instance_valid(q) and q.has_meta("derby")).is_empty())

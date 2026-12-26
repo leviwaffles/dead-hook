@@ -84,6 +84,8 @@ func _physics_process(dt: float) -> void:
 	for n: Variant in routes.keys():
 		if not is_instance_valid(n):
 			routes.erase(n)
+		elif n.ghost:
+			continue
 		elif n.state != Npc.S.WAIT or n.grabbed():
 			n.led = false
 		elif n.led:
@@ -214,6 +216,8 @@ func _unmake() -> void:
 	cams.clear()
 	bags.clear()
 	for n: Variant in men + folk:
+		if is_instance_valid(n) and n.ghost:
+			continue
 		if is_instance_valid(n) and n.state != Npc.S.DOWN and not n.held:
 			Game.world.crowd.npcs.erase(n)
 			n.queue_free()
@@ -354,11 +358,11 @@ func clear(a: Vector2, b: Vector2) -> bool:
 
 
 ## How well the player can be seen by one camera or one person: 0 not at all, 1 right in front of them.
-func eye_on(from: Vector2, dir: Vector2, reach: float, wide: float) -> float:
+func eye_on(from: Vector2, dir: Vector2, reach: float, wide: float, who := Vector3.INF) -> float:
 	var p := Game.world.player
-	if p.car or p.global_position.y > 2.6:
+	if who == Vector3.INF and (p.car or p.global_position.y > 2.6):
 		return 0.0
-	var q := uv(p.global_position)
+	var q := uv(p.global_position if who == Vector3.INF else who)
 	var gap := from.distance_to(q)
 	if gap > reach or not clear(from, q):
 		return 0.0
@@ -368,20 +372,20 @@ func eye_on(from: Vector2, dir: Vector2, reach: float, wide: float) -> float:
 
 
 ## By everybody and everything: the worst of it, and who.
-func watched() -> Array:
+func watched(who := Vector3.INF) -> Array:
 	var best := 0.0
 	var by: Variant = null
 	for n in men:
 		if is_instance_valid(n) and n.state == Npc.S.WAIT and not n.tied and not n.has_meta("dozes"):
 			var f := -n.global_basis.z
-			var e := eye_on(uv(n.global_position), (uv(n.global_position + f) - uv(n.global_position)).normalized(), 11.0, 0.42)
+			var e := eye_on(uv(n.global_position), (uv(n.global_position + f) - uv(n.global_position)).normalized(), 11.0, 0.42, who)
 			if e > best:
 				best = e
 				by = n
 	if not dark:
 		for c: Dictionary in cams:
 			if c.on:
-				var e := eye_on(c.uv, Vector2(cos(c.now), sin(c.now)), 9.5, 0.86) * 0.7
+				var e := eye_on(c.uv, Vector2(cos(c.now), sin(c.now)), 9.5, 0.86, who) * 0.7
 				if e > 0.0:
 					c.seen = 0.6
 				if e > best:
@@ -493,6 +497,8 @@ func _walk(n: Npc, dt: float) -> void:
 
 ## Evenings with the doors open.
 func _people() -> void:
+	if Net.me and Net.me.nicks.values().any(func(n: Nick) -> bool: return n.id < Net.me.id and not n.buf.is_empty() and n.where().distance_to(at(12, 7)) < NEAR + 25.0): # they are there already
+		return
 	guard(POST.x, POST.y, Vector2(0, -1))
 	guard(20.0, 4.4, Vector2(-1, 0), [Vector2(20.0, 4.4), Vector2(4.0, 5.4), Vector2(4.0, 2.6)])
 	var carl := guard(3.0, 12.6, Vector2(0, 1))
@@ -504,7 +510,9 @@ func _people() -> void:
 
 func clear_people() -> void:
 	for n: Variant in men + folk:
-		if is_instance_valid(n):
+		if is_instance_valid(n) and n.ghost:
+			routes.erase(n)
+		elif is_instance_valid(n):
 			routes.erase(n)
 			Game.world.crowd.npcs.erase(n)
 			n.queue_free()

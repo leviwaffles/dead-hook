@@ -110,8 +110,12 @@ func _out(door: Vector3) -> void:
 
 func _boarding(_dt: float) -> void:
 	var seats := [1.0, 2.0, 3.0]
-	if v.d.has("bench") == false:
-		seats = [1.0, 2.0, 3.0]
+	if Joint.extra() > 0 and v.d.has("bench"): # one of us may be sitting there already
+		var there := Joint.mates().filter(func(n: Nick) -> bool: return n.car == v).map(func(n: Nick) -> int: return n.seat)
+		seats = [1.0, 2.0, 3.0, 4.0].filter(func(s: float) -> bool: return int(s) not in there)
+		if seats.size() < 3:
+			tell("There is no room for three. Somebody has to get out")
+			return
 	var all_in := true
 	for i in 3:
 		var n: Npc = gang[i]
@@ -194,12 +198,12 @@ func _drive(me: Player, dt: float) -> void:
 	if stage == "bag":
 		if not is_instance_valid(bag):
 			stage = "drive"
-		elif bag.lies_in or me.haul.thing == bag:
+		elif bag.lies_in or me.haul.thing == bag or Loads.taken(bag):
 			if bag.lies_in:
 				share = minf(1.25, share + 0.25)
 				_yell("He got it! He got the bag!")
 				stage = "drive"
-		elif flat(bag.global_position, me.where()) > 170.0:
+		elif gap(bag.global_position) > 170.0:
 			_yell("Forget it. Forget the bag. I hate this job.")
 			share = maxf(0.1, share - 0.25)
 			bits.erase(bag)

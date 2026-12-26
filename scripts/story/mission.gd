@@ -683,6 +683,7 @@ func _fail(text: String) -> void:
 
 ## Lines spoken while the game goes on.
 func _say(lines: Array) -> void:
+	Joint.heard(lines)
 	chatter.append_array(lines)
 
 
@@ -901,18 +902,21 @@ func _roam() -> void:
 		p.prompt = "Sell it for $%d" % price(v)
 		p.prompt_action = "shove"
 		if Input.is_action_just_pressed("shove"):
-			_paid(price(v))
-			Crimes.warm("cars", 0.16)
-			Garage.gone(v)
-			_hand_over(v)
-			jobs.sold(v)
+			Ask.first(0, "sell the %s, which is marked keep" % v.spec.name, func() -> void:
+				if is_instance_valid(v) and not v.has_meta("paid"):
+					v.set_meta("paid", true)
+					_paid(price(v), "Sold the %s" % v.spec.name)
+					Crimes.warm("cars", 0.16)
+					Garage.gone(v)
+					_hand_over(v)
+					jobs.sold(v), Work.kept(v))
 	elif v == null and Game.wanted > 0 and p.global_position.distance_to(w.city.payphone_pos) < 2.0:
 		if Save.cash >= FAVOR:
 			p.prompt = "Pay $%d to call off the police" % FAVOR
 			p.prompt_action = "shove"
 			if Input.is_action_just_pressed("shove"):
 				Sfx.at("phone_pick", w.city.payphone_pos + Vector3.UP * 1.4, -2.0)
-				Save.earn(-FAVOR)
+				Save.earn(-FAVOR, "A favor")
 				Game.set_wanted(0)
 				Game.notice.emit("Somebody owed somebody a favor")
 		else:
@@ -920,8 +924,8 @@ func _roam() -> void:
 			p.prompt_action = ""
 
 
-func _paid(amount: int) -> void:
-	Save.earn(amount)
+func _paid(amount: int, why := "") -> void:
+	Save.earn(amount, why)
 	Game.notice.emit("$%d. That makes $%s" % [amount, Style.money(Save.cash)])
 	Sfx.ui("ui", -8.0, 1.3)
 
@@ -960,7 +964,7 @@ func dropped(v: Vehicle) -> void:
 func _sell_whole(v: Vehicle) -> void:
 	if not v.has_meta("paid"):
 		v.set_meta("paid", true)
-		_paid(_fee(v))
+		_paid(_fee(v), "Sold the %s" % v.spec.name)
 		jobs.towed(v)
 		events.towed(v)
 	_take_in(v)
@@ -1021,7 +1025,7 @@ func choice(v: Vehicle) -> void:
 			rows.append(["Part it out yourself: finish what you're doing first", null])
 	else:
 		rows.append(["To keep it or part it out, let it down further inside the yard", null])
-	rows.append(["Sell it whole for $%s. It's gone after that" % Style.money(_fee(v)), done.call(func() -> void: _sell_whole(v))])
+	rows.append(["Sell it whole for $%s. It's gone after that" % Style.money(_fee(v)), done.call(func() -> void: Ask.first(0, "sell the %s, which is marked keep" % n, func() -> void: if is_instance_valid(v): _sell_whole(v), Work.kept(v)))])
 	Hideout.page("What about the %s?" % n, "%d%% sound. Close this to %s" % [roundi(v.hp), "keep it" if here else "leave it where it is"], rows)
 
 

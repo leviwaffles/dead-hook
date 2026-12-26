@@ -1,6 +1,6 @@
 class_name Jobs extends Node
 ## What there is to do in Free Roam besides stealing cars: jobs and games at places in the yards and lots (Alleys, Block), all over the city.
-const NAMES := {"dice": "Dice game", "fights": "Fight ring", "race": "Street race", "shop": "Body shop", "food": "Hot food", "bounty": "Bail bonds", "courier": "Parcels", "tow": "Tow orders"}
+const NAMES := {"dice": "Dice game", "fights": "Fight ring", "race": "Street race", "shop": "Body shop", "food": "Hot food", "bounty": "Bail bonds", "courier": "Parcels", "tow": "Tow orders", "derby": "Demolition derby"}
 const OFFICE := Vector3(10.5, 0.15, -8.7)   # Kessler's door
 const ENTRY := 200                          # to race
 const PURSES := [200, 400, 800, 1500]
@@ -113,8 +113,9 @@ func quit() -> void:
 
 
 func _won(text: String, amount: int) -> void:
+	var what: String = NAMES.get(job.get("kind", ""), "Kessler" if amount else "")
 	quit()
-	Save.earn(amount)
+	Save.earn(amount, what)
 	Sfx.ui("ui", -8.0, 1.3)
 	Game.notice.emit("%s $%d. That makes $%s" % [text, amount, Style.money(Save.cash)])
 
@@ -136,7 +137,7 @@ func run(dt: float) -> bool:
 			"bounty": _bounty()
 			"courier": _courier(dt)
 			"tow": _tow()
-	if job.get("kind", "") == "race" or p.state == Player.State.DOWN:
+	if job.get("kind", "") in ["race", "derby", "cup"] or p.state == Player.State.DOWN:
 		return false
 	near = _offers(p.where(), 6.0 if p.car else 2.4)
 	if near.is_empty() or (p.car and absf(p.car.speed) > 1.5) or p.haul.who:
@@ -181,15 +182,15 @@ func _offer(p: Player, s: Dictionary) -> bool:
 			if p.car == null:
 				p.prompt = "They race from here. Bring a car"
 				p.prompt_action = ""
-			elif _ask(p, "Race: $%d to enter, $%d to win" % [ENTRY, ENTRY * 3], ENTRY):
-				_start_race(s)
+			elif Cup.me:
+				return Cup.me.offer(p, self, s)
 			return true
 		"shop":
 			if p.car == null:
 				p.prompt = "Drive a car in for repairs and paint"
 				p.prompt_action = ""
 			elif _ask(p, "Fix and repaint for $%d" % PAINT, PAINT):
-				Save.earn(-PAINT)
+				Save.earn(-PAINT, "Body shop")
 				var c: Color = Traffic.COLORS.pick_random()
 				while c.is_equal_approx(p.car.color):
 					c = Traffic.COLORS.pick_random()
@@ -204,6 +205,8 @@ func _offer(p: Player, s: Dictionary) -> bool:
 				else:
 					Game.notice.emit("Good as new")
 			return true
+	if s.kind == "derby":
+		return Derby.me != null and Derby.me.offer(p, self)
 	if p.car:
 		return false
 	match s.kind:
@@ -213,7 +216,7 @@ func _offer(p: Player, s: Dictionary) -> bool:
 				var you := randi_range(1, 6) + randi_range(1, 6)
 				var they := randi_range(1, 6) + randi_range(1, 6)
 				Sfx.at("clank", s.at, -16.0, 2.6)
-				Save.earn(bet if you > they else (-bet if you < they else 0))
+				Save.earn(bet if you > they else (-bet if you < they else 0), "Dice")
 				Game.notice.emit("You rolled %d, they rolled %d. %s" % [you, they, "You win $%d" % bet if you > they else ("You lose $%d" % bet if you < they else "Nobody wins")])
 		"food":
 			if _ask(p, "See what's hot"):
@@ -268,7 +271,7 @@ func next_stake() -> void:
 func bet(who: int) -> void:
 	var at: Vector3 = near.at
 	quit()
-	Save.earn(-stake)
+	Save.earn(-stake, "A bet on a fight")
 	job = {"kind": "bout", "at": at, "on": who, "stake": stake, "people": [], "time": 0.0, "over": 0.0, "roar": 0.0}
 	Game.quiet = true
 	_clear_ring(at)
@@ -368,12 +371,12 @@ func _bout() -> bool:
 
 
 func patch_up() -> void:
-	Save.earn(-PATCH)
+	Save.earn(-PATCH, "A doctor")
 	Game.world.player.hp = 100.0
 
 
 func drink() -> void:
-	Save.earn(-DRINK)
+	Save.earn(-DRINK, "A drink")
 	var p := Game.world.player
 	p.stamina = 1.0
 	p.numb = 90.0
@@ -478,7 +481,7 @@ func _fights() -> bool:
 
 func _start_race(s: Dictionary) -> void:
 	quit()
-	Save.earn(-ENTRY)
+	Save.earn(-ENTRY, "Street race")
 	var at: Vector3 = s.at
 	var here := City.held(Vector3(City.avenue_x(at.x), 0, City.street_z(at.z)))
 	var stops: Array[Vector3] = []

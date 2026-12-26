@@ -17,6 +17,8 @@ var push := 0                             # how hard this block has been leaned 
 var took := 0
 var rivals: Array = []
 var came := false
+var broke: Array = []                     # windows, for the others to see: [place, way]
+var theirs := {}                          # shops one of the others is dealing with: number -> the man in the door
 
 
 func start() -> void:
@@ -54,10 +56,13 @@ func work(dt: float) -> void:
 	if not rivals.is_empty():
 		goal("Another crew wants this block", rivals[0].global_position)
 		for n: Npc in rivals:
-			if n.dist_to_player() < 20.0 and me.car == null and n.state in [Npc.S.WALK, Npc.S.WAIT]:
+			if n.dist_to_player() < 20.0 and me.car == null and n.state in [Npc.S.WALK, Npc.S.WAIT] and not n.ghost:
 				n._start_fight()
 				n.timer = 1e9
+		spread(rivals)
 		return
+	if Joint.extra() > 0:
+		_others()
 	if stage == "talk":
 		_talk_to(me, dt)
 		return
@@ -172,8 +177,50 @@ func _talk_to(me: Player, dt: float) -> void:
 				_pay(s, 1.0)
 
 
+## Each of the others takes a shop of his own. It goes the same way, with fewer words.
+func _others() -> void:
+	for i in shops.size():
+		var s: Dictionary = shops[i]
+		if s.done or (stage == "talk" and i == here):
+			continue
+		var door: Vector3 = (s.at as Vector3) + (s.out as Vector3) * 1.0
+		if not theirs.has(i):
+			if lend("knock%d" % i, "Knock at %s" % str(s.name).capitalize(), door, 2.4):
+				Sfx.at("block_1", s.at, -4.0, 0.7)
+				theirs[i] = man(KEEPERS[i % KEEPERS.size()], "mate", door, atan2(-(s.out as Vector3).x, -(s.out as Vector3).z))
+				Game.shout(theirs[i], SAY[s.how][0].pick_random(), 3.4, "SHOPKEEPER")
+			continue
+		var hard: bool = s.how in ["refuses", "brave"]
+		if lend("deal%d" % i, "Hold to put a brick through the window" if hard else "Take the envelope" if s.how == "pays" else "Take what there is", door, 3.2, 2.2 if hard else 0.0):
+			if hard:
+				_break((s.at as Vector3) + (s.out as Vector3).cross(Vector3.UP) * 2.0, s.out)
+				push += 1
+			elif s.how == "begs":
+				push += 1
+			var was := stage
+			var mine: Variant = keeper if is_instance_valid(keeper) else null
+			var no := here
+			keeper = theirs[i]
+			theirs.erase(i)
+			_pay(s, 0.6 if s.how in ["short", "begs"] else 1.0)
+			keeper = mine
+			here = no
+			if was == "talk":
+				stage = "talk"
+
+
+func shown() -> Dictionary:
+	return {"broke": broke} if not broke.is_empty() else {}
+
+
+func mirror(d: Dictionary, _dt: float) -> void:
+	while broke.size() < d.broke.size():
+		_break(d.broke[broke.size()][0], d.broke[broke.size()][1])
+
+
 ## A pane with a hole in it, on this one shop only.
 func _break(at: Vector3, out: Vector3) -> void:
+	broke.append([at, out])
 	Sfx.at(Sfx.rand("glass", 2), at, 0.0, 0.9, 10.0)
 	var n := Node3D.new()
 	var k := Kit.new()

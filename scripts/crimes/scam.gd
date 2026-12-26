@@ -17,7 +17,7 @@ var list: Array = []                      # {car, sort, state}
 var ask_at := 1                           # which price is on the tip of the tongue
 var one := {}                             # the owner at the window
 var man_: Npc
-var gap := 0.0
+var pause := 0.0
 var made := 0
 var friends: Array = []
 var talk := 0.0
@@ -85,6 +85,10 @@ func _towing() -> void:
 			mine = true
 		if near == Vector3.INF or flat(at, p().where()) < flat(near, p().where()):
 			near = at
+	if Joint.extra() > 0: # one of the others may have driven it there
+		for e: Dictionary in list:
+			if e.state == "street" and is_instance_valid(e.car) and not e.car.hitched and e.car.driver == null and not aboard(e.car) and e.car.linear_velocity.length() < 0.3 and flat(e.car.global_position, Mission.YARD) < 14.0:
+				dropped(e.car)
 	var had := _in_yard()
 	home = Mission.YARD if mine else near if near != Vector3.INF else DESK
 	if near == Vector3.INF:
@@ -125,9 +129,10 @@ func _window(dt: float) -> void:
 	if not friends.is_empty():
 		goal("Deal with the family", friends[0].global_position)
 		for n: Npc in friends:
-			if n.state in [Npc.S.WALK, Npc.S.WAIT]:
+			if n.state in [Npc.S.WALK, Npc.S.WAIT] and not n.ghost:
 				n._start_fight()
 				n.timer = 1e9
+		spread(friends)
 		return
 	if one.is_empty():
 		var next := list.filter(func(e: Dictionary) -> bool: return e.state == "in")
@@ -141,12 +146,12 @@ func _window(dt: float) -> void:
 				fail("Nobody paid you a cent")
 			return
 		goal("Wait for the owners at the office", DESK)
-		if flat(me.where(), DESK) > 11.0 or me.car:
+		if gap(DESK) > 11.0 or me.car and Joint.extra() == 0:
 			return
-		gap += dt
-		if gap < (2.0 if story else 5.0):
+		pause += dt
+		if pause < (2.0 if story else 5.0):
 			return
-		gap = 0.0
+		pause = 0.0
 		one = next[0]
 		ask_at = 1
 		begged = false
@@ -176,6 +181,11 @@ func _window(dt: float) -> void:
 			face(man_, me.global_position)
 			talk += dt
 			goal("Name a price", man_.global_position)
+			for i in 3:
+				if lend("price%d" % i, "Ask for $%d, %s" % [_price(i), PRICES[i][1]], man_.global_position + Vector3((i - 1) * 0.01, 0, 0), 3.0 - i * 0.9):
+					ask_at = i
+					_answer()
+					return
 			if me.car == null and flat(me.global_position, man_.global_position) < 3.2:
 				var q: Array = PRICES[ask_at]
 				me.prompt = "Ask for $%d, %s. %s: another price" % [_price(ask_at), q[1], Controls.label("interact")]
@@ -190,6 +200,10 @@ func _window(dt: float) -> void:
 				_gone(0)
 		"beg":
 			goal("He can't pay that", man_.global_position)
+			if lend("give", "Take $%d and give him the keys" % _price(0), man_.global_position, 3.0):
+				Game.shout(man_, "Thank you. Really. I'll never forget this.", 2.6, "OWNER")
+				_gone(_price(0))
+				return
 			if me.car == null and flat(me.global_position, man_.global_position) < 3.2 and ask("Take $%d and give him the keys" % _price(0)):
 				Game.shout(man_, "Thank you. Really. I'll never forget this.", 2.6, "OWNER")
 				_gone(_price(0))

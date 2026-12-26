@@ -50,6 +50,8 @@ var box: Docks.Box
 var sal_t := 0.0
 var was_out := false                       # Danny came along with the player
 var foes: Array = []
+const PARTS := {"front": "at the front door", "roof": "on the roof", "truck": "with the truck", "vault": "in the vault", "crowd": "with the guards"}
+var given := {}                            # bags in the hands of the others
 
 
 # ---------------------------------------------------------------- what is known about it
@@ -164,6 +166,22 @@ static func page() -> void:
 		var t := tonight()
 		rows.append(["%d guards, %d camera%s. The police need about %d seconds" % [t.guards, t.cams, "" if t.cams == 1 else "s", t.clock], null])
 		rows.append(["The vault has %s" % ["an old lock", "a good lock", "a new lock. It takes a while"][t.lock], null])
+	if Net.me: # everybody picks his own part; what nobody takes is Danny's, or anybody's
+		if not d.has("parts"):
+			d["parts"] = {}
+		rows.append(["Who does what. You choose for yourself", null, true])
+		for q: String in PARTS:
+			var who: Array = Net.me.cards.keys().filter(func(i: int) -> bool: return d.parts.get(Lobby.me.name_of(i), "") == q).map(func(i: int) -> String: return Lobby.me.name_of(i))
+			rows.append(["%s%s" % [q.capitalize(), ".  %s" % ", ".join(who) if not who.is_empty() else ".  Nobody" + (". Danny helps with it" if Helper.hired() and q in ["truck", "vault"] else "")], func() -> void:
+				var parts: Dictionary = d.parts.duplicate()
+				var own: String = Lobby.me.name_of(Net.me.id)
+				if parts.get(own, "") == q:
+					parts.erase(own)
+				else:
+					parts[own] = q
+				d.parts = parts
+				Save.keep()
+				page()])
 	rows.append(["The way in", null, true])
 	for w: String in WAYS:
 		rows.append(["%s%s" % [WAYS[w], ".  This one" if d.way == w and d.get("set", false) else ""], pick.bind("way", w)])
@@ -203,9 +221,112 @@ func start() -> void:
 		"ship": _begin_ship()
 
 
+# ---------------------------------------------------------------- with others
+
+func _names() -> Dictionary:
+	return data().get("parts", {}) if Net.me else {}
+
+
+func shown() -> Dictionary:
+	if story or not Bank.me.near:
+		return {}
+	var b := Bank.me
+	var d := {"way": way, "doors": {}, "cams": b.cams.map(func(c: Dictionary) -> bool: return c.on), "vault": b.bags.size(), "truck": bags, "rope": not wire.is_empty(), "stage": stage, "loud": loud, "parts": _names(), "brake": brake}
+	for id: String in b.doors:
+		d.doors[id] = [b.doors[id].open, not b.doors[id].leafs.is_empty() and not b.doors[id].leafs[0][0].visible]
+	if plate and is_instance_valid(plate.fixed):
+		plate.story = false
+		d.plate = plate.shown()
+		plate.story = true
+	return d
+
+
+## The copy on another PC: the same doors, bags, rope and cable, and his own part of it in words.
+func mirror(d: Dictionary, dt: float) -> void:
+	var b := Bank.me
+	if not is_instance_valid(b) or not b.near:
+		return
+	way = d.way
+	if b.job == null:
+		b.job = self
+		b.shut = true
+		b.clear_people()
+	if b.job != self:
+		return
+	for id: String in d.doors:
+		if b.doors.has(id):
+			if d.doors[id][1] and b.doors[id].leafs[0][0].visible:
+				b.torn(id)
+			elif b.doors[id].open != d.doors[id][0]:
+				b.open(id, d.doors[id][0])
+	for i in mini(b.cams.size(), d.cams.size()):
+		b.cams[i].on = d.cams[i]
+	if b.bags.size() != d.vault:
+		left = d.vault
+		_bags_in()
+	if bags != d.truck:
+		bags = d.truck
+		_show_bags()
+	if d.rope and wire.is_empty():
+		_wire_up()
+	if d.loud and bell == null:
+		bell = sound("car_alarm", Bank.at(12, 0, 5.0), 0.0, 160.0)
+	if d.has("plate"):
+		if plate == null:
+			plate = BankPlate.new()
+			plate.m = m
+			plate.kind = "rip"
+			plate.owner_ = self
+			add_child(plate)
+		plate.mirror(d.plate, dt)
+	elif plate:
+		plate.vanish()
+		plate.queue_free()
+		plate = null
+	var v := Game.world.traffic.tow
+	if p().car == v and p().rides <= 0 and d.stage in ["run", "home", "load"]:
+		_weigh(v, dt)
+	if v.speed > 5.0 and p().car == v:
+		throw_cd -= dt
+
+
+func vanish() -> void:
+	_unwire()
+	if plate:
+		plate.vanish()
+	super()
+	_drop_bags()
+	if is_instance_valid(Bank.me) and Bank.me.job == self:
+		Bank.me.job = null
+		Bank.me.shut = true
+
+
+## The weight of it.
+func _weigh(v: Vehicle, _dt: float) -> void:
+	var f := v.linear_velocity * Vector3(1, 0, 1)
+	if f.length() > 4.0:
+		v.apply_central_force(-f.normalized() * bags * 330.0 * clampf(f.length() / 18.0, 0.0, 1.3))
+
+
+## What somebody does goes quicker when it is his part.
+func quick(what: String, seconds: float) -> float:
+	return seconds * (0.75 if what in _names().values() else 1.0)
+
+
+func joined(who: int) -> void:
+	for n in Bank.me.up(): # a little more trouble for each
+		n.hp = minf(140.0, n.hp + 12.0)
+	var part_: String = _names().get(Lobby.me.name_of(who), "")
+	if part_ != "":
+		say("NICK", "%s is %s." % [Lobby.me.name_of(who), PARTS[part_]])
+
+
 func quit() -> void:
 	if over:
 		return
+	for j: Variant in given.values():
+		if is_instance_valid(j):
+			Joint.scrap(j)
 	_unwire()
 	if plate:
 		plate.on = false
@@ -395,6 +516,15 @@ func _watch(dt: float) -> void:
 		rate = rate * 0.35 if w[1] is Npc else 0.0 # the cameras only see a policeman
 	if p().grab.stage != "" and w[0] > 0.0:
 		rate = 2.0
+	for n in Joint.mates(): # the others are seen just as well
+		if n.car == null and n.where().y < 2.6:
+			var q := b.watched(n.where())
+			var r: float = q[0]
+			if n.worn == "uniform" and way == "front":
+				r = 0.0 if Bank.inside(n.where()) in ["hall", ""] else r * 0.35 if q[1] is Npc else 0.0
+			if r > rate:
+				rate = r
+				w = q
 	cover = clampf(cover - rate * dt * 0.75 + (0.035 * dt if rate <= 0.0 else 0.0), 0.0, 1.0)
 	if w[1] is Npc and rate > 0.0 and b.routes.has(w[1]): # he stops and looks
 		var n: Npc = w[1]
@@ -445,7 +575,7 @@ func _clock_on(more: float) -> void:
 	if story:
 		clock = 95.0 + 20.0 * prep("line") + 15.0 * prep("plans") + more
 	else:
-		clock = float(tonight().clock) + more + (30.0 if roles.get("danny") == "watch" else 0.0) + (35.0 if roles.get("ruth") == "phone" else 0.0)
+		clock = maxf(40.0, float(tonight().clock) - 6.0 * Joint.extra()) + more + (30.0 if roles.get("danny") == "watch" else 0.0) + (35.0 if roles.get("ruth") == "phone" else 0.0)
 
 
 ## The ones who still have something to say about it.
@@ -458,7 +588,7 @@ func _awake() -> Array:
 func _bell(dt: float) -> void:
 	var at := Bank.at(22.3, 14.4)
 	goal("Set off the alarm: the red box by the back door", at)
-	if p().car == null and flat(p().global_position, at) < 1.7 and keep_at("Hold to set off the alarm", 1.6, dt):
+	if p().car == null and flat(p().global_position, at) < 1.7 and keep_at("Hold to set off the alarm", 1.6, dt) or lend("bell", "Hold to set off the alarm", at, 1.7, 1.6):
 		_ring()
 		Bank.me.open("guard", true)
 		if story:
@@ -543,7 +673,7 @@ func _herd(_dt: float) -> void:
 	var all := b.up().all(func(n: Npc) -> bool: return Bank.room(Bank.uv(n.global_position)) == "guard" and b.routes[n].path.is_empty())
 	var at := Bank.at(5.0, 9.6)
 	goal("Follow them to the back room" if not all else "Lock them in", at)
-	if all and flat(p().global_position, at) < 1.6 and ask("Shut the door and turn the key"):
+	if all and (flat(p().global_position, at) < 1.6 and ask("Shut the door and turn the key") or lend("lock", "Shut the door and turn the key", at, 1.6)):
 		b.open("guard", false)
 		Sfx.at("lock", at + Vector3.UP, 0.0, 0.8, 7.0)
 		say("NICK", "It's for your own safety.")
@@ -621,6 +751,9 @@ func _unwire() -> void:
 
 func _roof(dt: float) -> void:
 	var up_there := p().global_position.y > 6.5 and Bank.room(Bank.uv(p().global_position)) != ""
+	if stage == "climb" and lend("sky", "Hold to lift the skylight out", _top(), 1.5, 5.0): # he was up there first
+		Bank.me.open("sky")
+		_wire_up()
 	if stage != "climb" and p().global_position.y < 6.5 and Bank.inside(p().global_position) == "" and p().car == null and p().grounded:
 		go("climb")
 	match stage:
@@ -631,7 +764,8 @@ func _roof(dt: float) -> void:
 		"sky":
 			goal("Open the skylight", _top())
 			var long := 7.0 - 2.0 * prep("line") if story else 6.5 - 1.3 * Garage.level("tools")
-			if flat(p().global_position, _top()) < 1.5 and up_there and keep_at("Hold to lift the skylight out", maxf(long, 2.5), dt):
+			long = quick("roof", long)
+			if flat(p().global_position, _top()) < 1.5 and up_there and keep_at("Hold to lift the skylight out", maxf(long, 2.5), dt) or lend("sky", "Hold to lift the skylight out", _top(), 1.5, maxf(long, 2.5)):
 				Bank.me.open("sky")
 				_wire_up()
 				if story or roles.get("danny", "") != "":
@@ -656,6 +790,11 @@ func _sneak(dt: float) -> void:
 	_watch(dt)
 	if loud:
 		go("fight")
+		return
+	if not keys and lend("keys", "Take the vault keys", Bank.at(6.1, 13.0), 1.1):
+		keys = true
+		Sfx.at("lock", Bank.at(6.1, 13.0) + Vector3.UP * 1.4, -6.0, 1.6, 4.0)
+		go("vault")
 		return
 	if Bank.inside(p().global_position) == "" and p().global_position.y < 3.0:
 		goal("Go back in. Up the wall and down the rope", _top())
@@ -689,6 +828,8 @@ func _wall(dt: float) -> void:
 			v.handbrake = false
 			Sfx.at("clank", v.global_position + Vector3.UP, -6.0, 1.4)
 		return
+	if aboard(v) and p().car != v: # the one at the wheel has seen to it
+		brake = false
 	plate.run(dt)
 	prompted = plate.prompted
 	if plate.failed != "": # there is always more cable
@@ -721,6 +862,7 @@ func torn() -> void:
 
 func _fight(_dt: float) -> void:
 	var on := _awake()
+	spread(on)
 	if on.is_empty():
 		go("vault")
 		return
@@ -728,7 +870,7 @@ func _fight(_dt: float) -> void:
 	for n: Npc in on:
 		if n.dist_to_player() < near.dist_to_player():
 			near = n
-		if t > 6.0 and n.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.FLEE] and p().car == null and n.dist_to_player() < 16.0 and not n.grabbed():
+		if t > 6.0 and n.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.FLEE] and p().car == null and n.dist_to_player() < 16.0 and not n.grabbed() and not n.ghost:
 			n.led = false
 			n._start_fight()
 			n.timer = 1e9
@@ -749,11 +891,15 @@ func _vault(dt: float) -> void:
 	var here := Bank.inside(p().global_position)
 	if way == "wall" or not b.is_shut("vault"):
 		goal("Look in the vault", Bank.at(12.0, 11.0))
-		if here == "vault" or (story and flat(p().global_position, Bank.at(12.0, 9.6)) < 1.5):
+		if here == "vault" or Joint.mates().any(func(n: Nick) -> bool: return Bank.inside(n.where()) == "vault") or (story and flat(p().global_position, Bank.at(12.0, 9.6)) < 1.5):
 			_in()
 		return
 	var at := Bank.at(12.0, 9.5)
 	goal("Open the vault", at)
+	var work_ := quick("vault", 5.0 + 4.0 * float(tonight().lock) + (0.0 if keys or way == "front" else 6.0))
+	if lend("vault", "Hold to work the lock", at, 1.5, maxf(3.0, work_ * (0.7 if roles.get("ruth") == "plans" else 1.0) - 1.5 * Garage.level("tools"))):
+		b.open("vault")
+		return
 	if here != "desk" or flat(p().global_position, at) > 1.5:
 		return
 	if story: # it swings by itself
@@ -761,7 +907,7 @@ func _vault(dt: float) -> void:
 			b.open("vault")
 			say("NICK", "It's open. It was already open.")
 		return
-	var long := 5.0 + 4.0 * float(tonight().lock) + (0.0 if keys or way == "front" else 6.0)
+	var long := work_
 	if roles.get("ruth") == "plans":
 		long *= 0.7
 	if keep_at("Hold to work the lock", maxf(3.0, long - 1.5 * Garage.level("tools")), dt):
@@ -937,11 +1083,35 @@ func _load(_dt: float) -> void:
 		say(q[0], q[1])
 		line_i += 1
 		line_cd = 13.0
+	if left > 0:
+		for i in 3:
+			var who := lend("take%d" % i, "Take a bag", [Bank.at(8.2, 11.8), Bank.at(15.8, 11.8), Bank.at(12.0, 12.5)][i], [2.0, 2.0, 1.4][i])
+			if who != 0 and left > 0:
+				_take_out()
+				var j := Junk.treasure("bag", "bag of money", Bank.at(12.0, 12.0) + Vector3.UP)
+				j.goods = "crime"
+				j.set_meta("loot", true)
+				bits.append(j)
+				given[j.get_instance_id()] = j
+				Joint.me.hand_to(j, who)
+	if lend("put", "Put it on the truck", _tail(), 2.4, 0.0, 1):
+		var j := Joint.me.thing
+		if j == null or not given.has(j.get_instance_id()):
+			j = null
+			for q: Variant in given.values():
+				if is_instance_valid(q) and flat(q.global_position, _tail()) < 4.0:
+					j = q
+		if j:
+			given.erase(j.get_instance_id())
+			bits.erase(j)
+			Joint.scrap(j)
+			_on_truck()
 	if h.thing and h.thing.has_meta("loot"):
 		goal("Put it on the truck (%d on it)" % bags, _tail())
 		if p().car == null and flat(here, _tail()) < 2.4 and ask("Put it on the truck"):
 			var j := h.thing
 			h.drop()
+			given.erase(j.get_instance_id())
 			if j.body:
 				j.body.queue_free()
 			j.queue_free()
@@ -954,6 +1124,7 @@ func _load(_dt: float) -> void:
 			_take_out()
 			var j := Junk.treasure("bag", "bag of money", here + Vector3.UP * 1.0)
 			j.set_meta("loot", true)
+			j.goods = "crime"
 			h.take(j)
 			bits.append(j)
 	else:
@@ -965,6 +1136,8 @@ func _load(_dt: float) -> void:
 			goal("Go, or get out and take some more. Every bag slows the truck down")
 			if flat(v.global_position, Bank.at(12, 16)) > 16.0:
 				_leave(v)
+	elif aboard(v) and bags >= need and flat(v.global_position, Bank.at(12, 16)) > 16.0: # one of the others drives
+		_leave(v)
 
 
 func _leave(v: Vehicle) -> void:
@@ -1070,13 +1243,12 @@ func _run(dt: float) -> void:
 	if bags <= 0:
 		fail("THERE'S NO MONEY LEFT" if story else "There's no money left on the truck")
 		return
-	if p().car != v:
+	if not aboard(v):
 		goal("Get back in the truck", v.global_position)
 		return
-	# the weight of it
 	var f := v.linear_velocity * Vector3(1, 0, 1)
-	if f.length() > 4.0:
-		v.apply_central_force(-f.normalized() * bags * 330.0 * clampf(f.length() / 18.0, 0.0, 1.3))
+	if p().car == v and p().rides <= 0:
+		_weigh(v, dt)
 	block_cd -= dt
 	if block_cd < 0.0 and f.length() > 8.0:
 		block_cd = 26.0 + 8.0 * prep("boat") if Game.world.police.set_block() else 2.0
@@ -1084,6 +1256,8 @@ func _run(dt: float) -> void:
 	if v.speed > 5.0 and Game.wanted > 0 and throw_cd <= 0.0 and bags > 2 and p().prompt == "" and tail != null:
 		if ask("Throw a bag out behind you (%d left)" % bags):
 			_throw(v, tail)
+	if v.speed > 5.0 and chased() and throw_cd <= 0.0 and bags > 2 and tail != null and lend("throw", "Throw a bag out behind you", v.global_position, 6.0, 0.0, 2):
+		_throw(v, tail)
 	if story:
 		if Game.wanted < 3:
 			Game.set_wanted(3)
@@ -1102,16 +1276,16 @@ func _run(dt: float) -> void:
 			win(0, "")
 		return
 	goal("Lose the police")
-	if Game.wanted == 0 and t > 4.0:
+	if not chased() and t > 4.0:
 		go("home")
 
 
 func _bring_home(_dt: float) -> void:
 	var v := Game.world.traffic.tow
-	if Game.wanted > 0:
+	if chased():
 		go("run")
 		return
-	if p().car != v:
+	if not aboard(v):
 		goal("Get back in the truck", v.global_position)
 		return
 	goal("Bring the money to the yard (%d bags)" % bags, Mission.YARD)

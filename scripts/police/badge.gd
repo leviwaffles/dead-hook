@@ -642,7 +642,7 @@ func choose(what: String) -> void:
 				wonder(0.5 if k.get("off", false) else 0.3)
 				return
 			var sum := maxi(5, roundi(float(k.pay) * (float(k.find) if stop.found else 1.0) * worth / 5.0) * 5)
-			Save.earn(sum)
+			Save.earn(sum, "The coffee fund")
 			Game.stats["bribes"] = int(Game.stats.get("bribes", 0)) + sum
 			Game.notice.emit("$%d for the coffee fund" % sum)
 			Sfx.ui("ui", -8.0, 1.3)

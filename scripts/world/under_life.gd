@@ -65,6 +65,7 @@ func _person(look: Array, at: Vector3, yaw: float, role: String, st: int, pose :
 func _pose(e: Dictionary, pose: String) -> void:
 	var h: Human = e.n.human
 	if e.pose == pose:
+		Below.note(e)
 		return
 	if e.pose == "sit":
 		h.pose.sit = 0.0
@@ -73,6 +74,7 @@ func _pose(e: Dictionary, pose: String) -> void:
 	if e.pose == "hang":
 		h.free_arm("R")
 	e.pose = pose
+	Below.note(e)
 	match pose:
 		"sit":
 			h.play("sit", 0.6, 0.0)
@@ -115,20 +117,18 @@ func settle(st: int) -> void:
 	var k := Kit.new()
 	var body := UnderBuild.body(root)
 	var wood := Mat.surf("wood", 1.2, Color(0.34, 0.24, 0.14), {"expose": 0.0, "grime": 0.6})
+	props[st] = true
+	var mine := not Below.theirs(root.global_position, -1, st)
 	if Under.STATIONS[st].get("dead", false):
-		_person(TRADER, here.call(0.0, b.P, 6.15), turn + PI * 0.0, "trader", st)
-		_person(HOME[0], here.call(-14.9, b.P, 5.75), turn + 0.5, "home", st)
-		_person(HOME[1], here.call(11.4, b.P, 5.7), turn - 0.7, "home", st)
-		_person(HOME[2], here.call(-9.9, b.P, 5.5), turn - PI * 0.4, "home", st, "crouch")
+		if mine:
+			people(st)
 		return
-	clerks[st] = _person(CLERK, here.call(b.BOOTH.x - 0.4, b.H, b.BOOTH.z + 0.1), turn + 0.35, "clerk", st)
 	match st:
 		0, 4:
 			for i in 2: # the two buckets
 				k.lathe(Props.enamel([Color(0.62, 0.60, 0.54), Color(0.55, 0.30, 0.05)][i], 0.7), Vector3(5.55 + i * 0.42, b.H, 12.1), PackedVector2Array([Vector2(0.0, 0.36), Vector2(0.135, 0.36), Vector2(0.14, 0.34), Vector2(0.165, 0.0)]), 16)
 			k.box(wood, Vector3(5.5, b.H, 12.55), Vector3(0.5, 0.42, 0.42))
 			k.lathe(Props.steel(), Vector3(6.5, b.H, 11.7), PackedVector2Array([Vector2(0.10, 0.0), Vector2(0.12, 0.12), Vector2(0.105, 0.12), Vector2(0.09, 0.02), Vector2(0.0, 0.02)]), 14)
-			_person(BUSKER, here.call(5.75, b.H, 12.72), turn, "busker", st, "sit")
 			var drum := Node3D.new()
 			root.add_child(drum)
 			drum.position = Vector3(5.75, b.H + 0.5, 12.1)
@@ -140,7 +140,6 @@ func settle(st: int) -> void:
 			UnderBuild.text(root, Transform3D(Basis(Vector3.UP, PI), Vector3(-11.02, b.P + 0.78, 6.44)), "THE END", Color(0.5, 0.03, 0.02), 0.2, 0.7)
 			UnderBuild.text(root, Transform3D(Basis(Vector3.UP, PI), Vector3(-11.02, b.P + 0.48, 6.44)), "IS DELAYED", Color(0.05, 0.05, 0.05), 0.14, 0.7)
 			UnderBuild.solid(body, Vector3(-12.3, b.P, 5.55), Vector3(0.6, 0.30, 0.5))
-			_person(PREACHER, here.call(-12.0, b.P + 0.30, 5.8), turn, "preacher", st, "angry")
 		2:
 			k.box(wood, Vector3(5.6, b.H, 11.6), Vector3(0.7, 0.55, 0.7))
 			for i in 64:
@@ -150,8 +149,35 @@ func settle(st: int) -> void:
 			for z: float in [10.85, 12.5]:
 				k.box(wood, Vector3(5.7, b.H, z), Vector3(0.5, 0.42, 0.42))
 			UnderBuild.solid(body, Vector3(5.6, b.H, 11.6), Vector3(0.7, 0.55, 0.7))
-			_person(PLAYER, here.call(5.95, b.H, 12.7), turn, "chess", st, "sit")
 	k.commit(root, "corner", false, 50.0)
+	if mine:
+		people(st)
+
+
+## Everybody who belongs there.
+func people(st: int) -> void:
+	var u := Under.me
+	if not u.roots.has(st):
+		return
+	var b := UnderBuild
+	var r := RandomNumberGenerator.new()
+	r.seed = st + 3
+	var turn := way(st)
+	var here := func(x: float, y: float, z: float) -> Vector3: return Under.spot(st, Vector3(x, y, z))
+	if Under.STATIONS[st].get("dead", false):
+		_person(TRADER, here.call(0.0, b.P, 6.15), turn + PI * 0.0, "trader", st)
+		_person(HOME[0], here.call(-14.9, b.P, 5.75), turn + 0.5, "home", st)
+		_person(HOME[1], here.call(11.4, b.P, 5.7), turn - 0.7, "home", st)
+		_person(HOME[2], here.call(-9.9, b.P, 5.5), turn - PI * 0.4, "home", st, "crouch")
+		return
+	clerks[st] = _person(CLERK, here.call(b.BOOTH.x - 0.4, b.H, b.BOOTH.z + 0.1), turn + 0.35, "clerk", st)
+	match st:
+		0, 4:
+			_person(BUSKER, here.call(5.75, b.H, 12.72), turn, "busker", st, "sit")
+		1:
+			_person(PREACHER, here.call(-12.0, b.P + 0.30, 5.8), turn, "preacher", st, "angry")
+		2:
+			_person(PLAYER, here.call(5.95, b.H, 12.7), turn, "chess", st, "sit")
 	if case.has("to") and case.to == st:
 		_person(OWNER, here.call(-6.0, b.P, 5.0), turn, "hollis", st, "look")
 	var h := Regulars.hour()
@@ -195,6 +221,7 @@ func leave(st: int) -> void:
 		if e.st == st and e.train == null:
 			_gone(e)
 	clerks.erase(st)
+	props.erase(st)
 
 
 func _gone(e: Dictionary) -> void:
@@ -203,8 +230,16 @@ func _gone(e: Dictionary) -> void:
 	if not is_instance_valid(n):
 		return
 	n.keep = false
+	if n.ghost:
+		return
 	if n.held or n.tied or n.guest or n.grabbed():
 		n.led = false
+		return
+	var to := Below.heir(n.global_position)
+	var x := Net.me.share.ent(n) if to != 0 else null
+	if x:
+		n.keep = true
+		Net.me.share.give(x, to, "under")
 		return
 	Game.world.crowd.npcs.erase(n)
 	n.queue_free()
@@ -225,11 +260,14 @@ func adopt(n: Npc) -> void:
 ## People for a train that comes out of the dark.
 func board(t: Train) -> void:
 	riders[t] = true
+	if Below.theirs(t.cars[1].global_position, t.no, -1):
+		return
 	if t.money:
 		for i in 2:
 			var x := t.cars[3].global_transform
 			var g := _person(Crowd.COP, x * Vector3([1.4, -1.0][i], 0.02, 0.0), x.basis.get_euler().y - PI * 0.5, "guard", -1, "look")
 			g.train = t
+			Below.note(g)
 	for i in [5, 7, 9][Settings.quality]:
 		var c: int = int(i) % (3 if t.money else 4)
 		var x := t.cars[c].global_transform
@@ -238,15 +276,28 @@ func board(t: Train) -> void:
 			var at: float = [-3.7, -1.9, 1.5, 3.3, -6.8, 6.9][(i * 5 + t.no) % 6]
 			var e := _person(_look(), x * Vector3(at, 0.02, side * 1.10), x.basis.get_euler().y + (0.0 if side > 0.0 else PI), "ride", -1, "sit")
 			e.train = t
+			Below.note(e)
 		else:
 			var e := _person(_look(), x * Vector3([-4.4, 1.0, 4.2, -1.6][(i + c) % 4], 0.02, side * 0.55), x.basis.get_euler().y + (PI if side > 0.0 else 0.0), "ride", -1, "hang")
 			e.train = t
+			Below.note(e)
 	if case.is_empty() and float(Under.own().case) <= 0.0 and randf() < 0.30:
-		var n := Node3D.new()
-		t.cars[1].add_child(n)
-		n.position = Vector3(-7.0, 0.455, 1.12)
-		_case_mesh(n)
-		case = {"node": n, "train": t}
+		lay_case(t)
+
+
+func lay_case(t: Train) -> void:
+	var n := Node3D.new()
+	t.cars[1].add_child(n)
+	n.position = Vector3(-7.0, 0.455, 1.12)
+	_case_mesh(n)
+	case = {"node": n, "train": t}
+
+
+func no_case() -> void:
+	if case.has("node"):
+		if is_instance_valid(case.node):
+			case.node.queue_free()
+		case = {}
 
 
 static func _case_mesh(n: Node3D) -> void:
@@ -333,6 +384,8 @@ func _go_up(e: Dictionary, st: int) -> void:
 
 func _one(e: Dictionary, dt: float, pos: Vector3) -> void:
 	var n: Npc = e.n
+	if n.ghost:
+		return
 	if n.state != Npc.S.WAIT or not n.led:
 		if n.state == Npc.S.DOWN or n.held or n.grabbed() or n.stun > 0.0:
 			return
@@ -453,9 +506,9 @@ func _boarding() -> void:
 		var st: int = Under.stops[t.stop].no
 		if t.open > 0.95 and t.get_meta("at", -1) != t.stop:
 			t.set_meta("at", t.stop)
-			var out := all.filter(func(e: Dictionary) -> bool: return e.train == t and e.role == "ride" and e.scare <= 0.0 and is_instance_valid(e.n) and e.n.state == Npc.S.WAIT)
+			var out := all.filter(func(e: Dictionary) -> bool: return e.train == t and e.role == "ride" and e.scare <= 0.0 and is_instance_valid(e.n) and not e.n.ghost and e.n.state == Npc.S.WAIT)
 			out.shuffle()
-			var into := _here(st, ["wait"]).filter(func(e: Dictionary) -> bool: return e.path.is_empty() and not e.get("robbed", false) and e.n.global_position.y < UnderBuild.P + 0.6)
+			var into := _here(st, ["wait"]).filter(func(e: Dictionary) -> bool: return e.path.is_empty() and not e.n.ghost and not e.get("robbed", false) and e.n.global_position.y < UnderBuild.P + 0.6)
 			into.shuffle()
 			for e: Dictionary in out.slice(0, 2):
 				var l := _nearest_door(t, e.n.global_position)
@@ -534,7 +587,7 @@ func _dip(dt: float) -> void:
 		if dip_t <= 0.0:
 			dip_t = randf_range(80.0, 170.0)
 			var st := Under.station_of(Game.player_pos())
-			var who := _here(st, ["wait"]).filter(func(e: Dictionary) -> bool: return e.pose == "idle" and e.path.is_empty() and e.n.global_position.y < UnderBuild.P + 0.5) if st >= 0 and clerks.has(st) else []
+			var who := _here(st, ["wait"]).filter(func(e: Dictionary) -> bool: return e.pose == "idle" and not e.n.ghost and e.path.is_empty() and e.n.global_position.y < UnderBuild.P + 0.5) if st >= 0 and clerks.has(st) else []
 			if not who.is_empty() and Game.wanted == 0:
 				var v: Dictionary = who.pick_random()
 				var l := Under.at(Under.STATIONS[st].s).affine_inverse() * (v.n as Npc).global_position
@@ -617,7 +670,7 @@ func run(p: Player, dt: float) -> bool:
 	var best := {}
 	var far := 2.1
 	for e in all:
-		if e.role in ["busker", "preacher", "chess", "trader", "dip", "hollis", "regular"] and is_instance_valid(e.n) and e.n.state == Npc.S.WAIT and e.n.led:
+		if e.role in ["busker", "preacher", "chess", "trader", "dip", "hollis", "regular"] and is_instance_valid(e.n) and e.n.state == Npc.S.WAIT and e.n.led and not (e.n.ghost and e.role == "dip") and not (e.role == "hollis" and not case.has("to")):
 			var reach := 2.6 if e.role in ["trader", "chess", "busker"] else 2.1
 			var gap := pos.distance_to(e.n.global_position)
 			if gap < minf(reach, far + 0.5) and gap < best.get("gap", 99.0):
@@ -659,11 +712,12 @@ func run(p: Player, dt: float) -> bool:
 			p.prompt = "Hand over the briefcase"
 			if key:
 				Game.shout(e.n, SAY.case.pick_random(), 3.0)
-				Save.earn(65)
+				Save.earn(65, "A briefcase")
 				Game.notice.emit("$65 and a handshake")
 				Under.own().case = 900.0
 				case = {}
-				_go_up(e, e.st)
+				if not e.n.ghost:
+					_go_up(e, e.st)
 		"regular":
 			p.prompt = "Say good evening"
 			if key:
@@ -676,6 +730,8 @@ func _take_case() -> void:
 	var to: Dictionary = stops.pick_random()
 	if is_instance_valid(case.node):
 		case.node.queue_free()
+	if Net.me:
+		Net.me.tell(0, "case taken", [])
 	case = {"to": to.no}
 	Hideout.page("Somebody's briefcase", "The tag says R. Hollis, and to ask at %s" % to.name, [
 		["Take it back", func() -> void:
@@ -698,7 +754,7 @@ func _chess() -> void:
 		rows.append(["Play for $%d" % bet, (func() -> void:
 			Game.set_mode(Game.Mode.PLAY)
 			var won := randf() < 0.40
-			Save.earn(bet if won else -bet)
+			Save.earn(bet if won else -bet, "Chess")
 			for e in all:
 				if e.role == "chess" and is_instance_valid(e.n):
 					Game.shout(e.n, SAY["chess_lose" if won else "chess_win"].pick_random(), 2.6)
@@ -710,7 +766,7 @@ func _trade() -> void:
 	var rows: Array = Goods.pocket(WARES, _trade)
 	var d := Under.own()
 	rows.append(["Ten tokens. $8. You have %d" % int(d.tokens), (func() -> void:
-		Save.earn(-8)
+		Save.earn(-8, "Tokens")
 		d.tokens = int(d.tokens) + 10
 		Save.keep()
 		Goods._again(_trade)) if Save.cash >= 8 else null])

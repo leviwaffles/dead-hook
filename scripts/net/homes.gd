@@ -200,6 +200,8 @@ func _come(from: int) -> void:
 	var h := Helper.me
 	if h.side.out or lent_to != 0:
 		tell("%s is out with %s" % [Helper.NAME, Lobby.me.name_of(net.id if h.side.out else lent_to)], from)
+		if h.side.out:
+			Bosses.me.say("taken")
 		return
 	if not is_instance_valid(h.man) or h.man.state != Npc.S.WAIT or h.man.ghost:
 		return
@@ -221,6 +223,7 @@ func _come(from: int) -> void:
 				Game.notice.emit(t)
 			else:
 				tell(t, who)
+	Bosses.me.say("go")
 
 
 ## He has changed hands: to somebody who takes him along, or back to the host.
@@ -229,6 +232,7 @@ func handed(n: Npc, why: String) -> void:
 	if why == "danny":
 		h.man = n
 		h.side.begin()
+		Bosses.me.say("go")
 	elif why == "danny home":
 		lent_to = 0
 		h.man = n
@@ -236,6 +240,7 @@ func handed(n: Npc, why: String) -> void:
 		n.state = Npc.S.WAIT
 		n.timer = 1e9
 		h._home()
+		Bosses.me.say("back")
 
 
 ## Whoever he was out with is done with him. gone: he walks back by himself, and stands at his post some time later.
@@ -310,6 +315,7 @@ func _do(from: int, what: String, a: Array) -> void:
 			line.append([from, a[0], false])
 			if Helper.busy() or lent_to != 0 or h.side.out:
 				tell("%s does that after what he's doing now" % Helper.NAME, from)
+				Bosses.me.say("wait")
 		"tidy":
 			line.append([from, [], true])
 		"stop":

@@ -893,7 +893,7 @@ static func bench_page() -> void:
 			rows.append(["%s, as good as it gets" % n, null])
 		else:
 			rows.append(["%s: %s. $%s" % [n, _better(id), Style.money(c)], (func() -> void:
-				Save.earn(-c)
+				Save.earn(-c, "Better: %s" % n.to_lower())
 				_gear(id).level = level(id) + 1
 				Sfx.at("winch", Game.player_pos(), -8.0, 1.6)
 				_refresh(bench_page)) if Save.cash >= c else null])
@@ -912,7 +912,7 @@ static func for_sale(ids: Array, back: Callable) -> Array:
 	for id: String in ids:
 		var e: Dictionary = LIST[id]
 		rows.append(["%s. %s. $%s" % [e.name, e.about, Style.money(int(e.price))] if not has(id) else "%s. You have one" % e.name, (func() -> void:
-			Save.earn(-int(e.price))
+			Save.earn(-int(e.price), str(e.name))
 			give(id)
 			if gun(id):
 				own().stock[id] = int(own().stock.get(id, 0)) + 10
@@ -925,7 +925,7 @@ static func for_sale(ids: Array, back: Callable) -> Array:
 				var many: int = q[1]
 				var c := int(LIST[id].shot) * many
 				rows.append(["%s for the %s. $%s. %d on you, %d at home" % [q[0], LIST[id].name.to_lower(), Style.money(c), int(own().shots.get(id, 0)), int(own().stock.get(id, 0))], (func() -> void:
-					Save.earn(-c)
+					Save.earn(-c, "Shots for the %s" % LIST[id].name.to_lower())
 					own().stock[id] = int(own().stock.get(id, 0)) + many
 					take_shots(id, many)
 					_refresh(back)) if Save.cash >= c else null])

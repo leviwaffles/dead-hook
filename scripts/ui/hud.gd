@@ -293,6 +293,8 @@ func _draw_condition() -> void:
 	var left := Game.world.mission.condition()
 	var what := "Car condition"
 	var other: Array = Game.world.mission.tasks.bar() if left < 0.0 else []
+	if other.is_empty() and left < 0.0 and Joint.me and Joint.me.with != 0:
+		other = Joint.me.jobs.get(Joint.me.with, {}).get("bar", [])
 	if not other.is_empty():
 		left = other[0]
 		what = other[1]

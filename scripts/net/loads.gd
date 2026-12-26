@@ -215,6 +215,11 @@ func _told(from: int, what: String, a: Array) -> void:
 					e.said = e.st
 				return
 			e.owner = a[2]
+		"scrap":
+			var e: Dictionary = all.get(a[0], {})
+			if not e.is_empty() and e.owner == net.id:
+				net.tell(0, "thing gone", [e.id, e.epoch])
+				_bin(e)
 		"thing gone":
 			var e: Dictionary = all.get(a[0], {})
 			if not e.is_empty() and e.owner == from:

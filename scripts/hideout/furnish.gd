@@ -218,7 +218,7 @@ func shade(u: float, v: float, top_: float, e: float, far: float, c := Color(1.0
 # ---------------------------------------------------------------- putting it all up
 
 func all() -> void:
-	for n: String in ["lights", "ground", "shelves", "office", "computer", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart", "corners", "extras"]:
+	for n: String in ["lights", "ground", "shelves", "office", "computer", "cup", "wall", "phone", "count", "kitchen", "bedroom", "lounge", "armory", "shake", "cells", "heat", "sign", "locks", "board", "cart", "corners", "extras"]:
 		put(n)
 
 
@@ -417,6 +417,24 @@ func _computer() -> void:
 		l.pixel_size = float(q[3]) / 26.0
 		l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 	light(4.6, 7.75, 1.1, Color(0.62, 0.80, 1.0), 0.25, 1.6)
+
+
+## The cup, on the corner of the desk, once somebody has won it. Whose it is stands on the foot.
+func _cup() -> void:
+	_open("cup", true)
+	var d: Dictionary = Save.house.get("races", {})
+	if str(d.get("cup", "")) == "":
+		return
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.78, 0.56, 0.20)
+	gold.metallic = 0.9
+	gold.roughness = 0.28
+	var at := Warehouse.loc(4.90, 8.28, y + 0.78)
+	k.lathe(wood(Color(0.10, 0.06, 0.04)), at, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.060, 0.0), Vector2(0.060, 0.045), Vector2(0.050, 0.052), Vector2(0.0, 0.052)]), 20)
+	k.lathe(gold, at + Vector3(0, 0.052, 0), PackedVector2Array([Vector2(0.040, 0.0), Vector2(0.036, 0.010), Vector2(0.010, 0.026), Vector2(0.008, 0.060), Vector2(0.016, 0.070), Vector2(0.044, 0.092), Vector2(0.056, 0.130), Vector2(0.060, 0.175), Vector2(0.057, 0.176), Vector2(0.052, 0.130), Vector2(0.038, 0.096), Vector2(0.0, 0.086)]), 22)
+	for s: float in [-1.0, 1.0]: # ears
+		k.tube(gold, PackedVector3Array([at + Vector3(0, 0.205, s * 0.056), at + Vector3(0, 0.215, s * 0.085), at + Vector3(0, 0.185, s * 0.096), at + Vector3(0, 0.150, s * 0.078), at + Vector3(0, 0.143, s * 0.046)]), 0.0045, 7)
+	text(str(d.cup), 4.835, 8.28, 0.803, -PI * 0.5, 0.020, Color(0.90, 0.74, 0.38), "BarlowCondBold")
 
 
 func _wall() -> void:

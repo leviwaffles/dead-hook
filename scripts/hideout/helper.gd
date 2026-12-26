@@ -90,8 +90,9 @@ func run(p: Player) -> bool:
 	if Input.is_action_just_pressed("interact"):
 		if hired():
 			page()
-		elif h.improve("hand"):
-			Game.shout(man, "Okay. Who goes home first?", 2.6)
+		elif Save.cash >= Hideout.fix_cost("hand"):
+			if h.improve("hand"):
+				Game.shout(man, "Okay. Who goes home first?", 2.6)
 		else:
 			Game.notice.emit("You need $%s to hire %s" % [Style.money(Hideout.fix_cost("hand")), NAME])
 	return true

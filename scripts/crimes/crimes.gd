@@ -50,6 +50,9 @@ static func worth(kind: String) -> float:
 
 
 static func warm(kind: String, by := STIR) -> void:
+	if Net.guest(): # the host keeps count
+		Net.me.tell(1, "warm", [kind, by])
+		return
 	Save.heat[kind] = clampf(heat(kind) + by, 0.0, 1.0)
 
 
@@ -112,6 +115,12 @@ func _place_all() -> void:
 
 ## The next one is somewhere else.
 func _move(s: Dictionary) -> void:
+	if Net.guest():
+		Net.me.tell(1, "spot moved", [_plain(s)])
+		if s.cell != Vector2i.ZERO and s.kind != "bank":
+			_forget(s)
+			spots.erase(s)
+		return
 	_forget(s)
 	spots.erase(s)
 	if s.cell == Vector2i.ZERO or s.kind == "bank":
@@ -128,6 +137,37 @@ func _move(s: Dictionary) -> void:
 		var f: Dictionary = list.pick_random()
 		spots.append({"kind": s.kind, "at": f.at, "out": f.out, "cell": k, "no": randi() % 100, "size": s.get("size", 0)})
 		return
+
+
+static func _plain(s: Dictionary) -> Dictionary:
+	var d := {}
+	for q: String in ["kind", "at", "out", "cell", "no", "size"]:
+		if s.has(q):
+			d[q] = s[q]
+	return d
+
+
+## With several about, the places are the host's.
+var told_spots: Array = []
+func _tell_spots() -> void:
+	var list := spots.map(_plain)
+	if list != told_spots:
+		told_spots = list
+		Net.me.tell(0, "spots", [list])
+
+
+func take_spots(list: Array) -> void:
+	for at: Vector3 in contacts.keys():
+		if not list.any(func(s: Dictionary) -> bool: return s.at == at):
+			_forget({"at": at})
+	spots.assign(list)
+
+
+func moved(d: Dictionary) -> void:
+	for s in spots:
+		if s.kind == d.kind and s.at == d.at:
+			_move(s)
+			return
 
 
 func _forget(s: Dictionary) -> void:
@@ -151,11 +191,13 @@ func drop(text := "") -> void:
 	c.queue_free()
 	if text != "":
 		Game.notice.emit(text)
+		if Joint.me:
+			Joint.me.ended = text
 
 
 func dropped(v: Vehicle) -> bool:
 	if active == null:
-		return false
+		return Joint.me != null and Joint.me.dropped(v)
 	active.dropped(v)
 	return v in active.cars
 
@@ -180,6 +222,8 @@ func run(dt: float) -> bool:
 	if look_cd <= 0.0:
 		look_cd = 0.7
 		_look_round()
+	if active == null and Joint.me and Joint.me.with != 0:
+		return Joint.me.run(me, dt)
 	if active:
 		active.run(dt)
 		if active == null:
@@ -252,6 +296,9 @@ func _offer(me: Player, s: Dictionary) -> bool:
 		"insurance": about = "Ask about the car"
 		"getaway": about = "Drive for three men and a bag"
 		"hijack": about = "Ask about the truck"
+	var no := Joint.in_the_way(kind, s.at)
+	if no != "":
+		return _tell(no)
 	if _ask(about):
 		var o := s.duplicate()
 		if contacts.has(s.at):
@@ -283,7 +330,7 @@ func _offer_chop(me: Player, s: Dictionary) -> bool:
 			return true
 		return _tell("Bring a stolen car into the garage to take it apart")
 	if _ask("Take the %s apart" % v.spec.name):
-		begin("chop", {"car": v}, s)
+		Ask.first(0, "take the %s apart, which is marked keep" % v.spec.name, func() -> void: if is_instance_valid(v) and active == null: begin("chop", {"car": v}, s), Work.kept(v))
 	return true
 
 
@@ -307,7 +354,7 @@ static func _stock() -> int:
 static func sell_parts() -> void:
 	var sum := _stock()
 	Save.parts.clear()
-	Save.earn(sum)
+	Save.earn(sum, "Parts off the bench")
 	Sfx.ui("ui", -8.0, 1.3)
 	Game.notice.emit("The parts went for $%d. That makes $%s" % [sum, Style.money(Save.cash)])
 
@@ -336,13 +383,17 @@ func _paid() -> void:
 	Newspaper.note("crime", {"kind": c.kind})
 	if c.kind == "armored":
 		rest = 900.0
+		if Net.guest():
+			Net.me.tell(1, "warm", ["-armored", 0.0])
+	if Joint.me:
+		Joint.me.ended = ("%s $%d for all of you" % [c.note, c.pay]).strip_edges() if c.pay > 0 else c.note
 	active = null
 	c.quit()
 	if c.kind != "shakedown":
 		warm(c.kind)
 	Game.stats.crimes += 1
 	if amount > 0:
-		Save.earn(amount)
+		Save.earn(amount, str(Crime.KINDS[c.kind].name))
 		Sfx.ui("ui", -8.0, 1.3)
 		Game.notice.emit("%s $%d. That makes $%s" % [c.note, amount, Style.money(Save.cash)])
 	else:
@@ -368,7 +419,7 @@ func _income() -> void:
 		else:
 			sum += int(b.rate)
 	if sum > 0:
-		Save.earn(sum)
+		Save.earn(sum, "The blocks paid")
 		Game.notice.emit("Your blocks paid $%d%s" % [sum, ". You lost one: nobody had seen you there" if lost > 0 else ""])
 	else:
 		Save.keep()
@@ -380,11 +431,20 @@ func _income() -> void:
 
 func _look_round() -> void:
 	var at := Game.player_pos()
+	if Net.me and not Net.guest():
+		_tell_spots()
 	for s in spots:
 		if not LOOKS.has(s.kind):
 			continue
 		var gap := Crime.flat(s.at, at)
 		var n: Variant = contacts.get(s.at)
+		if Net.me and gap < 70.0 and not is_instance_valid(n): # one of the others may have him standing there
+			for q in Game.world.crowd.npcs:
+				if is_instance_valid(q) and q.ghost and q.role == "mate" and Crime.flat(q.global_position, s.at) < 1.6:
+					contacts[s.at] = q
+					n = q
+			if n == null and Net.me.nicks.values().any(func(k: Nick) -> bool: return k.id < Net.me.id and not k.buf.is_empty() and Crime.flat(k.where(), s.at) < 95.0):
+				continue
 		if gap < 70.0 and not is_instance_valid(n) and (active == null or active.get_meta("spot", {}) != s):
 			var c := Game.world.crowd.spawn_at(LOOKS[s.kind], "mate", (s.at as Vector3) + (s.out as Vector3) * 0.7 + Vector3.UP * 0.05)
 			c.keep = true
@@ -393,6 +453,10 @@ func _look_round() -> void:
 			c.facing = atan2(-(s.out as Vector3).x, -(s.out as Vector3).z)
 			c.rotation.y = c.facing
 			contacts[s.at] = c
+		elif gap > 100.0 and is_instance_valid(n) and Share.minds(n, 100.0):
+			contacts.erase(s.at)
+			if not n.ghost:
+				Net.me.share.give(Net.me.share.ent(n), Law.me.near(n.global_position, 110.0), "job")
 		elif gap > 100.0 and is_instance_valid(n):
 			Game.world.crowd.npcs.erase(n)
 			n.queue_free()

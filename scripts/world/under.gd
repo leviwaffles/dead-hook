@@ -546,7 +546,7 @@ static func dark(eye: Vector3) -> float:
 func _physics_process(dt: float) -> void:
 	if not Game.playing():
 		return
-	clock += dt
+	clock = clock + dt if Net.me == null else fposmod(Net.common() * 0.001, round_time() * 1000.0)
 	var p := Game.world.player
 	var pos := p.where()
 	look -= dt
@@ -598,13 +598,15 @@ var blow := 0.0
 func _collect() -> void:
 	var c := Game.world.mission.crimes.active if Game.world.mission and Game.world.mission.crimes else null
 	var due: bool = float(own().rest) <= 0.0
+	if Net.me and trains.any(func(t: Train) -> bool: return not t.cars.is_empty() and t.money and not Below.rules(t)):
+		return
 	for t in trains:
-		if t.cars.is_empty() or t.live or c is CrimeMoney and (c as CrimeMoney).tr == t:
+		if t.cars.is_empty() or t.live or not Below.rules(t) or c is CrimeMoney and (c as CrimeMoney).tr == t:
 			continue
 		if t.money and not due or t.loose >= 0.0 or t.money and t.hatched:
 			t.set_money(false)
 	if due and not trains.is_empty() and not trains.any(func(t: Train) -> bool: return t.money):
-		var free := trains.filter(func(t: Train) -> bool: return not t.live and not t.cars.is_empty())
+		var free := trains.filter(func(t: Train) -> bool: return Below.rules(t) and not t.live and not t.cars.is_empty())
 		if not free.is_empty():
 			free.pick_random().set_money(true)
 
@@ -621,7 +623,8 @@ func _trains(dt: float, pos: Vector3) -> void:
 			if t.live:
 				t.set_live(false)
 			continue
-		_watch(t, dt)
+		if Below.rules(t):
+			_watch(t, dt)
 		t.late += dt * (1.0 - t.rate)
 		var was := t.s
 		t.at_time(clock)
@@ -653,7 +656,7 @@ func _aboard(t: Train) -> Array:
 		if i >= 0:
 			out.append([p.car if p.car else p, i])
 	for n: Variant in Game.world.crowd.npcs:
-		if is_instance_valid(n) and n.global_position.y < -4.0 and not n.held:
+		if is_instance_valid(n) and n.global_position.y < -4.0 and not n.held and not n.ghost:
 			var i := t.holds(n.lying_at() if n.state == Npc.S.DOWN and not n.human.rag.is_empty() else n.global_position)
 			if i >= 0:
 				out.append([n, i])
@@ -662,7 +665,7 @@ func _aboard(t: Train) -> Array:
 		if i >= 0:
 			out.append([Mutt.me, i])
 	for v: Variant in Game.world.traffic.cars:
-		if is_instance_valid(v) and v is Bike and v != p.car and v.global_position.y < -4.0:
+		if is_instance_valid(v) and v is Bike and v != p.car and not v.ghost and v.global_position.y < -4.0:
 			var i := t.holds(v.global_position)
 			if i >= 0:
 				out.append([v, i])
@@ -689,7 +692,7 @@ func _carry(n: Node3D, by: Transform3D) -> void:
 func _bodies() -> Array:
 	var out: Array = [Game.world.player.car if Game.world.player.car else Game.world.player]
 	for n: Variant in Game.world.crowd.npcs:
-		if is_instance_valid(n) and n.global_position.y < -8.0 and not n.held:
+		if is_instance_valid(n) and n.global_position.y < -8.0 and not n.held and not n.ghost:
 			out.append(n)
 	if is_instance_valid(Mutt.me) and Mutt.me.global_position.y < -8.0:
 		out.append(Mutt.me)
@@ -708,6 +711,12 @@ func _watch(t: Train, dt: float) -> void:
 	for n: Node3D in _bodies():
 		if on_track(n.global_position):
 			var gap := along(find(n.global_position).x, nose)
+			if gap > -4.0 and gap < 75.0 and gap < clear:
+				clear = gap
+				t.held_by = n
+	for n: Nick in Net.me.nicks.values() if Net.me else []:
+		if on_track(n.where()):
+			var gap := along(find(n.where()).x, nose)
 			if gap > -4.0 and gap < 75.0 and gap < clear:
 				clear = gap
 				t.held_by = n

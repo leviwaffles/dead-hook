@@ -116,6 +116,12 @@ func _process(_dt: float) -> void:
 	var v: Vehicle = share.vehicle(last.car) if last.car != 0 else null
 	if car != null and not is_instance_valid(car):
 		car = null
+	if not is_instance_valid(body): # it went with the car he sat in
+		car = null
+		body = Human.new()
+		add_child(body)
+		_clothe(Net.me.cards.get(id, {}))
+		body.tool(weapon)
 	if v != car or (v and int(last.seat) != seat):
 		_board(v, int(last.seat))
 	body.visible = car != null or last.car == 0
@@ -143,7 +149,8 @@ func _process(_dt: float) -> void:
 	var p: Vector3 = (a.at as Vector3).lerp(b.at, k)
 	if t > b.t: # nothing newer has come: on along the same way for a moment
 		p = (b.at as Vector3) + (b.vel as Vector3) * minf(t - b.t, 180.0) * 0.001
-	if was_at != Vector3.INF:
+	p = Below.moved_on(p, share.behind(id) * 0.001)
+	if was_at != Vector3.INF and p.y > -4.0:
 		var step := was_at.distance_to(p) - maxf((b.vel as Vector3).length(), (a.vel as Vector3).length()) * get_process_delta_time() * 1.6
 		worst_jump = maxf(worst_jump, step)
 	was_at = p

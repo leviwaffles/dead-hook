@@ -144,36 +144,82 @@ func work(dt: float) -> void:
 				called = true
 				alert(o.get("wanted", 2))
 			goal("Get away from here" if Game.wanted == 0 else "Lose the police")
-			if Game.wanted == 0 and called and flat(p().where(), home) > 120.0 and _have() > 0:
+			var far := flat(p().where(), home) > 120.0 or (Joint.extra() > 0 and goods.any(func(j: Variant) -> bool: return is_instance_valid(j) and j.lies_in is Vehicle and flat(j.lies_in.global_position, home) > 120.0))
+			if not chased() and called and far and _have() > 0:
 				win(roundi(490.0 * float(o.get("worth", 1.0)) * _have() / 3.0), "The box had")
 			elif _have() == 0:
 				goal("Go back for the money", goods[0].global_position if is_instance_valid(goods[0]) else home)
 
 
 func _hook(v: Vehicle) -> void:
-	var gap := flat(hook_at(), o.at)
+	var gap_ := flat(hook_at(), o.at)
 	var me := p()
+	if gap_ < 9.5 and not has_meta("on") and lend("cable", "Hook the cable on", (o.at as Vector3) + (o.out as Vector3) * 0.8, 2.3):
+		_cable()
+		return
 	if me.car == v:
-		goal("Back the truck up to %s" % o.name if gap > 8.0 or v.to_local(o.at).z < 0.0 else "Get out and hook the cable on", o.at)
-		if gap < 14.0 and gap > 5.5:
+		goal("Back the truck up to %s" % o.name if gap_ > 8.0 or v.to_local(o.at).z < 0.0 else "Get out and hook the cable on", o.at)
+		if gap_ < 14.0 and gap_ > 5.5:
 			tell("Back up to it, then get out")
-	elif gap > 9.5:
+	elif gap_ > 9.5:
 		goal("Bring the tow truck to %s" % o.name, v.global_position)
 	else:
 		goal("Hook the cable on", o.at)
 		if me.car == null and flat(me.global_position, o.at) < 2.3 and me.haul.who == null and me.haul.thing == null and ask("Hook the cable on"):
-			on = true
-			loose = 0.0
-			strain = 0.0
-			Sfx.at("chain", anchor(), -2.0)
-			if bell == null: # the wire was on something
-				bell = sound("car_alarm", o.at + Vector3.UP * 3.0, -4.0)
-				Game.crime(0.3, o.at)
-			go("pull")
+			_cable()
+
+
+func _cable() -> void:
+	on = true
+	loose = 0.0
+	strain = 0.0
+	Sfx.at("chain", anchor(), -2.0)
+	if bell == null: # the wire was on something
+		bell = sound("car_alarm", o.at + Vector3.UP * 3.0, -4.0)
+		Game.crime(0.3, o.at)
+	go("pull")
+
+
+# ---------------------------------------------------------------- for the others
+
+func shown() -> Dictionary:
+	if story:
+		return {}
+	var d := {"at": o.at, "out": o.out, "sort": o.sort, "sign": o.get("sign", "CASH"), "on": on, "hole": body != null}
+	if body:
+		d.body = [body.global_position.snapped(Vector3.ONE * 0.05), body.global_basis.get_rotation_quaternion()]
+	return d
+
+
+func mirror(d: Dictionary, dt: float) -> void:
+	if not is_instance_valid(fixed):
+		o = d.duplicate()
+		fixed = _thing()
+		Game.world.add_child(fixed)
+		fixed.global_transform = Transform3D(Basis(Vector3.UP.cross(o.out), Vector3.UP, o.out), o.at)
+		bits.append(fixed)
+	if d.hole and not has_meta("holed"):
+		set_meta("holed", true)
+		_hole()
+		Sfx.at(Sfx.rand("crash", 4), o.at, 2.0, 0.7, 14.0)
+	if d.has("body"):
+		var to := Transform3D(Basis(d.body[1] as Quaternion), d.body[0])
+		fixed.global_transform = fixed.global_transform.orthonormalized().interpolate_with(to, minf(1.0, dt * 7.0))
+	if on != d.on:
+		on = d.on
+		Sfx.at("chain", hook_at(), -2.0)
+	_draw_line()
+	var v := Game.world.traffic.tow
+	if on and p().car == v and p().rides <= 0: # he is at the wheel, so the cable pulls at his truck
+		var dir := (anchor() - hook_at()).normalized()
+		var stretch := hook_at().distance_to(anchor()) - LINE
+		if stretch > 0.0:
+			var force := maxf(0.0, stretch * 16000.0 + v.linear_velocity.dot(-dir) * 2500.0)
+			v.apply_force(dir * minf(force, 2800.0 if d.hole else 60000.0), hook_at() - v.global_position)
 
 
 func _pulling(v: Vehicle, dt: float) -> void:
-	if p().car != v:
+	if not aboard(v):
 		goal("Get in and pull", v.global_position)
 		if flat(hook_at(), anchor()) > 12.0:
 			_snap()
@@ -305,10 +351,10 @@ func _loot(v: Vehicle) -> void:
 		if is_instance_valid(j) and not j.lies_in is Vehicle and j != p().haul.thing:
 			if near == Vector3.INF or flat(j.global_position, p().where()) < flat(near, p().where()):
 				near = j.global_position
-	if p().haul.thing in goods:
+	if p().haul.thing in goods or (near == Vector3.INF and _have() < 3):
 		near = v.global_position
 	goal("Load the money and go (%d of 3)" % _have(), near)
-	if _have() == 3 or (_have() > 0 and p().car and flat(p().where(), home) > 45.0):
+	if _have() == 3 or (_have() > 0 and p().car and flat(p().where(), home) > 45.0) or (_have() > 0 and Joint.extra() > 0 and goods.any(func(j: Variant) -> bool: return is_instance_valid(j) and j.lies_in is Vehicle and flat(j.lies_in.global_position, home) > 45.0)):
 		go("leave")
 
 

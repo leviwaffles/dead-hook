@@ -190,12 +190,21 @@ func open_books() -> void:
 	var homes := Homes.new()
 	homes.net = self
 	add_child(homes)
+	var bosses := Bosses.new()
+	bosses.net = self
+	add_child(bosses)
 	var loads := Loads.new()
 	loads.net = self
 	add_child(loads)
 	var mates := Mates.new()
 	mates.net = self
 	add_child(mates)
+	var below := Below.new()
+	below.net = self
+	add_child(below)
+	var joint := Joint.new()
+	joint.net = self
+	add_child(joint)
 	var law := Law.new()
 	law.net = self
 	add_child(law)
