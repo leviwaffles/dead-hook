@@ -349,6 +349,9 @@ func _after(man: Npc, goal: Vector3) -> Vector3:
 
 
 func _follow(p: Player, man: Npc, dt: float) -> void:
+	if Under.below(p.global_position) or Under.below(man.global_position):
+		_below(p, man, dt)
+		return
 	if Rooftops.high(p) and p.global_position.y - man.global_position.y > 2.0:
 		trail.clear()
 		_idle(man)
@@ -379,6 +382,33 @@ func _follow(p: Player, man: Npc, dt: float) -> void:
 		man.march(to, dt, speed)
 	else:
 		_go(man, to, speed, dt)
+
+
+## Down in the subway: along the way the player went, up and down stairs, and through the doors before they shut.
+func _below(p: Player, man: Npc, dt: float) -> void:
+	var ride := Under.me.riding()
+	var gap := man.global_position.distance_to(p.global_position)
+	if ride:
+		trail.clear()
+		if ride.holds(man.global_position) < 0 and (ride.stop < 0 or ride.into > Train.DWELL - 3.6 or gap > 14.0):
+			_put(man, p.global_position - p.forward() * 0.9)
+			return
+	if gap < (1.7 if moving else 2.8) and absf(man.global_position.y - p.global_position.y) < 1.6:
+		_idle(man)
+		man._turn_to(p.global_position, dt)
+		return
+	if Under.busy():
+		_idle(man)
+		return
+	moving = true
+	var to := _after(man, p.global_position) if gap > 2.2 and not ride else p.global_position
+	astray = astray + dt if gap > 26.0 or absf(to.y - man.global_position.y) > 1.6 else 0.0
+	if astray > 2.0 or gap > 45.0:
+		astray = 0.0
+		trail.clear()
+		_put(man, p.global_position - p.forward() * 1.2)
+		return
+	man.march(to, dt, 5.6 if gap > 6.0 else 3.2 if gap > 3.6 else 1.7)
 
 
 ## Towards a place, round the car if that is in the way. True once he is there.

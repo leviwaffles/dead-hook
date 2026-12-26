@@ -871,6 +871,9 @@ func _roam() -> void:
 		return
 	var v := p.car
 	var dt := get_physics_process_delta_time()
+	if Under.below(p.where()): # what is offered in the street stays in the street
+		crimes.run(dt)
+		return
 	if house.leads.run(dt) or events.run(dt) or crimes.run(dt) or jobs.run(dt) or garage.run():
 		return
 	if Badge.here() and p.can_act():

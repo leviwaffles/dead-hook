@@ -182,6 +182,8 @@ func _physics_process(dt: float) -> void:
 			Harbor.me.swim(self, dt)
 		State.FOOT when Crane.busy():
 			Crane.me.step(self, dt)
+		State.FOOT when Under.busy():
+			Under.me.step(self, dt)
 		State.FOOT when Rooftops.busy():
 			if can_act() and Input.is_action_just_pressed("camera"):
 				cam.set_foot_shot(cam.foot_shot % 3 + 1)
@@ -210,6 +212,17 @@ func _physics_process(dt: float) -> void:
 			elif saddle.unload():
 				focus = null
 				progress = 0.0
+			elif Under.up_and_running() and Under.me.run(self, dt):
+				focus = null
+				progress = 0.0
+			elif Under.below(global_position): # nothing of the street is in reach from here
+				if haul.run(dt) or grab.run(dt):
+					focus = null
+					progress = 0.0
+				else:
+					_look_for_car(dt)
+					if prompt == "" and Sidekick.along():
+						Helper.me.run(self)
 			elif Badge.busy(self):
 				focus = null
 				progress = 0.0
@@ -356,7 +369,7 @@ func _ground(dt: float) -> void:
 	var from := global_position + Vector3.UP * 0.75
 	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 3.0, 1 | 2, [get_rid()])
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	var floor_y: float = hit.position.y if hit else -10.0
+	var floor_y: float = hit.position.y if hit else -10.0 if not Under.below(global_position) else -14.0
 	if fall < 0.0: # on the way up, as far as the ceiling lets him
 		fall += 9.8 * dt
 		if move_and_collide(Vector3.UP * maxf(0.0, -fall) * dt):
@@ -392,7 +405,7 @@ func _ground(dt: float) -> void:
 		if fall > 6.5 and not yelled:
 			yelled = true
 			Sfx.voice("fall", VOICE, global_position + Vector3.UP * 1.5, -6.0)
-	if global_position.y < -4.0:
+	if global_position.y < (-13.0 if Under.below(global_position) else -4.0):
 		place(Vector3(5.6, 0.2, -33.0), 0.0)
 	var up := PhysicsRayQueryParameters3D.create(from, from + Vector3.UP * 9.0, 1, [get_rid()])
 	covered = move_toward(covered, 1.0 if get_world_3d().direct_space_state.intersect_ray(up) else 0.0, dt * 2.0)

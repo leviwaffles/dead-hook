@@ -8382,3 +8382,605 @@ func h_dog_look() -> void:
 					if p.get_world_3d().direct_space_state.intersect_shape(o, 1).is_empty():
 						free.append("%.1f,%.1f" % [o.transform.origin.x, o.transform.origin.z])
 		print("  .    free ", free)
+
+
+# ---------------------------------------------------------------- the subway
+
+func h_subway() -> void:
+	Save.fetch()
+	await _free_roam()
+	await call("_under_" + str(Settings.user_args.get("part", "scan")))
+
+
+## Where a stair or a grate has room: nothing solid stands there, and it is on a pavement.
+func _under_scan() -> void:
+	var space := p.get_world_3d().direct_space_state
+	for q: Array in [["A", 385.0, 520.0], ["B", 620.0, 760.0], ["Docks", 930.0, 1090.0], ["West", 1300.0, 1440.0]]:
+		var good := []
+		var s: float = q[1]
+		var at_cell := Vector2i(999, 999)
+		while s < float(q[2]):
+			var c := Under.at(s) * Vector3(-21.4, 0, 8.05)
+			if City.cell_of(c) != at_cell:
+				at_cell = City.cell_of(c)
+				p.place(c + Vector3(0, 0.3, 0), 0.0)
+				main.session.city.here = Vector2i(9999, 9999)
+				main.session.city.stream(c)
+				await secs(0.3)
+			var box := BoxShape3D.new()
+			box.size = Vector3(8.4, 2.6, 2.6)
+			var par := PhysicsShapeQueryParameters3D.new()
+			par.shape = box
+			par.transform = Transform3D(Under.at(s).basis, c + Under.at(s).basis.x * -0.6 + Vector3.UP * 1.6)
+			par.collision_mask = 1
+			var o := c - City.cell_pos(City.cell_of(c))
+			var corner := maxf(absf(o.x) - 60.0, 0.0) if absf(o.z) > 30.0 else 0.0
+			if space.intersect_shape(par, 4).is_empty() and (absf(o.x) < 48.0 or absf(o.z) < 25.0) and corner == 0.0:
+				good.append(roundi(s * 10.0) / 10.0)
+			s += 0.5
+		print("     %s: %s" % [q[0], good])
+	for q: Array in [["yard", 146.0, 156.5, true], ["east", 545.0, 652.0, false], ["west", 1428.0, 1500.0, false]]:
+		var good := []
+		var s: float = q[1]
+		while s < float(q[2]):
+			for z: float in ([-13.6, -14.2, -14.9] if q[3] else [-8.7, -8.3]):
+				for x: float in ([1.5, 2.9, 4.0] if q[3] else [0.0]):
+					var c := Under.at(s) * Vector3(x, 0, z)
+					if p.global_position.distance_to(c) > 40.0:
+						p.place(c + Vector3(0, 0.3, 0), 0.0)
+						main.session.city.stream(c)
+						await secs(0.3)
+					var box := BoxShape3D.new()
+					box.size = Vector3(1.9, 2.2, 1.9)
+					var par := PhysicsShapeQueryParameters3D.new()
+					par.shape = box
+					par.transform = Transform3D(Under.at(s).basis, c + Vector3.UP * 1.4)
+					par.collision_mask = 1
+					par.exclude = [p.get_rid()]
+					if space.intersect_shape(par, 4).is_empty():
+						good.append([s, x, z])
+			s += 1.0
+		print("     %s: %s" % [q[0], good])
+	check("scanned", true)
+
+
+## On foot along a line of places in a station. False at the first one that cannot be reached.
+func sub_walk(no: int, list: Array, limit := 14.0, sprint := false) -> bool:
+	for q: Vector3 in list:
+		var at := Under.spot(no, q)
+		if not await walk_to(at, limit, 1.0 if sprint else 0.45, sprint):
+			var l := Under.at(Under.STATIONS[no].s).affine_inverse() * p.global_position
+			print("     stuck at %s on the way to %s" % [l.snapped(Vector3.ONE * 0.01), q])
+			return false
+	return true
+
+
+func sub_l(no: int) -> Vector3:
+	return (Under.at(Under.STATIONS[no].s).affine_inverse() * p.global_position).snapped(Vector3.ONE * 0.01)
+
+
+func sub_at(no: int, l: Vector3) -> void:
+	p.place(Under.spot(no, l), 0.0)
+	await secs(0.4)
+	await until(func() -> bool: return Under.me.jobs.is_empty(), 8.0)
+	await secs(0.3)
+
+
+const TO_FARE := [Vector3(-24.6, 0, 8.05), Vector3(-15.2, 0, 8.05), Vector3(-8.3, 0, 8.3)]
+const TO_PLATFORM := [Vector3(-2.2, 0, 8.3), Vector3(-1.6, 0, 6.0), Vector3(-1.4, 0, 4.3), Vector3(7.8, 0, 4.3)]
+
+## In at the top, through the fare line, down to the platform and all the way back up, at one station. --no=
+func _under_walk() -> void:
+	calm(900.0)
+	var no := int(Settings.user_args.get("no", "0"))
+	Under.own().tokens = 1
+	p.place(Under.spot(no, Vector3(-26.0, 0.3, 8.05)), 0.0)
+	main.session.city.stream(p.global_position)
+	await secs(0.5)
+	var up := p.global_position.y
+	check("the pavement at the stairs is where it was: %.2f" % up, absf(up - 0.15) < 0.04)
+	await until(func() -> bool: return Under.me.roots.has(no) and Under.me.jobs.is_empty(), 10.0)
+	check("station is up, %d jobs left" % Under.me.jobs.size(), Under.me.jobs.is_empty())
+	var way_down := await sub_walk(no, TO_FARE)
+	check("down the stairs to the turnstiles %s" % sub_l(no), way_down)
+	check("in the hall at %.2f" % p.global_position.y, absf(p.global_position.y + 5.0) < 0.08)
+	print("     prompt '%s'" % p.prompt)
+	check("a token goes in", p.prompt.begins_with("Put a token in"))
+	await tap("interact")
+	await secs(0.2)
+	check("and is gone", int(Under.own().tokens) == 0)
+	check("through and down to the platform", await sub_walk(no, TO_PLATFORM))
+	check("on the platform at %.2f, city at rest %s" % [p.global_position.y, Under.rests()], absf(p.global_position.y + 9.25) < 0.08 and Under.rests() and not main.session.city.visible)
+	check("up again", await sub_walk(no, [Vector3(-1.0, 0, 4.3), Vector3(-3.6, 0, 8.3), Vector3(-8.9, 0, 8.3), Vector3(-15.2, 0, 8.05), Vector3(-24.6, 0, 8.05)]))
+	check("in the street at %.2f, city awake %s" % [p.global_position.y, main.session.city.visible], absf(p.global_position.y - 0.15) < 0.06 and main.session.city.visible)
+	var some: int = main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.global_position.y > -1.0).size()
+	check("people in the street: %d" % some, some > 4)
+
+
+## A ride from one station to the next, and what the timetable says about it. --no=
+func _under_ride() -> void:
+	calm(900.0)
+	var u := Under.me
+	var no := int(Settings.user_args.get("no", "0"))
+	var i := 0
+	while Under.stops[i].no != no:
+		i += 1
+	await sub_at(no, Vector3(6.6, UnderBuild.P + 0.1, 4.0))
+	print("     round %.0f s, next in %.0f s" % [Under.round_time(), Under.wait_at(i)])
+	Under.clock += maxf(0.0, Under.wait_at(i) - 6.0)
+	var said := Under.wait_at(i)
+	var t0 := 0.0
+	var tr: Train
+	while tr == null and t0 < 20.0:
+		await secs(0.1)
+		t0 += 0.1
+		for q in u.trains:
+			if q.live and q.stop == i and q.open > 0.98:
+				tr = q
+	check("it comes when it should: said %.1f, came %.1f" % [said, t0], tr != null and absf(t0 - said) < 3.0)
+	if tr == null:
+		return
+	var door := Vector3(UnderBuild.PITCH * 0.5, 0, 0)
+	check("into the train", await sub_walk(no, [door + Vector3(0, 0, 2.6), door + Vector3(0, 0, 0.0)], 8.0))
+	check("aboard, car %d, feet %.2f" % [tr.holds(p.global_position), p.global_position.y], tr.holds(p.global_position) >= 0 and absf(p.global_position.y + 9.23) < 0.06)
+	print("     riders %d, waiting %d" % [u.life.all.filter(func(e: Dictionary) -> bool: return e.train == tr).size(), u.life._here(no, ["wait"]).size()])
+	await until(func() -> bool: return tr.stop < 0, 20.0)
+	check("doors shut: %.2f" % tr.open, tr.open < 0.05)
+	var car := tr.cars[tr.holds(p.global_position)]
+	var was := car.global_transform.affine_inverse() * p.global_position
+	var worst := 0.0
+	var fastest := 0.0
+	while tr.stop < 0 and t0 < 200.0:
+		await secs(0.1)
+		t0 += 0.1
+		worst = maxf(worst, (car.global_transform.affine_inverse() * p.global_position).distance_to(was))
+		fastest = maxf(fastest, tr.speed)
+	check("the floor carries: off by %.2f m, at up to %.1f m/s" % [worst, fastest], worst < 0.15 and fastest > 13.0)
+	var to: int = Under.stops[tr.stop].no
+	check("next stop %s" % Under.STATIONS[to].name, to != no)
+	# from car to car while it stands
+	var k := tr.holds(p.global_position)
+	var from := car.global_transform
+	check("to the next car", await walk_to(from * Vector3(-10.0, 0, 0), 8.0, 0.5) and tr.holds(p.global_position) == k + 1)
+	await until(func() -> bool: return tr.open > 0.9, 8.0)
+	var c := tr.cars[tr.holds(p.global_position)].global_transform
+	check("out onto the platform", await walk_to(c * Vector3(5.2, 0, 0), 6.0, 0.4) and await walk_to(c * Vector3(5.2, 0, 3.0), 6.0, 0.4))
+	check("standing at %.2f in %s" % [p.global_position.y, Under.STATIONS[Under.station_of(p.global_position)].name], absf(p.global_position.y + 9.25) < 0.06 and Under.station_of(p.global_position) == to)
+	await until(func() -> bool: return u.jobs.is_empty(), 6.0)
+	var l := sub_l(to)
+	var way := [Vector3(l.x, 0, 2.1)] if l.x > 9.0 or l.x < 7.5 else []
+	check("and up the stairs", await sub_walk(to, way + [Vector3(8.2, 0, 2.1), Vector3(8.2, 0, 4.3), Vector3(-1.0, 0, 4.3), Vector3(-3.6, 0, 8.3), Vector3(-8.9, 0, 8.3), Vector3(-15.2, 0, 8.05), Vector3(-24.6, 0, 8.05)], 30.0))
+	check("in the street at %.2f" % p.global_position.y, absf(p.global_position.y - 0.15) < 0.06)
+
+
+## Over the turnstile, three times: the third is one too many. And with a uniform, a body and the gate.
+func _under_jump() -> void:
+	calm(900.0)
+	Under.own().tokens = 0
+	Under.own().jumps = 0
+	await sub_at(0, Vector3(-9.4, UnderBuild.H + 0.1, 8.3))
+	for i in 3:
+		p.place(Under.spot(0, Vector3(-8.2, UnderBuild.H + 0.05, 9.2)), 0.0)
+		await secs(1.7)
+		check("prompt '%s'" % p.prompt, p.prompt == "Climb over the turnstile")
+		await tap("interact" if i != 1 else "handbrake")
+		await secs(2.4)
+		check("over it: %s, jumps %d, wanted %d" % [sub_l(0), Under.own().jumps, Game.wanted], sub_l(0).x > -6.4 and absf(p.global_position.y + 5.0) < 0.1 and int(Under.own().jumps) == i + 1 and Game.wanted == (1 if i == 2 else 0))
+	Game.set_wanted(0)
+	await secs(0.5)
+	var n: Npc = await bundle(p.global_position + Vector3(0.8, 0, 0))
+	n.go_limp(200.0)
+	await secs(1.0)
+	p.haul.pick(n)
+	await secs(1.6)
+	p.place(Under.spot(0, Vector3(-8.2, UnderBuild.H + 0.05, 9.2)), 0.0)
+	await secs(1.7)
+	check("with a body: '%s'" % p.prompt, p.haul.who == n and p.prompt.begins_with("Not with somebody"))
+	await walk_to(Under.spot(0, Vector3(-8.4, 0, UnderBuild.SIDE)), 5.0, 0.3)
+	face(Under.spot(0, Vector3(0, 0, UnderBuild.SIDE)))
+	await secs(0.2)
+	check("the gate: '%s'" % p.prompt, p.prompt == "Push the service gate open")
+	await tap("interact")
+	await secs(0.4)
+	check("through it with them, and down", await sub_walk(0, [Vector3(-5.0, 0, UnderBuild.SIDE), Vector3(-1.6, 0, 6.0), Vector3(-1.4, 0, 4.3), Vector3(7.8, 0, 4.3)]) and p.haul.who == n and absf(p.global_position.y + 9.25) < 0.08)
+	Under.own().tokens = 3
+	Save.keep()
+	Save.fetch()
+	check("three tokens are still there after closing the game: %d" % Under.own().tokens, int(Under.own().tokens) == 3)
+
+
+## A ladder up and down, with how it looks to the city. --no=
+func _under_ladder() -> void:
+	calm(900.0)
+	var g: Dictionary = Under.me.grates[int(Settings.user_args.get("no", "0"))]
+	p.place(g.top + Vector3(0, 0.1, 0), 0.0)
+	main.session.city.stream(p.global_position)
+	await secs(0.8)
+	check("on the grate at %.2f, prompt '%s'" % [p.global_position.y, p.prompt], p.prompt == "Climb down into the tunnel" and absf(p.global_position.y - g.top.y) < 0.12)
+	await tap("interact")
+	await secs(6.6)
+	check("at the foot: %.2f, city %s" % [p.global_position.y, main.session.city.visible], absf(p.global_position.y - UnderBuild.B) < 0.08 and not main.session.city.visible)
+	var t := Under.at(g.s)
+	var w: Dictionary = g.way
+	check("into the tunnel", await walk_to(t * Vector3(0, 0, UnderBuild.OUT - float(w.deep) - 1.0), 8.0, 0.4) and await walk_to(t * Vector3(0, 0, 2.6), 14.0, 0.5))
+	check("beside the track: %s" % Under.find(p.global_position).snapped(Vector2.ONE * 0.1), Under.find(p.global_position).y > 1.6 and absf(p.global_position.y - UnderBuild.B) < 0.05)
+	check("and back", await walk_to(t * Vector3(0, 0, UnderBuild.OUT - float(w.deep) - 1.0), 14.0, 0.4) and await walk_to(g.foot, 8.0, 0.5))
+	await secs(0.2)
+	check("prompt '%s'" % p.prompt, p.prompt.begins_with("Climb up to"))
+	await tap("interact")
+	await secs(7.2)
+	check("in the street at %.2f, city %s, on the ground %s" % [p.global_position.y, main.session.city.visible, p.grounded], absf(p.global_position.y - g.top.y) < 0.1 and main.session.city.visible)
+	var room := await walk_to(p.global_position + p.forward() * 2.0, 4.0, 0.5)
+	check("room to walk away", room)
+
+
+## The whole loop on foot inside the tunnel, at a run: nothing in the way and nothing to fall through. --from= --to= along the line.
+func _under_loop() -> void:
+	calm(900.0)
+	var a := float(Settings.user_args.get("from", "250"))
+	var b := float(Settings.user_args.get("to", "430"))
+	Under.clock = 0.0
+	for t in Under.me.trains:
+		t.late = 0.0
+	p.place(Under.at(a) * Vector3(0, UnderBuild.B + 0.1, 2.6), 0.0)
+	await secs(2.0)
+	var s := a
+	var low := 1e9
+	var high := -1e9
+	var worst := 0.0
+	var t0 := 0.0
+	Input.action_press("fwd")
+	while s < b and t0 < 75.0:
+		var in_station := range(Under.STATIONS.size()).any(func(i: int) -> bool: return absf(Under.along(s, Under.STATIONS[i].s)) < 47.0)
+		var z := 1.0 if in_station else 2.6
+		face(Under.at(s + 3.0) * Vector3(0, UnderBuild.B, z))
+		await secs(0.1)
+		t0 += 0.1
+		p.stamina = 1.0
+		p.hp = 100.0
+		if t0 > 0.5:
+			Input.action_press("sprint")
+		s = Under.find(p.global_position).x
+		low = minf(low, p.global_position.y)
+		high = maxf(high, p.global_position.y)
+		worst = maxf(worst, absf(Under.find(p.global_position).y - z))
+	keys_up()
+	check("from %d to %d in %.0f s, height %.2f to %.2f, off the line by %.2f" % [a, s, t0, low, high, worst], s >= b and low > -10.5 and high < -10.3)
+
+
+## On the rails in front of a train: it brakes and sounds its horn. And too close for that: sore, and still alive.
+func _under_track() -> void:
+	calm(900.0)
+	var u := Under.me
+	for e in u.pieces:
+		if absf(Under.along(e.s, 380.0)) < 45.0 and e.node == null:
+			u._piece(e)
+	p.place(Under.at(380.0) * Vector3(0, UnderBuild.B + 0.1, 0.0), 0.0)
+	await secs(2.0)
+	await until(func() -> bool: return u.jobs.is_empty(), 6.0)
+	await until(func() -> bool: return u.trains.all(func(q: Train) -> bool: return not q.cars.is_empty()), 12.0)
+	var t: Train = null
+	for i in 2700: # until one is on its way here
+		Under.clock += 0.1
+		for q in u.trains:
+			q.at_time(Under.clock)
+			var gap := Under.along(380.0, q.s)
+			if gap > 105.0 and gap < 112.0 and q.speed > 10.0:
+				t = q
+		if t:
+			break
+	check("a train is coming", t != null)
+	print("     s %.0f clock %.1f me %s where %s" % [t.s, Under.clock, Under.find(p.global_position), u.where])
+	var hp := p.hp
+	var near := 1e9
+	for i in 160:
+		await secs(0.1)
+		near = minf(near, Under.along(Under.find(p.global_position).x, t.s + Train.LONG * 0.5))
+		if i % 20 == 0:
+			print("     s %.0f v %.1f rate %.2f late %.1f live %s on %s" % [t.s, t.speed, t.rate, t.late, t.live, Under.on_track(p.global_position)])
+	check("it stops for them: %.1f m away, rate %.2f, %.1f s late, health %.0f" % [near, t.rate, t.late, p.hp], near > 0.8 and t.speed < 0.3 and p.hp >= hp)
+	await walk_to(Under.at(Under.find(p.global_position).x) * Vector3(0, 0, 2.7), 4.0, 0.3)
+	await secs(9.0)
+	check("and goes on once the way is clear: %.1f m/s" % t.speed, t.speed > 2.0)
+	# stepping out right in front of it
+	await until(func() -> bool: return t.speed > 7.5, 12.0)
+	if t.speed < 7.0: # it has its next stop ahead: from there on, then
+		await until(func() -> bool: return t.speed > 7.5, 50.0)
+	print("     then s %.0f v %.1f rate %.2f late %.1f held by %s at %s" % [t.s, t.speed, t.rate, t.late, t.held_by, Under.find(t.held_by.global_position) if t.held_by else "-"])
+	var q := Under.find(t.cars[0].global_position).x
+	p.place(Under.at(q + 13.5) * Vector3(0, UnderBuild.B + 0.05, 0.0), 0.0)
+	p.hp = 100.0
+	for e in u.life.all:
+		if is_instance_valid(e.n) and Under.on_track(e.n.global_position):
+			print("     on the rails: %s at %s, path %s, train %s, state %d, scare %.1f, in %s" % [e.role, Under.at(476.0).affine_inverse() * e.n.global_position, e.path.map(func(v: Vector3) -> Vector3: return Under.at(476.0).affine_inverse() * v), e.train, e.n.state, e.scare, e.get("in")])
+	for n: Variant in main.session.crowd.npcs:
+		if is_instance_valid(n) and Under.on_track(n.global_position):
+			print("     npc on the rails %s role %s state %d led %s keep %s" % [n, n.role, n.state, n.led, n.keep])
+	for i in 12:
+		await secs(0.25)
+		print("     then s %.1f v %.1f rate %.2f nose %s me %s y %.2f hp %.0f mode %d" % [t.s, t.speed, t.rate, Under.find(t.cars[0].global_position), Under.find(p.global_position), p.global_position.y, p.hp, Game.mode])
+	print("     s %.0f v %.1f, rate %.2f, me %s %s" % [t.s, t.speed, t.rate, Under.find(p.global_position), p.global_position.y])
+	check("too late to stop: %.0f health, %s from the rails, alive %s" % [p.hp, snappedf(Under.find(p.global_position).y, 0.1), p.state == Player.State.FOOT], p.hp < 99.0 and p.hp > 5.0 and p.state == Player.State.FOOT and p.global_position.y < -9.0 and p.global_position.y > -10.5)
+	# a niche
+	var c: Dictionary = u.pieces.filter(func(e: Dictionary) -> bool: return e.way.is_empty() and not e.bend and e.node != null)[0]
+	p.place(Under.at(c.s) * Vector3(0, UnderBuild.B + 0.05, -1.9), 0.0)
+	await secs(0.3)
+	check("a niche to stand in", await walk_to(Under.at(c.s) * Vector3(0, 0, -2.65), 4.0, 0.25))
+
+
+## Down the stairs with the police behind, over the turnstile, and away on a train. --way=train|wait|ladder|on
+func _under_chase() -> void:
+	calm(900.0)
+	var u := Under.me
+	var way := str(Settings.user_args.get("way", "train"))
+	Under.own().tokens = 1
+	p.place(Under.spot(0, Vector3(-26.5, 0.3, 8.05)), 0.0)
+	await secs(0.6)
+	await until(func() -> bool: return u.roots.has(0) and u.jobs.is_empty(), 10.0)
+	Game.set_wanted(2)
+	Game.spotted = true
+	Under.clock += Under.wait_at(0) - (50.0 if way != "wait" else -40.0)
+	await sub_walk(0, TO_FARE.slice(0, 2), 14.0, true)
+	await sub_walk(0, TO_FARE.slice(2), 14.0)
+	await tap("interact")
+	await secs(0.2)
+	await sub_walk(0, TO_PLATFORM, 14.0)
+	print("     clock %.0f due %.0f" % [Under.clock, Under.wait_at(0)])
+	check("wanted %d down here, seen %s" % [Game.wanted, main.session.police.sees_player], Game.wanted == 2)
+	if way == "ladder":
+		p.global_position = Under.spot(0, Vector3(-36.0, UnderBuild.P + 0.05, 5.4))
+		await secs(0.2)
+		check("off the end of the platform", await sub_walk(0, [Vector3(-39.5, 0, 5.4), Vector3(-41.0, 0, 2.7), Vector3(-47.0, 0, 2.7)], 12.0, true))
+		var g: Dictionary = u.grates[0]
+		var t := Under.at(g.s)
+		check("to the ladder", await walk_to(t * Vector3(0, 0, 0), 9.0, 0.6, true) and await walk_to(t * Vector3(0, 0, -11.0), 9.0, 0.5, true) and await walk_to(g.foot, 8.0, 0.5))
+		await secs(0.2)
+		await tap("interact")
+		await secs(7.0)
+		check("out by the yard at %s, wanted %d" % [p.global_position.snapped(Vector3.ONE), Game.wanted], absf(p.global_position.y) < 0.3)
+		await until(func() -> bool: return Game.wanted == 0, 25.0)
+		check("and nobody was waiting there: wanted %d, seen %s" % [Game.wanted, main.session.police.sees_player], not main.session.police.sees_player)
+		return
+	await sub_walk(0, [Vector3(8.2, 0, 2.1), Vector3(24.0, 0, 2.1)], 8.0)
+	await until(func() -> bool: return not u.law.after.is_empty(), 12.0)
+	print("     clock %.0f due %.0f" % [Under.clock, Under.wait_at(0)])
+	check("%d come down the stairs" % u.law.after.size(), u.law.after.size() == 2)
+	if way == "wait":
+		p.place(Under.spot(0, Vector3(33.0, UnderBuild.P + 0.05, 5.9)), 0.0)
+		var close := 1e9
+		for i in 200:
+			await secs(0.1)
+			for n in u.law.after:
+				close = minf(close, n.dist_to_player())
+			p.arrest = minf(p.arrest, 0.5)
+		check("they find them: %.1f m, seen %s, states %s" % [close, main.session.police.sees_player, u.law.after.map(func(n: Npc) -> int: return n.state)], close < 3.0)
+		for n in u.law.after:
+			check("and stand on the floor: %.2f" % n.global_position.y, absf(n.global_position.y + 9.25) < 0.3)
+		return
+	var tr: Train = null
+	var t0 := 0.0
+	while tr == null and t0 < 45.0:
+		await secs(0.1)
+		t0 += 0.1
+		p.arrest = 0.0
+		if way != "wait":
+			for n in u.law.after:
+				n.stun = 1.0
+		if int(t0 * 10.0 + 0.5) % 50 == 1:
+			print("     %.0f s: at %s hp %.0f mode %d trains %s" % [t0, sub_l(0), p.hp, Game.mode, u.trains.map(func(q: Train) -> Array: return [int(q.s), q.stop, snappedf(q.open, 0.1), q.live])])
+		for q in u.trains:
+			if q.live and q.stop == 0 and q.open > 0.98:
+				tr = q
+	check("train after %.0f s" % t0, tr != null)
+	if tr == null:
+		for q in u.trains:
+			print("     train %d: s %.0f stop %d into %.1f rate %.2f late %.1f live %s held %s" % [q.no, q.s, q.stop, q.into, q.rate, q.late, q.live, q.held_by])
+		print("     clock %.0f, due %.0f" % [Under.clock, Under.wait_at(0)])
+	if tr == null:
+		return
+	var c := tr.cars[0].global_transform
+	await walk_to(c * Vector3(0, 0, 2.5), 6.0, 0.4, true)
+	await walk_to(c * Vector3(0, 0, 0), 4.0, 0.4)
+	check("aboard", tr.holds(p.global_position) >= 0)
+	if way == "on":
+		var n: Npc = u.law.after[0]
+		n.global_position = c * Vector3(-3.0, 0.02, 0.0)
+	else:
+		for n in u.law.after: # too slow
+			n.global_position = Under.spot(0, Vector3(8.0, UnderBuild.P, 4.0))
+			n.stun = 14.0
+	await until(func() -> bool: return tr.stop < 0 and tr.speed > 5.0, 20.0)
+	await secs(0.5)
+	check("wanted %d" % Game.wanted, Game.wanted == (2 if way == "on" else 0))
+
+
+## The yellow car. --way=pin|bags|leave
+func _under_money() -> void:
+	calm(900.0)
+	var u := Under.me
+	var way := str(Settings.user_args.get("way", "pin"))
+	Under.own().rest = 0.0
+	Save.earn(-Save.cash)
+	p.place(Under.spot(0, Vector3(-11.9, UnderBuild.H + 0.1, 12.4)), 0.0)
+	await secs(1.0)
+	print("     notice: '%s'" % p.prompt)
+	await until(func() -> bool: return u.jobs.is_empty() and u.trains.any(func(q: Train) -> bool: return q.money and not q.cars.is_empty()), 12.0)
+	var tr: Train = null
+	for q in u.trains:
+		if q.money:
+			tr = q
+	check("a yellow car is on one of them", tr != null)
+	if tr == null:
+		return
+	p.place(Under.spot(0, Vector3(9.0, UnderBuild.P + 0.1, 2.2)), 0.0)
+	Under.clock += tr.due(0, Under.clock) - 3.0
+	await until(func() -> bool: return tr.live and tr.stop == 0 and tr.open > 0.98, 12.0)
+	p.place(tr.cars[2].global_transform * Vector3(-7.0, 0.05, 0.0), 0.0)
+	await until(func() -> bool: return tr.stop < 0, 20.0)
+	await secs(4.0)
+	check("at the yellow door: '%s'" % p.prompt, p.prompt.begins_with("Kick the door"))
+	await tap("shove")
+	await secs(0.4)
+	var c := main.session.mission.crimes.active as CrimeMoney
+	check("it begins, %d guards, door open" % (c.guards.size() if c else -1), c != null and c.guards.size() == 2 and tr.hatched)
+	if c == null:
+		return
+	if way == "leave":
+		p.place(tr.cars[0].global_transform * Vector3(0, 0.05, 0.0), 0.0)
+		await until(func() -> bool: return tr.stop >= 0 and tr.open > 0.9, 40.0)
+		p.place(tr.cars[0].global_transform * Vector3(0, 0.05, 3.2), 0.0)
+		await until(func() -> bool: return main.session.mission.crimes.active == null, 40.0)
+		check("left alone, it is over, and rests: %.0f" % Under.own().rest, main.session.mission.crimes.active == null and float(Under.own().rest) > 1700.0 and Save.cash == 0)
+		return
+	for g: Npc in c.guards:
+		g._knock_out(Vector3.ZERO, Vector3.UP, "Head")
+	await secs(0.6)
+	if way == "pin":
+		p.place(tr.cars[3].global_transform * Vector3(7.0, 0.05, 0.0), 0.0)
+		await secs(0.3)
+		check("the pin: '%s'" % p.prompt, p.prompt == "Hold to pull the pin")
+		await press("shove", 2.9)
+		check("loose at %.0f, player in it %s" % [tr.loose, tr.holds(p.global_position)], tr.loose >= 0.0 and tr.holds(p.global_position) == 3)
+		await secs(11.0)
+		check("it rolls out: %.1f m/s, still in it %s, train %.0f m on" % [c.roll, tr.holds(p.global_position), Under.along(tr.s, tr.loose)], c.roll == 0.0 and tr.holds(p.global_position) == 3)
+	for i in 6:
+		p.place(tr.cars[3].global_transform * (c._shelf(i) + Vector3(0, 0.05, 0)), 0.0)
+		await secs(0.2)
+		await press("shove", 2.1)
+	check("bags %d of 6" % c.took, c.took == 6)
+	if way == "pin":
+		check("out of the car", await walk_to(tr.cars[3].global_transform * Vector3(9.6, 0, 0), 8.0, 0.5))
+		await secs(0.6)
+		print("     beside the car at %.2f, line %s" % [p.global_position.y, Under.find(p.global_position).snapped(Vector2.ONE * 0.1)])
+		check("on the track bed", absf(p.global_position.y - UnderBuild.B) < 0.15)
+	else:
+		await until(func() -> bool: return tr.stop >= 0 and tr.open > 0.9, 45.0)
+		await secs(0.5)
+		check("they wait at the platform: %d, wanted %d" % [u.law.after.size(), Game.wanted], u.law.after.size() == 3 and Game.wanted == 3)
+	var g: Dictionary = u.grates[1]
+	p.place(g.top + Vector3(0, 0.1, 0), 0.0)
+	await secs(1.0)
+	Game.set_wanted(0)
+	await secs(1.5)
+	check("paid in the street: $%d" % Save.cash, Save.cash >= 1000 and main.session.mission.crimes.active == null)
+
+
+## On a motorcycle down the stairs, through the gate, along the platform and into the tunnel. --kind=
+func _under_bike() -> void:
+	calm(900.0)
+	var kind := str(Settings.user_args.get("kind", "scooter"))
+	var no := int(Settings.user_args.get("no", "0"))
+	var a := Under.spot(no, Vector3(-31.0, 0.3, 8.05))
+	p.place(a, 0.0)
+	main.session.city.stream(a)
+	await secs(0.6)
+	await until(func() -> bool: return Under.me.roots.has(no) and Under.me.jobs.is_empty(), 10.0)
+	var fwd := Under.at(Under.STATIONS[no].s).basis.x
+	var b := bike_at(kind, a, atan2(-fwd.x, -fwd.z))
+	await secs(0.4)
+	p._enter(b)
+	await secs(1.4)
+	check("on it", p.car == b)
+	var turns := func(from: Vector2, mid: Vector2, to: Vector2) -> Array: # a bend a motorcycle can take
+		return range(7).map(func(i: int) -> Vector3:
+			var q := from.bezier_interpolate(from.lerp(mid, 0.6), to.lerp(mid, 0.6), to, i / 6.0)
+			return Vector3(q.x, 0, q.y))
+	var way: Array = [Vector3(-31.0, 0, 8.05)] + turns.call(Vector2(-14.6, 8.05), Vector2(-13.0, 8.05), Vector2(-12.2, 9.7)) + turns.call(Vector2(-12.2, 9.75), Vector2(-11.4, UnderBuild.SIDE), Vector2(-9.6, UnderBuild.SIDE)) + turns.call(Vector2(-5.9, UnderBuild.SIDE), Vector2(-3.5, UnderBuild.SIDE), Vector2(-3.4, 9.0)) + turns.call(Vector2(-3.3, 6.6), Vector2(-3.0, 4.3), Vector2(-0.7, 4.3)) + [Vector3(8.4, 0, 4.3), Vector3(14.0, 0, 4.4), Vector3(33.0, 0, 5.5), Vector3(38.9, 0, 5.5), Vector3(41.0, 0, 4.0), Vector3(43.0, 0, 2.6), Vector3(56.0, 0, 2.6)]
+	var line: Array[Vector3] = [] # every quarter meter of it
+	for i in way.size() - 1:
+		var a0: Vector3 = way[i]
+		var a1: Vector3 = way[i + 1]
+		for j in int(a0.distance_to(a1) * 4.0):
+			line.append(a0.lerp(a1, j * 0.25 / a0.distance_to(a1)))
+	var inv := Under.at(Under.STATIONS[no].s).affine_inverse()
+	var k := 0
+	var slow := 0.0
+	var t0 := 0.0
+	var worst := 0.0
+	var said := 0
+	while k < line.size() - 10 and t0 < 58.0 and p.car == b:
+		var l := inv * b.global_position
+		l.y = 0.0
+		for j in range(k, mini(k + 12, line.size())):
+			if line[j].distance_to(l) < line[k].distance_to(l):
+				k = j
+		worst = maxf(worst, line[k].distance_to(l))
+		var to := b.global_transform.affine_inverse() * (Under.at(Under.STATIONS[no].s) * line[mini(k + 8, line.size() - 1)])
+		var ang := atan2(-to.x, -to.z)
+		var top := 5.0 if absf(ang) < 0.25 and (l.x < -16.0 or l.x > 10.0) else 2.0
+		for q: Array in [["left", ang > 0.07], ["right", ang < -0.07], ["gas", b.speed < top], ["brake", b.speed > top + 1.2]]:
+			if q[1]:
+				Input.action_press(q[0])
+			else:
+				Input.action_release(q[0])
+		await secs(0.05)
+		t0 += 0.05
+		slow = slow + 0.05 if absf(b.speed) < 0.25 else 0.0
+		if slow > 1.0:
+			slow = 0.0
+			print("     stands at %s after %.0f s, tilt %.2f" % [l.snapped(Vector3.ONE * 0.1), t0, ang])
+			keys_up()
+			Input.action_press("brake")
+			Input.action_press("right" if ang > 0.0 else "left")
+			await secs(1.2)
+			t0 += 1.2
+			keys_up()
+		if int(t0 / 1.0) > said:
+			said = int(t0 / 1.0)
+			print("     %.0f s at %s height %.2f speed %.1f, wheels %s contacts %d ang %.2f pitch %.2f roll %.2f steer %.2f" % [t0, l.snapped(Vector3.ONE * 0.1), b.global_position.y, b.speed, b.wheels.map(func(w: Dictionary) -> float: return snappedf(w.get("c", -1.0), 0.01)), b.get_contact_count(), ang, b.rotation.x, b.rotation.z, b.steer])
+	keys_up()
+	check("the whole way in %.0f s, %.2f m off the line at most" % [t0, worst], k >= line.size() - 10)
+	check("in the tunnel at %.2f, upright %s, health %.0f" % [b.global_position.y, not b.fallen, p.hp], b.global_position.y < -9.8 and not b.fallen)
+
+
+## Danny and the dog come along: down, through the fare line, into the train and out. --part=company
+func _under_company() -> void:
+	await dog_with()
+	calm(900.0)
+	var u := Under.me
+	check("Danny %s, dog %s" % [Helper.hired(), Mutt.home()], Mutt.home())
+	p.place(Under.spot(0, Vector3(-26.5, 0.3, 8.05)), 0.0)
+	await secs(0.5)
+	if Helper.hired():
+		Helper.me.side.start()
+		Helper.me.man.global_position = p.global_position + Vector3(0, 0, 1.2)
+	Mutt.me.come()
+	Mutt.me.put(p.global_position + Vector3(0, 0, -1.2), 0.0)
+	await until(func() -> bool: return u.roots.has(0) and u.jobs.is_empty(), 10.0)
+	Under.own().tokens = 1
+	await sub_walk(0, TO_FARE)
+	await tap("interact")
+	await secs(0.2)
+	await sub_walk(0, TO_PLATFORM + [Vector3(8.4, 0, 2.1), Vector3(12.0, 0, 2.1)])
+	await secs(4.0)
+	var where := func(label: String) -> void:
+		var dog := Mutt.me.global_position
+		check("%s: dog %.1f m off at %.2f" % [label, dog.distance_to(p.global_position), dog.y - p.global_position.y], dog.distance_to(p.global_position) < 5.0 and absf(dog.y - p.global_position.y) < 0.4)
+		if Helper.hired():
+			var man := Helper.me.man.global_position
+			check("%s: Danny %.1f m off at %.2f" % [label, man.distance_to(p.global_position), man.y - p.global_position.y], man.distance_to(p.global_position) < 6.0 and absf(man.y - p.global_position.y) < 0.4)
+	where.call("on the platform")
+	Under.clock += Under.wait_at(0) - 2.0
+	var tr: Train = null
+	for i in 80:
+		await secs(0.1)
+		for q in u.trains:
+			if q.live and q.stop == 0 and q.open > 0.98:
+				tr = q
+		if tr:
+			break
+	check("train", tr != null)
+	if tr == null:
+		return
+	var c := tr.cars[1].global_transform
+	await walk_to(c * Vector3(0, 0, 2.4), 6.0, 0.4)
+	await walk_to(c * Vector3(0, 0, 0), 4.0, 0.4)
+	await until(func() -> bool: return tr.stop < 0 and tr.speed > 6.0, 25.0)
+	where.call("in the train")
+	await until(func() -> bool: return tr.stop >= 0 and tr.open > 0.95, 40.0)
+	where.call("still in it")
+	var no := Under.station_of(p.global_position)
+	c = tr.cars[tr.holds(p.global_position)].global_transform
+	await walk_to(c * Vector3(0, 0, 2.6), 5.0, 0.4)
+	await secs(4.0)
+	where.call("out on the platform at %s" % Under.STATIONS[no].name)
