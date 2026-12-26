@@ -756,3 +756,95 @@ func _lookout_look() -> void:
 	look_from(Vector3(9.0, 9.7, 0.5), Vector3(6.6, 8.9, -2.0), 60.0)
 	await secs(0.8)
 	await snap("sleep")
+
+
+# ---------------------------------------------------------------- the floodlights
+
+func g_floods() -> void:
+	await call("_floods_" + what())
+
+
+func _floods_use() -> void:
+	await roam_with(with([]), 5000)
+	calm(120.0)
+	p.place(roof(25.4, 9.2), 0.0)
+	await secs(1.0)
+	check("no trace of them", not Floods.built())
+	check("bought: $%d" % Save.cash, H._improve("floods") and Save.cash == 3900 and Floods.built() and not Floods.is_on())
+	face(Floods.SWITCH[0])
+	await secs(0.5)
+	check("switch on the roof: '%s'" % p.prompt, p.prompt == "Floodlights on")
+	await tap("interact")
+	await secs(1.0)
+	check("on", Floods.is_on() and Floods.me.hot > 0.95 and Floods.me.lamps[0].visible)
+	p.place(Vector3(25.72, 0.05, -2.7), 0.0)
+	face(Vector3(25.72, 0, -5.0))
+	await secs(0.8)
+	check("and downstairs: '%s' at %s" % [p.prompt, here()], p.prompt == "Floodlights off")
+	var before := float(Hideout.data().trouble)
+	await secs(4.0)
+	check("they get noticed: %.4f more" % (float(Hideout.data().trouble) - before), float(Hideout.data().trouble) > before)
+	# broken by a bullet and by something thrown, mended at the bench
+	var from := Vector3(23.2, 1.6, -12.0)
+	p.place(from - Vector3.UP * 1.5, 0.0)
+	await secs(0.5)
+	p.arms._land(from, (Floods.spot(1) - from).normalized(), "revolver")
+	check("one shot out: %s" % [Floods.book().broken], Floods.book().broken == [0, 1, 0, 0] and not Floods.me.lamps[1].visible)
+	var j := Junk.make(Junk.KINDS.keys()[0], from, 0.0)
+	await secs(0.2)
+	j.global_position = Floods.spot(2) + Vector3(0, 0.1, -0.9)
+	j.release(Vector3(0, 0, 6), Vector3.ZERO, true)
+	await secs(0.6)
+	check("one thrown at: %s" % [Floods.book().broken], int(Floods.book().broken[2]) == 1)
+	check("row at the bench: %s" % [Floods.row().slice(0, 1)], Floods.row().size() == 2)
+	var c := Save.cash
+	Floods.mend()
+	Floods.mend()
+	check("mended for $%d" % (c - Save.cash), Floods.row().is_empty() and c - Save.cash == 90 and Floods.me.lamps[1].visible)
+
+
+func _floods_raid() -> void:
+	var on := str(Settings.user_args.get("lit", "1")) == "1"
+	await roam_with(with(["floods"], {"floods": {"on": on, "broken": [0, 0, 0, 0]}}))
+	calm(200.0)
+	var n := await bundle(low(-3.0, 11.2))
+	H.guests.put(n, 9)
+	p.place(roof(33.0, 12.0), 0.0)
+	await secs(1.0)
+	H.guests.start_raid()
+	var t := 0.0
+	var hands := 0
+	while t < 60.0 and not Game.world.city.side_door.held:
+		await secs(0.1)
+		t += 0.1
+		hands = maxi(hands, Floods.me.blind.size())
+	print("     in after %.1f s, %d blinded at once" % [t, hands])
+	check("four stand still, and lose time" if on else "nobody is blinded", hands == 4 and t > 20.0 if on else hands == 0 and t < 18.0)
+	await secs(12.0)
+	check("then they go in all the same", H.guests.squad.any(func(c: Variant) -> bool: return is_instance_valid(c) and c.global_position.z > -3.0) and Floods.me.blind.is_empty())
+	check("still on their feet", H.guests.squad.all(func(c: Variant) -> bool: return not is_instance_valid(c) or c.is_physics_processing()))
+
+
+func _floods_look() -> void:
+	var bought := str(Settings.user_args.get("before", "0")) == "0"
+	await roam_with(with(["floods"] if bought else []))
+	main.session.weather.set_kind(str(Settings.user_args.get("sky", "rain")), true)
+	if bought:
+		Floods.book().on = true
+	p.place(roof(24.0, 9.6), 0.0)
+	p.visible = false
+	await secs(3.0)
+	var i := 0
+	for q: Array in [[Vector3(6.0, 1.8, -27.0), Vector3(22.0, 5.0, -4.0)], [Vector3(24.7, 1.7, -17.0), Vector3(24.0, 4.0, -4.0)], [Vector3(26.0, 10.8, 3.5), Vector3(19.0, 7.0, -12.0)], [Vector3(17.6, 9.9, 7.0), Vector3(16.0, 9.3, 4.0)], [Vector3(23.6, 1.6, -0.6), Vector3(24.0, 1.4, -3.8)], [Vector3(60.0, 1.8, -46.0), Vector3(20.0, 6.0, -10.0)]]:
+		look_from(q[0], q[1], 65.0)
+		await secs(0.8)
+		await snap("f%d" % i)
+		i += 1
+	if bought:
+		var n := await bundle(low(-3.0, 11.2))
+		H.guests.put(n, 9)
+		H.guests.start_raid()
+		await secs(1.4)
+		look_from(Vector3(27.5, 1.7, -9.0), Vector3(24.6, 1.3, -5.4), 60.0)
+		await secs(0.5)
+		await snap("raid")

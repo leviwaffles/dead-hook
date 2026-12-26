@@ -425,6 +425,7 @@ func _physics_process(dt: float) -> void:
 	if flying <= 0.0:
 		return
 	flying -= dt
+	Floods.struck(body.global_position)
 	var v := body.linear_velocity
 	if v.length() < 3.0 and body.get_contact_count() > 0:
 		flying = minf(flying, 0.2)

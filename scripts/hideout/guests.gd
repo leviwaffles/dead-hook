@@ -955,7 +955,8 @@ func start_raid() -> void:
 
 func _raid(dt: float) -> void:
 	var before := raid
-	raid += dt
+	if not squad.any(func(n: Variant) -> bool: return is_instance_valid(n) and Floods.holds(n)): # nobody finds a door with the light in his eyes
+		raid += dt
 	var in_ := 16.0 + 11.0 * Hideout.fixed("locks")
 	if int(before / 1.6) != int(raid / 1.6) and raid < in_:
 		Sfx.at("crash_%d" % (randi() % 4), Vector3(Garage.SIDE, 1.2, -3.9), -7.0, 0.6, 8.0)
@@ -1051,6 +1052,8 @@ func _storm(n: Npc, dt: float) -> void:
 	if late > 0.0:
 		n.set_meta("late", late - dt)
 		n.human.play("idle")
+		return
+	if Floods.holds(n):
 		return
 	if Law.me and Law.me.storm(n):
 		return

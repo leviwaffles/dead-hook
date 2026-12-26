@@ -361,7 +361,9 @@ func _land(from: Vector3, way: Vector3, id: String) -> void:
 		return
 	if not h:
 		return
-	if h.collider is Vehicle:
+	if h.collider.has_meta("flood"):
+		Floods.smash(int(h.collider.get_meta("flood")))
+	elif h.collider is Vehicle:
 		h.collider.vandalize(h.position, way, true, id != "revolver")
 	elif not target(h.position, true):
 		Sfx.at(Sfx.rand("block", 3), h.position, -6.0, 1.6)

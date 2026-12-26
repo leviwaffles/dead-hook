@@ -102,6 +102,25 @@ func staff(c: Checkpoint) -> void:
 		c.cars = cars
 
 
+## Two PCs put the same one up in the same moment: the lower number's stays, ours goes.
+func _twice(k: int, his: Array) -> void:
+	var c := _find(k)
+	if c == null or not c.live:
+		return
+	var mine := (c.men + c.cars as Array).filter(func(q: Variant) -> bool: return is_instance_valid(q) and not q.ghost and net.share.number(q) not in his)
+	if mine.is_empty() or his.is_empty():
+		return
+	for q: Variant in mine:
+		if q is Vehicle:
+			if not (q.is_player or q.hitched or q.ai):
+				Game.world.traffic.remove(q)
+		elif q.state != Npc.S.DOWN:
+			Game.world.crowd.npcs.erase(q)
+			q.queue_free()
+	c.men.clear()
+	c.cars.clear()
+
+
 ## Whoever else is close enough to see it. 0 when nobody is.
 func near(at: Vector3, reach := 190.0) -> int:
 	for who: int in net.nicks:
@@ -254,6 +273,8 @@ func _told(from: int, what: String, a: Array) -> void:
 			_checks(from, a)
 		"check up":
 			ups[a[0]] = [a[1], a[2]]
+			if from < net.id:
+				_twice(a[0], a[1] + a[2])
 		"check spent":
 			var c := _find(a[0])
 			if c and not c.spent:
