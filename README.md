@@ -12,7 +12,7 @@ The game looks on GitHub for a newer version when it starts. If there is one, th
 
  Your game settings stay in `%APPDATA%\DeadHook`.
 
-**Linux:** unpack `DeadHook-Linux-5.1.2.tar.gz` anywhere and run `./play.sh`. It has been tested in a virtual Ubuntu 24.04, but not yet on a real Linux PC with a graphics card. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
+**Linux:** unpack `DeadHook-Linux-5.1.2.tar.gz` anywhere and run `./play.sh`. It has been tested in a virtual Ubuntu 24.04 without a graphics card, where only the loading screen could be seen, and not yet on a real Linux PC. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
 
 ## Two ways to play
 

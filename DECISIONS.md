@@ -501,7 +501,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 ### Not verified in 5.0 and 5.1
 
-**Linux (5.1.2)** was built with Godot's official export template and run in a virtual Ubuntu 24.04 on the Windows PC, where the processor does the drawing: four playtests alone, the saves, the menu entry, and a network game with Linux hosting and Windows joining (39 checks). Nobody has started it on a real Linux PC, so its speed, real graphics drivers, sound and gamepads there are unknown.
+**Linux (5.1.2)** was built with Godot's official export template and run in a virtual Ubuntu 24.04 on the Windows PC, without a picture: four playtests alone, the saves, the menu entry, and a network game with Linux hosting and Windows joining (39 checks). Nobody has started it on a real Linux PC, and drawing the city on the processor needs more than 12.5 GB of memory, so only the loading screen has been seen. Speed, the picture, real graphics drivers, sound and gamepads there are unknown.
 
 All network tests of 5.0 and 5.1 ran with two to five copies on one Windows PC, with delay, jitter and lost packets added. No two real PCs have been connected. With real people on real PCs, in this order:
 
