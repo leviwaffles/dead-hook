@@ -500,6 +500,9 @@ func feed(g: Dictionary) -> void:
 
 
 func shake(g: Dictionary) -> void:
+	if Joint.me and Joint.me.jobs.values().any(func(j: Dictionary) -> bool: return j.kind == "shakedown"):
+		Game.notice.emit("Somebody is asking the questions already")
+		return
 	if h.m.crimes:
 		h.m.crimes.begin("shakedown", {"guest": g})
 

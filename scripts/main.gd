@@ -255,6 +255,10 @@ func lan_night(paper: Dictionary) -> void:
 	await get_tree().create_timer(1.6).timeout
 	if Net.me == null:
 		return
+	Game.fresh_page()
+	if Homes.me:
+		Homes.me.tally.clear()
+		Homes.me.counted = {}
 	menus.paper(paper, func() -> void:
 		menus.clear()
 		fade_to = 0.0

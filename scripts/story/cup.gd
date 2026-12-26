@@ -335,7 +335,8 @@ func _lead() -> void:
 				for who: int in cars:
 					if is_instance_valid(cars[who]):
 						cars[who].brake = 0.0
-						cars[who].ai.set_physics_process(true)
+						if cars[who].ai:
+							cars[who].ai.set_physics_process(true)
 				_say(true)
 		"run":
 			for who: int in cars:
@@ -378,6 +379,7 @@ func _grid() -> void:
 				tr.remove(o)
 		var v := tr.spawn(["turbo", "pony", "sportsedan", "sports", "muscle", "hothatch", "gt"].pick_random(), Transform3D(Basis.looking_at(dir), at + Vector3.UP * 0.05), Traffic.FAST.pick_random(), {"age": 0.08})
 		v.keep = true
+		v.set_meta("cup", true)
 		v.locked = false
 		Game.world.crowd.add_driver(v)
 		v.engine_on = true

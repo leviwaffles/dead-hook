@@ -87,7 +87,7 @@ func _drift(dt: float) -> void:
 	var k: Dictionary = KINDS[kind]; rain = move_toward(rain, k.rain, dt / 28.); fog = move_toward(fog, k.fog, dt / 30.); wet = move_toward(wet, k.wet, dt / (20. if k.wet > wet else 110.))
 	if roam and Game.playing(): # out for a drive: something new every few minutes
 		change -= dt
-		if change <= 0.: change = randf_range(170., 330.); set_kind(["rain", "drizzle", "after", "fog", "overcast", "storm", "overcast", "drizzle"].filter(func(n: String) -> bool: return n != kind).pick_random())
+		if change <= 0. and not Net.guest(): change = randf_range(170., 330.); set_kind(["rain", "drizzle", "after", "fog", "overcast", "storm", "overcast", "drizzle"].filter(func(n: String) -> bool: return n != kind).pick_random())
 	RenderingServer.global_shader_parameter_set("g_rain", minf(1., rain) * rain_level); RenderingServer.global_shader_parameter_set("g_wet", wet)
 	var cam := get_viewport().get_camera_3d(); var hall := cam != null and (Halls.under(cam.global_position) or Garage.inside(cam.global_position) or Warehouse.inside(cam.global_position) or Rooms.inside(cam.global_position) != "" or Under.dark(cam.global_position) > .75)
 	for l in layers: l.visible = rain > .01 and not hall # a roof as big as the garage's keeps all of it out

@@ -170,7 +170,7 @@ static func _facts() -> Dictionary:
 		t.append("wanted%d" % f.peak)
 	if f.cars == 0 and f.kos == 0 and f.peak == 0 and f.taken == 0:
 		t.append("quiet")
-	f.nicks = 1 + (Homes.me.tally.size() if Homes.me else 0)
+	f.nicks = maxi(1, Net.me.cards.size()) if Net.me else 1
 	if f.nicks > 1: # all of them together, and nobody can say who did what
 		t.erase("quiet")
 		for s2: Dictionary in Homes.me.tally.values():

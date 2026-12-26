@@ -149,6 +149,13 @@ func _physics_process(dt: float) -> void:
 	if not Game.playing():
 		return
 	line += dt
+	if Wharf.me and Wharf.me.show(self, dt):
+		_hang()
+		_drop(dt)
+		_hum(dt)
+		return
+	if is_instance_valid(wanted) and not wanted.ghost:
+		take(wanted)
 	if job.is_empty() and not seated:
 		speed = speed.move_toward(Vector3.ZERO, dt * 4.0)
 	if not job.is_empty():
@@ -157,6 +164,10 @@ func _physics_process(dt: float) -> void:
 		_go(speed * dt)
 	_hang()
 	_drop(dt)
+	_hum(dt)
+
+
+func _hum(dt: float) -> void:
 	hum.volume_db = lerpf(hum.volume_db, -9.0 if speed.length() > 0.15 else -60.0, 1.0 - exp(-dt * 6.0))
 	hum.pitch_scale = 0.7 + speed.length() * 0.06
 
@@ -260,7 +271,18 @@ func _under() -> Node3D:
 	return best
 
 
+## Nobody works it, neither here nor on another PC.
+func quiet() -> bool:
+	return job.is_empty() and not seated and load == null and Wharf.at_crane() == ""
+
+
+var wanted: Vehicle                       # one that another PC has to hand over first
 func take(n: Node3D) -> void:
+	wanted = null
+	if n is Vehicle and Net.me and n.ghost:
+		if not Net.me.share.want(n, "tow"):
+			wanted = n
+			return
 	load = n
 	falling.erase(n)
 	Sfx.at("clank", n.global_position + Vector3.UP * 2.0, 3.0, 0.55, 14.0)
@@ -290,6 +312,7 @@ func let_go() -> void:
 		n.linear_velocity = Vector3(speed.x, 0, speed.z)
 	else:
 		falling[n] = 0.0
+		n.set_meta("by_me", true)
 
 
 func _hang() -> void:
@@ -350,11 +373,26 @@ func _landed(n: Docks.Box, v: float, under: Array) -> void:
 		if is_instance_valid(q) and q.state not in [Npc.S.DRIVE, Npc.S.DOWN] and absf(q.global_position.x - n.global_position.x) < h.x + 0.3 and absf(q.global_position.z - n.global_position.z) < h.y + 0.3 and q.global_position.y < n.global_position.y + 1.0:
 			q.global_position.x = n.global_position.x + (h.x + 0.9) * (1.0 if q.global_position.x > n.global_position.x else -1.0)
 			q.take_hit(300.0, n.global_position, false, true, false, "heavy")
+	_aside(n)
+	Docks.me.put_down(n)
+	if n.has_meta("by_me"):
+		n.remove_meta("by_me")
+		Wharf.landed(n, v)
+
+
+## Somebody else let it down here.
+func felt(n: Docks.Box, v: float) -> void:
+	Sfx.at(Sfx.rand("crash", 4), n.global_position, minf(6.0, v * 1.2 - 4.0), 0.55, 20.0)
+	Game.world.player.cam.shake(clampf(v * 0.1, 0.0, 1.0) * clampf(1.4 - n.global_position.distance_to(Game.player_pos()) / 40.0, 0.0, 1.0))
+	_aside(n)
+
+
+func _aside(n: Docks.Box) -> void:
+	var h := reach(n)
 	var p := Game.world.player
 	if p.state == Player.State.FOOT and absf(p.global_position.x - n.global_position.x) < h.x + 0.3 and absf(p.global_position.z - n.global_position.z) < h.y + 0.3 and p.global_position.y < n.global_position.y + 1.0:
 		p.global_position.x = n.global_position.x + (h.x + 0.7) * (1.0 if p.global_position.x > n.global_position.x else -1.0)
 		p.hurt(35.0)
-	Docks.me.put_down(n)
 
 
 # ---------------------------------------------------------------- in the seat
@@ -366,8 +404,9 @@ func offer(p: Player) -> bool:
 	var s := to_global(SEAT + Vector3(0.2, 0.0, 0.3))
 	if p.global_position.distance_to(s) > 2.3:
 		return false
-	if not job.is_empty():
-		p.prompt = "The crane man is busy"
+	var o := Wharf.at_crane()
+	if not job.is_empty() or o != "":
+		p.prompt = "The crane man is busy" if o in ["", "The crane man"] else "%s is working the crane" % o
 		p.prompt_action = ""
 		return true
 	p.prompt = "Work the crane"
@@ -476,7 +515,8 @@ func _work(dt: float) -> void:
 			want.y = clampf((y - g.y) * 1.6, -5.0, 3.0)
 			if absf(y - g.y) < 0.2:
 				take(n)
-				job.stage = "up"
+				if load == n:
+					job.stage = "up"
 		"up":
 			want.y = 4.0
 			if g.y > TOP - 0.3:

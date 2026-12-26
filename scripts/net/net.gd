@@ -199,6 +199,12 @@ func open_books() -> void:
 	var holdup := Holdup.new()
 	holdup.net = self
 	add_child(holdup)
+	var wharf := Wharf.new()
+	wharf.net = self
+	add_child(wharf)
+	var bench := Bench.new()
+	bench.net = self
+	add_child(bench)
 	var loads := Loads.new()
 	loads.net = self
 	add_child(loads)

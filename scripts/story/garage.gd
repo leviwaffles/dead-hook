@@ -636,7 +636,7 @@ func _in_hall(v: Vehicle, still: bool) -> bool:
 		_write(e, v)
 		e.out = false
 		return true
-	if v.has_meta("asked"):
+	if v.has_meta("asked") or not Bench.others(v).is_empty():
 		return false
 	v.set_meta("asked", true)
 	var no := refuses(v)

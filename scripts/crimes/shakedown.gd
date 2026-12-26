@@ -32,6 +32,7 @@ func start() -> void:
 	if not is_instance_valid(who):
 		fail("There is nobody on the chair")
 		return
+	o.at = who.global_position # where a friend has to be to have a part in it
 	trust = float(g.trust)
 	pressure = 0.12 + 0.05 * int(g.nights)
 	var me := p()

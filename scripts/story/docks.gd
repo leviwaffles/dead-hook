@@ -276,10 +276,13 @@ func _ready() -> void:
 	add_child(crane)
 	_build_ship()
 	_build_gate()
+	var key := 0
 	for q: Array in [[Vector3(52, 0.0, Waterfront.PAD_Z - 2.0), 0], [Vector3(52, 2.6, Waterfront.PAD_Z - 2.0), 3], [Vector3(66, 0.0, Waterfront.PAD_Z + 12.0), 1], [Vector3(-14, 2.64, Waterfront.PAD_Z - 4.0), 4]]:
 		var b := Box.new(0, q[1])
 		add_child(b)
 		b.global_position = q[0]
+		b.set_meta("key", str(key))
+		key += 1
 		boxes.append(b)
 	for q: Array in [[Vector3(-34, 22, Waterfront.PAD_Z + 8.0), 3.0], [Vector3(40, 22, Waterfront.PAD_Z), 3.0], [Vector3(-10, 13, Waterfront.QUAY - 5.0), 4.5]]: # what all the floodlights together leave in the fog
 		var o := OmniLight3D.new()
@@ -443,9 +446,20 @@ func on_deck(p: Vector3) -> bool:
 	return ship != null and ship.visible and absf(p.x - ship.position.x + 8.0) < 52.0 and absf(p.z - ship.position.z) < 9.6 and p.y > 0.5
 
 
+## The clock comes from the host once a second; in between it runs on here.
+var shown_t := 0.0
+func _time() -> float:
+	var c := float(data().clock)
+	if not Net.guest():
+		return c
+	shown_t -= get_physics_process_delta_time()
+	shown_t = c if absf(shown_t - c) > 3.0 else lerpf(shown_t, c, 0.02)
+	return shown_t
+
+
 ## Where she lies: alongside, on her way in, or on her way out.
 func _place_ship() -> void:
-	var c := sail if lent else float(data().clock)
+	var c := sail if lent else _time()
 	var x := -30.0
 	if c <= 0.0:
 		var gone := -c
@@ -522,10 +536,15 @@ func _mind_gate(p: Player, dt: float) -> void:
 		up = true
 	if Game.wanted > 0 and Game.world.police.units.any(func(u: Variant) -> bool: return is_instance_valid(u) and u.global_position.distance_to(g) < 26.0):
 		up = true # they don't wait for an arm
+	if Net.me and int(data().entry) == int(data().no):
+		for n: Nick in Net.me.nicks.values():
+			up = up or Vector2(n.where().x - g.x, n.where().z - g.z).length() < 13.0
 	if has_meta("broken"):
 		up = true
 	elif not up and p.car and gap < 5.5 and absf(p.car.speed) > 6.5 and at.z < Waterfront.WALL + 1.6:
 		set_meta("broken", true)
+		if Net.me:
+			Net.me.tell(0, "pier arm", [])
 		up = true
 		open_t = 0.6
 		Sfx.at(Sfx.rand("crash", 4), gate.global_position, 0.0, 1.5, 12.0)
@@ -587,18 +606,25 @@ func _wake_up(on: bool) -> void:
 	for l in haze:
 		l.visible = on
 	if not on:
-		for n: Variant in folk.values() + guards + thieves + [inspector]:
-			if is_instance_valid(n) and n.state != Npc.S.DOWN and not n.held:
-				Game.world.crowd.npcs.erase(n)
-				n.queue_free()
-		folk.clear()
-		guards.clear()
-		thieves.clear()
-		inspector = null
+		send_home()
 		remove_meta("broken") if has_meta("broken") else null
 		return
-	if not open():
-		return
+	if open() and Wharf.me == null:
+		people()
+
+
+func send_home() -> void:
+	for n: Variant in folk.values() + guards + thieves + [inspector]:
+		if is_instance_valid(n) and n.state != Npc.S.DOWN and not n.held and not n.ghost:
+			Game.world.crowd.npcs.erase(n)
+			n.queue_free()
+	folk.clear()
+	guards.clear()
+	thieves.clear()
+	inspector = null
+
+
+func people() -> void:
 	folk.gate = _man(["coat", {"beanie": true}], "ped", Vector3(Waterfront.GATE + Waterfront.GAP + 0.2, 0.05, Waterfront.WALL + 2.6), Vector3(Waterfront.GATE, 0, Waterfront.WALL - 4.0))
 	folk.clerk = _man(["worker", {"tint": Color(0.5, 0.55, 0.6)}], "ped", Waterfront.DESK + Vector3(2.6, -0.1, 0.5), Waterfront.DESK + Vector3(0, 0, -6))
 	for i in 2:
@@ -619,6 +645,13 @@ func _rounds(p: Player, dt: float) -> void:
 			continue
 		if n.state != Npc.S.WAIT:
 			n.led = false
+			continue
+		if n.ghost: # his way is somebody else's business, but he sees me too
+			if not allowed() and Waterfront.in_yard(p.where(), -0.5) and n.global_position.distance_to(p.where()) < 17.0 and p.global_position.y < 6.0 and _clear(n, p):
+				seen = true
+				if trespass > 1.2 and warned <= 0.0:
+					warned = 14.0
+					Game.shout(n, LINES.out.pick_random(), 2.8)
 			continue
 		if Game.wanted > 0 and n.dist_to_player() < 45.0:
 			n.led = false
@@ -669,6 +702,8 @@ func _physics_process(dt: float) -> void:
 		tick = 0.5
 		var gap := maxf(0.0, Waterfront.WALL - at.z) + maxf(0.0, absf(at.x) - Waterfront.EAST)
 		_wake_up(gap < 90.0)
+		if Wharf.me and open():
+			Wharf.me.mind(self)
 		if active:
 			_place_lamps(at)
 	if open():
@@ -708,13 +743,15 @@ func _clock(dt: float) -> void:
 	if was > 0.0:
 		var t := PORT - float(d.clock)
 		if was > 60.0 and d.clock <= 60.0 and not d.box.is_empty() and not d.box.cars.is_empty():
-			Game.notice.emit("The %s sails in a minute%s" % [ship_name(d.no).capitalize(), "" if d.box.shut else ". Your container is still open"])
+			_all("The %s sails in a minute%s" % [ship_name(d.no).capitalize(), "" if d.box.shut else ". Your container is still open"])
 		if not d.checked and t >= CHECK:
 			d.checked = true
-			_customs()
+			if not Wharf.pass_on("customs"):
+				_customs()
 		if float(d.theft) > 0.0 and t >= float(d.theft):
 			d.theft = -1.0
-			_thieves()
+			if not Wharf.pass_on("thieves"):
+				_thieves()
 		if d.clock <= 0.0:
 			_sail()
 	elif d.clock <= -AWAY:
@@ -722,12 +759,44 @@ func _clock(dt: float) -> void:
 		d.clock = PORT
 		_new_ship(d)
 		Save.keep()
-	if d.clock > 0.0 and d.clock < 45.0 and mine and not d.box.is_empty() and d.box.shut and not d.box.cars.is_empty() and int(d.box.row) != ABOARD and active and Crane.me.job.is_empty() and not Crane.me.seated and Crane.me.load == null and not d.has("tried"):
+	if d.clock > 0.0 and d.clock < 45.0 and mine and not d.box.is_empty() and d.box.shut and not d.box.cars.is_empty() and int(d.box.row) != ABOARD and (active or not Wharf.runs()) and Crane.me.quiet() and not d.has("tried"):
 		d.tried = d.no
-		if inside(mine).is_empty():
-			Crane.me.order(mine, deck_spot())
+		if not Wharf.pass_on("aboard"):
+			load_up()
 	if d.has("tried") and d.tried != d.no:
 		d.erase("tried")
+
+
+## Something that everybody has to know.
+func _all(text: String) -> void:
+	Game.notice.emit(text)
+	Homes.tell(text)
+
+
+## The crane man puts it on board.
+func load_up() -> void:
+	if mine and active and Crane.me.quiet() and inside(mine).is_empty():
+		Crane.me.order(mine, deck_spot())
+
+
+## The container is gone from here: with the ship, or for good.
+func cast_off(sails: bool) -> void:
+	if Crane.me.load == mine:
+		Crane.me.load = null
+		Crane.me.job = {}
+	boxes.erase(mine)
+	Crane.me.falling.erase(mine)
+	var gone := mine
+	mine = null
+	if not sails:
+		gone.queue_free()
+		return
+	gone.reparent(ship)
+	gone.collision_layer = 0
+	gone.global_position = deck_spot()
+	get_tree().create_timer(AWAY * 0.6, false).timeout.connect(func() -> void:
+		if is_instance_valid(gone):
+			gone.queue_free())
 
 
 ## She goes. What is in a closed container is paid for.
@@ -738,12 +807,12 @@ func _sail() -> void:
 	if b.is_empty() or b.cars.is_empty():
 		return
 	if not b.shut:
-		Game.notice.emit("She sailed without your container. The doors were open")
+		_all("She sailed without your container. The doors were open")
 		return
-	if mine and not inside(mine).is_empty():
+	if mine and not inside(mine).is_empty() or Wharf.me and not Wharf.runs() and Wharf.me.boss != 0 and Wharf.me.alive > 0:
 		b.shut = false
 		Game.say("CRANE MAN", LINES.knock[0], 3.6)
-		Game.notice.emit("She sailed without your container. There's somebody in it")
+		_all("She sailed without your container. There's somebody in it")
 		return
 	var sum := total()
 	d.sent = int(d.sent) + 1
@@ -751,22 +820,10 @@ func _sail() -> void:
 	d.earned = int(d.earned) + int(sum[0])
 	d.box = {}
 	if mine:
-		if Crane.me.load == mine:
-			Crane.me.load = null
-			Crane.me.job = {}
-		boxes.erase(mine)
-		Crane.me.falling.erase(mine)
-		var gone := mine
-		mine = null
-		gone.reparent(ship)
-		gone.collision_layer = 0
-		gone.global_position = deck_spot()
-		get_tree().create_timer(AWAY * 0.6, false).timeout.connect(func() -> void:
-			if is_instance_valid(gone):
-				gone.queue_free())
+		cast_off(true)
 	Crimes.warm("cars", 0.05 * b.cars.size())
 	Save.earn(int(sum[0]), "Cars on the ship")
-	Game.notice.emit("The %s has sailed. %d car%s%s: $%s" % [ship_name(d.no).capitalize(), b.cars.size(), "" if b.cars.size() == 1 else "s", ", " + sum[1] if sum[1] != "" else "", Style.money(int(sum[0]))])
+	_all("The %s has sailed. %d car%s%s: $%s" % [ship_name(d.no).capitalize(), b.cars.size(), "" if b.cars.size() == 1 else "s", ", " + sum[1] if sum[1] != "" else "", Style.money(int(sum[0]))])
 	Sfx.ui("ui", -6.0, 1.3)
 
 
@@ -794,6 +851,8 @@ func put_down(n: Box) -> void:
 	var b: Dictionary = data().box
 	if b.is_empty():
 		return
+	if Wharf.me and not n.has_meta("by_me"): # he who let it down writes it into the book
+		return
 	b.at = n.global_position
 	b.row = ABOARD if on_deck(n.global_position + Vector3.UP) else row_of(n.global_position)
 	if int(b.row) == ABOARD:
@@ -803,12 +862,14 @@ func put_down(n: Box) -> void:
 
 func sunk(n: Box) -> void:
 	boxes.erase(n)
-	if n == mine:
+	if n == mine and Wharf.me and not n.has_meta("by_me"):
+		mine = null
+	elif n == mine:
 		mine = null
 		var had: int = data().box.get("cars", []).size()
 		data().box = {}
 		Save.keep()
-		Game.notice.emit("Your container is at the bottom of the harbor" + (". So are %d cars" % had if had > 1 else ""))
+		_all("Your container is at the bottom of the harbor" + (". So are %d cars" % had if had > 1 else ""))
 	n.queue_free()
 
 
@@ -855,7 +916,7 @@ func _mind_box(p: Player, dt: float) -> void:
 	if b.is_empty():
 		return
 	mine.swing(b.shut, dt)
-	if Crane.me.load == mine or Crane.me.falling.has(mine) or int(b.row) == ABOARD:
+	if Crane.me.load == mine or Crane.me.falling.has(mine) or int(b.row) == ABOARD or Wharf.me and str(Wharf.me.crane.get("load")) == "mine":
 		return
 	var at := door(mine)
 	if p.state == Player.State.FOOT and p.can_act() and p.prompt == "" and p.haul.who == null and p.global_position.distance_to(at) < 3.4 and mine.to_local(p.global_position).z < -mine.size.z * 0.5 + 0.8:
@@ -880,7 +941,7 @@ func _mind_box(p: Player, dt: float) -> void:
 
 
 func _in_box(v: Vehicle) -> bool:
-	if v.is_player or v.hitched or v.driver != null or v.linear_velocity.length() > 0.35 or v.hp <= 0.0:
+	if v.ghost or v.is_player or v.hitched or v.driver != null or v.linear_velocity.length() > 0.35 or v.hp <= 0.0:
 		return false
 	var l := mine.to_local(v.global_position)
 	return absf(l.x) < 1.6 and l.z > -mine.size.z * 0.5 + float(v.d.length) * 0.5 - 1.2 and l.z < mine.size.z * 0.5 and absf(l.y) < 1.0
@@ -904,6 +965,12 @@ func _strap(v: Vehicle, b: Dictionary) -> void:
 			v.set_meta("refused", true)
 			Game.notice.emit(no)
 		return
+	if Net.guest() and Work.kept(v): # that one the host wants to keep
+		if not v.has_meta("asked"):
+			v.set_meta("asked", true)
+			Ask.first(0, "ship the %s, which is marked keep" % v.spec.name, func() -> void: if is_instance_valid(v): v.set_meta("may", true), true)
+		if not v.has_meta("may"):
+			return
 	var e := {}
 	Garage._write(e, v)
 	e.erase("at")
@@ -952,7 +1019,7 @@ func _customs() -> void:
 				n.queue_free())
 	if not hit:
 		if not b.is_empty() and not b.cars.is_empty():
-			Game.notice.emit("Customs went through row %s. Not yours" % "ABC"[row])
+			_all("Customs went through row %s. Not yours" % "ABC"[row])
 		return
 	var had: int = b.cars.size()
 	b.cars = []
@@ -960,7 +1027,14 @@ func _customs() -> void:
 	if mine:
 		mine.show_cars([])
 	Save.keep()
-	Game.notice.emit("Customs opened your container in row %s. They kept %s" % ["ABC"[row], "the car" if had == 1 else "all %d cars" % had])
+	_all("Customs opened your container in row %s. They kept %s" % ["ABC"[row], "the car" if had == 1 else "all %d cars" % had])
+	if Net.me:
+		Net.me.tell(0, "pier hit", [])
+	caught()
+
+
+## Standing next to it when they looked inside.
+func caught() -> void:
 	if active and Game.player_pos().distance_to(door(mine) if mine else Vector3.ZERO) < 40.0 and not Badge.uniform():
 		Game.set_wanted(maxi(1, Game.wanted))
 
@@ -979,7 +1053,7 @@ func _thieves() -> void:
 			thieves.append(n)
 		theft = 26.0
 		Game.shout(thieves[0], LINES.thief[0], 2.4)
-		Game.notice.emit("Somebody is at your container")
+		_all("Somebody is at your container")
 	elif randf() < 0.5:
 		_take_one()
 
@@ -993,11 +1067,11 @@ func _take_one() -> void:
 	if mine:
 		mine.show_cars(b.cars)
 	Save.keep()
-	Game.notice.emit("Somebody got into your container. The %s is gone" % CarSpecs.of(e.kind).name)
+	_all("Somebody got into your container. The %s is gone" % CarSpecs.of(e.kind).name)
 
 
 func _visitors(p: Player, dt: float) -> void:
-	if thieves.is_empty():
+	if thieves.is_empty() or not Wharf.runs():
 		return
 	thieves = thieves.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.state != Npc.S.DOWN)
 	if thieves.is_empty() or mine == null:
@@ -1018,6 +1092,13 @@ func _visitors(p: Player, dt: float) -> void:
 				Game.shout(n, LINES.thief[1], 2.4)
 			close = true
 			continue
+		if Share.near_others(n.global_position, 4.5): # one of the others walks up: that will do
+			for o: Npc in thieves:
+				o.led = false
+				o.panic(0.0)
+			Game.shout(n, LINES.thief[1], 2.4)
+			thieves.clear()
+			return
 		if n.march(door(mine) + Vector3(-0.8 + i * 1.6, 0, -0.7), dt, 1.7):
 			n._turn_to(door(mine) + Vector3(0, 0, 4), dt)
 			n.human.play("idle")
@@ -1087,7 +1168,7 @@ func page() -> void:
 					b.shut = false
 					unload()
 					page()])
-		if int(b.row) != ABOARD and Crane.me.job.is_empty() and Crane.me.load == null and not Crane.me.falling.has(mine):
+		if int(b.row) != ABOARD and Crane.me.quiet() and not Crane.me.falling.has(mine):
 			for i in 3:
 				if i != int(b.row):
 					var free := _is_free(i)

@@ -297,7 +297,7 @@ func _busy(e: Ent) -> bool:
 			return true
 		if v.hitch and v.hitch.load:
 			return true
-		if (v.is_police and v.ai) or v.has_meta("derby"):
+		if (v.is_police and v.ai) or v.has_meta("derby") or v.has_meta("cup"):
 			return true
 		return p.state == Player.State.BREAK_IN and p.focus == v
 	var n: Npc = e.node

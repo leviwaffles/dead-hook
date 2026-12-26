@@ -321,6 +321,11 @@ func _offer(me: Player, s: Dictionary) -> bool:
 func _offer_chop(me: Player, s: Dictionary) -> bool:
 	if me.car:
 		return false
+	var w := Bench.open_to(me)
+	if w:
+		if _ask("Help take the %s apart" % w.spec.name):
+			begin("chop", {"car": w}, s)
+		return true
 	var v := _strippable()
 	if v == null:
 		if not Save.parts.is_empty():

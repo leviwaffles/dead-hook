@@ -61,7 +61,7 @@ func reset() -> void:
 	hostility = 0.0
 	quiet = false
 	hostility = Save.known * 0.35 # the last nights are not forgotten
-	stats = {"time": 0.0, "cars": 0, "knockouts": 0, "crimes": 0, "peak": 0}
+	fresh_page()
 	wanted_changed.emit(0)
 
 
@@ -215,3 +215,8 @@ func _physics_process(dt: float) -> void:
 		if wanted > 0 and heat < HEAT_STEPS[0]:
 			heat = 0.0
 		_refresh_wanted()
+
+
+## Nothing has happened yet, as far as the paper knows.
+func fresh_page() -> void:
+	stats = {"time": 0.0, "cars": 0, "knockouts": 0, "crimes": 0, "peak": 0}

@@ -85,12 +85,14 @@ func _process(_dt: float) -> void:
 
 ## A garage with something in it, for the scenes that need one.
 func setup_save() -> void:
-	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses"]:
+	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses", "strip"]:
 		return
 	var d := Hideout.data()
 	d.own = true
 	d.fix = {"cots": 1, "locks": 1, "lights": 2, "armory": 1}
 	d.safe = 1000
+	if part == "strip":
+		d.guests.append(_person(900, "Ann Lee", Guests.CHAIR))
 	if part == "bosses":
 		d.fix.hand = 1
 	if part == "house":
@@ -1580,6 +1582,248 @@ func l_rob() -> void:
 	check("the same money: %d" % Save.cash, marks.cash == Save.cash)
 
 
+## One car, two of them with a wrench. And one chair, with two asking the questions.
+func l_strip() -> void:
+	calm_all()
+	var cr: Crimes = main.session.mission.crimes
+	var ref := 0
+	if host_:
+		var v0: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis.IDENTITY, Garage.bay(1) + Vector3.UP * 0.07), Color(0.1, 0.1, 0.2), {})
+		v0.stolen = true
+		v0.locked = false
+		await secs(0.6)
+		p.place(Garage.BENCH + Vector3(1.0, 0.1, 1.0), 0.0)
+		cr.begin("chop", {"car": v0})
+		await secs(0.5)
+		ref = net.share.ref_of(v0)
+		mark("ref", ref)
+	else:
+		p.place(Garage.BENCH + Vector3(-1.0, 0.1, 1.0), 0.0)
+		await wait_for("ref")
+		ref = marks.ref
+	var v := net.share.holder(ref) as Vehicle
+	if not host_:
+		p.place(v.global_position + Vector3(2.2, 0.1, 0), PI * 0.5)
+		await until(func() -> bool: return Bench.open_to(p) == v, 5.0, "somebody is at it")
+		await secs(0.2)
+		print("     prompt '%s'" % p.prompt)
+		cr.begin("chop", {"car": v})
+	await secs(1.0)
+	await together("both")
+	await secs(1.2)
+	var c := cr.active as CrimeChop
+	var at_first := c.parts.size()
+	check("%d pieces to take, both see the other: %s" % [at_first, Bench.others(v)], Bench.others(v).size() == 1)
+	await together("a")
+	# both the same wheel in the same moment
+	var w: Dictionary = c.parts.filter(func(q: Dictionary) -> bool: return q.kind == "wheel")[0]
+	if not w.off:
+		c._off(w)
+	await secs(1.2)
+	mark("wheel", is_instance_valid(w.get("piece")))
+	await wait_for("wheel")
+	check("the wheel: one of us has it (me %s, the other %s)" % [is_instance_valid(w.get("piece")), marks.wheel], is_instance_valid(w.get("piece")) != marks.wheel)
+	if is_instance_valid(w.get("piece")):
+		c._shelve(w.piece)
+	await secs(0.6)
+	check("one wheel off: %d" % int(v.get_meta("wheels_off", 0)), int(v.get_meta("wheels_off", 0)) == 1)
+	await together("b")
+	# each his own end of the list
+	for i in 60:
+		if not is_instance_valid(c) or cr.active != c:
+			break
+		var left := c.parts.filter(func(q: Dictionary) -> bool: return not q.off and c._ready_for(q))
+		if left.is_empty():
+			break
+		var e: Dictionary = left[0] if host_ else left[-1]
+		c._off(e)
+		await secs(0.15)
+		if is_instance_valid(e.get("piece")):
+			c._shelve(e.piece)
+		await secs(0.15)
+	await until(func() -> bool: return cr.active == null, 6.0, "done with it")
+	await secs(1.5)
+	await together("c")
+	mark("made", [c.stocked if is_instance_valid(c) else -1, Save.parts.size()])
+	await wait_for("made")
+	check("on the bench: %d for %d pieces, there %d" % [Save.parts.size(), at_first, marks.made[1]], Save.parts.size() == marks.made[1] and absi(Save.parts.size() - at_first) <= 1)
+	await secs(2.0)
+	if not is_instance_valid(v):
+		print("     the car is gone already")
+	else:
+		check("the rest of it goes away: paid %s, ghost %s" % [v.has_meta("paid"), v.ghost], v.has_meta("paid"))
+	await together("d")
+	# the chair
+	var chair := Warehouse.at(Furnish.CHAIR.x + 1.2, Furnish.CHAIR.y - 1.0, Warehouse.HIGH + 0.05)
+	p.place(chair, 0.0)
+	await secs(1.5)
+	if host_:
+		var g: Dictionary = Hideout.data().guests[0]
+		Hideout.me.guests.shake(g)
+		await secs(0.5)
+		var s := cr.active as CrimeShakedown
+		check("asking: %s" % s, s != null)
+		if s == null:
+			return
+		var was := s.pressure
+		mark("asks")
+		await until(func() -> bool: return s.has_meta("bad"), 14.0, "he leans on them too")
+		check("it helps: %.2f, was %.2f" % [s.pressure, was], s.pressure > was + 0.1)
+		mark("lean")
+		await wait_for("no")
+		await until(func() -> bool:
+			if is_instance_valid(s):
+				s.choose("stop")
+			return cr.active == null, 14.0, "stopped")
+	else:
+		await wait_for("asks")
+		await secs(1.0)
+		face(guest_no(900).global_position if guest_no(900) else chair)
+		print("     prompt '%s'" % p.prompt)
+		Input.action_press("shove")
+		await wait_for("lean", 14.0)
+		Input.action_release("shove")
+		Hideout.me.guests.shake(Hideout.data().guests[0])
+		await secs(0.3)
+		check("one at a time asks", cr.active == null)
+		mark("no")
+	await together("e")
+
+
+## The pier with two of them: one ship, one container, one crane.
+func l_pier() -> void:
+	calm_all()
+	var d := Docks.me
+	var W := Waterfront
+	var c := Crane.me
+	if host_:
+		Save.cash = 20000
+		Docks.data().entry = Docks.data().no
+		Docks.data().clock = 700.0
+		main.weather.change = 1e9
+		main.weather.set_kind("fog")
+	p.place(W.DESK + Vector3(0.6 if host_ else -0.6, 0.05, -1.0), 0.0)
+	await secs(5.0)
+	await together("a")
+	var men: int = main.session.crowd.npcs.filter(func(n: Variant) -> bool: return is_instance_valid(n) and n.global_position.distance_to(W.DESK) < 7.0).size()
+	check("one clerk: %d. boss %d, me %d" % [men, Wharf.me.boss, net.id], men == 1 and Wharf.me.boss != 0)
+	check("he is in the book: %s, %d guards" % [d.folk.get("clerk"), d.guards.size()], is_instance_valid(d.folk.get("clerk")) and d.guards.size() == 2)
+	check("the weather: %s" % main.weather.kind, main.weather.kind == "fog")
+	if not host_:
+		d.rent(3)
+	await until(func() -> bool: return is_instance_valid(d.mine), 4.0, "the container is there")
+	await secs(1.0)
+	mark("box", d.mine.global_position)
+	await wait_for("box")
+	check("in the same place: %s" % d.mine.global_position, marks.box.distance_to(d.mine.global_position) < 0.3)
+	# the guest drives one in
+	if not host_:
+		var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(d.mine.global_basis, d.mine.to_global(Vector3(0, 0.15, 1.0))), Color(0.4, 0.1, 0.1), {})
+		v.locked = false
+		v.stolen = true
+	await until(func() -> bool: return Docks.data().box.cars.size() == 1, 6.0, "strapped down")
+	await secs(1.0)
+	check("shown in it: %d" % d.mine.shown.size(), d.mine.shown.size() == 1)
+	await together("b")
+	# the host shuts the doors and takes it up with the crane
+	if host_:
+		Docks.data().box.shut = true
+		await secs(1.5)
+		p.place(c.to_global(Crane.SEAT + Vector3(0.2, 0.03, 0.3)), PI)
+		await secs(0.4)
+		check("prompt '%s'" % p.prompt, p.prompt == "Work the crane")
+		await press("interact", 0.1)
+		c.set_at(d.mine.global_position + Vector3(0, Crane.tall(d.mine) + 0.1, 0))
+		await secs(0.5)
+		await press("shove", 0.1)
+		check("on the grab", c.load == d.mine)
+		Input.action_press("sprint")
+		await secs(1.6)
+		Input.action_release("sprint")
+		await secs(1.0)
+		mark("up", [c.at(), d.mine.global_position])
+		await wait_for("seen")
+		var x := c.position.x
+		Input.action_press("left")
+		await secs(1.5)
+		Input.action_release("left")
+		await secs(1.0)
+		print("     moved %.1f" % (c.position.x - x))
+		await press("shove", 0.1)
+		await secs(3.0)
+		await press("interact", 0.1)
+		await secs(1.0)
+		check("out of the seat", not c.seated)
+		mark("down", d.mine.global_position)
+	else:
+		await wait_for("up", 25.0)
+		await secs(0.5)
+		check("the crane here too: %s, there %s" % [c.at(), marks.up[0]], c.at().distance_to(marks.up[0]) < 0.5)
+		check("and the container on it: %.1f high" % d.mine.global_position.y, d.mine.global_position.distance_to(marks.up[1]) < 0.7 and d.mine.global_position.y > 2.0)
+		check("doors shut: %.1f" % d.mine.shut, d.mine.shut > 0.9)
+		p.place(c.to_global(Crane.SEAT + Vector3(0.2, 0.03, 0.3)), PI)
+		await secs(0.4)
+		check("the seat is taken: '%s'" % p.prompt, p.prompt == "Hosty is working the crane")
+		p.place(W.DESK + Vector3(-0.6, 0.05, -1.0), 0.0)
+		mark("seen")
+		await wait_for("down", 25.0)
+		await secs(1.5)
+		check("set down: %s, there %s" % [d.mine.global_position, marks.down], d.mine.global_position.distance_to(marks.down) < 0.3)
+		check("the book says so: %s" % Docks.data().box.at, Docks.data().box.at.distance_to(marks.down) < 0.3)
+	await together("c")
+	# the guest lifts the host's car, with the host in it
+	if host_:
+		var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis.IDENTITY, Vector3(14, 0.2, W.QUAY - 14.0)), Color(0.1, 0.3, 0.1), {})
+		v.locked = false
+		v.stolen = true
+		v.keep = true
+		await secs(1.0)
+		p.car = null
+		p.sit_in(v) if p.has_method("sit_in") else null
+		mark("car", net.share.ent(v).id)
+		await wait_for("hangs", 25.0)
+		await secs(0.4)
+		check("hanging at %.1f" % v.global_position.y, v.global_position.y > 1.8)
+		mark("low")
+		await wait_for("let", 15.0)
+		await secs(1.5)
+		check("down again at %.1f" % v.global_position.y, v.global_position.y < 0.6)
+		v.keep = false
+	else:
+		await wait_for("car", 15.0)
+		var v := net.share.vehicle(marks.car)
+		p.place(c.to_global(Crane.SEAT + Vector3(0.2, 0.03, 0.3)), PI)
+		await secs(0.4)
+		await press("interact", 0.1)
+		c.set_at(v.global_position + Vector3(0, float(v.d.height) + 0.2, 0))
+		await secs(0.6)
+		print("     prompt '%s'" % p.prompt)
+		await press("shove", 0.1)
+		await until(func() -> bool: return c.load == v, 4.0, "it's on my grab now")
+		Input.action_press("sprint")
+		await secs(1.6)
+		Input.action_release("sprint")
+		await secs(1.0)
+		mark("hangs")
+		await wait_for("low")
+		await press("shove", 0.1)
+		await secs(2.0)
+		await press("interact", 0.1)
+		mark("let")
+	await together("d")
+	# she sails
+	var cash := Save.cash
+	if host_:
+		Docks.data().clock = 3.0
+	await until(func() -> bool: return Docks.data().box.is_empty(), 12.0, "gone with the ship")
+	await secs(2.5)
+	check("paid: $%d" % (Save.cash - cash), Save.cash - cash > 300)
+	check("no container here any more: %s" % [d.mine], d.mine == null)
+	mark("ship", d.ship.position.x)
+	await wait_for("ship")
+	check("the ship at %.1f, there %.1f" % [d.ship.position.x, marks.ship], absf(d.ship.position.x - marks.ship) < 3.0)
+
+
 ## Danny and his four bosses.
 func l_bosses() -> void:
 	calm_all()
@@ -1776,8 +2020,11 @@ func _begin_crime(kind: String) -> Crime:
 		p.place(tr.cars[3].global_transform * Vector3(3.0, 0.1, 0.0), 0.0)
 		m.crimes.begin("money", {"train": tr}, s)
 		return m.crimes.active
-	if s.is_empty():
+	if s.is_empty() and kind != "shakedown":
 		return null
+	if kind == "shakedown":
+		Hideout.me.guests.shake(Hideout.data().guests[0])
+		return m.crimes.active
 	var o := s.duplicate()
 	if kind == "hijack":
 		o.to = Vector3(s.at.x + 200.0 * (1.0 if s.at.x < 0.0 else -1.0), 0, City.street_z(s.at.z))

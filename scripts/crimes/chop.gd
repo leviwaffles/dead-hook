@@ -39,7 +39,7 @@ func _begin(c: Vehicle) -> void:
 	v.set_meta("stripped", true)
 	if story:
 		Garage.gone(v)
-	else:
+	elif Bench.others(v).is_empty():
 		m.garage.take(v)
 	v.keep = true
 	parts = _parts(v)
@@ -91,9 +91,14 @@ static func key(e: Dictionary) -> String:
 
 ## A car that comes back out of the save with pieces missing.
 static func bare(c: Vehicle, off: Array) -> void:
-	c.set_meta("off", off.duplicate())
+	var had: Array = c.get_meta("off", []) + c.get_meta("out", [])
+	var all: Array = c.get_meta("off", []).duplicate()
+	for k: String in off:
+		if k not in all:
+			all.append(k)
+	c.set_meta("off", all)
 	for e in everything(c):
-		if key(e) in off:
+		if key(e) in off and key(e) not in had:
 			hide(c, e)
 
 
@@ -212,7 +217,7 @@ func work(dt: float) -> void:
 	if not level:
 		return
 	if near.is_empty() or me.car or me.haul.thing or me.haul.who or flat(me.global_position, to) > 1.05:
-		if not story and me.car == null and not me.haul.thing and stocked + before > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
+		if not story and Bench.others(v).is_empty() and me.car == null and not me.haul.thing and stocked + before > 0 and flat(me.global_position, Garage.BENCH) < 2.6 and ask("Send the rest of the car away"):
 			_finished()
 		return
 	if keep_at("Hold to take the %s %s" % [near.name, "out" if near.kind in ["seats", "engine", "battery", "radiator", "gearbox", "radio", "dash"] else "off"], float(TIME[near.kind]) * [1.0, 0.8, 0.6, 0.45][Garage.level("bench")], dt):
@@ -226,6 +231,7 @@ func _off(e: Dictionary) -> void:
 	hide(v, e)
 	if not story:
 		v.set_meta("out", v.get_meta("out", []) + [key(e)])
+		Bench.off(v, key(e), "out")
 	var j := Junk.pack(made[0], made[1], e.name, at, v.global_rotation.y)
 	j.set_meta("chop", get_instance_id())
 	if Net.me:
@@ -335,6 +341,7 @@ static func _gone_from(v: Vehicle, k: String) -> void:
 	out.erase(k)
 	v.set_meta("out", out)
 	v.set_meta("off", v.get_meta("off", []) + [k])
+	Bench.off(v, k, "off")
 
 
 func _shelve(j: Junk) -> void:
@@ -383,7 +390,10 @@ func _finished() -> void:
 		else:
 			go("fetch")
 		return
-	_haul_off()
+	if Bench.leave(v, true): # the others still have pieces in their hands
+		cars.erase(v)
+	else:
+		_haul_off()
 	win(0, "%d parts on the bench, worth $%d." % [stocked, stock])
 
 
@@ -393,7 +403,24 @@ func _haul_off() -> void:
 	send(v)
 
 
+## Somebody else had this piece a moment earlier.
+func lose(k: String) -> void:
+	for e: Dictionary in parts:
+		if key(e) == k and is_instance_valid(e.get("piece")) and not e.get("in", false):
+			var j: Junk = e.piece
+			if p().haul.thing == j:
+				p().haul.thing = null
+				p().haul.near = {}
+			bits.erase(j)
+			j.queue_free()
+			e.in = true
+			e.erase("piece")
+			before += 1
+
+
 static func send(v: Vehicle) -> void:
+	if Bench.send(v):
+		return
 	Work.clear_up(v)
 	v.keep = false
 	Garage.gone(v)
@@ -467,6 +494,7 @@ func quit() -> void:
 				else:
 					_gone_from(v, key(e))
 		v.locked = not (v.get_meta("off", []) as Array).is_empty() # nobody drives a car like that
+		Bench.leave(v)
 		v.remove_meta("stripped") # the rest can come off later
 		Garage.note(v)
 	super()
