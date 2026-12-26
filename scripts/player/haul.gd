@@ -177,6 +177,8 @@ func _throw() -> void:
 	var heavy := clampf(float(Junk.KINDS[j.id].mass) / 11.0, 0.3, 1.0)
 	j.release(dir.normalized() * lerpf(13.5, 10.5, heavy) + Vector3.UP * 1.7 + p.velocity * 0.7, anchor.global_basis * Vector3(-5.0, randf_range(-1.0, 1.0), randf_range(-1.5, 1.5)), true)
 	p.toss()
+	if Mutt.me:
+		Mutt.me.thrown(j)
 	Sfx.at("whoosh", p.global_position + Vector3.UP * 1.3, -8.0, 0.8, 4.0)
 
 

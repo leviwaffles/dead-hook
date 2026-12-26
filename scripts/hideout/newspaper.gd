@@ -47,6 +47,8 @@ const STORY := [ # one for every night of the story
 	["THREE CARS ON ONE HOOK, CITY SLOWS DOWN TO WATCH", "Traffic was held up from Canal to Harlan. Nobody complained until it was over."],
 	["PHONE RINGS ON MERCER, NOBODY ANSWERS", "Residents say it used to ring every night. They are sleeping better, and don't like it."],
 ]
+## A certain dog. He is never named.
+const DOG := ["A dog was seen in the passenger seat of a truck on Mercer. It looked straight ahead, like somebody going to work.", "A man has reported the theft of one trouser leg.", "Residents near the river ask whose dog that is. The dog didn't comment.", "Lost: one sandwich, with mustard. Suspect has four legs and one good ear.", "A dog barked at eleven minutes to three. The street agrees he had a point.", "Shoe found on roof. It has been chewed by an expert.", "The city reminds owners that dogs need a license. One dog has been seen reading the notice."]
 ## Free Roam: [what has to have happened, headline, article]. The first ones that fit and were not in the last eight papers are drawn from.
 const ROAM := [
 	["wife", "MAN TOWED WITH WIFE STILL IN CAR", "She describes the trip as the quietest hour of the marriage."],
@@ -216,6 +218,9 @@ static func _print(head: String, text: String, f: Dictionary, night: int) -> Dic
 	var d := Hideout.data()
 	var old: Array = d.papers.map(func(p: Dictionary) -> String: return p.small)
 	var small: Array = SMALL.filter(func(s: String) -> bool: return s not in old.slice(-APART))
+	if night == 0 and Mutt.home() and randf() < 0.4:
+		var about: Array = DOG.filter(func(s: String) -> bool: return s not in old.slice(-APART))
+		small = about if not about.is_empty() else small
 	d.serial = int(d.serial) + 1
 	var paper := {"no": int(d.serial), "night": night, "head": head, "text": text, "more": _numbers(f), "small": small.pick_random(), "photo": ""}
 	if not shots.is_empty():

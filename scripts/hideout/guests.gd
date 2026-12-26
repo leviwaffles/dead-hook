@@ -612,6 +612,8 @@ func board_page(news := "") -> void:
 		if Helper.hired():
 			rows.append(["Send %s down with some of them" % Helper.NAME, Helper.me.page])
 		rows.append(["Let people go", free_page])
+	if roam and Mutt.home():
+		rows.append([Mutt.line(), null])
 	for i in Hideout.rooms():
 		var g := Hideout.guest_in(i)
 		if not g.is_empty():

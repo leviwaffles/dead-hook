@@ -7979,3 +7979,406 @@ func h_bike_look() -> void:
 	c.look_at(b.global_position + Vector3.UP * 0.2)
 	await get_tree().process_frame
 	await snap("lying")
+
+
+# ---------------------------------------------------------------- the dog
+
+## A garage with a dog in it, who has lived there for some nights.
+func dog_with(more := {}, extra := {}) -> Mutt:
+	var d := {"own": true, "fix": {"hand": 1}, "night_no": 6, "food": 5, "dog": {"home": true, "fed": 3, "name": "Clutch", "since": 2, "cared": 6, "trust": 0.5, "collar": 0, "own": ["bed", "bowl", "kennel"]}}
+	d.merge(extra, true)
+	(d.dog as Dictionary).merge(more, true)
+	await roam_with(d, 9000)
+	calm(900.0)
+	main.session.weather.set_process(false)
+	main.session.police.set_physics_process(false)
+	await secs(0.5)
+	return Mutt.me
+
+
+func h_dog() -> void:
+	match str(Settings.user_args.get("part", "stray")):
+		"stray": await _dog_stray()
+		"home": await _dog_home()
+		"along": await _dog_along()
+		"ride": await _dog_rides()
+		"bite": await _dog_bites()
+		"nose": await _dog_nose()
+		"watch": await _dog_watch()
+		"danny": await _dog_danny()
+
+
+func _dog_stray() -> void:
+	await roam_with({"own": true, "night_no": 1, "food": 2}, 500)
+	calm(900.0)
+	var m := Mutt.me
+	check("he sits by the gate, and belongs to nobody", m.visible == false or not Mutt.home())
+	p.place(Mutt.GATE + Vector3(0, 0, 1.3), 0.0)
+	await secs(0.6)
+	check("there he is: %s" % m.global_position.snapped(Vector3.ONE * 0.1), m.visible and m.global_position.distance_to(Mutt.GATE) < 1.0 and absf(m.global_position.y) < 0.2)
+	for i in 3:
+		Hideout.data().food = 2
+		face(m.global_position + Vector3.UP * 0.4)
+		await secs(0.3)
+		check("prompt '%s'" % p.prompt, p.prompt == "Give him the plate of food")
+		await tap("interact")
+		await secs(0.8)
+		check("fed %d, plates %d" % [Mutt.data().fed, Hideout.data().food], int(Mutt.data().fed) == i + 1 and int(Hideout.data().food) == 1)
+		await secs(4.5)
+		if i < 2:
+			check("not twice a night: '%s'" % p.prompt, p.prompt_action == "" and p.prompt.begins_with("He has eaten"))
+			H.sleep()
+			Game.set_mode(Game.Mode.PLAY)
+			await secs(0.3)
+			p.place(Mutt.GATE + Vector3(0, 0, 1.3), 0.0)
+			await secs(0.4)
+	check("he moves in, and wants a name", Mutt.home() and Game.mode == Game.Mode.PAUSE)
+	m._call("  Gasket the Second of Mercer ", true)
+	check("called '%s'" % Mutt.called(), Mutt.called() == "Gasket the Secon")
+	await secs(14.0)
+	check("and walks in: %s" % m.global_position.snapped(Vector3.ONE * 0.1), Garage.inside(m.global_position))
+	Save.keep()
+	Save.fetch()
+	check("kept", Mutt.data().name == "Gasket the Secon" and Mutt.home())
+
+
+func _dog_home() -> void:
+	var m := await dog_with()
+	p.place(m.global_position + Vector3(0, 0, 1.2), 0.0)
+	await secs(0.5)
+	check("prompt '%s'" % p.prompt, p.prompt == "Clutch")
+	var page := {}
+	Game.page_opened.connect(func(d: Dictionary) -> void: page.clear(); page.merge(d))
+	await tap("interact")
+	await secs(0.2)
+	print("  .    ", page.get("rows", []).map(func(r: Array) -> String: return str(r[0])))
+	check("a page about him", page.get("title") == "Clutch")
+	Game.set_mode(Game.Mode.PLAY)
+	m.pet()
+	check("petted", float(Mutt.data().trust) > 0.5)
+	await secs(3.0)
+	m.feed()
+	check("fed", int(Hideout.data().food) == 4)
+	await secs(5.5)
+	p.place(Vector3(20.0, 0.1, 6.0), PI)
+	m.put(Vector3(20.6, 0.03, 5.2), 0.0)
+	m._settle("stand", 9.0)
+	await secs(0.3)
+	m.throw_shoe()
+	await secs(1.0)
+	check("after it", m.mood == "fetch")
+	for i in 100:
+		await secs(0.1)
+		if m.mood != "fetch":
+			break
+	check("and back with it, %.1f m away" % m.global_position.distance_to(p.global_position), m.mood == "idle" and m.global_position.distance_to(p.global_position) < 2.2)
+	var j := Junk.make("old_tyre", p.global_position + Vector3(0, 1.0, 3.0))
+	j.release(Vector3(0, 1, 4), Vector3.ZERO, true)
+	m.thrown(j)
+	await secs(1.0)
+	check("the tire too", m.mood == "fetch")
+	for i in 160:
+		await secs(0.1)
+		if m.mood != "fetch":
+			break
+	check("dragged here: %.1f m" % j.global_position.distance_to(p.global_position), is_instance_valid(j) and j.global_position.distance_to(p.global_position) < 3.2)
+	# a few minutes of doing what he likes, upstairs too
+	var where := {}
+	m._walk_to(Warehouse.at(11.4, 12.0, Warehouse.HIGH), 3.0)
+	for i in 130:
+		await secs(0.2)
+		if m.going.is_empty():
+			break
+	check("up the stairs by himself: %.2f" % m.global_position.y, m.global_position.y > Warehouse.HIGH - 0.2)
+	m._walk_to(Mutt.BED, 3.0)
+	for i in 160:
+		await secs(0.2)
+		if m.going.is_empty():
+			break
+	check("and down to his bed: %s" % m.global_position.snapped(Vector3.ONE * 0.1), m.global_position.distance_to(Mutt.BED) < 0.8)
+	m.hop = {}
+	m.take_nothing() if m.has_method("take_nothing") else null
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(0.9, 0.5, 0.7)
+	for q: Array in [["bed", Mutt.BED], ["kennel", Mutt.KENNEL]]:
+		var c := PhysicsShapeQueryParameters3D.new()
+		c.shape = shape
+		c.collision_mask = 1 | 2
+		c.transform.origin = (q[1] as Vector3) + Vector3.UP * 0.4
+		check("nothing stands where his %s is" % q[0], p.get_world_3d().direct_space_state.intersect_shape(c, 1).is_empty())
+
+
+func _dog_along() -> void:
+	var m := await dog_with()
+	m.put(Vector3(24.7, 0.05, -8.0), 0.0)
+	p.place(Vector3(24.7, 0.1, -9.5), 0.0)
+	m.come()
+	check("he comes", m.out)
+	var far := 0.0
+	var under := 0.0
+	for q: Vector3 in [Vector3(20.0, 0.1, -14.0), Vector3(18.0, 0.1, -28.0), Vector3(18.0, 0.1, -38.0), Vector3(-10.0, 0.1, -40.0), Vector3(-10.0, 0.1, -46.0)]:
+		while Vector2(p.global_position.x, p.global_position.z).distance_to(Vector2(q.x, q.z)) > 0.3:
+			var to := Vector2(p.global_position.x, p.global_position.z).move_toward(Vector2(q.x, q.z), 0.42)
+			p.place(Vector3(to.x, 0.1, to.y), 0.0)
+			await secs(0.1)
+			far = maxf(far, m.global_position.distance_to(p.global_position))
+			under = minf(under, m.global_position.y)
+	await secs(2.5)
+	check("stays close: at most %.1f m, now %.1f, lowest %.2f" % [far, m.global_position.distance_to(p.global_position), under], far < 12.0 and m.global_position.distance_to(p.global_position) < 4.0 and under > -0.3)
+	m.stay()
+	check("sent home", not m.out)
+	# nothing hurts him
+	m.put(Vector3(-10, 0.05, -36.0), 0.0)
+	m.out = true
+	var v: Vehicle = main.session.traffic.spawn("sedan", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-34, 0.07, -36.0)), Color.GRAY)
+	v.keep = true
+	p.place(Vector3(-10, 0.1, -38.5), 0.0)
+	var least := 99.0
+	for i in 200:
+		await get_tree().physics_frame
+		v.linear_velocity = Vector3(14, v.linear_velocity.y, 0)
+		var l := v.to_local(m.global_position)
+		least = minf(least, maxf(absf(l.x) - v.d.half_width, absf(l.z) - v.d.length * 0.5))
+	check("a car misses him by %.2f m" % least, least > 0.05)
+
+
+func _dog_rides() -> void:
+	var m := await dog_with()
+	clear_road()
+	for k: String in ["sedan", "pickup", "coupe", "tow"]:
+		var v: Vehicle = main.session.traffic.tow if k == "tow" else main.session.traffic.spawn(k, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-30, 0.07, City.CZ + 2.0)), Color.GRAY)
+		if k == "tow":
+			main.session.mission._move_car(v, Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(-30, 0.1, City.CZ + 2.0)))
+		v.locked = false
+		v.keep = true
+		m.put(v.global_position + Vector3(-3.0, 0, 3.6), 0.0)
+		m.come()
+		p.place(v.door_pos(-1.0), 0.0)
+		p._enter(v)
+		for i in 60:
+			await secs(0.1)
+			if m.car == v and m.hop.is_empty():
+				break
+		Input.action_press("gas")
+		await secs(2.0)
+		var l := v.to_local(m.global_position)
+		check("%s: %s at %s, %.0f m/s" % [k, m.seat, l.snapped(Vector3.ONE * 0.01), v.speed], m.car == v and l.distance_to(m.get_meta("at")) < 0.12 and v.speed > 3.0 and m.seat == ("bed" if k == "pickup" else "front"))
+		keys_up()
+		Input.action_press("brake")
+		while absf(v.speed) > 0.3:
+			await get_tree().physics_frame
+		keys_up()
+		p._exit_car()
+		await secs(1.2)
+		check("out again: %.2f high, %.1f m off" % [m.global_position.y, m.global_position.distance_to(p.global_position)], m.car == null and absf(m.global_position.y) < 0.25 and m.global_position.distance_to(p.global_position) < 7.0)
+		if k != "tow":
+			main.session.traffic.remove(v)
+	var b := bike_at("sport", p.global_position + Vector3(1.0, 0, 0), 0.0)
+	p._enter(b)
+	await secs(0.4)
+	check("not on a motorcycle", not m.out and m.car == null)
+
+
+func _dog_bites() -> void:
+	var m := await dog_with()
+	p.place(Vector3(20, 0.1, -14), 0.0)
+	m.put(Vector3(21, 0.05, -12), 0.0)
+	m.come()
+	var n := somebody(Vector3(20, 0.1, -19), PI)
+	n.hp = 60.0
+	n.state = Npc.S.FIGHT
+	n.keep = true
+	var hp := 100.0
+	for i in 50:
+		await secs(0.1)
+		p.hp = 100.0
+		if m.mood == "bite":
+			break
+	check("takes him by the trousers", m.mood == "bite" and m.prey == n)
+	var from := n.global_position
+	p.place(n.global_position + Vector3(0, 0.0, 9.0), 0.0)
+	await secs(1.5)
+	p.hp = hp
+	check("he gets %.1f m far in a second and a half" % n.global_position.distance_to(from), n.global_position.distance_to(from) < 1.9)
+	n.go_limp(60.0)
+	await secs(0.5)
+	check("and lets go", m.mood == "idle")
+	m.chase_cd = 0.0
+	var o := somebody(Vector3(20, 0.1, -20), PI)
+	o.mine = true
+	o.state = Npc.S.FLEE
+	o.timer = 60.0
+	for i in 90:
+		await secs(0.1)
+		if m.mood == "bite":
+			break
+	var was := o.global_position
+	await secs(2.0)
+	check("whoever runs is stopped: %s, %.1f m in two seconds" % [m.mood, o.global_position.distance_to(was)], m.prey == o and o.global_position.distance_to(was) < 1.6)
+
+
+func _dog_nose() -> void:
+	var m := await dog_with()
+	p.place(Vector3(-10, 0.1, -40), 0.0)
+	m.put(Vector3(-9, 0.05, -40), 0.0)
+	m.come()
+	var n := somebody(Vector3(-12, 0.1, -40), 0.0)
+	n.mine = true
+	await secs(1.2)
+	check("he has smelled somebody", m.nose.size() == 1)
+	n.global_position = Vector3(-40, 0.1, -40)
+	n.reset_physics_interpolation()
+	await secs(0.3)
+	check("and could find them: %s" % [m.trails().map(func(e: Dictionary) -> String: return e.name)], m.trails().size() == 1)
+	m.find(m.trails()[0])
+	for i in 200:
+		await secs(0.1)
+		var to := p.global_position.move_toward(Vector3(m.global_position.x, 0.1, m.global_position.z), 0.3 if m.global_position.distance_to(p.global_position) > 3.0 else 0.0)
+		p.place(Vector3(to.x, 0.1, to.z), 0.0)
+		if m.mood != "seek":
+			break
+	check("found, %.1f m from them" % m.global_position.distance_to(n.global_position), m.global_position.distance_to(n.global_position) < 3.5)
+	m._settle("stand", 1.0)
+	var bin: Node3D = null
+	for d: Node3D in get_tree().get_nodes_in_group("dumpsters"):
+		if bin == null or d.global_position.distance_to(p.global_position) < bin.global_position.distance_to(p.global_position):
+			bin = d
+	p.place(bin.global_position + bin.global_basis * Vector3(3.0, 0.1, 0), 0.0)
+	m.put(bin.global_position + bin.global_basis * Vector3(3.5, 0.1, 1.0), 0.0)
+	m.dig_cd = 0.0
+	var cash := Save.cash
+	for i in 120:
+		await secs(0.1)
+		if Save.cash > cash:
+			break
+	check("digs out $%d" % (Save.cash - cash), Save.cash > cash and Save.cash - cash <= 80)
+
+
+func _dog_watch() -> void:
+	var m := await dog_with()
+	var g := await bundle(up(6.0, 19.0), "clerk")
+	H.guests.put(g, 2)
+	p.place(Vector3(20.0, 0.1, 6.0), 0.0)
+	var words: Array = []
+	Game.notice.connect(func(q: String) -> void: words.append(q))
+	H.guests.patrol_cd = 9999.0
+	Hideout.data().trouble = 0.60
+	await secs(6.0)
+	check("he hears it before the warning: %s" % [words], words.any(func(q: String) -> bool: return "yard door" in q) and not words.any(func(q: String) -> bool: return "They are watching" in q))
+	Hideout.data().trouble = 0.95
+	await secs(1.2)
+	check("and right before they come", words.any(func(q: String) -> bool: return "nearly here" in q))
+	Hideout.data().trouble = 0.1
+	m.put(Vector3(24.7, 0.05, -8.0), 0.0)
+	m.seen.clear()
+	var t := somebody(Vector3(20.0, 0.1, -20.0), 0.0)
+	t.role = "thug"
+	await secs(1.2)
+	check("barks at whoever comes into the yard", m.seen.has(t.get_instance_id()))
+	var s := somebody(m.global_position + Vector3(2, 0, 0), 0.0)
+	s.go_limp(60.0)
+	await secs(0.3)
+	var was := s.out_for
+	m.bark(2)
+	await secs(1.0)
+	check("which wakes people: %.0f to %.0f" % [was, s.out_for], s.out_for < was - 8.0)
+	# the chair upstairs
+	m.put(Vector3(20, 0.03, 8.0), 0.0)
+	m._settle("lie", 9.0)
+	var f: Dictionary = Hideout.guest_in(2)
+	var c := CrimeShakedown.new()
+	c.g = {"nerve": 0.6, "trust": 0.2}
+	c.pressure = 0.1
+	Mutt.growl_at(c)
+	check("growls at the chair: pressure %.2f, '%s'" % [c.pressure, c.next_line], c.pressure > 0.2 and m.mood == "growl" and m.global_position.y > 4.0 and not f.is_empty())
+	c.g.nerve = 0.2
+	c.pressure = 0.1
+	c.trust = 0.2
+	m.mood = "idle"
+	Mutt.growl_at(c)
+	check("some are too scared to talk: trust %.2f" % c.trust, c.trust < 0.15 and c.pressure < 0.15)
+	c.over = true
+	await secs(0.2)
+	c.free()
+
+
+func _dog_danny() -> void:
+	var m := await dog_with({"since": 0, "naps": -9}, {"night_no": 7})
+	var lines := 0
+	for q: String in Mutt.DANNY:
+		lines += Mutt.DANNY[q].size()
+	check("Danny has %d things to say about it" % lines, lines >= 21)
+	p.place(Vector3(20.0, 0.1, 10.0), 0.0)
+	H.sleep()
+	Game.set_mode(Game.Mode.PLAY)
+	await secs(4.0)
+	check("asleep, the two of them: %s, %s" % [m.mood, Helper.me.stage], m.mood == "nap" and Helper.me.stage == "nap" and m.global_position.distance_to(Helper.me.man.global_position) < 1.2)
+	await snap("dog_nap")
+	p.place(Helper.me.man.global_position + Vector3(-1.4, 0, 1.4), 0.0)
+	await secs(0.6)
+	check("and up again, saying nothing happened", m.mood == "idle" and Helper.me.stage == "" and Helper.me.man.human.position.length() < 0.05)
+	check("on the board: '%s'" % Mutt.line(), Mutt.line().begins_with("Clutch: "))
+	Mutt.data().cared = 1
+	m.come()
+	check("forgotten for a week, he sulks", Mutt.sulks() and not m.out)
+	m.pet()
+	check("and forgives it", not Mutt.sulks())
+
+
+## Pictures of the dog, one pose after the other. --set=0|1
+func h_dog_look() -> void:
+	var m := await dog_with()
+	m.set_physics_process(false)
+	m.furnish()
+	m.visible = true
+	var set_ := int(Settings.user_args.get("set", "0"))
+	var at := Vector3(20.0, 0.03, 6.0) if set_ == 0 else Vector3(16.6, 0.02, -9.0)
+	p.place(at + Vector3(0, 0.05, 3.0), 0.0)
+	var c := Camera3D.new()
+	main.session.add_child(c)
+	c.fov = 30.0
+	c.top_level = true
+	c.make_current()
+	main.set_process(false)
+	m.put(at, 0.0)
+	m.body.wet = 0.2 if set_ == 0 else 0.9
+	for i in 2:
+		(DogBody.shared[i] as ShaderMaterial).set_shader_parameter("wet", m.body.wet)
+	var l: ShaderMaterial = DogBody.shared[0].next_pass
+	while l:
+		l.set_shader_parameter("wet", m.body.wet)
+		l = l.next_pass
+	for q: Array in ([["sit", "", 0.0], ["lie", "yawn", 0.0], ["back", "", 0.0], ["stand", "bark", 0.0]] if set_ == 0 else [["stand", "", 0.0], ["stand", "", 2.4], ["stand", "", 7.0], ["sit", "scratch", 0.0]]):
+		m.body.pose = q[0]
+		m.body.speed = q[2]
+		await secs(1.2)
+		if q[1] != "":
+			m.body.do(q[1], 1.6 if q[1] != "bark" else 0.36)
+			await secs(0.75 if q[1] != "bark" else 0.09)
+		c.global_position = at + Vector3(-1.35, 0.72, -1.55)
+		c.look_at(at + Vector3(0, 0.34, 0.0))
+		c.make_current()
+		await get_tree().process_frame
+		await snap("%s%d_%s%s%d" % ["dog", set_, q[0], q[1], q[2]])
+	m.body.pose = "sit"
+	m.body.speed = 0.0
+	await secs(1.0)
+	c.global_position = m.body.point("head") + Vector3(-0.35, 0.06, -0.62)
+	c.look_at(m.body.point("head") + Vector3(0, 0.0, -0.05))
+	await get_tree().process_frame
+	await snap("dog%d_face" % set_)
+	if set_ == 0: # where something for him could stand
+		var shape := BoxShape3D.new()
+		shape.size = Vector3(1.1, 0.5, 0.9)
+		var free := []
+		for r: Array in [[Rect2(8, -3.4, 24, 6), 0.03], [Rect2(8, -12, 20, 7), 0.02]]:
+			var b: Rect2 = r[0]
+			for x in int(b.size.x / 0.8):
+				for z in int(b.size.y / 0.8):
+					var o := PhysicsShapeQueryParameters3D.new()
+					o.shape = shape
+					o.collision_mask = 1 | 2
+					o.transform.origin = Vector3(b.position.x + x * 0.8, 0.4, b.position.y + z * 0.8)
+					if p.get_world_3d().direct_space_state.intersect_shape(o, 1).is_empty():
+						free.append("%.1f,%.1f" % [o.transform.origin.x, o.transform.origin.z])
+		print("  .    free ", free)
