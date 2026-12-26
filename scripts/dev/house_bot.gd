@@ -9440,3 +9440,32 @@ func _under_dip() -> void:
 		await secs(0.6)
 		check("$%d, and he goes" % (Save.cash - cash), Save.cash - cash == [12, 20][row] and got[0].get("off", false) and Game.playing())
 		await until(func() -> bool: return not life.all.any(func(e: Dictionary) -> bool: return e.role == "dip"), 40.0)
+
+
+## The game closed with everybody down on the platform, and opened again. Twice: --again reads what the first run wrote.
+func _under_shut() -> void:
+	if not Settings.user_args.has("again"):
+		Save.house = {"own": true, "fix": {"hand": 1}, "night_no": 6, "food": 5, "dog": {"home": true, "fed": 3, "name": "Clutch", "since": 2, "cared": 6, "trust": 0.5, "collar": 0, "own": ["bed"]}}
+		await _free_roam()
+		calm(900.0)
+		await secs(1.0)
+		Mutt.me.out = true
+		await sub_at(1, Vector3(8.0, UnderBuild.P + 0.1, 4.6))
+		Mutt.me.put(p.global_position + Vector3(0.6, 0, 0), 0.0)
+		var b := bike_at("sport", Under.spot(1, Vector3(14.0, UnderBuild.P + 0.1, 4.6)), 0.0)
+		b.stolen = true
+		p._enter(b)
+		await secs(1.0)
+		p._exit_car()
+		await secs(1.0)
+		Under.own().tokens = 3
+		Save.keep()
+		check("closed at %.1f, the dog at %.1f, the bike at %.1f" % [p.global_position.y, Mutt.me.global_position.y, b.global_position.y], p.global_position.y < -8.0 and Mutt.me.global_position.y < -8.0)
+		return
+	calm(900.0)
+	await secs(1.0)
+	check("opened again in the street: %s" % p.global_position.snapped(Vector3.ONE * 0.1), absf(p.global_position.y) < 0.6)
+	check("the dog at home: %s" % Mutt.me.global_position.snapped(Vector3.ONE * 0.1), Garage.inside(Mutt.me.global_position) or Garage.in_yard(Mutt.me.global_position, 2.0) or Mutt.me.global_position.distance_to(p.global_position) < 5.0)
+	check("three tokens: %d" % int(Under.own().tokens), int(Under.own().tokens) == 3)
+	var deep: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and v.global_position.y < -2.0)
+	check("nothing left below: %d" % deep.size(), deep.is_empty())
