@@ -304,7 +304,19 @@ func roll_out(beside := false) -> void:
 	Sfx.at("clank", global_position, -8.0, 0.7, 5.0)
 
 
+## On the screen of somebody who doesn't work it out: the lean and the lift are told, the rest follows.
+func show_as(dt: float) -> void:
+	spin_f = fmod(spin_f + speed / float(d.wheel_radius) * dt, TAU)
+	spin_b = fmod(spin_b + speed / float(d.wheel_radius) * dt, TAU)
+	bar = steer_now
+	_pose_bike()
+	_fx(dt, engine_on and hp > 0.0)
+
+
 func _physics_process(dt: float) -> void:
+	if ghost:
+		Share.here().steer(self, dt)
+		return
 	if aboard != null:
 		if not is_instance_valid(aboard):
 			roll_out()

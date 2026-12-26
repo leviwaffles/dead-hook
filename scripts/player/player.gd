@@ -19,6 +19,7 @@ const BAR_HIT := 0.27
 const PARRY := 0.30          # a block this fresh turns the blow aside
 
 var state := State.FOOT
+var rides := -1              # which seat of a car somebody else drives: 0 at the wheel of one on a hook, 1 beside him, 2 to 4 in the back
 var body: Human
 var cam: PlayerCamera
 var car: Vehicle
@@ -696,6 +697,8 @@ func _look_for_car(dt: float) -> void:
 			continue
 		if v is Bike and v.aboard != null:
 			continue
+		if v.ghost and not v.driver is Nick: # being asked for
+			continue
 		if v.hitched and (Game.world.traffic.tow.hitch.busy() or Game.world.traffic.tow.linear_velocity.length() > 0.8):
 			continue
 		for sx: float in [-1.0, 1.0]:
@@ -707,6 +710,9 @@ func _look_for_car(dt: float) -> void:
 				break_side = sx
 	if focus == null:
 		progress = 0.0
+		return
+	if focus.driver is Nick:
+		_offer_seat(focus)
 		return
 	if focus is Bike and (focus as Bike).fallen:
 		saddle.lift(focus, dt)
@@ -781,7 +787,57 @@ func _break_in(dt: float) -> void:
 	_enter(focus)
 
 
+## Beside a friend, or behind him.
+func _offer_seat(v: Vehicle) -> void:
+	focus = null
+	progress = 0.0
+	var no := Share.here().free_seat(v)
+	if no < 0:
+		return
+	prompt = "Ride along"
+	if Input.is_action_just_pressed("interact"):
+		ride_along(v, no)
+
+
+func ride_along(v: Vehicle, no: int) -> void:
+	car = v
+	rides = no
+	state = State.CAR
+	action = ""
+	charge = 0.0
+	draw_bar(false)
+	blocking = false
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	v.audio_on()
+	body.top_level = false
+	body.reparent(v, false)
+	body.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_INHERIT
+	body.sit_in(v, float(no))
+	cam.enter_car(v)
+	if not v is Bike:
+		Sfx.at("door_close", v.global_position, -2.0)
+
+
+## The car he sits in goes on somebody's hook: he stays where he is, and steers nothing until it is let down.
+func sit_back(no: int) -> void:
+	rides = no
+	car.is_player = false
+	car.hold()
+
+
+func drive_again() -> void:
+	rides = -1
+	car.is_player = true
+	car.driver = self
+	car.freeze = false
+	car.engine_on = true
+	car.lights_on = true
+
+
 func _enter(v: Vehicle) -> void:
+	rides = -1
 	if v.hitched:
 		Game.world.traffic.tow.hitch.set_down()
 	car = v
@@ -887,11 +943,14 @@ func release_car() -> void:
 	car = null
 	if v is Bike:
 		saddle.unmount(v)
-	v.driver = null
-	v.is_player = false
-	v.hold()
-	v.engine_on = false
-	v.lights_on = false
+	if rides <= 0:
+		v.driver = null
+	if rides < 0:
+		v.is_player = false
+		v.hold()
+		v.engine_on = false
+		v.lights_on = false
+	rides = -1
 	if v.crashed.is_connected(_on_crash):
 		v.crashed.disconnect(_on_crash)
 	for l in v.head_lights:
@@ -909,7 +968,16 @@ func release_car() -> void:
 
 
 func _drive(dt: float) -> void:
+	if not is_instance_valid(car):
+		return
 	global_position = car.global_position
+	if rides >= 0:
+		if can_act():
+			if Input.is_action_just_pressed("camera"):
+				cam.toggle_view()
+			if Input.is_action_just_pressed("interact"):
+				_exit_car()
+		return
 	if hotwire > 0.0:
 		hotwire -= dt
 		car.hold()
@@ -1207,6 +1275,9 @@ func _hand(s: String, at: Vector3, w: float, fist: float) -> void:
 
 
 func _hands_in_car(_dt: float) -> void:
+	if rides > 0:
+		body.pose.hide_head = cam.view == PlayerCamera.View.DASH
+		return
 	body.drive_pose(car, hotwire > 0.0)
 	if car is Bike:
 		saddle.arm(car)

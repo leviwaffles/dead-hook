@@ -429,6 +429,8 @@ func _open(at: Dictionary, on: bool) -> void:
 	var v: Vehicle = at.node
 	for q: String in at.parts:
 		v.visual.doors().swing(q, on)
+		if Net.me:
+			Net.me.share.door(v, q, on)
 	_lamp(v, on and at.where == "back")
 	if on:
 		Sfx.at("door_open", v.to_global(Vector3(0, 0.9, v.d.length * 0.4)), -5.0, 0.9)

@@ -51,6 +51,8 @@ func target_count() -> int:
 
 func populate() -> void:
 	pp = Game.player_pos()
+	if not Share.leads():
+		return
 	for i in target_count():
 		_spawn_ped(12.0)
 
@@ -86,7 +88,7 @@ func _spawn_ped(min_gap: float) -> Npc:
 		var gap := p.distance_to(pp)
 		if gap < min_gap or gap > 85.0:
 			continue
-		if min_gap > 20.0 and _visible(p):
+		if min_gap > 20.0 and (_visible(p) or Share.near_others(p, 45.0)):
 			continue
 		var thug := Game.hostility > 0.35 and randf() < (Game.hostility - 0.25) * 0.5
 		look_i += 1
@@ -364,6 +366,8 @@ func _physics_process(_dt: float) -> void:
 		for n in npcs:
 			if not is_instance_valid(n) or n.state in [Npc.S.DOWN, Npc.S.DRIVE]:
 				continue
+			if n.ghost:
+				continue
 			var l := inv * n.global_position
 			if absf(l.x) < hw and absf(l.z) < hl and l.y < 1.0 and l.y > -1.8 and Vector2(l.x, l.z).dot(Vector2(lv.x, lv.z)) > 0.0:
 				if Sidekick.is_him(n): # sees to himself, below
@@ -402,6 +406,9 @@ func _process(dt: float) -> void:
 			continue
 		if Sidekick.me and Sidekick.me.job.get("n") == n: # Danny is on his way to them
 			continue
+		if Share.minds(n, 90.0):
+			walkers += int(n.role in ["ped", "thug"] and n.state != Npc.S.DOWN)
+			continue
 		var limit := 90.0 if n.state != Npc.S.DOWN else 120.0 if n.struck and n.down_age < 90.0 else 45.0 # whoever the car hit is still there when it has stopped
 		if gap > limit and not _visible(n.global_position) and n.role != "cop":
 			npcs.erase(n)
@@ -409,7 +416,7 @@ func _process(dt: float) -> void:
 			continue
 		if n.role in ["ped", "thug"] and n.state != Npc.S.DOWN:
 			walkers += 1
-	if Under.rests():
+	if Under.rests() or not Share.leads():
 		return
 	walkers += _hang_about() / 2
 	if walkers < target_count():

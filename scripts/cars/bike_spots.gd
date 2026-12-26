@@ -24,6 +24,8 @@ func _init(t: Traffic) -> void:
 	if salt == 0:
 		salt = randi_range(1, 99999) if not Settings.user_args.has("test") else 7
 		Hideout.data()["bikes"] = salt
+	if Net.me and Net.me.world.has("bikes"):
+		salt = int(Net.me.world.bikes)
 
 
 func _exit_tree() -> void:
@@ -111,7 +113,7 @@ func _process(dt: float) -> void:
 			continue
 		if not is_instance_valid(v) or v.stolen or v.is_player or v.hitched:
 			put[id] = null # somebody has it: the place stays empty
-		elif v.global_position.distance_to(pp) > FAR:
+		elif v.global_position.distance_to(pp) > FAR and not (v.has_meta("ent") and Share.minds(v, FAR)):
 			tr.remove(v)
 			put.erase(id)
 	var c := City.cell_of(pp)
@@ -152,12 +154,15 @@ func _place(e: Array) -> void:
 	r.seed = e[3]
 	var v := tr.spawn(e[2], t, paint(e[2], r), {"age": r.randf_range(0.05, 0.8), "seed": 40000 + r.randi() % 20000})
 	v.has_alarm = false
+	v.set_meta("spot", e[0])
 	put[e[0]] = v
 	fresh[e[0]] = true
 
 
 ## One on the road, ridden by somebody, well away from where he looks.
 func _in_traffic(pp: Vector3) -> void:
+	if not Share.leads():
+		return
 	if tr.cars.any(func(v: Variant) -> bool: return is_instance_valid(v) and v is Bike and v.ai is TrafficDriver):
 		return
 	for tries in 6:

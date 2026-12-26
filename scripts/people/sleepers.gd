@@ -15,7 +15,7 @@ func _physics_process(dt: float) -> void:
 	call_cd = maxf(0.0, call_cd - dt)
 	_exposed(dt)
 	for n: Variant in Game.world.crowd.npcs.duplicate():
-		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0:
+		if not is_instance_valid(n) or n.state != Npc.S.DOWN or n.rising >= 0.0 or n.ghost:
 			continue
 		if not n.awake:
 			if not n.pinned and (n.tied or n.lies_in is Vehicle or not Garage.holds(n.lying_at())):

@@ -433,3 +433,12 @@ For the forty nights, a scripted player finished every night, came back from eve
 - In the story the stair is barred, as before.
 - Medium at 1080p: 144 fps on the platform, 153 in a train standing at a station, 154 in the tunnel, 78 in the street beside it.
 - **Not verified in 4.2.0**: the 135 new lines have no voice yet and show as subtitles. Nobody has listened to the sounds of the motorcycles, the dog and the trains, tried any of it on a gamepad, or played it by hand. The frame rate in a moving train wasn't measured. To try first: a motorcycle down the Mercer Street stairs and through the tunnel, the dog in the truck bed, and the money train.
+
+## 5.0: playing on the local network
+
+- **One owner for everything that moves.** Each PC runs the streets round its own player. A person or vehicle is worked out by one PC and shown on the others. What somebody is about to touch, drive into or fight is handed to their PC first. So the police, fighters and the crowd can go on looking for "the player": whoever they are after owns them.
+- **Parked cars are not sent.** Every PC works out the same car for the same place from one number the host gives. A car is only talked about once somebody touches it.
+- **Meeting:** when players come together, both streets stay as they are and everybody sees both. The one with the lowest number fills them up from then on. Nothing has to disappear.
+- **Cars are shown where they are now**, worked out from where they were a moment ago. People on foot are shown about a tenth of a second late, so that a lost packet doesn't show.
+- **A towed car** hangs on the hook on every screen by itself, so it can't lag behind the truck. Whoever sits in it stays there and gets the wheel back when it is let down.
+- **The test of the idea (part 1)** passed with two copies on one PC, at 2.5 and at 30 ms each way with 1 percent loss: walking up, riding along, towing with somebody inside, carrying somebody to the other's truck, driving 700 m apart and back. A car driven by the other one is shown about 0.05 to 0.15 m from where it is in town, and 0.3 m at 40 mph. It takes 40 to 130 kbit/s for each player.

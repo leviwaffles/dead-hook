@@ -100,7 +100,9 @@ func town() -> float:
 func corner_grip() -> float:
 	return lerpf(1., town(), clampf(absf(steer_now) * 7., 0., 1.)) # only while turning: it launches and stops as before
 
+var ghost := false # somebody else's PC works this one out: see Share
 func _physics_process(dt: float) -> void:
+	if ghost: Share.here().steer(self, dt); return
 	hit_cd -= dt; clock += dt; var xf := global_transform; var fwd := -xf.basis.z; var v := linear_velocity; speed = v.dot(fwd); var on := engine_on and hp > 0
 	if driver == null and ai == null and v.length_squared() < .02 and angular_velocity.length_squared() < .01:
 		idle_frames += 1

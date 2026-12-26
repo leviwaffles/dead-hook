@@ -26,6 +26,7 @@ const LINES := {
 }
 
 var role := "ped"
+var ghost := false            # worked out on another PC: see Share
 var human: Human
 var crowd: Crowd
 var state := S.WALK
@@ -159,6 +160,9 @@ func dist_to_player() -> float:
 
 func _physics_process(dt: float) -> void:
 	if state == S.DRIVE:
+		return
+	if ghost:
+		Share.here().walk(self, dt)
 		return
 	if rising >= 0.0:
 		_get_up(dt)
@@ -657,6 +661,9 @@ func stagger(seconds: float) -> void:
 func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal := false, kind := "cross", by: Npc = null) -> void:
 	if state == S.DOWN:
 		return
+	if ghost:
+		Share.here().pass_on(self, [amount, from, shove, heavy, metal, kind])
+		return
 	var dir := global_position - from
 	dir.y = 0.0
 	dir = dir.normalized()
@@ -742,7 +749,7 @@ func take_hit(amount: float, from: Vector3, shove: bool, heavy := false, metal :
 
 
 func hit_by_car(v: Vehicle) -> void:
-	if state == S.DOWN or state == S.DRIVE:
+	if state == S.DOWN or state == S.DRIVE or ghost:
 		return
 	if Sidekick.is_him(self):
 		crowd.jump_clear(self, v)
@@ -941,7 +948,7 @@ func hold(on: bool) -> void:
 
 
 func _process(_dt: float) -> void:
-	if held:
+	if held and not ghost:
 		if is_instance_valid(human.pose.frame):
 			global_position = human.pose.where_frame().origin
 		return

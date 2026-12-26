@@ -44,7 +44,7 @@ func _candidate() -> Array:
 	var best := []
 	var gap := 3.0
 	for v: Vehicle in Game.world.traffic.cars:
-		if not is_instance_valid(v) or v == truck or v.driver or v.ai or v.hitched or v.linear_velocity.length() > 1.0:
+		if not is_instance_valid(v) or v == truck or (v.driver and not v.driver is Nick) or v.ai or v.hitched or v.linear_velocity.length() > 1.0 or (v.ghost and not v.driver is Nick):
 			continue
 		for s: float in [-1.0, 1.0]:
 			var away := _hook().distance_to(_end_of(v, s))
@@ -117,6 +117,15 @@ func offer(p: Player) -> void:
 	p.prompt = "Snatch it" if snatch else "Hook it up"
 	p.prompt_action = "shove"
 	if Input.is_action_just_pressed("shove"):
+		if (c[0] as Vehicle).ghost: # a friend sits in it: his PC lets go of it first
+			var s := Share.here()
+			s.waiting[s.ent(c[0]).id] = func() -> void:
+				if state in [S.REST, S.AWAY] and load == null and _hook().distance_to(_end_of(c[0], c[1])) < 4.0:
+					attach(c[0], c[1])
+				else:
+					s.hand_back(c[0])
+			s.want(c[0], "tow")
+			return
 		attach(c[0], c[1], false, snatch)
 
 
@@ -215,6 +224,8 @@ func release() -> void:
 	Sfx.at("clank", v.global_position, -3.0, 0.8)
 	if Game.world and Game.world.mission:
 		Game.world.mission.dropped(v)
+	if v.driver is Nick:
+		Share.here().hand_back(v)
 
 
 ## Somebody gets in at the wheel: the car is set down on its wheels, standing still, before it may drive.
@@ -279,7 +290,28 @@ func _pose(lift: float) -> Transform3D:
 var fold := 0.0
 
 
+## Behind a truck somebody else drives: how far the gear is was told, the car hangs on it here.
+func _follow() -> void:
+	_hum(state in [S.PULL, S.GRAB, S.LIFT, S.LOWER] or (state == S.AWAY and reach > 0.0))
+	if not is_instance_valid(load) or raise <= 0.02:
+		return
+	var v := load
+	var free: float = v.d.axles[1 if end < 0.0 else 0]
+	var was := v.global_transform * Vector3(0, 0, free)
+	var pose := _pose(smoothstep(0.0, 1.0, raise))
+	v.freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+	v.freeze = true
+	v.global_transform = pose
+	var step := (pose * Vector3(0, 0, free) - was).dot(-pose.basis.z) / float(v.d.wheel_radius)
+	if not v is Bike:
+		for i in ([2, 3] if end < 0.0 else [0, 1]):
+			(v.visual.wheels[i].get_child(0) as Node3D).rotation.x -= step
+
+
 func _physics_process(dt: float) -> void:
+	if truck.ghost:
+		_follow()
+		return
 	if state not in [S.REST, S.AWAY] and not is_instance_valid(load):
 		load = null
 		state = S.AWAY

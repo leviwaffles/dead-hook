@@ -19,10 +19,10 @@ func _varied(table: Dictionary, r: RandomNumberGenerator, longest := 99.) -> Str
 	return k
 const OWN_TRUCK := Vector3(31., .05, -35.4)
 func setup(c: City, night := 1) -> void:
-	city = c; salt = 0 if Settings.user_args.has("test") and not Settings.user_args.has("mix") else randi(); rng.seed = 77 + salt; reserved.append(OWN_TRUCK); _graph(grid, false); _graph(near_home, true); _park_cars(Game.player_pos(), true)
+	city = c; salt = 0 if Settings.user_args.has("test") and not Settings.user_args.has("mix") else randi(); salt = int(Net.me.world.salt) if Net.me and Net.me.world.has("salt") else salt; rng.seed = 77 + salt; reserved.append(OWN_TRUCK); _graph(grid, false); _graph(near_home, true); _park_cars(Game.player_pos(), true)
 	target_car = spawn("coupe", Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-29, .05, City.CZ - 4.75)), Color(.13, .008, .012), {"age": .02}); target_car.has_alarm = true
 	if night == 1: target_car.target_car = true
-	else: target_car = null # just another parked car on other nights
+	else: target_car.set_meta("spot", Vector3i(0, 0, 91)); target_car = null # just another parked car on other nights
 	var own_truck := spawn("crewcab", Transform3D(Basis(Vector3.UP, PI / 2), OWN_TRUCK), Color(.02, .045, .13), {"age": .08}) # yours, at the kerb by the yard gate
 	own_truck.locked = false; own_truck.has_alarm = false; own_truck.stolen = true; own_truck.keep = true; own_truck.set_meta("mine", true)
 	tow = spawn("tow", Transform3D(Basis(Vector3.UP, 0.12), Vector3(18, .1, -17)), Color(.15, .03, .015), {"age": .75, "color2": Color(.36, .33, .27)}); tow.locked = false; Garage.fit(tow)
@@ -94,13 +94,13 @@ func _park_cars(pp: Vector3, at_once := false) -> void:
 				var v: Variant = parked[k][i]
 				if not is_instance_valid(v): continue
 				if v.stolen or v.is_player: _took(k, i)
-				elif v.driver == null: remove(v)
+				elif v.driver == null and not Share.minds(v, PARK_OUT): remove(v)
 			parked.erase(k); continue
 		for i: int in parked[k].keys():
 			var v: Variant = parked[k][i]
 			if is_instance_valid(v) and (v.stolen or v.is_player): _took(k, i)
 			if not is_instance_valid(v) or v.stolen or v.is_player or v.driver: parked[k][i] = null if is_instance_valid(v) else v; continue
-			if v.global_position.distance_to(pp) > PARK_OUT: remove(v); parked[k].erase(i)
+			if v.global_position.distance_to(pp) > PARK_OUT and not (v.has_meta("ent") and Share.minds(v, PARK_OUT)): remove(v); parked[k].erase(i)
 	park_queue = park_queue.filter(func(q): return parked.has(q[0]) and (q[2] as Transform3D).origin.distance_to(pp) < PARK_OUT)
 	for x in range(c.x - 1, c.x + 2): for z in range(c.y - 2, c.y + 3):
 		var k := Vector2i(x, z); if not parked.has(k): parked[k] = {}
@@ -129,14 +129,15 @@ func _park(k: Vector2i, i: int, t: Transform3D) -> void:
 	var other: int = 0 if was.is_empty() else was.n * 611953
 	var r := RandomNumberGenerator.new(); r.seed = hash(k) + i * 7919 + salt + other; var sure := booked.has([k, i]); if r.randf() < .10 and not sure: return
 	if k == Vector2i.ZERO and t.origin.x > -43. and t.origin.x < -23. and t.origin.z > 30 and t.origin.z < City.CZ: return # room to pull the target car out
-	var spot := [k, i]; if not chosen.has(spot): chosen[spot] = _varied(PARKED, r, 5.6 if t.origin.y > .1 else 99.) # long trucks don't fit a lot's stalls
+	var spot := [k, i]; if not chosen.has(spot) and Net.me == null: chosen[spot] = _varied(PARKED, r, 5.6 if t.origin.y > .1 else 99.) # long trucks don't fit a lot's stalls
+	if Net.me: chosen[spot] = Net.me.parked(k, i, r, 5.6 if t.origin.y > .1 else 99.) # the same for everybody, whatever each has seen before
 	var kind: String = chosen[spot]; r.seed = hash(k) + i * 104729 + salt + other; var len: float = Mat.car_data[kind].length if Mat.car_data.has(kind) else 5.
 	if not sure and yields(k, i, t, len): return
 	if cars.any(func(o): return is_instance_valid(o) and _in_way(o, t, len)):
 		if sure and t.origin.distance_to(Game.player_pos()) > 60.: parked[k].erase(i) # tried again in a moment
 		return
 	if reserved.any(func(q: Vector3) -> bool: return q.distance_to(t.origin) < 9.): return
-	var v := ordinary(kind, t.translated(Vector3(r.randf_range(-.3, .3) if t.origin.y < .1 else r.randf_range(-.16, .16), .05, r.randf_range(-.1, .1))), r); v.has_alarm = r.randf() < .55; parked[k][i] = v
+	var v := ordinary(kind, t.translated(Vector3(r.randf_range(-.3, .3) if t.origin.y < .1 else r.randf_range(-.16, .16), .05, r.randf_range(-.1, .1))), r); v.has_alarm = r.randf() < .55; parked[k][i] = v; v.set_meta("spot", spot)
 
 func _process(dt: float) -> void:
 	if not park_queue.is_empty(): var q: Array = park_queue.pop_front(); _park(q[0], q[1], q[2])
@@ -146,10 +147,11 @@ func _process(dt: float) -> void:
 	for v in cars.duplicate():
 		if not is_instance_valid(v): cars.erase(v); continue
 		if v.ai is TrafficDriver:
-			n += int(not v is Bike); if v.global_position.distance_to(pp) > 185.: remove(v)
-		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and not v.hitched and v.global_position.distance_to(pp) > 120.: remove(v)
+			n += int(not v is Bike); if v.global_position.distance_to(pp) > 185. and not Share.minds(v, 185.): remove(v)
+		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and not v.hitched and v.global_position.distance_to(pp) > 120. and not Share.minds(v, 120.): remove(v)
+		if v.ghost and v.driver is Npc: n += int(not v is Bike)
 	target = [7, 11, 14][Settings.quality]
-	if n < target: _spawn_traffic(pp)
+	if n < target and Share.leads(): _spawn_traffic(pp)
 ## The one the player sits in is the one that counts: what the city knows about each goes with it.
 func swap_trucks() -> void:
 	if tow.hitch and tow.hitch.load: tow.hitch.release()
@@ -181,6 +183,6 @@ func _spawn_traffic(pp: Vector3) -> void:
 		var c := Vector3(pp.x + off, 0, City.street_z(pp.z) + side * City.PZ) if ew else Vector3(City.avenue_x(pp.x) + side * City.PX, 0, pp.z + off)
 		var along := c.x - City.avenue_x(c.x) if ew else c.z - City.street_z(c.z); if absf(along) < 18.: continue
 		var dir := -signf(off) if rng.randf() < .75 else signf(off); var h := Vector3(dir, 0, 0) if ew else Vector3(0, 0, dir); var p := c + h.cross(Vector3.UP) * 1.8; var gap := p.distance_to(pp)
-		if gap < 62. or gap > 178. or not City.inside(p) or (gap < 118. and Game.world.police._open(pp, p)): continue
+		if gap < 62. or gap > 178. or not City.inside(p) or (gap < 118. and Game.world.police._open(pp, p)) or Share.near_others(p, 62.): continue
 		if cars.any(func(v): return is_instance_valid(v) and v.global_position.distance_to(p) < 10. + v.d.length * .8): continue
 		var taxi := rng.randf() < .16; var at := Transform3D(Basis.looking_at(h), p + Vector3(0, .05, 0)); var big := "" if taxi else _big(); var v := spawn("sedan", at, Color(.72, .40, .02), {"taxi": true, "age": rng.randf_range(.15, .6)}) if taxi else ordinary(big if big != "" else _varied(DRIVEN, rng), at, rng); v.ai = TrafficDriver.new(); v.ai.setup(v, self, h); v.add_child(v.ai); v.engine_on = true; v.lights_on = true; v.locked = false; v.linear_velocity = h * 8.; v.audio_on(); v.make_spray(); Game.world.crowd.add_driver(v); return
