@@ -7918,6 +7918,7 @@ func _bike_fight() -> void:
 	somebody(o.global_position + Vector3(0, 0, 3)).ride(o)
 	o.linear_velocity = b.linear_velocity
 	await secs(0.05)
+	await secs(0.4)
 	await tap("punch")
 	await secs(0.5)
 	check("knocked off the one beside me", o.fallen and o.driver == null)

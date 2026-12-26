@@ -116,6 +116,19 @@ func _warm_up() -> void:
 		var puff := Weather.smoke(22, 2.6, 1.5, Color(0.16, 0.17, 0.18, 0.42), 1.4)
 		stage.add_child(puff)
 		i += 1
+	i = 0
+	for kind: String in CarSpecs.BIKES:
+		var b := Bike.new()
+		b.setup(kind, Color(0.1, 0.1, 0.1), 3, {"police": kind == "policebike"})
+		stage.add_child(b)
+		b.freeze = true
+		b.position = Vector3(i * 1.6 - 3.0, 0.1, 2.0)
+		b.lights_on = true
+		b.audio_on()
+		i += 1
+	var pet := DogBody.new()
+	stage.add_child(pet)
+	pet.position = Vector3(5.5, 0.0, 2.0)
 	var tarp := MeshInstance3D.new()
 	tarp.mesh = Tarp.sample()
 	tarp.material_override = Tarp.skin()
