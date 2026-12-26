@@ -6921,10 +6921,15 @@ func h_finder() -> void:
 		return false
 	await secs(1.5)
 	if not again:
-		p.place(up(4.05, 7.05), 0.0)
-		face(up(5.0, 7.09), -0.25)
+		p.place(up(4.05, 7.35), 0.0)
+		face(up(5.0, 7.75), -0.25)
 		await secs(0.6)
 		check("prompt '%s'" % p.prompt, p.prompt == "Buy a computer for $2,500")
+		for q: Vector2 in [Vector2(3.2, 7.75), Vector2(4.05, 8.4)]:
+			p.place(up(q.x, q.y), 0.0)
+			face(up(5.0, 7.75), -0.25)
+			await secs(0.5)
+			check("  and from %s: '%s'" % [q, p.prompt], p.prompt == "Buy a computer for $2,500")
 		await tap("interact")
 		await secs(0.3)
 		check("bought", hit.call("Buy it") and Save.cash == 2500 and Hideout.fixed("computer") == 1)
@@ -7268,11 +7273,11 @@ func h_desk() -> void:
 	var c := Camera3D.new()
 	Game.world.add_child(c)
 	c.fov = 45.0
-	for q: Array in [[Vector2(4.05, 7.09), 1.30, Vector2(5.0, 7.09), 1.05], [Vector2(3.9, 8.1), 1.55, Vector2(4.95, 7.05), 0.95]]:
+	for q: Array in [[Vector2(4.05, 7.75), 1.35, Vector2(5.0, 7.75), 1.02], [Vector2(3.1, 9.1), 1.70, Vector2(4.95, 7.75), 0.90]]:
 		var f: float = Warehouse.HIGH
 		c.global_position = Warehouse.at(q[0].x, q[0].y, f + q[1])
 		c.look_at(Warehouse.at(q[2].x, q[2].y, f + q[3]))
-		p.global_position = Warehouse.at(3.2, 9.0, f)
+		p.global_position = Warehouse.at(3.2, 6.0, f)
 		c.make_current()
 		await secs(0.8)
 		await snap("desk")

@@ -354,13 +354,13 @@ func _office() -> void:
 	b(iron(Color(0.05, 0.06, 0.07)), 2.32, 8.985, 0.61, 0.02, 0.10, 0.76)
 	_monitors()
 	# newspapers on the desk
-	b(paper(), 4.75, 7.4, 0.38, 0.52, 0.78, 0.012 + 0.006 * mini(10, Hideout.data().papers.size()))
+	b(paper(), 4.75, 6.88, 0.38, 0.52, 0.78, 0.012 + 0.006 * mini(10, Hideout.data().papers.size()))
 	pic("citymap", Rect2(0.0, 0.0, 0.5, 0.5), 2.16, 6.75, 1.65, 1.35, 1.0, 2)
 	if true:
-		b(iron(Color(0.13, 0.24, 0.17)), 4.80, 8.05, 0.16, 0.26, 0.78, 0.02)
-		k.lathe(Mat.emissive(Color(0.30, 0.85, 0.45), 1.6), Warehouse.loc(4.9, 8.18, y + 1.05), PackedVector2Array([Vector2(0.14, 0.0), Vector2(0.10, 0.08), Vector2(0.0, 0.10)]), 14)
-		rod(Props.steel(Color(0.6, 0.45, 0.2)), Vector3(4.9, 8.18, 0.80), Vector3(4.9, 8.18, 1.10), 0.012)
-		light(5.0, 8.1, 1.25, Color(1.0, 0.80, 0.48), 1.8, 4.2)
+		b(iron(Color(0.13, 0.24, 0.17)), 4.80, 8.29, 0.16, 0.26, 0.78, 0.02)
+		k.lathe(Mat.emissive(Color(0.30, 0.85, 0.45), 1.6), Warehouse.loc(4.9, 8.42, y + 1.05), PackedVector2Array([Vector2(0.14, 0.0), Vector2(0.10, 0.08), Vector2(0.0, 0.10)]), 14)
+		rod(Props.steel(Color(0.6, 0.45, 0.2)), Vector3(4.9, 8.42, 0.80), Vector3(4.9, 8.42, 1.10), 0.012)
+		light(5.0, 8.34, 1.25, Color(1.0, 0.80, 0.48), 1.8, 4.2)
 		b(iron(Color(0.22, 0.26, 0.24)), 2.17, 5.02, 0.5, 1.3, 0.0, 1.32, true)
 		for i in 3:
 			b(Props.steel(), 2.67, 5.15 + i * 0.42, 0.02, 0.18, 1.08, 0.03)
@@ -381,35 +381,42 @@ func _computer() -> void:
 	if lv("computer") == 0:
 		return
 	var shell := iron(Color(0.022, 0.023, 0.026))
-	var alu := Mat._pbr(Color(0.42, 0.43, 0.45), 0.6, 0.38)
+	var alu := StandardMaterial3D.new() # plain, so the desk does not show in it
+	alu.albedo_color = Color(0.050, 0.052, 0.057)
+	alu.metallic = 0.15
+	alu.roughness = 0.55
 	var keys := paper(Color(0.10, 0.105, 0.115))
-	b(alu, 4.92, 6.98, 0.20, 0.22, 0.780, 0.008) # a slim foot and neck
-	b(alu, 5.03, 7.06, 0.018, 0.06, 0.785, 0.20)
-	b(shell, 4.985, 6.78, 0.022, 0.62, 0.895, 0.365) # a flat, wide screen with hardly any edge
-	b(shell, 5.005, 6.90, 0.030, 0.38, 0.96, 0.20)
-	b(alu, 4.66, 6.86, 0.125, 0.36, 0.780, 0.009) # low keyboard
+	b(alu, 4.92, 7.64, 0.20, 0.22, 0.780, 0.008) # a slim foot and neck
+	b(alu, 5.03, 7.72, 0.018, 0.06, 0.785, 0.20)
+	b(shell, 4.985, 7.44, 0.022, 0.62, 0.895, 0.365) # a flat, wide screen with hardly any edge
+	b(shell, 5.005, 7.56, 0.030, 0.38, 0.96, 0.20)
+	b(alu, 4.66, 7.52, 0.125, 0.36, 0.780, 0.009) # low keyboard
 	for i in 5:
 		for n in 12:
-			b(keys, 4.667 + i * 0.0225, 6.868 + n * 0.0285, 0.0195, 0.0255, 0.789, 0.004)
-	b(shell, 4.68, 6.76, 0.095, 0.055, 0.780, 0.022) # mouse
+			b(keys, 4.667 + i * 0.0225, 7.528 + n * 0.0285, 0.0195, 0.0255, 0.789, 0.004)
+	b(shell, 4.68, 7.42, 0.095, 0.055, 0.780, 0.022) # mouse
 	# the page it is on: a dark map with the streets, four pins, and the list beside it
 	var lit := func(c: Color, e: float) -> Material: return Mat.emissive(c, e)
-	b(lit.call(Color(0.035, 0.050, 0.075), 0.5), 4.9835, 6.788, 0.002, 0.604, 0.903, 0.349)
-	b(lit.call(Color(0.06, 0.09, 0.14), 0.7), 4.9825, 6.788, 0.002, 0.604, 1.217, 0.035)
-	b(lit.call(Color(0.05, 0.075, 0.11), 0.6), 4.9825, 6.798, 0.002, 0.345, 0.915, 0.292)
+	b(lit.call(Color(0.035, 0.050, 0.075), 0.5), 4.9835, 7.448, 0.002, 0.604, 0.903, 0.349)
+	b(lit.call(Color(0.06, 0.09, 0.14), 0.7), 4.9825, 7.448, 0.002, 0.604, 1.217, 0.035)
+	b(lit.call(Color(0.05, 0.075, 0.11), 0.6), 4.9825, 7.458, 0.002, 0.345, 0.915, 0.292)
 	for i in 4:
-		b(lit.call(Color(0.20, 0.27, 0.36), 0.7), 4.9815, 6.798, 0.002, 0.345, 0.965 + i * 0.066, 0.005 if i != 2 else 0.010)
+		b(lit.call(Color(0.20, 0.27, 0.36), 0.7), 4.9815, 7.458, 0.002, 0.345, 0.965 + i * 0.066, 0.005 if i != 2 else 0.010)
 	for i in 5:
-		b(lit.call(Color(0.20, 0.27, 0.36), 0.7), 4.9815, 6.846 + i * 0.064, 0.002, 0.005 if i != 1 else 0.010, 0.915, 0.292)
+		b(lit.call(Color(0.20, 0.27, 0.36), 0.7), 4.9815, 7.506 + i * 0.064, 0.002, 0.005 if i != 1 else 0.010, 0.915, 0.292)
 	var mint := Color(0.36, 0.86, 0.62)
-	for q: Vector2 in [Vector2(6.875, 1.09), Vector2(6.98, 1.155), Vector2(7.055, 0.985), Vector2(7.10, 1.06)]:
+	for q: Vector2 in [Vector2(7.535, 1.09), Vector2(7.64, 1.155), Vector2(7.715, 0.985), Vector2(7.76, 1.06)]:
 		b(lit.call(mint, 1.6), 4.9805, q.x, 0.002, 0.014, q.y, 0.014)
 	for i in 4:
-		b(lit.call(Color(0.075, 0.115, 0.17) if i else Color(0.10, 0.30, 0.22), 0.7), 4.9820, 7.155, 0.002, 0.225, 1.143 - i * 0.070, 0.058)
-	for q: Array in [["CAR FINDER", 7.09, 1.234, 0.022, Color(0.85, 0.92, 1.0)], ["COUPE  240 m", 7.267, 1.172, 0.021, mint], ["SEDAN  410 m", 7.267, 1.102, 0.021, Color(0.75, 0.82, 0.90)], ["VAN  620 m", 7.267, 1.032, 0.021, Color(0.75, 0.82, 0.90)], ["WAGON  880 m", 7.267, 0.962, 0.021, Color(0.75, 0.82, 0.90)]]:
+		b(lit.call(Color(0.075, 0.115, 0.17) if i else Color(0.10, 0.30, 0.22), 0.7), 4.9820, 7.815, 0.002, 0.225, 1.143 - i * 0.070, 0.058)
+	for q: Array in [["CAR FINDER", 7.75, 1.234, 0.022, Color(0.85, 0.92, 1.0)], ["COUPE  240 m", 7.927, 1.172, 0.021, mint], ["SEDAN  410 m", 7.927, 1.102, 0.021, Color(0.75, 0.82, 0.90)], ["VAN  620 m", 7.927, 1.032, 0.021, Color(0.75, 0.82, 0.90)], ["WAGON  880 m", 7.927, 0.962, 0.021, Color(0.75, 0.82, 0.90)]]:
 		text(q[0], 4.978, q[1], q[2], -PI * 0.5, q[3], q[4], "BarlowCondBold")
-		(root.get_child(root.get_child_count() - 1) as Label3D).shaded = false
-	light(4.6, 7.09, 1.1, Color(0.62, 0.80, 1.0), 0.25, 1.6)
+		var l := root.get_child(root.get_child_count() - 1) as Label3D
+		l.shaded = false
+		l.font_size = 26 # as big as it is seen, or the letters break up
+		l.pixel_size = float(q[3]) / 26.0
+		l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	light(4.6, 7.75, 1.1, Color(0.62, 0.80, 1.0), 0.25, 1.6)
 
 
 func _wall() -> void:

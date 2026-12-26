@@ -398,7 +398,7 @@ For the forty nights, a scripted player finished every night, came back from eve
 
 - **Bought furniture keeps out of doorways** ("make it so futniture i buy dosen block doorways"): the record player and the rubber plant stood in the way from the lounge into the office, the globe in the way out of it. They stand along the lounge wall and under the map in the office now. `h_doorways` walks a person's width through all 26 openings with everything bought.
 - **The list beside the map folds away** ("minimize the map key and it stays minimized"): H, Y on a gamepad, or a click on its title. Kept with the settings, so it is still folded another day.
-- **The office computer is a flat screen** ("make the computer look more modern"), with a page that fills it.
+- **The office computer is a flat screen** ("make the computer look more modern"), with the car finder on it, in the middle of the desk. The old papers lie beside it, and the lamp moved over.
 
 ## 4.2.0: Motorcycles
 
