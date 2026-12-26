@@ -25,7 +25,7 @@ const PIECE := 10.0
 
 
 static func tile(c := Color(0.80, 0.80, 0.70)) -> Material:
-	return Mat.surf("tiles", 0.9, c, {"expose": 0.0, "grime": 0.42, "rough_mul": 0.75})
+	return Mat.surf("undertile", 0.9, c, {"expose": 0.0, "grime": 0.42, "rough_mul": 0.75})
 
 
 static func rough(c := Color(0.40, 0.39, 0.37)) -> Material:
@@ -38,13 +38,32 @@ static func iron(c := Color(0.10, 0.17, 0.14)) -> Material:
 
 static func pool() -> Material:
 	if not Mat.cache.has("underpool"):
+		var im := Image.create(128, 128, true, Image.FORMAT_RGBA8)
+		var n := FastNoiseLite.new()
+		n.seed = 4
+		n.frequency = 0.022
+		for y in 128:
+			for x in 128:
+				var q := Vector2(x - 63.5, y - 63.5) / 63.5
+				var a := 1.0 - smoothstep(0.50, 0.82, q.length() + n.get_noise_2d(x, y) * 0.55)
+				im.set_pixel(x, y, Color(1, 1, 1, a * (1.0 - smoothstep(0.85, 1.0, q.length()))))
+		im.generate_mipmaps()
 		var m := StandardMaterial3D.new()
-		m.albedo_color = Color(0.012, 0.013, 0.014, 0.80)
-		m.roughness = 0.03
+		m.albedo_texture = ImageTexture.create_from_image(im)
+		m.albedo_color = Color(0.016, 0.017, 0.018, 0.62)
+		m.roughness = 0.04
 		m.metallic_specular = 0.8
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		Mat.cache["underpool"] = m
 	return Mat.cache["underpool"]
+
+
+## Water on the floor, with an edge like water has. w: half its width.
+static func puddle(k: Kit, at: Vector3, w: float) -> void:
+	var a := at.x * 7.3 + at.z * 3.1
+	var u := Vector3(cos(a), 0, sin(a)) * w * 1.35
+	var v := Vector3(-sin(a), 0, cos(a)) * w * (0.8 + 0.3 * sin(a * 5.0))
+	k.quad(pool(), at - u + v, at + u + v, at + u - v, at - u - v)
 
 
 static func tags() -> Material:
@@ -423,9 +442,9 @@ static func _platform_things(root: Node3D, b: StaticBody3D, info: Dictionary) ->
 	for i in 7: # water that has found its way down
 		var q := Vector3(r.randf_range(-32, 32), P + 0.008, r.randf_range(2.6, 6.0))
 		var w := r.randf_range(0.4, 1.3)
-		k.lathe(pool(), q, PackedVector2Array([Vector2(w, 0), Vector2(0.0, 0.0)]), 18)
+		puddle(k, q, w)
 	for i in 4:
-		k.lathe(pool(), Vector3(r.randf_range(-40, 40), B + 0.012, r.randf_range(-0.4, 0.4)), PackedVector2Array([Vector2(0.62, 0), Vector2(0.0, 0.0)]), 18)
+		puddle(k, Vector3(r.randf_range(-40, 40), B + 0.012, r.randf_range(-0.4, 0.4)), 0.62)
 	k.tube(iron(Color(0.22, 0.10, 0.06)), PackedVector3Array([Vector3(-HALF, LOW - 0.5, BACK - 0.16), Vector3(HALF, LOW - 0.5, BACK - 0.16)]), 0.09, 10)
 	k.tube(iron(Color(0.12, 0.12, 0.12)), PackedVector3Array([Vector3(-HALF, LOW - 0.36, OUT + 0.10), Vector3(HALF, LOW - 0.36, OUT + 0.10)]), 0.05, 8)
 	if dead:
@@ -464,7 +483,7 @@ static func _platform_things(root: Node3D, b: StaticBody3D, info: Dictionary) ->
 			var on := (i + hash(info.name)) % 5 != 0
 			tube_lamp(k, Vector3(x, LOW - 0.12, 2.1), on)
 			if i % 2 == 0:
-				var l := light(root, Vector3(x + 1.0, LOW - 0.7, 3.4), Color(0.84, 0.98, 0.80), 3.4 if on else 1.3, 11.5)
+				var l := light(root, Vector3(x + 1.0, LOW - 0.7, 3.4), Color(0.84, 0.98, 0.80), 5.4 if on else 2.2, 12.5)
 				if not on:
 					l.add_to_group("underflicker")
 	k.commit(root, "things", false, 90.0)
@@ -615,7 +634,7 @@ static func _hall_things(root: Node3D, b: StaticBody3D, info: Dictionary) -> voi
 	can(k, b, Vector3(10.8, H, 13.1))
 	for i in 5:
 		var w := r.randf_range(0.4, 1.4)
-		k.lathe(pool(), Vector3(r.randf_range(-13, 10), H + 0.008, r.randf_range(7.2, 12.5)), PackedVector2Array([Vector2(w, 0), Vector2(0, 0)]), 18)
+		puddle(k, Vector3(r.randf_range(-13, 10), H + 0.008, r.randf_range(7.2, 12.5)), w)
 	for q: Array in [[-11.5, 8.0, true], [-6.6, 8.0, true], [-1.6, 8.6, false], [4.0, 8.0, true], [9.4, 7.4, true]]:
 		tube_lamp(k, Vector3(q[0], HIGH - 0.10, q[1]), q[2], false)
 		var l := light(root, Vector3(q[0], HIGH - 0.6, q[1]), Color(0.86, 0.98, 0.82), 3.6 if q[2] else 1.4, 9.0)
@@ -665,6 +684,8 @@ static func piece_mesh(open: bool) -> ArrayMesh:
 		k.quad(wall, Vector3(gap, B, OUT - 0.75), Vector3(gap, B, OUT), Vector3(gap, B + tall, OUT), Vector3(gap, B + tall, OUT - 0.75))
 		k.quad(dark, Vector3(-gap, B + tall, OUT - 0.75), Vector3(gap, B + tall, OUT - 0.75), Vector3(gap, B + tall, OUT), Vector3(-gap, B + tall, OUT))
 		k.quad(dark, Vector3(-gap, B, OUT), Vector3(gap, B, OUT), Vector3(gap, B, OUT - 0.75), Vector3(-gap, B, OUT - 0.75))
+	if not open:
+		k.box(Mat.emissive(Color(0.25, 0.45, 1.0), 6.0), Vector3(-0.06, B + tall + 0.06, OUT), Vector3(0.12, 0.09, 0.07))
 	for z: float in [-gap - 0.08, gap]:
 		k.box(Props.enamel(Color(0.62, 0.62, 0.56), 0.8), Vector3(z, B, OUT - 0.02), Vector3(0.08, tall, 0.04))
 	for x: float in [-h, 0.0]: # ribs
@@ -679,8 +700,8 @@ static func piece_mesh(open: bool) -> ArrayMesh:
 	k.tube(iron(Color(0.20, 0.09, 0.05)), PackedVector3Array([Vector3(-h, B + 0.28, IN - 0.2), Vector3(h, B + 0.28, IN - 0.2)]), 0.10, 9)
 	k.box(Mat.emissive(Color(1.0, 0.74, 0.40), 7.0), Vector3(2.4, B + 2.25, IN - 0.16), Vector3(0.16, 0.10, 0.08))
 	k.box(iron(), Vector3(2.36, B + 2.35, IN - 0.22), Vector3(0.24, 0.04, 0.22))
-	k.lathe(pool(), Vector3(-2.2, B + 0.012, 2.3), PackedVector2Array([Vector2(0.85, 0), Vector2(0.0, 0.0)]), 16)
-	k.lathe(pool(), Vector3(3.4, B + 0.010, 0.0), PackedVector2Array([Vector2(0.55, 0), Vector2(0.0, 0.0)]), 16)
+	puddle(k, Vector3(-2.2, B + 0.012, 2.3), 0.85)
+	puddle(k, Vector3(3.4, B + 0.010, 0.0), 0.55)
 	scribble(k, Transform3D(Basis(Vector3.UP, PI), Vector3(-1.4, B + 1.35, IN - 0.02)), 5, 1.5)
 	track(k, -h, h)
 	pieces[open] = k.mesh()
@@ -708,6 +729,11 @@ static func piece(long: float, open: bool, lamp: bool) -> Node3D:
 		solid(b, Vector3(-gap - 0.3, B, OUT - 1.05), Vector3(gap * 2.0 + 0.6, VAULT - B, 0.3))
 		for s: float in [-1.0, 1.0]:
 			solid(b, Vector3(s * gap - (0.3 if s < 0.0 else 0.0), B, OUT - 0.8), Vector3(0.3, VAULT - B, 0.6))
+	if not open: # the blue lamp over every place to stand
+		var l := light(root, Vector3(0, B + 2.12, OUT + 0.14), Color(0.30, 0.52, 1.0), 1.5, 3.6)
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = 28.0
+		l.distance_fade_length = 10.0
 	if lamp:
 		light(root, Vector3(2.4 * long / PIECE, B + 2.3, IN - 0.7), Color(1.0, 0.72, 0.38), 3.6, 12.0)
 	return root
@@ -851,7 +877,8 @@ static func plain(key: String, c: Color, rough_ := 0.6, metal := 0.0) -> Standar
 		m.metallic = metal
 		m.uv1_triplanar = true
 		m.uv1_scale = Vector3.ONE * 0.7
-		m.albedo_texture = Mat.tex("plaster_c")
+		if key not in ["inner", "steel", "roof"]: # wiped every night, more or less
+			m.albedo_texture = Mat.tex("plaster_c")
 		Mat.cache["train" + key] = m
 	return Mat.cache["train" + key]
 
@@ -904,7 +931,7 @@ static func car_mesh(no: int, money: bool) -> ArrayMesh:
 	var k := Kit.new()
 	var yellow := plain("yellow", Color(0.62, 0.40, 0.03), 0.5, 0.2)
 	var s: Material = yellow if money else skin()
-	var inner := plain("inner", Color(0.46, 0.43, 0.35), 0.55)
+	var inner := plain("inner", Color(0.42, 0.40, 0.33), 0.42)
 	var dark := plain("dark", Color(0.035, 0.035, 0.04), 0.7)
 	var steel := plain("steel", Color(0.52, 0.53, 0.54), 0.30, 0.85)
 	var holes := []

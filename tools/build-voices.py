@@ -95,6 +95,12 @@ for f in glob.glob('scripts/crimes/*.gd') + ['scripts/police/badge.gd', 'scripts
 for f in ('sidekick', 'helper'):                                                                                    # Danny out with the player, and at his post
     for t in re.findall(r'shout\((?:hand\.)?man, ' + STR, text(f'scripts/hideout/{f}.gd')): lines.add(('DANNY', t))
 lines |= {('DANNY', t) for l in table(text('scripts/hideout/work.gd'), 'const LINES').values() for t in l}                       # and at his work
+# 4.2: on the back of a motorcycle, the dog, and the subway
+for f, name_ in [('sidekick', 'const BIKE'), ('mutt', 'const DANNY')]:
+    c = text(f'scripts/hideout/{f}.gd'); at = c.index(name_); lines |= {('DANNY', t) for l in re.findall(r'"\w+": \[(.*?)\][,}]', c[at:c.index(']}', at) + 2], re.S) for t in re.findall(STR, l)}
+life = text('scripts/world/under_life.gd'); lines |= {x for l in table(life, 'const SAY').values() for t in l for x in both(t)} | {('DANNY', t) for t in re.findall(r'"way": ' + STR, life)}
+lines |= {x for t in re.findall(r'shout\([^,]+(?:\[-1\])?, ' + STR, text('scripts/world/under_law.gd')) for x in both(t)}
+lines |= {('GUARD', t) for t in re.findall(r'\["GUARD", ' + STR, text('scripts/crimes/money_train.gd'))}
 dj = text('assets/audio/radio/announcer.txt')
 for l in dj.splitlines():
     if l and l[0] in '012': lines.add(('DJ' + l[0], l[2:].strip()))
