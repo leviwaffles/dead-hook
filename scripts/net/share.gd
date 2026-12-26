@@ -56,6 +56,42 @@ static func leads() -> bool:
 	return true
 
 
+## How full the streets may be, from 1 down to 0.45. Alone it is always 1: this only looks at the picture while others are in the same place, where four people's worth of things
+## happen at once. It is taken back before the picture drops under 60, and given again once there is room.
+static func room() -> float:
+	if Net.me == null or Net.me.share == null:
+		return 1.0
+	var r: float = Net.me.share.thin
+	for who: int in Net.me.nicks:
+		var n: Nick = Net.me.nicks[who]
+		if not n.buf.is_empty() and n.where().distance_to(Game.player_pos()) < TOGETHER:
+			r = minf(r, float(Net.me.share.thins.get(who, 1.0)))
+	return r
+
+
+var thin := 1.0                            # what this PC can take
+var thins := {}                            # and what the others have said about theirs
+var thin_t := 0.0
+
+func _strain(dt: float) -> void:
+	thin_t += dt
+	if thin_t < 2.0 or DisplayServer.get_name() == "headless":
+		return
+	thin_t = 0.0
+	var was := thin
+	var fps := Engine.get_frames_per_second()
+	var cap := minf(Engine.max_fps if Engine.max_fps > 0 else 1000.0, DisplayServer.screen_get_refresh_rate() if DisplayServer.window_get_vsync_mode() != DisplayServer.VSYNC_DISABLED and DisplayServer.screen_get_refresh_rate() > 0.0 else 1000.0)
+	var lots := minf(64.0, cap - 2.0)
+	if not near_others(Game.player_pos(), TOGETHER) or not DisplayServer.window_is_focused() and not Settings.user_args.has("test"):
+		thin = minf(1.0, thin + 0.1)
+	elif fps < lots:
+		thin = maxf(0.45, thin - 0.15)
+	elif fps > minf(69.0, cap - 1.0):
+		thin = minf(1.0, thin + 0.05)
+	if not is_equal_approx(was, thin):
+		net.tell(0, "thin", [thin])
+
+
 ## Somebody else is this near.
 static func near_others(at: Vector3, gap: float) -> bool:
 	if Net.me == null:
@@ -182,6 +218,7 @@ func _physics_process(dt: float) -> void:
 	if fast % 120 == 0 and Settings.user_args.has("lan") and Settings.user_args.has("trace"):
 		print("     [%.0f] me %s car %s rides %d ents %d mine %d" % [Net.now() / 1000.0, Game.player_pos().round(), Game.world.player.car != null, Game.world.player.rides, ents.size(), ents.values().filter(func(e: Ent) -> bool: return e.owner == net.id).size()])
 	fast += 1
+	_strain(dt)
 	if fast % 2 == 0:
 		_say()
 
@@ -611,7 +648,7 @@ func _master(e: Ent, way := Vector3.ZERO) -> void:
 
 ## Hands one over, with everything that lies in it.
 func give(e: Ent, to: int, why := "") -> void:
-	if e.owner != net.id or not net.nicks.has(to):
+	if e.owner != net.id or not net.nicks.has(to) or not is_instance_valid(e.node):
 		return
 	var way := Vector3.ZERO
 	if e.car and e.node.ai is TrafficDriver:
@@ -648,7 +685,7 @@ func want(node: Node3D, why := "near") -> bool:
 
 
 func _may(e: Ent, who: int, why: String) -> bool:
-	if e.owner != net.id:
+	if e.owner != net.id or not is_instance_valid(e.node) or e.node.is_queued_for_deletion(): # it has just gone
 		return false
 	if e.car and why == "tow" and e.node == Game.world.player.car and not (e.node.hitch and e.node.hitch.load): # he sits in it, and it goes on somebody's hook
 		return true
@@ -725,6 +762,8 @@ func told(from: int, what: String, a: Array) -> void:
 	match what:
 		"born":
 			_born(a[0], from)
+		"thin":
+			thins[from] = clampf(float(a[0]), 0.45, 1.0)
 		"own":
 			_owned(a[0], from, a[1])
 		"mind":
@@ -807,6 +846,8 @@ func _away(node: Node3D) -> void:
 
 func _born(d: Dictionary, from: int) -> void:
 	var e: Ent = ents.get(d.id)
+	if e and e.car != d.car and is_instance_valid(e.node): # the same number for a person and a car: never happens, and must not do harm
+		return
 	if e:
 		if not is_instance_valid(e.node):
 			_drop(e, false)
@@ -923,6 +964,8 @@ func _man(v: Vehicle, m: Dictionary) -> void:
 
 func _owned(d: Dictionary, from: int, why: String) -> void:
 	var e: Ent = ents.get(d.id)
+	if e and e.car != d.car:
+		return
 	if e == null or not is_instance_valid(e.node):
 		_born(d, d.owner)
 		e = ents.get(d.id)

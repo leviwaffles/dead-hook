@@ -452,3 +452,26 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **Between two parked cars** (also alone): a fall counts for the height it really was, never for the time spent wedged; and whoever stands where he doesn't fit slips out to the nearest free spot by himself.
 - **Going down on the network:** the world goes on for the others. Hold E beside a friend to help them up (40 health), F to carry them, E at a car puts them in, and at the garage they get up by themselves. Left click changes whom you watch. Without the hurt switch, fists push, shots pass by and a friend's car only shoves.
 - **Whose badges:** each PC runs the police after its own player; a crime worked out on another PC is reported to the one who did it, also when a witness phones later. Officers of a checkpoint, a raid or the street change over to the PC of whoever they are after. Parking across the nose of a police car that is after somebody gives a warning after 1.5 s and a badge after 5 s.
+- **Crimes together.** Whoever starts one runs it on their own PC. Friends who come to the place are in on it by themselves; the pieces of work that are free show up for them as prompts. Each extra player adds a little pay and a little trouble. When the one who started it leaves the game, the job is off; a store that is being robbed is handed on to the next one instead. Two different crimes can run at once, but only one that needs the tow truck, and only one bank and one money train.
+
+  | Crime | What each extra player can do |
+  | --- | --- |
+  | Tow scam | Tow one of the cars or drive it in, name the price or give the car back at the desk, stand there so that the owner thinks twice |
+  | Protection | Take the shops on the other side of the block: knock, take the envelope, put a brick through the window; fight whoever turns up |
+  | Insurance | Hit the car too, with their own car or a crowbar; look out for who is watching |
+  | Chop shop | Take pieces off the same car at the same time, carry them to the bench, push the empty shell out |
+  | Shakedown | Lean on somebody too: one is nice, the other isn't |
+  | Rip and run | Hook the cable on while the other sits in the truck, load the goods into a car of their own |
+  | Getaway | Sit in the car and shoot at who follows, or drive a second car and block the road |
+  | Hijacking | Drive the truck or the car beside it, open the back, carry the goods in |
+  | Armored car | Stop it with a second car, pry the doors open while the other keeps the guards busy, take bags |
+  | Smuggling | Take part of the load in a second car, so that one checkpoint can't stop all of it; drive ahead and look |
+  | The bank | Front: hold the people. Crowd: lock the door, keep hands off the alarm. Vault: keys and lock. Roof: lift the skylight. Truck: bags on, bags thrown at who follows. Everybody carries |
+  | Money train | One uncouples the car while the other keeps the guards busy; everybody carries bags |
+  | Robbing a store | One holds somebody, the other empties the drawer and the shelves |
+  | Pier | One works the crane, the other drives cars into the container, a third keeps the thieves off |
+
+- **Too many people in one place.** Together there is still one crowd and one traffic. When the picture of any of them gets near 60, fewer new cars and people come (down to a bit under half), and more again once there is room. Nobody disappears in view. Alone nothing of this runs.
+- **The save is written whole** to a second file and then put in the place of the old one, so a crash or a power cut in the middle leaves the old one.
+- **What somebody leaves behind:** everything the player had goes to the host. A person from the rooms goes back into a room, a car on the hook stays on the hook, the crane puts down what it holds, his badges are gone with him.
+- **Linux** is built by the same script from the same code. It is a folder to unpack, not an installer: that needs no password and works on every system. It doesn't replace itself, because the folder may belong to somebody else or be on a disk that can't be written; the update page names the file and opens the place to get it.

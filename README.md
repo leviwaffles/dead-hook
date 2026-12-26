@@ -2,15 +2,17 @@
 
 A rainy night in New York, sometime in the 1990s. You drive a tow truck on the night shift, your brother owes thirty-six thousand dollars, and the man he owes it to wants a red coupe. That's the first of forty-five nights.
 
-A native Windows game made with Godot 4.8 (Vulkan). No browser needed.
+A native game for Windows and Linux, made with Godot 4.8 (Vulkan). No browser needed.
 
 ## Install
 
-Run `DeadHook-Setup-4.2.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
+Run `DeadHook-Setup-5.0.0.exe` and follow the steps. It adds Dead Hook to the Start menu, with an optional desktop shortcut, and doesn't need administrator rights. Uninstall it from Windows Settings, under Apps.
 
 The game looks on GitHub for a newer version when it starts. If there is one, the title screen says so, and the game downloads it, checks it and installs it when you tell it to. Your saved progress stays. You can turn this off in the settings, or check by hand there.
 
  Your game settings stay in `%APPDATA%\DeadHook`.
+
+**Linux:** unpack `DeadHook-Linux-5.0.0.tar.gz` anywhere and run `./play.sh`. `./add-to-menu.sh` puts it into the applications menu. It needs a 64-bit PC and a graphics card with Vulkan. To update, unpack the new version over the old folder. The save is in `~/.local/share/DeadHook`.
 
 ## Two ways to play
 
@@ -44,6 +46,30 @@ Other things to do in Free Roam:
 - Pick up trash bags, trash cans, boxes, crates and tires. Load them, or throw them at people and cars. Whoever is out cold can be thrown too, into a truck bed or an open trunk as well.
 - At the fight ring you can fight, bet on others, get patched up, drink, ask around, or take on a man with a crowbar.
 - City buses stop on every block, and cargo trucks do their rounds.
+
+## Playing with friends on one network
+
+Up to four players, each on their own PC, Windows and Linux mixed. Everybody is Nick. You share one garage, one pile of money and one Danny. It is for Free Roam and everything in it. The forty-five nights stay single player.
+
+**Host:** choose *Host a LAN game* on the title screen, give it a name, and a password if you want one. Your own save is used. A copy of it is put aside before the first time (`progress_before_lan.cfg`).
+
+**Join:** choose *Join a LAN game*. Games on your network show up by themselves. If yours doesn't, type the address the host sees on their screen. Your own save isn't touched.
+
+**If it doesn't connect:**
+
+- Everybody needs the same version of the game and the same network. Guest Wi-Fi often keeps PCs apart.
+- The host's firewall has to let the game through: UDP port **24199** for playing, and **24198** for the list of games. When Windows asks the first time, allow private networks. On Linux with ufw: `sudo ufw allow 24198:24199/udp`.
+
+**Good to know:**
+
+- Enter opens the chat. The menu only stops the game for you.
+- Get into any free seat of a friend's car, into the bed of the truck, or onto the back of a motorcycle.
+- A friend who is down gets up again if you hold E beside them. You can also carry them to a car.
+- The police only go after whoever did it. Hurting each other is off until the host turns it on.
+- Whoever comes to a crime that a friend has started is in on it, and the parts that are free show up as prompts.
+- The host is asked before a car marked "keep" is sold or taken apart, and before anybody spends more than $5,000 at once. The amount can be changed.
+- If the host leaves, the game is saved and over for everybody. Anybody else can leave and come back.
+- **Demolition derby:** a muddy lot on the map, for one to four players in borrowed cars. The last one moving wins. You can play it alone, too.
 
 ## The uniform, the roofs and the pier
 

@@ -47,7 +47,8 @@ func _ready() -> void:
 		return
 	await _ready_()
 	log_ = FileAccess.open("res://.cache/lan_%s_%s.csv" % [Settings.user_args.get("tag", part), Settings.user_args.get("who", Settings.user_args.lan)], FileAccess.WRITE)
-	await until(func() -> bool: return other() != null and not other().buf.is_empty(), 20.0, "somebody else is there")
+	if part != "fps" and not (part == "late" and host_):
+		await until(func() -> bool: return other() != null and not other().buf.is_empty(), 20.0, "somebody else is there")
 	await call("l_" + part)
 	if not is_instance_valid(net):
 		print("LAN %s %s: %d ok, %d BAD, finished" % [part, Settings.user_args.lan, good, bad])
@@ -80,7 +81,8 @@ func _knobs() -> void:
 	net.lost.connect(func(w: String) -> void: print("  LOST ", w))
 
 
-func _process(_dt: float) -> void:
+func _process(dt: float) -> void:
+	super(dt)
 	if main:
 		_knobs()
 
@@ -1562,13 +1564,24 @@ func l_rob() -> void:
 		await secs(1.0)
 		check("over, and remembered", ro.job == null and Robbery.robbed(id))
 	else:
-		await wait_for("held", 25.0)
+		for i in 25:
+			p.hp = 100.0
+			if marks.has("held"):
+				break
+			await secs(1.0)
+		await wait_for("held", 1.0)
 		await secs(0.5)
 		check("somebody is held, says the friend: %s" % j.friend_holds, j.friend_holds)
 		p.place(ro.at(c.x, c.y - 0.3), 0.0)
 		face(ro.at(c.x, c.y + 1.0, 1.4))
 		Input.action_press("interact")
-		await until(func() -> bool: return j.loot.is_empty(), 14.0, "emptied")
+		for i in 14:
+			p.hp = 100.0 # the regulars of the bar have a go at him
+			await secs(1.0)
+			if j.loot.is_empty():
+				break
+			print("     state %d hp %.0f prompt '%s' loot %s at %s, %s" % [p.state, p.hp, p.prompt, j.loot, Vector2(p.global_position.x, p.global_position.z), ro.counter()])
+		check("emptied", j.loot.is_empty())
 		Input.action_release("interact")
 		mark("empty")
 		await secs(1.0)
@@ -1795,6 +1808,162 @@ func l_break() -> void:
 			check("I can sleep alone now", Game.mode != Game.Mode.PLAY or main.fade_to > 0.0)
 
 
+# ---------------------------------------------------------------- past each other at speed, --times= of them, and somebody who comes in the middle of a chase
+
+func l_cross() -> void:
+	calm_all()
+	main.session.mission.events.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	var way := 1.0 if host_ else -1.0
+	var z := -38.0 + 1.8 * way
+	var from := Transform3D(Basis(Vector3.UP, -PI * 0.5 * way), Vector3(-260.0 * way, 0.1, z))
+	p.place(from.origin + Vector3(0, 0.1, 6.0 * way), 0.0)
+	await secs(3.0)
+	var v := tr.spawn("sports", from, Color(0.02, 0.05, 0.12))
+	v.locked = false
+	v.stolen = true
+	await secs(0.4)
+	check("at the wheel", await _into(v))
+	await together("go")
+	var met := 0
+	var parted := 0
+	var near := false
+	var n := 1
+	var most := int(Settings.user_args.get("times", "200"))
+	var stop := false
+	while is_instance_valid(net) and not stop:
+		await get_tree().physics_frame
+		p.hp = 100.0
+		v.hp = 100.0
+		if p.car != v:
+			check("still at the wheel: %s" % p.state, false)
+			return
+		var at := v.global_position
+		if at.x * way > 260.0: # round, and back again
+			way = -way
+			z = -38.0 + 1.8 * way
+			_jump(v, Vector3(-255.0 * way, 0, z), Vector3(way, 0, 0))
+		elif absf(at.z - z) > 4.0 or v.global_basis.y.y < 0.6 or v.linear_velocity.x * way < 6.0:
+			_jump(v, Vector3(at.x + 6.0 * way, 0, z), Vector3(way, 0, 0))
+		if absf(v.linear_velocity.x) < 38.0:
+			v.linear_velocity = Vector3(38.0 * way, v.linear_velocity.y, (z - at.z) * 2.0)
+		var gap: float = other().where().distance_to(at) if other() else 999.0
+		if gap < 60.0 and not near:
+			near = true
+			met += 1
+		elif gap > Share.TOGETHER + 40.0 and near:
+			near = false
+			parted += 1
+			if host_ and (parted % 50 == 0 or parted >= most):
+				mark("look%d" % n)
+				marks["look%d" % n] = true
+		if marks.has("look%d" % n):
+			v.linear_velocity = Vector3.ZERO
+			print("     met %d times, parted %d" % [met, parted])
+			_jump(v, Vector3(-20.0 * way, 0, z), Vector3(way, 0, 0))
+			await _audit(n)
+			n += 1
+			if host_ and parted >= most:
+				mark("over")
+				stop = true
+			await secs(0.6)
+		if marks.has("over"):
+			stop = true
+	check("met %d times and parted %d" % [met, parted], met >= most * 0.95)
+
+
+func l_late() -> void:
+	var tr: Traffic = main.session.traffic
+	if host_:
+		p.place(Vector3(0, 0.15, -44.5), 0.0)
+		await secs(2.0)
+		var v := tr.spawn("sports", Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3(0, 0.1, -36.2)), Color(0.3, 0.05, 0.02))
+		v.locked = false
+		v.stolen = true
+		await secs(0.4)
+		await _into(v)
+		Game.set_wanted(3)
+		var t := 0.0
+		var rng := RandomNumberGenerator.new()
+		while not marks.has("inside"):
+			Game.set_wanted(maxi(3, Game.wanted))
+			p.hp = 100.0
+			v.hp = 100.0
+			var t0 := Time.get_ticks_msec()
+			await drive_to(Vector3(rng.randf_range(-150, 150), 0, rng.randf_range(-120, 60)), 16.0, 6.0)
+			t += (Time.get_ticks_msec() - t0) * 0.001
+			if t > 120.0:
+				break
+		check("he came in while they were after me: %d badges" % Game.wanted, other() != null and Game.wanted >= 3)
+		for i in 4:
+			Game.set_wanted(maxi(3, Game.wanted))
+			p.hp = 100.0
+			await drive_to(Vector3(rng.randf_range(-90, 90), 0, -38), 14.0, 4.0)
+		p.arrest = 0.0
+		v.hold()
+		mark("chase", [p.where(), tr.cars.filter(func(c: Variant) -> bool: return is_instance_valid(c) and c.d.get("police", c.opts.get("police", false)) and c.global_position.distance_to(p.where()) < 90.0).size()])
+	else:
+		mark("inside")
+		check("nobody is after me: %d" % Game.wanted, Game.wanted == 0)
+		check("on my feet at the start", Game.mode == Game.Mode.PLAY and p.state == Player.State.FOOT)
+		var t := 0.0
+		while not marks.has("chase") and t < 60.0:
+			if other() and other().where().distance_to(p.global_position) > 60.0 and p.car == null:
+				p.place(other().where() + Vector3(18, 0.2, 7), 0.0)
+			await secs(1.0)
+			t += 1.0
+		check("told of the chase", marks.has("chase"))
+		if marks.has("chase"):
+			var here := tr.cars.filter(func(c: Variant) -> bool: return is_instance_valid(c) and c.d.get("police", c.opts.get("police", false)) and c.global_position.distance_to(marks.chase[0]) < 100.0).size()
+			check("the same patrol cars: %d there, %d here" % [marks.chase[1], here], absi(here - int(marks.chase[1])) <= 1)
+			check("he sits in his car", other().car != null)
+		check("still nobody after me: %d" % Game.wanted, Game.wanted == 0)
+	marks.erase("still1_%d" % net.id)
+	await _audit(1)
+
+
+# ---------------------------------------------------------------- what hosting costs: the host draws, the others don't
+
+func l_fps() -> void:
+	var need := int(Settings.user_args.get("n", "0"))
+	if host_:
+		calm_all()
+		if need > 0:
+			await until(func() -> bool: return net.nicks.size() >= need, 40.0, "")
+		await secs(6.0)
+		for how: String in (["alone"] if need == 0 else ["apart", "together"]):
+			mark("fps", how)
+			for q: Array in [["yard", Vector3(20, 0.15, -34), Vector3(20, 0, 0)], ["street", Vector3(-24, 0.15, 33.6), Vector3(40, 0, 33.6)], ["corner", Vector3(66, 0.15, 33.6), Vector3(40, 0, 33.6)]]:
+				p.place(q[1], 0.0)
+				face(q[2])
+				mark("fps at", [q[1], q[2]])
+				await secs(7.0)
+				face(q[2])
+				var o0 := net.out_bytes
+				measure(true)
+				await secs(10.0)
+				measure(false, "%d %s %s, %d cars %d people, room %.2f" % [need, how, q[0], main.session.traffic.cars.size(), main.session.crowd.npcs.size(), Share.room()])
+				if need > 0:
+					print("     %.0f kbit/s out for each of them" % ((net.out_bytes - o0) * 8.0 / 10000.0 / need))
+		mark("fps", "over")
+		await secs(0.5)
+		return
+	var i := ["Joey", "Mia", "Rob"].find(str(Settings.user_args.get("who", "Joey")))
+	while str(marks.get("fps", "")) != "over":
+		var how := str(marks.get("fps", "apart"))
+		var at := Vector3(-400.0 + i * 150.0, 0.15, 150.0 + i * 110.0) if how == "apart" else (marks.get("fps at", [Vector3.ZERO])[0] as Vector3)
+		if how == "together": # in front of him, and moving
+			var to: Vector3 = (marks["fps at"][1] - at).normalized()
+			at += to * (6.0 + i * 3.0) + to.cross(Vector3.UP) * (i * 2.0 - 2.0)
+		if p.global_position.distance_to(at) > 9.0:
+			p.place(at, 0.0)
+		p.hp = 100.0
+		Input.action_press("fwd")
+		face(p.global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)))
+		await secs(0.8)
+		Input.action_release("fwd")
+
+
 # ---------------------------------------------------------------- an hour of whatever comes to mind
 
 var did := {}
@@ -1847,7 +2016,7 @@ func _things() -> Dictionary:
 	var ents := {}
 	for e: Ent in net.share.ents.values():
 		if is_instance_valid(e.node):
-			ents[e.id] = [e.owner, e.epoch, e.car, e.node.global_position.snapped(Vector3.ONE * 0.1), str(e.node.kind if e.car else e.node.role), Net.now() - e.given > 2500.0]
+			ents[e.id] = [e.owner, e.epoch, e.car, net.share._at(e).snapped(Vector3.ONE * 0.1), str(e.node.kind if e.car else e.node.role), Net.now() - e.given > 2500.0]
 	var h := Hideout.data()
 	var ids := func(l: Array) -> Array:
 		var o := l.map(func(e: Dictionary) -> Array: return [int(e.get("id", 0)), str(e.get("kind", "")), int(e.get("room", 0))])

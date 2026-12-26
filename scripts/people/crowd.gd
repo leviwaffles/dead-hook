@@ -46,7 +46,7 @@ func player_gap(p: Vector3) -> float:
 
 
 func target_count() -> int:
-	return [9, 14, 18][Settings.quality]
+	return roundi([9, 14, 18][Settings.quality] * Share.room())
 
 
 func populate() -> void:
@@ -177,7 +177,7 @@ func add_driver(v: Vehicle) -> void:
 ## The people who hang about in the yards: put there before they can be seen, and only once a visit.
 var posts := {}
 func _hang_about() -> int:
-	var most: int = [5, 9, 12][Settings.quality]
+	var most := roundi([5, 9, 12][Settings.quality] * Share.room())
 	var count := 0
 	for k: Array in posts.keys():
 		var n: Variant = posts[k][0]

@@ -150,7 +150,7 @@ func _process(dt: float) -> void:
 			n += int(not v is Bike); if v.global_position.distance_to(pp) > 185. and not Share.minds(v, 185.): remove(v)
 		elif v.ai == null and v.driver == null and v.stolen and v != target_car and not v.keep and not v.hitched and v.global_position.distance_to(pp) > 120. and not Share.minds(v, 120.): remove(v)
 		if v.ghost and v.driver is Npc: n += int(not v is Bike)
-	target = [7, 11, 14][Settings.quality]
+	target = roundi([7, 11, 14][Settings.quality] * Share.room())
 	if n < target and Share.leads(): _spawn_traffic(pp)
 ## The one the player sits in is the one that counts: what the city knows about each goes with it.
 func swap_trucks() -> void:
