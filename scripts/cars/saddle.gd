@@ -66,6 +66,8 @@ func ride(b: Bike, dt: float) -> void:
 				p._exit_car()
 				b.roll_in(t)
 				return
+	if absf(b.speed) < 5.0 and _door(b):
+		return
 	if swing >= 0.0:
 		swing += dt / SWING
 		if swing > 0.45 and not hit:
@@ -85,6 +87,29 @@ func ride(b: Bike, dt: float) -> void:
 			return
 	if Input.is_action_just_pressed("punch"):
 		_start(b, false)
+
+
+## A door for people is wide enough, if somebody pushes it open.
+func _door(b: Bike) -> bool:
+	var nose := b.global_position - b.global_basis.z * 0.9
+	for d in WalkDoor.all:
+		if d.open or not d.is_visible_in_tree():
+			continue
+		var l := d.to_local(nose)
+		if absf(l.y) > 1.2 or absf(l.x) > d.wide * 0.5 + 0.2 or absf(l.z) > 1.7 or absf(b.global_basis.z.dot(d.global_basis.z)) < 0.6:
+			continue
+		var no: String = d.locked.call() if d.locked.is_valid() else ""
+		if no != "":
+			if no != "-":
+				p.prompt = no
+				p.prompt_action = ""
+			return no != "-"
+		p.prompt = "Push the door open"
+		p.prompt_action = "shove"
+		if Input.is_action_just_pressed("shove"):
+			d.swing(d.to_local(b.global_position).z)
+		return true
+	return false
 
 
 func _start(b: Bike, grab_: bool) -> void:

@@ -756,6 +756,8 @@ func _break_in(dt: float) -> void:
 	else:
 		if focus is Bike:
 			Sfx.at("clank", focus.door_pos(break_side), -6.0, 1.5)
+			if not focus.has_alarm: # nothing goes off, but somebody may have heard the lock
+				Game.world.crowd.owner_alerted(focus)
 		else:
 			Sfx.at(Sfx.rand("glass", 2), focus.door_pos(break_side), -2.0)
 		focus.locked = false

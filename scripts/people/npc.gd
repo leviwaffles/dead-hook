@@ -980,6 +980,9 @@ func come_off(v: Bike, vel: Vector3) -> void:
 	if Sidekick.is_him(self):
 		knock = vel.limit_length(6.0)
 		stun = 0.8
+		if Helper.me and Helper.me.man == self:
+			Helper.me.side.spoke = 0.0
+			Helper.me.side.quip("down", 6.0)
 		return
 	if vel.length() < 4.0:
 		knock = vel.limit_length(3.0)

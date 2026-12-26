@@ -180,8 +180,56 @@ func _mine() -> void:
 
 # ---------------------------------------------------------------- the ride
 
+## What he has to say about sitting on the back of a motorcycle, by what is going on.
+const BIKE := {
+	"on": ["There's no door on this. I like a door.", "Where do I put my hands? No. Where else?", "My mother had one rule. One.", "Is there a belt? There's no belt."],
+	"fast": ["Slower. I can hear my teeth.", "That was a red light! That was two!", "I'm not looking. Tell me when it's over.", "My eyes are crying. It's the wind."],
+	"lean": ["Why are we sideways? Stop being sideways.", "The road is right there. It's right there!", "I leaned the other way. Was that wrong?"],
+	"wheel": ["Put it down! Put it down!", "The front's up. Why is the front up?"],
+	"slide": ["That's the back. The back is going!", "We're sliding. You know we're sliding?"],
+	"close": ["I felt that mirror. With my knee.", "I had two knees when we left."],
+	"wet": ["The water goes up my leg. All of it.", "I'm sitting in a puddle, and it's moving."],
+	"slow": ["This is nice. This speed. Keep this.", "People are looking at us. Two grown men."],
+	"off": ["I can feel my feet. Both. Okay.", "Next time I take the bus. I hate the bus."],
+	"down": ["I told you. In my head, I told you.", "Is that my shoe over there?"]}
+var spoke := 6.0
+var used := {}
+func quip(what: String, least := 9.0) -> void:
+	if spoke > 0.0 or not is_instance_valid(hand.man):
+		return
+	var left_: Array = BIKE[what].filter(func(t: String) -> bool: return not used.has(t))
+	if left_.is_empty(): # all of it said: from the start
+		for t: String in BIKE[what]:
+			used.erase(t)
+		left_ = BIKE[what]
+	var t: String = left_.pick_random()
+	used[t] = true
+	spoke = least + randf() * 6.0
+	Game.shout(hand.man, t, 2.6)
+
+
+func _on_bike(b: Bike, dt: float) -> void:
+	spoke -= dt
+	if b.lift > 0.7:
+		spoke = minf(spoke, 1.0)
+		quip("wheel")
+	elif b.slide > 0.7:
+		spoke = minf(spoke, 1.0)
+		quip("slide")
+	elif absf(b.lean) > 0.62:
+		quip("lean")
+	elif absf(b.speed) > 24.0:
+		quip("fast")
+	elif b.hit_cd > 0.0:
+		quip("close")
+	elif spoke < -9.0:
+		quip("wet" if Weather.wet > 0.55 and randf() < 0.5 else "slow" if absf(b.speed) < 11.0 else "fast", 14.0)
+
+
 func _riding(p: Player, man: Npc, dt: float) -> void:
 	var v := man.car
+	if v is Bike:
+		_on_bike(v, dt)
 	if Haul.pace(v) > 0.8:
 		still = 0.0
 		if p.car == v and Engine.get_physics_frames() % 30 == 0 and _riders(v).any(func(n: Npc) -> bool: return n != man and n.seat == man.seat): # somebody else was given that seat
@@ -227,6 +275,10 @@ func _get_in(v: Vehicle, s: float) -> void:
 	still = 0.0
 	trail.clear()
 	man.ride(v, s)
+	if v is Bike:
+		spoke = 0.0
+		quip("on", 7.0)
+		return
 	Sfx.at("door_close", v.global_position, -3.0)
 
 
@@ -237,6 +289,10 @@ func _get_out() -> void:
 	man.collision_mask = 1 | 2 | 8
 	_mine()
 	trail.clear()
+	if v is Bike:
+		spoke = minf(spoke, 0.0 if randf() < 0.6 else 5.0)
+		quip("off", 6.0)
+		return
 	Sfx.at("door_close", v.global_position, -4.0)
 
 

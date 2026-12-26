@@ -380,7 +380,7 @@ static func trouble(v: Vehicle) -> String:
 	for c: Vehicle in [v, v.hitch.load if v.hitch and v.hitch.load else null]:
 		if c == null:
 			continue
-		for where: String in ["bed", "seat", "front"]:
+		for where: String in ["bed", "seat", "front", "pillion"]:
 			if where == "bed" and Tarp.on(c):
 				continue
 			if not h._aboard(c, where).is_empty():
