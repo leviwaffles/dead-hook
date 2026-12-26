@@ -9074,3 +9074,111 @@ func _under_regular() -> void:
 	if is_instance_valid(n):
 		print("     metas %s live %s led %s state %d at %s role %s" % [n.get_meta_list(), Regulars.me.live, n.led, n.state, n.global_position, Under.me.life.all.filter(func(e: Dictionary) -> bool: return e.n == n)])
 	check("in the street, on her way to '%s'" % (n.get_meta("to", "-") if is_instance_valid(n) else "gone"), is_instance_valid(n) and n.get_meta("to", "-") == "alley")
+
+
+## Pictures of a station. --no= --set=street|hall|platform|train|tunnel|dead|map
+func _under_look() -> void:
+	calm(900.0)
+	var u := Under.me
+	var no := int(Settings.user_args.get("no", "0"))
+	var set_ := str(Settings.user_args.get("set", "hall"))
+	var shot_ := func(at: Vector3, to: Vector3, label: String, fov := 70.0) -> void:
+		look_from(Under.spot(no, at), Under.spot(no, to), fov)
+		await secs(0.5)
+		await snap(label)
+	match set_:
+		"street":
+			p.place(Under.spot(no, Vector3(-27.0, 0.3, 8.05)), 0.0)
+			main.session.city.stream(p.global_position)
+			await secs(1.0)
+			await until(func() -> bool: return u.roots.has(no) and u.jobs.is_empty(), 10.0)
+			await shot_.call(Vector3(-31.0, 1.8, 6.4), Vector3(-22.0, 0.6, 8.0), "mouth")
+			await shot_.call(Vector3(-24.6, 1.7, 8.05), Vector3(-17.0, -3.4, 8.05), "down")
+			await shot_.call(Vector3(-17.0, 2.2, 11.5), Vector3(-22.0, 0.4, 8.0), "side")
+			await shot_.call(Vector3(-15.4, -3.3, 8.05), Vector3(-22.0, 0.6, 8.05), "up")
+		"hall":
+			await sub_at(no, Vector3(-13.0, UnderBuild.H + 0.05, 8.0))
+			await shot_.call(Vector3(-15.2, -3.4, 7.2), Vector3(-6.0, -4.0, 9.6), "hall")
+			await shot_.call(Vector3(-10.2, -3.4, 8.3), Vector3(-7.4, -4.0, 9.4), "gates")
+			await shot_.call(Vector3(-10.6, -3.4, 11.2), Vector3(-7.4, -3.8, 12.9), "booth", 60.0)
+			await shot_.call(Vector3(-3.6, -3.4, 8.6), Vector3(4.0, -6.0, 4.3), "stairs")
+			await shot_.call(Vector3(10.6, -3.3, 12.6), Vector3(-2.0, -4.0, 9.0), "back")
+		"platform":
+			await sub_at(no, Vector3(9.0, UnderBuild.P + 0.05, 4.5))
+			await shot_.call(Vector3(9.4, -7.6, 5.8), Vector3(-10.0, -8.3, 2.0), "west")
+			await shot_.call(Vector3(9.4, -7.6, 3.0), Vector3(30.0, -8.3, 3.6), "east")
+			await shot_.call(Vector3(-20.0, -7.6, 2.2), Vector3(-22.6, -8.4, 6.0), "bench", 60.0)
+			await shot_.call(Vector3(12.0, -7.5, 5.8), Vector3(12.0, -8.0, -2.5), "name")
+			Under.clock += Under.wait_at(no) - 4.0
+			await secs(2.4)
+			await shot_.call(Vector3(6.0, -7.6, 2.6), Vector3(-30.0, -8.2, 0.5), "coming")
+			await until(func() -> bool: return u.trains.any(func(t: Train) -> bool: return t.live and t.stop == no and t.open > 0.98), 12.0)
+			await shot_.call(Vector3(3.0, -7.6, 5.4), Vector3(9.0, -8.2, 0.0), "doors")
+			await shot_.call(Vector3(28.0, -7.4, 4.8), Vector3(6.0, -8.2, 0.6), "along")
+		"train":
+			await sub_at(no, Vector3(9.0, UnderBuild.P + 0.05, 2.4))
+			Under.clock += Under.wait_at(no) - 2.0
+			var tr: Train = null
+			for i in 120:
+				await secs(0.1)
+				for q in u.trains:
+					if q.live and q.stop == no and q.open > 0.98:
+						tr = q
+				if tr:
+					break
+			p.place(tr.cars[1].global_transform * Vector3(0, 0.05, 0), 0.0)
+			await until(func() -> bool: return tr.stop < 0 and tr.speed > 9.0, 40.0)
+			for q: Array in [[Vector3(-6.6, 1.62, 0.3), Vector3(6.0, 1.1, 0.0), "inside"], [Vector3(2.4, 1.6, 0.8), Vector3(-2.0, 1.0, -1.2), "seats"], [Vector3(6.4, 1.6, 0.0), Vector3(9.0, 1.4, 0.0), "end"]]:
+				var x := tr.cars[1].global_transform
+				look_from(x * (q[0] as Vector3), x * (q[1] as Vector3), 72.0)
+				await get_tree().process_frame
+				await get_tree().process_frame
+				await snap(q[2])
+		"tunnel":
+			var c: Dictionary = u.pieces.filter(func(e: Dictionary) -> bool: return e.way.is_empty() and not e.bend)[2]
+			var g: Dictionary = u.grates[0]
+			for e in u.pieces:
+				if absf(Under.along(e.s, c.s)) < 60.0 and e.node == null:
+					u._piece(e)
+			p.place(Under.at(c.s) * Vector3(0, UnderBuild.B + 0.05, 2.5), 0.0)
+			await secs(1.0)
+			var x := Under.at(c.s)
+			look_from(x * Vector3(-3.0, UnderBuild.B + 1.6, 1.6), x * Vector3(14.0, UnderBuild.B + 1.2, -0.4), 72.0)
+			await secs(0.5)
+			await snap("tunnel")
+			look_from(x * Vector3(1.6, UnderBuild.B + 1.6, 1.4), x * Vector3(0.0, UnderBuild.B + 1.1, -2.8), 72.0)
+			await secs(0.5)
+			await snap("niche")
+			for e in u.pieces:
+				if absf(Under.along(e.s, g.s)) < 40.0 and e.node == null:
+					u._piece(e)
+			p.place(g.foot + Vector3.UP * 0.05, 0.0)
+			await secs(1.0)
+			x = Under.at(g.s)
+			look_from(x * Vector3(-0.2, UnderBuild.B + 1.6, -8.0), g.foot + Vector3(0, 1.2, 0), 72.0)
+			await secs(0.5)
+			await snap("ladder")
+			p.place(g.top + Vector3.UP * 0.05, 0.0)
+			main.session.city.stream(p.global_position)
+			await secs(1.5)
+			look_from(g.top + Vector3(2.6, 1.7, 1.6), g.top, 72.0)
+			await secs(0.5)
+			await snap("grate")
+			for e in u.pieces:
+				if e.way.get("kind", "") == "store":
+					for f in u.pieces:
+						if absf(Under.along(f.s, e.s)) < 40.0 and f.node == null:
+							u._piece(f)
+					x = Under.at(e.s)
+					p.place(x * Vector3(0, UnderBuild.B + 0.05, -6.0), 0.0)
+					await secs(1.0)
+					look_from(x * Vector3(1.2, UnderBuild.B + 1.6, -4.9), x * Vector3(-1.4, UnderBuild.B + 0.9, -8.6), 78.0)
+					await secs(0.4)
+					await snap("store")
+					break
+		"dead":
+			no = Under.STATIONS.size() - 1
+			await sub_at(no, Vector3(-6.0, UnderBuild.P + 0.05, 4.5))
+			await shot_.call(Vector3(-2.0, -7.6, 5.6), Vector3(-20.0, -8.4, 3.0), "dead")
+			await shot_.call(Vector3(-22.0, -7.6, 2.4), Vector3(-8.0, -8.4, 5.4), "back")
+			await shot_.call(Vector3(-9.0, -7.7, 3.6), Vector3(-12.0, -8.4, 6.2), "camp", 60.0)
