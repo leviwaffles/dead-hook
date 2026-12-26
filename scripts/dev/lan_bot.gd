@@ -89,12 +89,15 @@ func _process(dt: float) -> void:
 
 ## A garage with something in it, for the scenes that need one.
 func setup_save() -> void:
-	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses", "strip", "break"]:
+	if part not in ["book", "yard", "grab", "house", "loose", "down", "ride", "law", "raid", "dog", "books", "bosses", "strip", "break", "upgrades"]:
 		return
 	var d := Hideout.data()
 	d.own = true
 	d.fix = {"cots": 1, "locks": 1, "lights": 2, "armory": 1}
 	d.safe = 1000
+	if part == "upgrades":
+		d.fix = {"hand": 1, "computer": 1, "lights": 2}
+		Save.cash = 40000
 	if part == "strip":
 		d.guests.append(_person(900, "Ann Lee", Guests.CHAIR))
 	if part == "bosses":
@@ -2778,3 +2781,215 @@ func _begin_crime(kind: String) -> Crime:
 		_jump(main.session.traffic.tow, Bank.at(-14.0, -6.5, 0.0), Bank.way(1, 0))
 	m.crimes.begin(kind, o, s)
 	return m.crimes.active
+
+
+# ---------------------------------------------------------------- 5.1: the seven upgrades, with three of them in the house
+
+func _name_() -> String:
+	return Settings.lan_name
+
+
+## Waits until everybody is this far.
+func all_at(tag_: String, limit := 40.0) -> void:
+	mark("%s:%s" % [tag_, _name_()])
+	await until(func() -> bool: return not is_instance_valid(net) or net.nicks.keys().size() <= marks.keys().filter(func(k: String) -> bool: return k.begins_with(tag_ + ":")).size(), limit, "" if limit > 0.0 else tag_)
+
+
+## The same thing asked of every PC: each says what it has, and all must say the same.
+func agreed(tag_: String, v: Variant) -> void:
+	marks["%s:%s" % [tag_, _name_()]] = v
+	mark("%s:%s" % [tag_, _name_()], v)
+	await until(func() -> bool: return not is_instance_valid(net) or marks.keys().filter(func(k: String) -> bool: return k.begins_with(tag_ + ":")).size() > net.nicks.size(), 25.0, "")
+	if not is_instance_valid(net):
+		return
+	var all: Array = marks.keys().filter(func(k: String) -> bool: return k.begins_with(tag_ + ":")).map(func(k: String) -> Variant: return marks[k])
+	check("all %d agree on %s: %s" % [all.size(), tag_, all[0] if all.all(func(q: Variant) -> bool: return str(q) == str(all[0])) else all], all.size() == net.nicks.size() + 1 and all.all(func(q: Variant) -> bool: return str(q) == str(all[0])))
+
+
+func l_upgrades() -> void:
+	calm_all()
+	var h := Hideout.me
+	var me := _name_()
+	var said: Array = []
+	Game.notice.connect(func(t: String) -> void: said.append(t))
+	var up := func(u: float, v: float) -> Vector3: return Warehouse.at(u, v, Warehouse.ROOF + 0.05)
+	await until(func() -> bool: return net.nicks.size() >= int(Settings.user_args.get("n", "2")), 30.0, "everybody is there")
+	if host_:
+		Lobby.me.ask_from = 99999
+	await secs(3.0)
+	await all_at("start")
+	# bought by one of the guests, two of them by the other at the same moment
+	p.place(up.call(12.0, 9.0) + Vector3(randf(), 0, randf()), 0.0)
+	if me == "Joey":
+		for q: String in ["tunnel", "bridges", "lookout", "floods"]:
+			check("bought %s" % q, h._improve(q))
+	elif me == "Mia":
+		for q: String in ["antenna", "hangout", "switch"]:
+			check("bought %s" % q, h._improve(q))
+	await secs(4.0)
+	await agreed("what is there", [Tunnel.built(), Bridges.built(), Lookout.built(), Floods.built(), Antenna.built(), Hangout.built(), Blackout.built()])
+	check("and stands here: all seven", Tunnel.me and Bridges.me and Lookout.me and Floods.me and Antenna.me and Hangout.me and Blackout.me)
+	await agreed("the money", Save.cash)
+	# the shelf, by its own handle
+	if me == "Joey":
+		p.place(Vector3((Tunnel.X0 + Tunnel.X1) * 0.5, 0.05, Tunnel.WALL + 1.1), 0.0)
+		await secs(1.0)
+		check("prompt '%s'" % p.prompt, p.prompt == "Push the shelf aside")
+		mark("shelf")
+		await tap("interact")
+		await secs(0.6)
+		check("open", Tunnel.me.open)
+	else:
+		await wait_for("shelf")
+		check("he pushes the shelf, and it opens here", await until(func() -> bool: return Tunnel.me.open, 2.0, ""))
+	await all_at("shelf2")
+	if me == "Joey": # and stays open while somebody is in it, on every PC
+		p.place(Vector3((Tunnel.X0 + Tunnel.X1) * 0.5, 0.05, Tunnel.WALL - 0.2), 0.0)
+	await secs(4.0)
+	check("nobody is squeezed: open %s" % Tunnel.me.open, Tunnel.me.open)
+	await all_at("shelf3")
+	if me == "Joey":
+		p.place(Tunnel.DOOR + Vector3(-1.62, 0.05, 3.4), 0.0)
+		await secs(1.2)
+		check("prompt '%s'" % p.prompt, p.prompt == "Lock the door to the trains")
+		await tap("shove")
+	await secs(4.0)
+	check("shut behind him", not Tunnel.me.open)
+	await agreed("the lock down there", Tunnel.book().lock)
+	# somebody stands on the planks while the host pulls them in
+	if me == "Mia":
+		p.place(Vector3(0.0, 10.4, Bridges.ALLEY), 0.0)
+	await secs(2.0)
+	await all_at("planks")
+	if host_:
+		check("not while she is on it", not Bridges.me.set_out("planks", false) and Bridges.book().planks)
+	await secs(1.0)
+	if me == "Mia":
+		check("still up there: %s" % p.where().snapped(Vector3.ONE * 0.1), p.where().y > 9.0)
+		p.place(up.call(12.0, 9.0), 0.0)
+	await secs(1.5)
+	await all_at("planks2")
+	if host_:
+		check("now it goes", Bridges.me.set_out("planks", false))
+	await secs(5.0)
+	await agreed("the bridges", [Bridges.book().steel, Bridges.book().planks, Bridges.me.planks])
+	# the lookout: one of them looks, the other sends Danny up
+	if me == "Joey":
+		p.place(up.call(Lookout.STAND.x, Lookout.STAND.y + 0.25), 0.0)
+		face(RoofSet.at(Lookout.STAND.x, 0.0))
+		await secs(0.8)
+		await tap("interact")
+		await secs(0.5)
+		check("looks through the glasses", Lookout.watching)
+	elif me == "Mia":
+		Lookout.post(true)
+	await secs(2.0)
+	await agreed("who keeps watch", Lookout.book().danny)
+	check("Danny goes up there", await until(func() -> bool: return is_instance_valid(Helper.me.man) and Helper.me.man.global_position.y > Warehouse.ROOF - 0.3, 60.0, ""))
+	if me == "Joey":
+		Lookout.me.leave()
+	await all_at("danny", 70.0)
+	# two switches for the same floodlights, at the same moment
+	if me == "Joey" or me == "Mia":
+		var q: Vector3 = Floods.SWITCH[0 if me == "Joey" else 1]
+		p.place(Vector3(q.x, 0.05, q.z + 0.9) if me == "Mia" else Vector3(q.x, Warehouse.ROOF + 0.05, q.z + 0.9), 0.0)
+		face(q)
+		await secs(1.0)
+		print("     prompt '%s'" % p.prompt)
+	await all_at("floods")
+	if not host_:
+		await tap("interact")
+	await secs(2.0)
+	await agreed("the floodlights", Floods.is_on())
+	await all_at("floods2")
+	if me == "Mia":
+		Floods.turn(true)
+		Floods.smash(2)
+	await secs(2.0)
+	await agreed("the lamps", [Floods.is_on(), Floods.book().broken.map(func(x: Variant) -> int: return int(x))])
+	if me == "Joey":
+		Floods.mend()
+	await secs(2.0)
+	await agreed("after mending", [Floods.book().broken.map(func(x: Variant) -> int: return int(x)), Save.cash])
+	# a false call
+	said.clear()
+	if me == "Mia":
+		Antenna.lie(Vector3(-45.2, 0, 34.0), "Shots fired")
+	await secs(2.0)
+	await agreed("the false calls", [int(Antenna.book().lies), Antenna.book().last])
+	check("everybody hears how it went: %s" % str(said), said.any(func(t: String) -> bool: return t.begins_with("They")))
+	# one chair for two, and the grill
+	p.place(up.call(24.0 + (0.0 if me == "Joey" else 1.5), 10.6), 0.0)
+	await secs(1.0)
+	if me == "Joey":
+		h.set_meta("x", 0)
+		Hangout.me._down(p, 0)
+	await secs(2.0)
+	await all_at("chair")
+	check("the chair is taken: %s" % Hangout.taken(0), Hangout.taken(0) == (me != "Joey"))
+	if host_:
+		Hangout.cook()
+	await secs(1.0)
+	check("something is on the grill here too", Hangout.me.pan > 0.0)
+	if me == "Mia":
+		Hangout.book().radio = 2
+	await secs(2.0)
+	await agreed("the station", int(Hangout.book().radio))
+	if me == "Joey":
+		Hangout.me._up(p)
+	# the switch: two at the same lever, somebody else on the roof
+	var before: Array = [bool(Hideout.data().get("barred", false)), Floods.is_on(), bool(Bridges.book().steel), bool(Bridges.book().planks)]
+	if host_:
+		p.place(up.call(12.0, 9.0), 0.0)
+	else:
+		p.place(Warehouse.at(5.1 if me == "Joey" else 5.7, 9.1, Warehouse.HIGH), 0.0)
+		face(Warehouse.at(Blackout.AT.x, Blackout.AT.y, Warehouse.HIGH + 1.4))
+		await secs(1.0)
+		await tap("interact")
+		await secs(0.4)
+		check("prompt '%s'" % p.prompt, p.prompt == "Pull it down")
+	await all_at("lever")
+	if not host_:
+		await tap("interact")
+	await secs(9.0)
+	await agreed("the switch", [Blackout.is_on(), Hideout.data().barred, Floods.is_on(), Bridges.book().steel, Bridges.book().planks])
+	check("dark here: %d lamps out" % Blackout.me.gone(), Blackout.me.gone() > 5)
+	check("and Danny is off work or on watch: '%s'" % [Helper.status()], true)
+	await all_at("dark")
+	# one goes down into the tunnel, and pulls it up again from there on the third PC
+	if me == "Joey":
+		p.place(Tunnel.DOOR + Vector3(-1.0, 0.05, 4.4), 0.0)
+	await secs(2.0)
+	await all_at("dark2")
+	if host_:
+		await secs(0.5)
+		Blackout.pull(false)
+	await secs(10.0)
+	await agreed("everything as it was", [Blackout.is_on(), [bool(Hideout.data().get("barred", false)), Floods.is_on(), bool(Bridges.book().steel), bool(Bridges.book().planks)]])
+	check("and that is how it was: %s" % str(before), before == [bool(Hideout.data().get("barred", false)), Floods.is_on(), bool(Bridges.book().steel), bool(Bridges.book().planks)])
+	check("light again: %d out" % Blackout.me.gone(), Blackout.me.gone() == 0)
+	await all_at("light")
+	# somebody leaves while he is in the tunnel, and comes back
+	var many := net.nicks.size()
+	if me == "Joey":
+		await secs(1.0)
+		await main.lobby.leave()
+		await get_tree().create_timer(4.0).timeout
+		check("at the title", main.lobby.net == null and Game.mode == Game.Mode.TITLE)
+		await main.lobby.join("127.0.0.1", int(Settings.user_args.get("port", str(Net.PORT))), "")
+		await until(func() -> bool: return main.session != null and main.lobby.net != null and main.lobby.net.ledger != null, 40.0, "back in")
+		_knobs()
+		p = main.session.player
+		await secs(3.0)
+		check("at a place one can stand: %s" % p.where().snapped(Vector3.ONE * 0.1), p.grounded and p.where().y > -12.0)
+		check("all seven are there", Tunnel.built() and Bridges.built() and Lookout.built() and Floods.built() and Antenna.built() and Hangout.built() and Blackout.built())
+	else:
+		check("he is gone", await until(func() -> bool: return net.nicks.size() == many - 1, 12.0, ""))
+		check("the game goes on", main.session != null and Game.mode == Game.Mode.PLAY)
+		await until(func() -> bool: return net.nicks.size() == many, 60.0, "and back")
+	await secs(4.0)
+	for k: String in marks.keys():
+		if k.begins_with("last") or k.begins_with("sum"):
+			marks.erase(k)
+	await agreed("last look", [Blackout.is_on(), Hideout.data().fix.keys().size(), Save.cash, Tunnel.book().lock])
+	await secs(1.0)

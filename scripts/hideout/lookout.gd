@@ -385,6 +385,7 @@ func _danny(dt: float) -> void:
 	if not is_instance_valid(man):
 		return
 	if float(b.awake) >= AWAKE:
+		Game.notice.emit("It's quiet up at the lookout. Too quiet for %s" % Helper.NAME)
 		Homes.tell("It's quiet up at the lookout. Too quiet for %s" % Helper.NAME)
 		return
 	var now := Time.get_ticks_msec() * 0.001
@@ -397,7 +398,9 @@ func _danny(dt: float) -> void:
 		called[v.get_instance_id()] = now
 		RoofTalk.danny(man, "patrol")
 		var side := at - RoofSet.at(20.0, 9.0)
-		Homes.tell("%s sees a police car to the %s, %d m away" % [Helper.NAME, ("east" if side.x > 0.0 else "west") if absf(side.x) > absf(side.z) else ("south" if side.z > 0.0 else "north"), roundi(side.length())])
+		var note := "%s sees a police car to the %s, %d m away" % [Helper.NAME, ("east" if side.x > 0.0 else "west") if absf(side.x) > absf(side.z) else ("south" if side.z > 0.0 else "north"), roundi(side.length())]
+		Game.notice.emit(note)
+		Homes.tell(note)
 		if many() < Finder.MOST and _of(v) < 0:
 			moving.append({"node": v, "name": "Police car", "police": true, "at": v.global_position, "lost": 0.0})
 		break

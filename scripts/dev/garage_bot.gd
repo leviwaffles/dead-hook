@@ -383,6 +383,49 @@ func _tunnel_reach() -> void:
 	check("nor with what stands in the yard: '%s'" % p.prompt, p.prompt == "")
 
 
+func _tunnel_train() -> void: # one goes by as the door opens
+	await roam_with(with(["tunnel"]), 9000)
+	calm(300.0)
+	var u := Under.me
+	var inner := Tunnel.DOOR + Vector3(0, 0.1, 3.4)
+	p.place(inner, 0.0)
+	face(Tunnel.DOOR)
+	await secs(2.0)
+	for stand: float in [1.4, -0.5]: # well inside the door, and with a foot on the ledge outside it
+		var t: Train = u.trains[0]
+		var there := Under.find(Tunnel.DOOR).x
+		var best := 1e9
+		var keep := t.late
+		var back := 0.0
+		for i in 4000: # so that its middle is 95 m before the door now
+			t.late = i * 0.25
+			t.at_time(u.clock)
+			var off := absf(Under.along(t.s, there) + 95.0)
+			if off < best and t.speed > Train.TOP - 0.1:
+				best = off
+				back = t.late
+		t.late = back if best < 6.0 else keep
+		await secs(0.5)
+		print("     train %.0f m away, %.1f m/s, live %s" % [Under.along(t.s, there), t.speed, t.live])
+		await walk_to(Tunnel.DOOR + Vector3(0, 0, stand), 5.0, 0.35)
+		var least := 1e9
+		var hp := p.hp
+		var from := p.global_position
+		var shaken := 0.0
+		for i in 130:
+			await secs(0.1)
+			for c in t.cars:
+				var l := c.global_transform.affine_inverse() * p.global_position
+				if absf(l.x) < 8.4:
+					least = minf(least, absf(l.z) - 1.45)
+			shaken = maxf(shaken, Tunnel.me.rumble)
+		print("     stood at %s, nearest side %.2f m, hp %.0f -> %.0f, door %.2f, shaken %.2f" % [from.snapped(Vector3.ONE * 0.1), least, hp, p.hp, Tunnel.me.door.amount, shaken])
+		check("it goes by, and I still stand there", least < 6.0 and p.global_position.distance_to(from) < 0.8 and p.hp >= hp - 0.1)
+		check("the door stayed open", Tunnel.me.door.amount == 1.0)
+		p.place(inner, 0.0)
+		await secs(2.0)
+
+
 func _tunnel_look() -> void:
 	var bought := str(Settings.user_args.get("before", "0")) == "0"
 	await roam_with(with(["tunnel", "lights"] if bought else ["lights"]))
@@ -1260,7 +1303,7 @@ func _switch_busy() -> void: # doors, shelf and bridges while they are moving or
 ## A raid with the switch pulled at some moment of it. --at=seconds after the start, -1 before, -2 never
 func _switch_raid() -> void:
 	var at := float(str(Settings.user_args.get("at", "-2")))
-	var kit_: Array = str(Settings.user_args.get("has", "switch tunnel bridges floods")).split(",") if str(Settings.user_args.get("has", "")).contains(",") else ["switch", "tunnel", "bridges", "floods"]
+	var kit_: Array = Array(str(Settings.user_args.get("has", "switch,tunnel,bridges,floods")).split(","))
 	await roam_with(with(kit_))
 	calm(300.0)
 	if Bridges.built():
@@ -1298,6 +1341,44 @@ func _switch_raid() -> void:
 		Blackout.pull(false)
 		await secs(9.0)
 		check("light again", Blackout.me.out.is_empty())
+
+
+## --has=none, all, or names: 13 people, and nobody who helps them. How long the rooms hold, and what is left when the police go.
+const SEVEN := ["tunnel", "bridges", "lookout", "floods", "antenna", "hangout", "switch"]
+func g_raids() -> void:
+	var has := str(Settings.user_args.get("has", "all"))
+	var kit_: Array = SEVEN if has == "all" else [] if has == "none" else Array(has.split(","))
+	await roam_with(with(kit_ + ["cots", "locks", "computer"]))
+	calm(300.0)
+	for i in 13:
+		var n := await bundle(low(-3.0 - (i % 5), 11.2))
+		H.guests.put(n, i)
+		await secs(0.1)
+	p.place(roof(33.0, 12.0), 0.0)
+	await secs(2.0)
+	var many := Guests.list().size()
+	if Floods.built():
+		Floods.turn(true)
+	if Bridges.built() and has != "bridges":
+		Bridges.me.set_out("steel", false)
+		Bridges.me.set_out("planks", false)
+	if Blackout.built():
+		Blackout.pull(true)
+	await secs(4.0)
+	H.guests.start_raid()
+	var t := 0.0
+	var first_ := -1.0
+	var half := -1.0
+	while H.guests.raid > 0.0 and t < 240.0:
+		await secs(0.25)
+		t += 0.25
+		var left_ := Guests.list().size()
+		if first_ < 0.0 and left_ < many:
+			first_ = t
+		if half < 0.0 and left_ * 2 <= many:
+			half = t
+	print("RAIDS %s: %d people, the first out after %.0f s, half after %.0f s, over after %.0f s, %d still here" % [has, many, first_, half, t, Guests.list().size()])
+	check("it ends", H.guests.raid <= 0.0)
 
 
 func _switch_seen() -> void: # officers with flashlights

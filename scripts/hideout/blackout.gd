@@ -282,8 +282,15 @@ func _set_one(q: Dictionary, off: bool) -> void:
 		glass = StandardMaterial3D.new()
 		glass.albedo_color = Color(0.20, 0.19, 0.17)
 		glass.roughness = 0.35
-	for i: int in q.on:
-		q.n.set_surface_override_material(i, glass if off else null)
+	if off:
+		q.old = (q.on as Array).map(func(i: int) -> Material: return q.n.get_surface_override_material(i))
+	for j in (q.on as Array).size():
+		q.n.set_surface_override_material(q.on[j], glass if off else (q.old[j] if q.has("old") else null))
+
+
+## How many lamps are out because of it.
+func gone() -> int:
+	return out.filter(func(q: Dictionary) -> bool: return bool(q.off)).size()
 
 
 func _light_all() -> void:

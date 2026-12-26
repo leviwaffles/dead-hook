@@ -322,8 +322,6 @@ func _told(from: int, what: String, a: Array) -> void:
 				Hangout.me.on_the_grill(bool(a[0]))
 		"call":
 			Antenna.add(str(a[0]).left(220), a[1], str(a[2]).left(12))
-		"note":
-			Game.notice.emit(str(a[0]))
 
 
 ## Only what is listed here can be asked for.

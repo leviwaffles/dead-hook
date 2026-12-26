@@ -96,6 +96,13 @@ for f in ('sidekick', 'helper'):                                                
     for t in re.findall(r'shout\((?:hand\.)?man, ' + STR, text(f'scripts/hideout/{f}.gd')): lines.add(('DANNY', t))
 lines |= {('DANNY', t) for l in table(text('scripts/hideout/work.gd'), 'const LINES').values() for t in l}                       # and at his work
 lines |= {('DANNY', t) for l in table(text('scripts/net/bosses.gd'), 'const LINES').values() for t in l}                              # 5.0: four bosses, all named Nick
+# 5.1: on the roof, at the switch, and over the police radio
+roof = text('scripts/hideout/roof_talk.gd'); row = lambda name_: re.findall(STR, re.search(name_ + r' := \[(.*?)\]\n', roof, re.S)[1])
+before = set(lines); lines |= {('DANNY', t) for l in table(roof, 'const DANNY').values() for t in l} | {('NICK', t) for t in row('const NICK')}
+lines |= {('RADIO', t) for l in table(roof, 'const ABOUT').values() for t in l} | {('RADIO', t) for t in row('const RADIO') + row('const WORD')}
+lines |= {('RADIO', f'Sergeant {q} has the desk tonight. Bring him nothing.') for q in re.findall(STR, re.search(r'const SERGEANTS := \[(.*?)\]', badge)[1])}
+lines |= {('RADIO', f'For everybody who forgot it again: the word tonight is {q}.')  for q in re.findall(STR, re.search(r'const CODES := \[(.*?)\]', badge)[1])}
+roofs = lines - before
 # 4.2: on the back of a motorcycle, the dog, and the subway
 for f, name_ in [('sidekick', 'const BIKE'), ('mutt', 'const DANNY')]:
     c = text(f'scripts/hideout/{f}.gd'); at = c.index(name_); lines |= {('DANNY', t) for l in re.findall(r'"\w+": \[(.*?)\][,}]', c[at:c.index(']}', at) + 2], re.S) for t in re.findall(STR, l)}
@@ -112,7 +119,8 @@ for f in glob.glob(f'{OUT}/*.ogg') if '--list' not in sys.argv else []:
     if os.path.basename(f)[:-4] not in want: os.remove(f); os.path.exists(f + '.import') and os.remove(f + '.import')
 todo = [(n, w, t) for n, (w, t) in sorted(want.items()) if not os.path.exists(f'{OUT}/{n}.ogg')]
 only = [a[7:] for a in sys.argv if a.startswith('--only=')]                                              # --only=bosses: just what that script says
-if only: todo = [q for q in todo if q[2] in text(f'scripts/net/{only[0]}.gd')]
+if only == ['roof']: todo = [q for q in todo if q[1:] in roofs]
+elif only: todo = [q for q in todo if q[2] in text(f'scripts/net/{only[0]}.gd')]
 print(len(want), 'lines,', len(todo), 'to speak', flush=True)
 if nobody: print('no voice for', sorted(nobody))
 if '--list' in sys.argv:
