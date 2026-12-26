@@ -74,7 +74,8 @@ func _process(dt: float) -> void:
 	if enabled_lightning: bolt_t -= dt * bolts
 	if bolt_t <= 0: bolt(randf_range(.5, 1.))
 	flash = maxf(0., flash - dt * 1.15); var f := flash * (.45 + .55 * absf(sin(flash * 31.))) if flash > .02 else 0.
-	RenderingServer.global_shader_parameter_set("g_flash", f); flash_light.visible = true; flash_light.light_energy = SKY_FILL + f * 1.9; env.ambient_light_energy = AMBIENT + f * .35; env.volumetric_fog_emission_energy = 1. + f * 5.; env.fog_light_energy = 1. + f * 3.
+	var eye := get_viewport().get_camera_3d(); var up := 1. - Under.dark(eye.global_position) if eye else 1.; f *= up # none of it reaches the subway
+	RenderingServer.global_shader_parameter_set("g_flash", f); flash_light.visible = up > .01; flash_light.light_energy = SKY_FILL * up + f * 1.9; env.ambient_light_energy = AMBIENT * lerpf(.34, 1., up) + f * .35; env.volumetric_fog_emission_energy = lerpf(.15, 1., up) + f * 5.; env.fog_light_energy = lerpf(.25, 1., up) + f * 3.
 	_drift(dt)
 
 ## Sets the weather. At once when a night starts, otherwise it comes on over half a minute and the streets dry slowly.
@@ -88,7 +89,7 @@ func _drift(dt: float) -> void:
 		change -= dt
 		if change <= 0.: change = randf_range(170., 330.); set_kind(["rain", "drizzle", "after", "fog", "overcast", "storm", "overcast", "drizzle"].filter(func(n: String) -> bool: return n != kind).pick_random())
 	RenderingServer.global_shader_parameter_set("g_rain", minf(1., rain) * rain_level); RenderingServer.global_shader_parameter_set("g_wet", wet)
-	var cam := get_viewport().get_camera_3d(); var hall := cam != null and (Halls.under(cam.global_position) or Garage.inside(cam.global_position) or Warehouse.inside(cam.global_position) or Rooms.inside(cam.global_position) != "")
+	var cam := get_viewport().get_camera_3d(); var hall := cam != null and (Halls.under(cam.global_position) or Garage.inside(cam.global_position) or Warehouse.inside(cam.global_position) or Rooms.inside(cam.global_position) != "" or Under.dark(cam.global_position) > .75)
 	for l in layers: l.visible = rain > .01 and not hall # a roof as big as the garage's keeps all of it out
 	env.fog_density = .0085 * lerpf(1., fog, .8); env.volumetric_fog_density = .020 * fog
 	if dripping != (rain > .1):

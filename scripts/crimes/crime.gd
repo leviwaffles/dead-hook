@@ -11,6 +11,7 @@ const KINDS := {
 	"hijack": {"name": "Truck hijacking", "tint": Color(0.85, 0.38, 0.30), "about": "Take a truck, find out what it carries"},
 	"armored": {"name": "Armored car", "tint": Color(0.88, 0.22, 0.42), "about": "The heaviest thing there is to tow"},
 	"smuggle": {"name": "Smuggling run", "tint": Color(0.52, 0.56, 0.95), "about": "Marked goods across town"},
+	"money": {"name": "The money train", "tint": Color(0.98, 0.80, 0.16), "about": "A yellow car on the end of a train, once in a while"},
 	"bank": {"name": "The Mercer Savings Bank", "tint": Color(0.92, 0.80, 0.30), "about": "Twelve bags, three ways in, one truck. Plan it here first"},
 	"shakedown": {"name": "Shakedown", "tint": Color(0.90, 0.88, 0.80), "about": "A chair, a lamp and a question"},
 }
@@ -44,6 +45,7 @@ static func of(kind_: String, mission: Mission, opts: Dictionary) -> Crime:
 		"scam": c = CrimeScam.new()
 		"hijack": c = CrimeHijack.new()
 		"armored": c = CrimeArmored.new()
+		"money": c = CrimeMoney.new()
 		"chop": c = CrimeChop.new()
 		"insurance": c = CrimeInsurance.new()
 		"protection": c = CrimeProtection.new()

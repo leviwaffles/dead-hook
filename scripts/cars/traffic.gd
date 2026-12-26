@@ -141,6 +141,7 @@ func _park(k: Vector2i, i: int, t: Transform3D) -> void:
 func _process(dt: float) -> void:
 	if not park_queue.is_empty(): var q: Array = park_queue.pop_front(); _park(q[0], q[1], q[2])
 	timer -= dt; if timer > 0 or not Game.playing(): return
+	if Under.rests(): return
 	timer = .5; var n := 0; var pp := Game.player_pos(); _park_cars(pp)
 	for v in cars.duplicate():
 		if not is_instance_valid(v): cars.erase(v); continue

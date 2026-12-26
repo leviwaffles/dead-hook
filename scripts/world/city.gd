@@ -44,7 +44,8 @@ func stream(p: Vector3) -> void:
 	here = c; floor_body.position = cell_pos(c); floor_body.position.z = minf(floor_body.position.z, Waterfront.QUAY - 450.)
 	for k: Vector2i in cells.keys():
 		if absi(k.x - c.x) > NX or absi(k.y - c.y) > NZ:
-			var e: Dictionary = cells[k]; e.node.visible = false; Dumpster.empty(e.node); Junk.restore(e.node); if not pool.has(e.kind): pool[e.kind] = []
+			var e: Dictionary = cells[k]; e.node.visible = false; Dumpster.empty(e.node); Junk.restore(e.node); if Under.up_and_running(): Under.me.lifted(e.node)
+			if not pool.has(e.kind): pool[e.kind] = []
 			pool[e.kind].append(e.node); cells.erase(k)
 	for k: Vector2i in tiles.keys(): if absi(k.x - c.x) > NX or absi(k.y - c.y) > NZ: spare_tiles.append(tiles[k]); tiles.erase(k)
 	for i in range(c.x - NX, c.x + NX + 1): for j in range(c.y - NZ, c.y + NZ + 1):
@@ -59,6 +60,7 @@ func _lay_block(k: Vector2i) -> void:
 	else: n = makers[kind].copy(); add_child(n)
 	n.transform = Transform3D(Basis(Vector3.UP, PI if turned(k) else 0.), cell_pos(k)); n.visible = true
 	cells[k] = {"node": n, "kind": kind, "fx": n.get_meta("fx")}
+	if Under.up_and_running(): Under.me.laid(k, n)
 
 func _lay_tile(k: Vector2i) -> void:
 	Swing.beat()
@@ -350,7 +352,10 @@ func _furniture() -> void:
 	for x: float in [-47, -33.4, -26.4, 36.2, 43.4]: parking.append(Transform3D(R.call(-PI / 2), Vector3(x, 0, -CZ + 4.75)))
 	for x: float in [-41, -10.5, 11.8, 30, 37]: parking.append(Transform3D(R.call(PI / 2), Vector3(x, 0, -CZ - 4.75)))
 	for z: float in [-21, -7, 11.2]: parking.append(Transform3D(R.call(PI), Vector3(CX - 4.75, 0, z))); parking.append(Transform3D(R.call(0.), Vector3(-CX + 4.75, 0, z + 3)))
+## The barred stair on Mercer Street. Kept apart from the rest: in Free Roam it is open, and Under puts its own there.
+var old_mouth: Array = []
 func _subway() -> void:
+	var rest := late; late = Kit.new(); var was := static_root.get_child_count(); var solid_was := phys.get_child_count()
 	var h := Rect2(18, 47.2, 5.2, 1.7); var t := Mat.surf("tiles", .9, Color(.85, .85, .8), {"expose": .2, "grime": 1.}); var st := Mat.surf("concrete", 1.5, Color(.7, .7, .7), {"desat": .8}); var iron := Mat.surf("greenMetal", 1., Color(.35, .5, .42)); var a := h.position; var e := h.end
 	for i in 14: late.box(st, Vector3(a.x + i * .30, KERB - (i + 1) * .19 - .5, a.y), Vector3(.31, .5, h.size.y))
 	late.quad(t, Vector3(a.x, -3.2, a.y), Vector3(e.x, -3.2, a.y), Vector3(e.x, KERB, a.y), Vector3(a.x, KERB, a.y)); late.quad(t, Vector3(e.x, -3.2, e.y), Vector3(a.x, -3.2, e.y), Vector3(a.x, KERB, e.y), Vector3(e.x, KERB, e.y)); late.quad(t, Vector3(e.x, -3.2, a.y), Vector3(e.x, -3.2, e.y), Vector3(e.x, KERB, e.y), Vector3(e.x, KERB, a.y), Color(.35, .35, .3))
@@ -361,6 +366,7 @@ func _subway() -> void:
 	late.cbox(Mat.surf("plaster", 3., Color(.03, .03, .035), {"desat": 1.}), Vector3(a.x + .1, 2.45, h.get_center().y), Vector3(.06, .42, h.size.y - .1)); add_text(Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(a.x + .06, 2.52, h.get_center().y)), "MERCER ST STATION", Color(.9, .9, .88), .16, 1.4, "Overpass"); add_text(Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(a.x + .06, 2.32, h.get_center().y)), "DOWNTOWN  ·  EXIT ONLY", Color(.9, .75, .2), .09, 1.4, "Overpass")
 	late.xf = Transform3D(Basis(Vector3.UP, PI / 2), Vector3(a.x + .35, KERB, e.y)); for i in 14: late.tube(iron, PackedVector3Array([Vector3(i * .13, 0, 0), Vector3(i * .13, 1.5, 0)]), .012, 4)
 	late.xf = Transform3D.IDENTITY; add_box(Vector3(a.x + .35, 1, h.get_center().y), Vector3(.1, 2, h.size.y)); add_light(Vector3(e.x - 1., -1.2, h.get_center().y), Color(.95, 1, .72), 10., 6., "flicker"); spots.subway = Vector3(20.6, -1, 48)
+	old_mouth = static_root.get_children().slice(was) + phys.get_children().slice(solid_was); old_mouth.append(late.commit(static_root, "mercer")); late = rest
 func _wires() -> void:
 	var m := Mat.surf("leather", 1., Color(.02, .02, .022), {"grime": 0.}); var w := func(a: Vector3, b: Vector3, sag: float) -> void: var p := PackedVector3Array(); for i in 13: var t := i / 12.; p.append(a.lerp(b, t) - Vector3(0, sag * 4. * t * (1. - t), 0)); late.tube(m, p, .014, 4)
 	for x: float in [-38, -20, 2, 22, 43]: w.call(Vector3(x, 9.8, 30), Vector3(x + rng.randf_range(-5, 5), 10.5, 50), .8); w.call(Vector3(x + .5, 9.5, 30), Vector3(x + rng.randf_range(-3, 3), 9.6, 50), 1.1)
@@ -427,6 +433,9 @@ func _process(dt: float) -> void:
 	if not power:
 		var eye := get_viewport().get_camera_3d(); if eye: stream(eye.global_position)
 		if dim_at != here: dim_at = here; _darken(self)
+		return
+	if Under.rests(): # nobody up there to see it
+		var below := get_viewport().get_camera_3d(); if below: stream(below.global_position)
 		return
 	for g in 2: var s := signal_state(g == 0); for i in 3: signals[g][i].emission_energy_multiplier = 9. if i == s else .02
 	var cam := get_viewport().get_camera_3d(); if cam == null: return

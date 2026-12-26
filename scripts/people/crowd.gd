@@ -409,6 +409,8 @@ func _process(dt: float) -> void:
 			continue
 		if n.role in ["ped", "thug"] and n.state != Npc.S.DOWN:
 			walkers += 1
+	if Under.rests():
+		return
 	walkers += _hang_about() / 2
 	if walkers < target_count():
 		_spawn_ped(30.0)

@@ -858,6 +858,13 @@ func _along(p: Player, dt: float) -> void:
 			trail.pop_front()
 	if dig_cd <= 0.0 and Game.wanted == 0 and not Garage.in_yard(global_position, 4.0) and _find_trash():
 		return
+	if Under.below(p.global_position):
+		var ride := Under.me.riding()
+		if ride:
+			trail.clear()
+			if ride.holds(global_position) < 0 and (ride.stop < 0 or ride.into > Train.DWELL - 3.6):
+				put(p.global_position - p.forward() * 1.1, p.rotation.y)
+				return
 	var gap := global_position.distance_to(p.global_position)
 	body.look = p.cam.eye.origin if gap < 4.0 and body.speed < 0.5 else Vector3.INF
 	if gap > 48.0 or (absf(p.global_position.y - global_position.y) > 2.5 and gap > 9.0 and stuck > 0.4) or (gap > 22.0 and t > 14.0):

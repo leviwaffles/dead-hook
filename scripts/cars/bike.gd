@@ -346,6 +346,8 @@ func _physics_process(dt: float) -> void:
 		reset_physics_interpolation()
 		freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
 		freeze = true
+	if is_player and Under.below(global_position):
+		Under.me.ride(self)
 	if freeze and not hitched and (driver != null or ai != null) and global_position.distance_squared_to(Game.player_pos()) < 24000.0:
 		freeze = false
 	if freeze and alarm <= 0.0 and clock > 1.0 and riders.is_empty():
@@ -480,7 +482,7 @@ func _ride(dt: float, xf: Transform3D, v: Vector3, on: bool) -> void:
 	var up_want := Vector3.UP
 	if hits.size() == 2:
 		var line := (hits[0] - hits[1]).normalized()
-		up_want = xf.basis.x.cross(line).normalized()
+		up_want = line.cross(Vector3.UP).normalized().cross(line).normalized() # along the ground, and never sideways: a nudge must not stay
 		if up_want.y < 0.0:
 			up_want = -up_want
 		if up_want.y < 0.62:
@@ -489,11 +491,10 @@ func _ride(dt: float, xf: Transform3D, v: Vector3, on: bool) -> void:
 		up_want = xf.basis.y.lerp(Vector3.UP, 0.05).normalized()
 	var target := Vector3(up_want.x, up_want.y, up_want.z)
 	var err := xf.basis.y.cross(target)
-	var roll_out := xf.basis.x.y # keeps it from tipping sideways
 	var step := real if held else yaw_rate * 0.6
 	if slide > 0.0 and held:
 		step += steer * slide * 1.5 * clampf(1.0 - absf(vl) / maxf(sp, 1.0) * 1.3, 0.0, 1.0)
-	angular_velocity = err * 9.0 + Vector3.UP * step - xf.basis.z * -roll_out * 2.0
+	angular_velocity = err * 9.0 + Vector3.UP * step
 	foot = move_toward(foot, 1.0 if sp < 1.1 and held else 0.0, dt * 4.0)
 	if driver == null and ai == null and not walked and not hitched: # nobody on it: it stays up for a moment, then lies down
 		alone = alone + dt if sp > 1.5 else 0.0

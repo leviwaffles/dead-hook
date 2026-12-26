@@ -27,6 +27,8 @@ func _physics_process(dt: float) -> void:
 	if look <= 0.0:
 		look = 0.2
 		_look()
+	if Under.rests(): # those who came down are UnderLaw's
+		return
 	_roadblocks(dt)
 	_checks(dt)
 	dispatch -= dt
@@ -82,6 +84,8 @@ func fooled() -> bool:
 
 ## How much faster than usual they lose interest.
 func cover() -> float:
+	if Under.below(Game.player_pos()): # they know which stairs it was, and take their time over it
+		return 0.40
 	if Rooftops.high(Game.player()) and not sees_player: # nobody looks up
 		return 2.6
 	return (2.2 if hidden() else 1.0) * (1.9 if fooled() else 1.0)
