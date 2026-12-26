@@ -169,6 +169,7 @@ func _process(dt: float) -> void:
 	global_transform = goal.orthonormalized()
 	var seated := view == View.DASH and blend >= 0.6 and is_instance_valid(car)
 	rear.run(car if seated and not car is Bike else null, car.global_transform.affine_inverse() * global_position if seated else Vector3.ZERO)
+	near = 0.30 if seated and car is Bike else 0.045 # not the inside of his own collar
 	fov = lerpf(fov, want_fov * 9.0 / 16.0 * 1.12, 1.0 - exp(-dt * 5.0))
 	_lens(dt)
 
@@ -295,10 +296,16 @@ func _saddle_eye(xf: Transform3D) -> Transform3D:
 	var b := car as Bike
 	var seat: Array = b.d.driver
 	var stoop: float = maxf(0.0, b.spec.stoop)
-	var at := b.visual.transform * Vector3(0, float(seat[1]) + 0.80 - stoop * 0.22, float(seat[2]) - 0.04 - stoop * 0.40) if b.visual else Vector3.UP
+	var h := float(seat[1]) + 0.80 - stoop * 0.22
+	var z := float(seat[2]) - 0.04 - stoop * 0.40
+	var low := float(b.d.grips[1])
+	if float(b.d.grips[2]) > z - (h - low) * 0.35: # sat nearly over the bars: a little lower and further back, or they are out of the picture
+		h -= 0.12
+		z = float(b.d.grips[2]) + (h - low) * 0.66
+	var at := b.visual.transform * Vector3(0, h, z) if b.visual else Vector3.UP
 	var back := PI if Input.is_action_pressed("look_back") and Game.playing() else 0.0
 	var tilt := Basis(Vector3.BACK, b.lean * 0.62) * Basis(Vector3.RIGHT, b.lift * Bike.LIFT * 0.5)
-	return xf * Transform3D(tilt * Basis(Vector3.UP, look.x + back + b.bar * 0.3) * Basis(Vector3.RIGHT, look.y - 0.24), at + bob)
+	return xf * Transform3D(tilt * Basis(Vector3.UP, look.x + back + b.bar * 0.3) * Basis(Vector3.RIGHT, look.y - 0.27), at + bob)
 
 
 ## Cameras bolted to the body: bonnet, front bumper, and beside the front wheel.
