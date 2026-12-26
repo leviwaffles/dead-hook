@@ -2900,6 +2900,13 @@ func h_update() -> void:
 		return
 	check("found %s, %d bytes" % [u.version, u.size], u.state == Updates.S.FOUND)
 	await snap("update_found")
+	if Updates.by_hand():
+		check("the Linux folder: %s" % u.link.get_file(), u.link.ends_with("DeadHook-Linux-%s.tar.gz" % u.version))
+		u.fetch()
+		check("nothing is downloaded from in here", u.state == Updates.S.FOUND)
+		u.page()
+		check("it says where: %s" % u.started, u.started.begins_with("https://github.com/"))
+		return
 	ms.title()
 	await secs(0.2)
 	await snap("update_title")

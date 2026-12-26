@@ -221,8 +221,12 @@ func update() -> void:
 				more.text = Updates.here()
 			U.FOUND:
 				head.text = "Version %s is out" % news.version
-				more.text += ". The download is %d MB. Your save stays" % mb
-				acts.add_child(Style.button("Download", news.fetch))
+				more.text += ". The download is %d MB. Your save stays" % mb if not Updates.by_hand() else ""
+				if Updates.by_hand():
+					more.text += ". Fetch %s (%d MB) from github.com/%s/releases and unpack it over the old folder. Your save stays" % [Updates.package(news.version), mb, Updates.REPO]
+					acts.add_child(Style.button("Open the page", news.page))
+				else:
+					acts.add_child(Style.button("Download", news.fetch))
 			U.LOADING:
 				head.text = "Downloading version %s" % news.version
 				acts.add_child(Style.button("Stop", news.stop))

@@ -111,6 +111,8 @@ want = {name(w, t): (w, t) for w, t in lines}
 for f in glob.glob(f'{OUT}/*.ogg') if '--list' not in sys.argv else []:
     if os.path.basename(f)[:-4] not in want: os.remove(f); os.path.exists(f + '.import') and os.remove(f + '.import')
 todo = [(n, w, t) for n, (w, t) in sorted(want.items()) if not os.path.exists(f'{OUT}/{n}.ogg')]
+only = [a[7:] for a in sys.argv if a.startswith('--only=')]                                              # --only=bosses: just what that script says
+if only: todo = [q for q in todo if q[2] in text(f'scripts/net/{only[0]}.gd')]
 print(len(want), 'lines,', len(todo), 'to speak', flush=True)
 if nobody: print('no voice for', sorted(nobody))
 if '--list' in sys.argv:

@@ -17,6 +17,22 @@ var http: HTTPRequest
 var tick := 0.0
 
 
+## On Linux the game is a folder somebody has unpacked somewhere. It isn't replaced from in here: the player is told where the new one is.
+static func by_hand() -> bool:
+	return OS.has_feature("linux") or Settings.user_args.get("system", "") == "linux"
+
+
+static func package(v: String) -> String:
+	return ("DeadHook-Linux-%s.tar.gz" if by_hand() else "DeadHook-Setup-%s.exe") % v
+
+
+## Where a person can fetch it: opens that page.
+func page() -> void:
+	started = "https://github.com/%s/releases/latest" % REPO
+	if not Settings.user_args.has("test"):
+		OS.shell_open(started)
+
+
 static func here() -> String:
 	return str(ProjectSettings.get_setting("application/config/version", "0"))
 
@@ -102,7 +118,7 @@ func _read(d: Dictionary) -> void:
 	var base := _local() + "/" if _local() != "" else "https://github.com/%s/releases/download/" % REPO
 	var list: Variant = d.get("assets", [])
 	for a: Variant in (list if list is Array else []):
-		if a is Dictionary and a.get("name", "") == "DeadHook-Setup-%s.exe" % v:
+		if a is Dictionary and a.get("name", "") == package(v):
 			var s := str(a.get("digest", ""))
 			var u := str(a.get("browser_download_url", ""))
 			if s.begins_with("sha256:") and s.length() == 71 and u.begins_with(base):
@@ -112,7 +128,7 @@ func _read(d: Dictionary) -> void:
 				link = u
 				_go(S.FOUND)
 				return
-	_go(S.FAILED, "Version %s is out, but its installer isn't up yet" % v)
+	_go(S.FAILED, "Version %s is out, but its %s isn't up yet" % [v, "Linux folder" if by_hand() else "installer"])
 
 
 func got() -> float:
@@ -120,6 +136,8 @@ func got() -> float:
 
 
 func fetch() -> void:
+	if by_hand():
+		return
 	if state != S.FOUND and not (state == S.FAILED and link != ""):
 		return
 	DirAccess.make_dir_recursive_absolute(DIR)

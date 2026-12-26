@@ -177,6 +177,7 @@ func _physics_process(dt: float) -> void:
 	if clock <= 0.0:
 		clock = 0.1
 		_sweep()
+		_still()
 		_reach()
 	if fast % 120 == 0 and Settings.user_args.has("lan") and Settings.user_args.has("trace"):
 		print("     [%.0f] me %s car %s rides %d ents %d mine %d" % [Net.now() / 1000.0, Game.player_pos().round(), Game.world.player.car != null, Game.world.player.rides, ents.size(), ents.values().filter(func(e: Ent) -> bool: return e.owner == net.id).size()])
@@ -238,6 +239,44 @@ func _sweep() -> void:
 			continue
 		if not e.seen.is_empty():
 			_changes(e)
+
+
+## Every few seconds: is what I see as yours still there? Somebody who comes and goes at the edge can miss a word.
+var asked_t := 0.0
+func _still() -> void:
+	if Net.now() - asked_t < 2500.0:
+		return
+	asked_t = Net.now()
+	var l := {}
+	for e: Ent in ents.values():
+		if e.owner != net.id and Net.now() - e.given > 2500.0:
+			if not net.nicks.has(e.owner):
+				continue
+			if not l.has(e.owner):
+				l[e.owner] = PackedInt64Array()
+			l[e.owner].append(e.id)
+	for who: int in l:
+		net.tell(who, "still", [l[who]])
+
+
+func _not(from: int, ids: PackedInt64Array) -> void:
+	var none := PackedInt64Array()
+	var moved := {}
+	for id in ids:
+		var e: Ent = ents.get(id)
+		if e == null or not is_instance_valid(e.node):
+			none.append(id)
+		elif e.owner != net.id:
+			if e.owner != from:
+				moved[id] = [e.owner, e.epoch]
+		elif not e.seen.has(from) and net.nicks.has(from):
+			if net.nicks[from].where().distance_to(_at(e)) > LOSE:
+				none.append(id)
+			else:
+				e.seen[from] = true
+				net.tell(from, "born", [_words(e)])
+	if not none.is_empty() or not moved.is_empty():
+		net.tell(from, "none", [none, moved])
 
 
 func _rouse(node: Node3D) -> void:
@@ -703,6 +742,22 @@ func told(from: int, what: String, a: Array) -> void:
 					return
 				_drop(e, false)
 				_away(node)
+		"still":
+			_not(from, a[0])
+		"none":
+			for id: int in a[0]:
+				var e: Ent = ents.get(id)
+				if e and e.owner == from and Net.now() - e.given > 2000.0:
+					stats["lost"] = int(stats.get("lost", 0)) + 1
+					var node := e.node
+					_drop(e, false)
+					if is_instance_valid(node):
+						_away(node)
+			for id: int in a[1]:
+				var e: Ent = ents.get(id)
+				if e and e.owner == from and e.epoch <= a[1][id][1] and a[1][id][0] != net.id:
+					e.owner = a[1][id][0]
+					e.epoch = a[1][id][1]
 		"want":
 			var e: Ent = ents.get(a[0])
 			if e and _may(e, from, a[2]):
@@ -782,6 +837,7 @@ func _born(d: Dictionary, from: int) -> void:
 	e.car = d.car
 	e.owner = from
 	e.epoch = d.epoch
+	e.given = Net.now()
 	e.node = _make(d)
 	if e.node == null:
 		return

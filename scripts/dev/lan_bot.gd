@@ -58,6 +58,8 @@ func _ready() -> void:
 	err.sort()
 	var secs_ := (Time.get_ticks_msec() - began) / 1000.0
 	print("  numbers: given %d, asked %d, got %d, refused %d, clash %d, jumps %d (%.1f m); follow error half %.2f m, 95%% %.2f m, worst %.2f m; %.0f kbit/s out, rtt %.0f ms" % [s.give, s.want, s.own, s.no, s.clash, s.jumps, s.jump, err[err.size() / 2] if err.size() else 0.0, err[err.size() * 95 / 100] if err.size() else 0.0, err[-1] if err.size() else 0.0, net.out_bytes * 8.0 / 1000.0 / maxf(1.0, secs_), net.rtt.values()[0] if net.rtt.size() else 0.0])
+	for k: String in did:
+		print("  did %s: %d" % [k, did[k]])
 	print("LAN %s %s: %d ok, %d BAD, finished" % [part, Settings.user_args.lan, good, bad])
 	if is_instance_valid(net):
 		await mark("end")
@@ -1580,6 +1582,366 @@ func l_rob() -> void:
 	mark("cash", Save.cash)
 	await wait_for("cash")
 	check("the same money: %d" % Save.cash, marks.cash == Save.cash)
+
+
+# ---------------------------------------------------------------- an hour of whatever comes to mind
+
+var did := {}
+
+
+## Everybody does something else all the time, and every so often all stand still and compare what they see.
+func l_roam() -> void:
+	var mins := float(Settings.user_args.get("mins", "1"))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash([Settings.lan_name, Settings.user_args.get("seed", "1")])
+	main.session.mission.events.set_physics_process(false)
+	if host_:
+		await until(func() -> bool: return net.nicks.size() >= int(Settings.user_args.get("n", "1")), 40.0, "all here")
+	var t0 := Time.get_ticks_msec()
+	var n := 1
+	var last := Time.get_ticks_msec()
+	var acts := ["drive", "drive", "drive", "hit", "carry", "tow", "spend", "food", "visit", "meet", "meet", "law", "crash", "push", "gun"]
+	if Settings.user_args.has("only"):
+		acts = str(Settings.user_args.only).split(",")
+	while is_instance_valid(net):
+		var a: String = acts[rng.randi() % acts.size()]
+		did[a] = int(did.get(a, 0)) + 1
+		if Settings.user_args.has("say"):
+			print("     %.1f %s at %s" % [(Time.get_ticks_msec() - t0) * 0.001, a, p.where().round()])
+		await call("_do_" + a, rng)
+		if not is_instance_valid(net):
+			return
+		p.hp = 100.0
+		if p.global_position.y < -40.0 or is_nan(p.global_position.x):
+			check("fell out of the world after %s" % a, false)
+			p.place(Vector3(20, 0.2, -38), 0.0)
+		if Mates.me and Mates.me.jailed:
+			await secs(1.0)
+		if host_ and Time.get_ticks_msec() - last > 40000.0:
+			mark("quiet%d" % n)
+			marks["quiet%d" % n] = true
+		if marks.has("quiet%d" % n):
+			await _audit(n)
+			n += 1
+			last = Time.get_ticks_msec()
+		if host_ and Time.get_ticks_msec() - t0 > mins * 60000.0:
+			mark("over")
+			await secs(0.5)
+			return
+		if marks.has("over"):
+			return
+
+
+func _things() -> Dictionary:
+	var ents := {}
+	for e: Ent in net.share.ents.values():
+		if is_instance_valid(e.node):
+			ents[e.id] = [e.owner, e.epoch, e.car, e.node.global_position.snapped(Vector3.ONE * 0.1), str(e.node.kind if e.car else e.node.role), Net.now() - e.given > 2500.0]
+	var h := Hideout.data()
+	var ids := func(l: Array) -> Array:
+		var o := l.map(func(e: Dictionary) -> Array: return [int(e.get("id", 0)), str(e.get("kind", "")), int(e.get("room", 0))])
+		o.sort()
+		return o
+	var plain := func(l: Array) -> Array:
+		var o := l.map(func(e: Variant) -> String: return str(e))
+		o.sort()
+		return o
+	return {"cash": Save.cash, "food": h.get("food", 0), "safe": h.get("safe", 0), "fix": plain.call(h.fix.keys().map(func(k: String) -> Array: return [k, h.fix[k]])), "garage": ids.call(Save.garage), "yard": ids.call(Save.yard), "parts": plain.call(Save.parts), "goods": plain.call(h.get("goods", [])) if h.get("goods") is Array else [], "guests": ids.call(h.guests), "ents": ents}
+
+
+func _audit(n: int) -> void:
+	for a: String in ["fwd", "back", "left", "right", "sprint", "interact", "shove"]:
+		Input.action_release(a)
+	if p.car:
+		p.car.hold()
+	mark("still%d_%d" % [n, net.id])
+	await until(func() -> bool: return net.nicks.keys().all(func(w: int) -> bool: return marks.has("still%d_%d" % [n, w])), 40.0, "")
+	await secs(3.0)
+	var wrong := {}
+	for turn in 2: # what is still wrong three seconds later is wrong
+		var mine := _things()
+		mark("saw%d_%d_%d" % [n, turn, net.id], mine)
+		await until(func() -> bool: return net.nicks.keys().all(func(w: int) -> bool: return marks.has("saw%d_%d_%d" % [n, turn, w])), 15.0, "")
+		var now_ := {}
+		for w: int in net.nicks:
+			if marks.has("saw%d_%d_%d" % [n, turn, w]):
+				_compare(now_, w, mine, marks["saw%d_%d_%d" % [n, turn, w]], n, turn)
+			else:
+				now_["silent %d" % w] = "no word from him"
+		var cars: Array = main.session.traffic.cars.filter(func(v: Variant) -> bool: return is_instance_valid(v) and not v.hitched)
+		for i in cars.size():
+			for k in range(i + 1, cars.size()):
+				if cars[i].global_position.distance_to(cars[k].global_position) < 0.7:
+					now_["pair %d %d" % [cars[i].get_instance_id(), cars[k].get_instance_id()]] = "two cars in one place, %s and %s at %s, ghosts %s %s" % [cars[i].kind, cars[k].kind, cars[i].global_position.round(), cars[i].ghost, cars[k].ghost]
+		if turn == 0:
+			wrong = now_
+			if wrong.is_empty() and host_:
+				pass
+			await secs(3.0)
+		else:
+			for k: String in now_:
+				if wrong.has(k):
+					check("%d: %s: %s" % [n, k, now_[k]], false)
+	await secs(0.5)
+
+
+func _compare(now_: Dictionary, w: int, mine: Dictionary, his: Dictionary, n: int, turn: int) -> void:
+	var name_ := Lobby.me.name_of(w)
+	for k: String in mine:
+		if k != "ents" and str(mine[k]) != str(his[k]):
+			now_["%s %s" % [k, name_]] = "%s, there %s" % [str(mine[k]).left(150), str(his[k]).left(150)]
+	var both := 0
+	var worst := 0.0
+	for id: int in mine.ents:
+		var a: Array = mine.ents[id]
+		if not his.ents.has(id):
+			if a[0] == w and a[5]:
+				now_["%d %s" % [id, name_]] = "%s is his, and he knows nothing of it" % a[4]
+			continue
+		var b: Array = his.ents[id]
+		both += 1
+		if a[0] != b[0] and a[5] and b[5]:
+			now_["%d %s" % [id, name_]] = "%s belongs to %d here and to %d there (%d, %d)" % [a[4], a[0], b[0], a[1], b[1]]
+		elif (a[0] == net.id or a[0] == w) and a[4] != b[4]:
+			now_["%d %s" % [id, name_]] = "%s here and a %s there" % [a[4], b[4]]
+		elif b[0] == w and a[0] == w and a[5] and p.where().distance_to(a[3]) < 90.0:
+			var gap: float = a[3].distance_to(b[3])
+			worst = maxf(worst, gap)
+			if gap > 5.0:
+				now_["%d %s" % [id, name_]] = "%s stands %.1f m off from where he has it, %s" % [a[4], gap, a[3]]
+	if turn == 1:
+		check("%d: compared with %s: $%d, %d things in common, worst %.1f m" % [n, name_, mine.cash, both, worst], true)
+
+
+func _free_car(away := 60.0) -> Vehicle:
+	var best: Vehicle = null
+	for v: Variant in main.session.traffic.cars:
+		if is_instance_valid(v) and v.driver == null and not v.hitched and v.ai == null and not v is Bike and v.hp > 20.0 and not v.is_police and v.linear_velocity.length() < 0.5 and v.global_position.y > -1.0 and v.global_position.distance_to(p.global_position) < away:
+			if best == null or v.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position):
+				best = v
+	return best
+
+
+func _into(v: Vehicle) -> bool:
+	v.locked = false
+	v.has_alarm = false
+	p.place(v.door_pos(-1.0), 0.0)
+	face(v.global_position)
+	await secs(0.3)
+	await tap("interact")
+	await until(func() -> bool: return p.car == v, 1.5, "")
+	return p.car == v
+
+
+func _do_drive(r: RandomNumberGenerator) -> void:
+	if p.car == null:
+		var v := _free_car()
+		if v == null or not await _into(v):
+			p.place(Vector3(r.randf_range(-150, 150), 0.2, City.street_z(r.randf_range(-250, 250)) + 6.0), 0.0) if p.car == null else null
+			await secs(1.0)
+			return
+	if p.car and p.rides == 0:
+		await drive_to(p.car.global_position + Vector3(r.randf_range(-140, 140), 0, r.randf_range(-140, 140)), r.randf_range(6.0, 14.0), r.randf_range(9.0, 26.0))
+	if r.randf() < 0.5 and p.car and is_instance_valid(p.car):
+		p.car.hold()
+		await secs(0.3)
+		await tap("interact")
+		await secs(0.4)
+
+
+func _foot() -> void:
+	if p.car:
+		p.car.hold()
+		await secs(0.2)
+		await tap("interact")
+		await secs(0.5)
+
+
+func _somebody() -> Npc:
+	var best: Npc = null
+	for n: Variant in main.session.crowd.npcs:
+		if is_instance_valid(n) and n.role == "ped" and n.state in [Npc.S.WALK, Npc.S.WAIT, Npc.S.FLEE] and not n.keep and not n.guest and n.global_position.y > -1.0 and n.global_position.distance_to(p.global_position) < 60.0:
+			if best == null or n.global_position.distance_to(p.global_position) < best.global_position.distance_to(p.global_position):
+				best = n
+	return best
+
+
+func _do_hit(_r: RandomNumberGenerator) -> void:
+	await _foot()
+	var n := _somebody()
+	if n == null or p.car:
+		return
+	p.place(n.global_position + n.global_basis.z * 0.9, 0.0)
+	face(n.global_position)
+	for i in 3:
+		await tap("punch")
+		await secs(0.35)
+	if is_instance_valid(n) and n.state != Npc.S.DOWN:
+		n.take_hit(300.0, p.global_position, false, true, false, "heavy")
+	await secs(0.5)
+
+
+func _do_carry(r: RandomNumberGenerator) -> void:
+	await _foot()
+	if p.car or p.haul.who:
+		return
+	var best: Npc = null
+	for n: Variant in main.session.crowd.npcs:
+		if is_instance_valid(n) and n.state == Npc.S.DOWN and n.lying_at().distance_to(p.global_position) < 50.0 and (best == null or n.lying_at().distance_to(p.global_position) < best.lying_at().distance_to(p.global_position)):
+			best = n
+	if best == null:
+		return
+	var at := best.lying_at()
+	p.place(Vector3(at.x, at.y + 0.05, at.z + 0.7), 0.0)
+	face(at)
+	await secs(0.3)
+	await press("shove", 0.1)
+	await secs(1.4)
+	if p.haul.who == null:
+		return
+	did["carried"] = int(did.get("carried", 0)) + 1
+	await walk_to(p.global_position + Vector3(r.randf_range(-6, 6), 0, r.randf_range(-6, 6)), 4.0)
+	await press("shove", 0.1)
+	await secs(1.0)
+	if p.haul.who:
+		p.haul.drop()
+
+
+func _do_tow(r: RandomNumberGenerator) -> void:
+	var tr: Traffic = main.session.traffic
+	if not is_instance_valid(tr.tow) or (tr.tow.driver != null and tr.tow.driver != p):
+		return
+	if p.car != tr.tow:
+		await _foot()
+		if p.car or not await _into(tr.tow):
+			return
+	if tr.tow.hitch.load == null:
+		var v: Vehicle = null
+		for c: Variant in tr.cars:
+			if is_instance_valid(c) and c != tr.tow and c != tr.spare and c.driver == null and not c.hitched and c.ai == null and not c is Bike and c.linear_velocity.length() < 0.4 and c.global_position.distance_to(tr.tow.global_position) < 80.0 and (v == null or c.global_position.distance_to(tr.tow.global_position) < v.global_position.distance_to(tr.tow.global_position)):
+				v = c
+		if v == null:
+			return
+		var ahead := -v.global_basis.z
+		_jump(tr.tow, v.global_position + ahead * (float(v.d.length) * 0.5 + float(tr.tow.d.length) * 0.5 + 0.5), ahead)
+		await secs(0.6)
+		await tap("shove")
+		await until(func() -> bool: return tr.tow.hitch.state == TowHitch.S.HELD, 6.0, "")
+	if tr.tow.hitch.load:
+		did["towed"] = int(did.get("towed", 0)) + 1
+	await drive_to(tr.tow.global_position + Vector3(r.randf_range(-100, 100), 0, r.randf_range(-100, 100)), 10.0, 13.0)
+	if r.randf() < 0.6 and p.car == tr.tow and tr.tow.hitch.load:
+		await press("handbrake", 1.2)
+		await tap("shove")
+		await secs(1.5)
+
+
+func _do_spend(r: RandomNumberGenerator) -> void:
+	for i in 4:
+		Save.earn(r.randi_range(-60, 80), "Odds and ends")
+		await secs(r.randf_range(0.0, 0.3))
+
+
+func _do_food(r: RandomNumberGenerator) -> void:
+	var h := Hideout.data()
+	h.food = maxi(0, int(h.food) + (1 if r.randf() < 0.6 else -1))
+	Save.parts.append({"name": "part %d" % (r.randi() % 5), "worth": 10})
+	await secs(0.3)
+	if Save.parts.size() > 3:
+		Save.parts.remove_at(r.randi() % Save.parts.size())
+	await secs(0.3)
+
+
+func _do_visit(r: RandomNumberGenerator) -> void:
+	await _foot()
+	if p.car or p.haul.who:
+		return
+	var at: Vector3 = [Garage.BENCH + Vector3(1.5, 0.1, 1.5), Vector3(20, 0.2, -38), Waterfront.DESK + Vector3(0, 0.1, -1.5), Vector3(Rooms.box("diner").get_center().x, 0.2, Rooms.FRONT - 1.8), Vector3(-90, 0.2, -38), Vector3(120, 0.2, 60), Vector3(-200, 0.2, 210)][r.randi() % 7]
+	p.place(at, 0.0)
+	await secs(r.randf_range(1.5, 4.0))
+
+
+func _do_meet(r: RandomNumberGenerator) -> void:
+	var o: Nick = net.nicks.values()[r.randi() % net.nicks.size()] if not net.nicks.is_empty() else null
+	if o == null or o.buf.is_empty():
+		return
+	if p.car and p.rides == 0 and p.car.hitch == null:
+		var z := City.street_z(o.where().z)
+		_jump(p.car, Vector3(o.where().x - 40.0, 0, z + 1.8), Vector3.RIGHT)
+		await secs(0.4)
+		await drive_to(o.where() + Vector3(20, 0, 0), 6.0, 24.0)
+		return
+	await _foot()
+	if p.car or p.haul.who:
+		return
+	p.place(o.where() + Vector3(1.5, 0.1, 0.6), 0.0)
+	await secs(0.4)
+	if is_instance_valid(o) and o.car and r.randf() < 0.7: # along with him
+		p.place((o.car as Vehicle).door_pos(1.0), 0.0)
+		face(o.car.global_position)
+		await secs(0.2)
+		if p.prompt == "Ride along":
+			await tap("interact")
+			await secs(5.0)
+			if p.car and p.rides > 0:
+				did["rode"] = int(did.get("rode", 0)) + 1
+				await tap("interact")
+				await secs(0.4)
+	else:
+		await secs(1.0)
+
+
+func _do_law(r: RandomNumberGenerator) -> void:
+	Game.set_wanted(1 + r.randi() % 2)
+	await _do_drive(r)
+	await secs(3.0)
+	Game.set_wanted(0)
+
+
+func _do_crash(r: RandomNumberGenerator) -> void:
+	if p.car and p.rides == 0:
+		var v := _free_car(70.0)
+		if v:
+			_jump(p.car, v.global_position + Vector3(-14, 0, 0.4), Vector3.RIGHT)
+			p.car.linear_velocity = Vector3(r.randf_range(10, 22), 0, 0)
+			await secs(2.0)
+	else:
+		await _do_drive(r)
+
+
+func _do_push(_r: RandomNumberGenerator) -> void:
+	await _foot()
+	var v := _free_car(40.0)
+	if v == null or p.car:
+		return
+	p.place(v.global_position + v.global_basis.z * (float(v.d.length) * 0.5 + 0.5) + Vector3(0, 0.05, 0), v.rotation.y)
+	await secs(0.3)
+	Input.action_press("fwd")
+	Input.action_press("shove")
+	await secs(2.0)
+	Input.action_release("fwd")
+	Input.action_release("shove")
+
+
+func _do_gun(_r: RandomNumberGenerator) -> void:
+	await _foot()
+	var n := _somebody()
+	if n == null or p.car or p.haul.who:
+		return
+	Arms.own().arms = ["crowbar", "revolver"]
+	Arms.own().carry = ["crowbar", "revolver"]
+	Arms.own().shots = {"revolver": 30}
+	Arms.own().gear["revolver"] = {"level": 0, "worn": 0, "in": 6}
+	p.place(n.global_position + Vector3(6, 0.1, 0), 0.0)
+	p.draw("revolver")
+	await secs(0.5)
+	for i in 2:
+		if is_instance_valid(n):
+			face(n.global_position + Vector3.UP * 0.2)
+		await tap("punch")
+		await secs(0.5)
+	p.draw("")
+	await secs(0.3)
 
 
 ## One car, two of them with a wrench. And one chair, with two asking the questions.
