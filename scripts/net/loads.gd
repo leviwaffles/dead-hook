@@ -66,6 +66,11 @@ func _physics_process(dt: float) -> void:
 func _ours() -> void:
 	for j: Variant in Junk.all:
 		if is_instance_valid(j) and j.is_inside_tree() and not j.is_queued_for_deletion() and not of.has(j.get_instance_id()) and j.has_meta("made"):
+			if j.get_meta("made")[0] == "lift" and all.values().any(func(o: Dictionary) -> bool: return o.made[0] == "lift" and o.owner != net.id and o.made[1] == j.get_meta("made")[1] and (o.made[2] as Vector3).distance_to(j.get_meta("made")[2]) < 0.05):
+				_let_go(j) # somebody else had it off the pavement already
+				Junk.all.erase.call_deferred(j)
+				j.queue_free()
+				continue
 			serial += 1
 			var e := {"id": serial * 8 + randi() % 8, "node": j, "owner": net.id, "epoch": 0, "made": j.get_meta("made"), "props": _props(j), "st": [], "said": [], "since": 0.0, "lost": 0.0}
 			e.id = hash([net.id, serial, Time.get_ticks_usec()])

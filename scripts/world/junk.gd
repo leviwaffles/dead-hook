@@ -454,5 +454,6 @@ static func _copy(a: MultiMesh) -> MultiMesh:
 	b.mesh = a.mesh
 	b.instance_count = a.instance_count
 	b.visible_instance_count = a.visible_instance_count
-	b.buffer = a.buffer
+	if not a.buffer.is_empty():
+		b.buffer = a.buffer
 	return b
