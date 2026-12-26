@@ -389,6 +389,11 @@ func _physics_process(dt: float) -> void:
 		else:
 			if v.has_meta("slot") and not v.get_meta("slot").out:
 				v.get_meta("slot").out = true
+			if v.has_meta("slot") and still and _dumped(v):
+				Game.notice.emit("Somebody hauled off what was left of the %s" % v.spec.name)
+				gone(v)
+				v.keep = false
+				continue
 			if v.has_meta("asked"):
 				v.remove_meta("asked")
 			changed = _in_yard(v, still) or changed
@@ -396,6 +401,11 @@ func _physics_process(dt: float) -> void:
 		turn = 0
 	if changed:
 		Save.keep()
+
+
+## A car with pieces missing that was towed out and left in the street. Its space is free again, and it doesn't come back.
+func _dumped(v: Vehicle) -> bool:
+	return not Work.off(v).is_empty() and not Work.kept(v) and not in_yard(v.global_position, 1.0) and not holds(v.global_position) and v.global_position.distance_to(Game.player_pos()) > 120.0 and not Share.minds(v, 120.0)
 
 
 ## Loads go back into the cars, then the tarps over them.
@@ -757,6 +767,10 @@ func let_go(v: Vehicle) -> void:
 
 
 func _let_go(v: Vehicle) -> void:
+	if not Work.off(v).is_empty(): # nobody can drive it out, so it is hauled off
+		CrimeChop.send(v)
+		Game.notice.emit("What was left of the %s is hauled off" % v.spec.name)
+		return
 	gone(v)
 	v.keep = false
 	v.set_meta("asked", true)

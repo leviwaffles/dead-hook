@@ -663,10 +663,14 @@ func _hand_over(v: Vehicle) -> void:
 
 ## The garage takes a car in: it is gone as soon as nobody is looking.
 func _fade_out(v: Vehicle) -> void:
-	for i in 240:
+	var i := 0
+	while i < 240 or roaming(): # in Free Roam however long somebody stands there and looks at it
+		i += 1
 		await get_tree().create_timer(0.5).timeout
-		if not is_instance_valid(v) or v.is_player:
+		if not is_instance_valid(v) or not is_inside_tree() or v.is_player or v.has_meta("slot") or v.has_meta("yard"):
 			return
+		if v.hitched:
+			continue
 		var cam := get_viewport().get_camera_3d()
 		if v.global_position.distance_to(Game.player_pos()) > 24.0 or (cam and not cam.is_position_in_frustum(v.global_position + Vector3.UP) and v.global_position.distance_to(Game.player_pos()) > 5.0):
 			Game.world.traffic.remove(v)
@@ -950,7 +954,7 @@ func dropped(v: Vehicle) -> void:
 	if not roaming() and tasks.crime:
 		tasks.crime.dropped(v)
 	if roaming() and Vector2(v.global_position.x - YARD.x, v.global_position.z - YARD.z).length() < 17.0:
-		if v.has_meta("slot") or v.has_meta("mine"):
+		if v.has_meta("mine") or (v.has_meta("slot") and Work.off(v).is_empty()): # one with pieces missing can be sold or parted out
 			return
 		if Garage.inside(v.global_position): # let down behind the door: it is kept, like one that is driven in
 			return
@@ -1001,7 +1005,7 @@ func choice(v: Vehicle) -> void:
 	if here:
 		v.locked = false
 		v.has_alarm = false
-		if not v.has_meta("yard") and Save.yard.size() >= Garage.YARD_ROOM:
+		if not v.has_meta("yard") and not v.has_meta("slot") and Save.yard.size() >= Garage.YARD_ROOM:
 			rows.append(["The yard is full. If this one stays, the %s goes to the crusher" % CarSpecs.of(Save.yard[0].kind).name, null])
 		rows.append(["Keep it", done.call(func() -> void:
 			garage.keep_here(v)

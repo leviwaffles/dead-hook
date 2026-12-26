@@ -6065,6 +6065,110 @@ func h_gone() -> void:
 
 
 ## Takes a car of each --kinds apart down to the shell and photographs it on the way. --part picks one, --pics=0 only counts.
+## A car half taken apart must never be stuck in the garage. --what=reach, giveup, street, yard or watched
+func h_husk() -> void:
+	if str(Settings.user_args.get("what", "")) == "mine": # a copy of a real save: whatever was begun in there is within reach again
+		Save.fetch()
+		await _free_roam()
+		await secs(5.0)
+		var cars: Array = main.session.traffic.cars.filter(func(c: Variant) -> bool: return is_instance_valid(c) and c.has_meta("slot") and not Work.off(c).is_empty())
+		for c: Vehicle in cars:
+			print("     %s, %d off, at %s, keep %s, in the hall %s" % [c.kind, Work.off(c).size(), c.global_position, Work.kept(c), Garage.inside(c.global_position)])
+		var next: Vehicle = main.session.mission.crimes._strippable()
+		check("the bench goes on with one of the %d begun: %s" % [cars.size(), next.kind if next else "none"], next in cars)
+		var many := Save.garage.size()
+		for c: Vehicle in cars:
+			main.session.mission.garage.let_go(c)
+		check("given up, the spaces are free: %d, then %d" % [many, Save.garage.size()], Save.garage.size() == many - cars.size())
+		print("RESULT husk mine: %d bad" % bad)
+		return
+	await roam_with({"own": true})
+	calm(9000.0)
+	main.session.police.set_physics_process(false)
+	var tr: Traffic = main.session.traffic
+	var g: Garage = main.session.mission.garage
+	var cr: Crimes = main.session.mission.crimes
+	var what := str(Settings.user_args.get("what", "reach"))
+	var make := func(i: int, off: Array) -> Vehicle:
+		var c := tr.spawn("luxury", Transform3D(Basis.IDENTITY, Garage.bay(i) + Vector3.UP * 0.07), Color(0.2, 0.03, 0.03), {})
+		c.stolen = true
+		c.locked = not off.is_empty()
+		CrimeChop.bare(c, off)
+		return c
+	p.place(Garage.BENCH + Vector3(0, 0.2, 1.4), 0.0)
+	var whole: Vehicle = make.call(2, [])
+	var husk: Vehicle = make.call(8, ["hood", "engine", "wheel0", "wheel1"])
+	await secs(2.5)
+	check("both are kept: %d" % Save.garage.size(), husk.has_meta("slot") and whole.has_meta("slot"))
+	match what:
+		"reach":
+			check("the whole one is nearer to the bench", whole.global_position.distance_to(Garage.BENCH) < husk.global_position.distance_to(Garage.BENCH))
+			check("the bench goes on with the one begun", cr._strippable() == husk)
+			Work.mark(husk, true)
+			check("not when it is marked keep", cr._strippable() == whole)
+			Work.mark(husk, false)
+			cr.begin("chop", {"car": husk})
+			await secs(0.5)
+			await tap("shove")
+			await secs(1.0)
+			check("the rest is sent away from the bench: '%s'" % p.prompt, not is_instance_valid(husk) or not husk.has_meta("slot"))
+		"giveup":
+			g.let_go(husk)
+			check("off the list", not husk.has_meta("slot") and Save.garage.size() == 1)
+			p.place(Garage.BENCH + Vector3(0, 0.2, 1.4), 0.0) # with the back to the hall
+			await until_gone(husk, 8.0)
+			check("and gone from the hall", not is_instance_valid(husk))
+			g.let_go(whole)
+			await secs(3.0)
+			check("a whole one still stands there", is_instance_valid(whole))
+		"street":
+			husk.global_position = Vector3(18.0, 0.1, -42.0)
+			whole.global_position = Vector3(26.0, 0.1, -42.0)
+			await secs(2.0)
+			check("near me it is still mine", husk.has_meta("slot") and husk.get_meta("slot").out)
+			p.place(Vector3(18.0, 0.2, -42.0) + Vector3(150, 0, 0), 0.0)
+			await until_gone(husk, 8.0)
+			check("left behind, it is gone", not is_instance_valid(husk))
+			check("the whole one is still mine", is_instance_valid(whole) and whole.has_meta("slot") and Save.garage.size() == 1)
+		"yard":
+			var seen := []
+			for c: Vehicle in [whole, husk]:
+				c.global_position = Vector3(18.0, 0.1, -14.0)
+				await secs(1.2)
+				main.session.mission.dropped(c)
+				await secs(1.5)
+				seen.append(Game.mode != Game.Mode.PLAY)
+				Game.set_mode(Game.Mode.PLAY)
+				c.global_position = Vector3(10.0, 0.1, -24.0)
+				await secs(0.5)
+			check("asked about the one with pieces off only: %s" % str(seen), seen == [false, true])
+			var had := Save.cash
+			main.session.mission._sell_whole(husk)
+			check("sold for $%d, off the list" % (Save.cash - had), Save.cash > had and not husk.has_meta("slot") and Save.garage.size() == 1)
+		"watched": # somebody stands there and looks at it for longer than the two minutes it used to wait
+			var at := husk.global_position
+			CrimeChop.send(husk)
+			Engine.time_scale = 4.0
+			for i in 34:
+				p.place(at + Vector3(0, 0.2, -8.0), 0.0)
+				face(at + Vector3.UP)
+				await get_tree().create_timer(4.0).timeout
+			Engine.time_scale = 1.0
+			check("still there while it is looked at", is_instance_valid(husk))
+			p.place(at + Vector3(0, 0.2, -8.0), 0.0)
+			face(at + Vector3(0, 1, -30))
+			await until_gone(husk, 8.0)
+			check("gone once nobody looks", not is_instance_valid(husk))
+	print("RESULT husk %s: %d bad" % [what, bad])
+
+
+func until_gone(v: Variant, most: float) -> void:
+	var t := 0.0
+	while is_instance_valid(v) and t < most:
+		await secs(0.25)
+		t += 0.25
+
+
 func h_strip() -> void:
 	await roam_with({"own": true})
 	calm(9000.0)

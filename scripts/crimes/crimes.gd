@@ -339,12 +339,16 @@ func _offer_chop(me: Player, s: Dictionary) -> bool:
 	return true
 
 
+## What was begun comes first, or a car left half done would stay out of reach behind the whole ones nearer to the bench.
 func _strippable() -> Vehicle:
 	var best: Vehicle = null
+	var begun := false
 	for v: Variant in Game.world.traffic.cars:
 		if is_instance_valid(v) and v != Game.world.traffic.tow and Garage.inside(v.global_position) and v.driver == null and v.kind != "tow" and not v.has_meta("mine") and not v.has_meta("stripped"):
-			if best == null or Crime.flat(v.global_position, Garage.BENCH) < Crime.flat(best.global_position, Garage.BENCH):
+			var b: bool = not Work.off(v).is_empty() and not Work.kept(v)
+			if best == null or (b and not begun) or (b == begun and Crime.flat(v.global_position, Garage.BENCH) < Crime.flat(best.global_position, Garage.BENCH)):
 				best = v
+				begun = b
 	return best
 
 
