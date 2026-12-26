@@ -492,6 +492,9 @@ For the forty nights, a scripted player finished every night, came back from eve
 - **$14,500** is about an hour and a half of work once the truck is finished (`tools/economy.py`), so no price was moved.
 - **Medium at 1080p, garage as full as it gets** (20 cars, 13 people, all furniture, Danny and the dog), before and after buying all seven, floodlights on: hall 80 and 74 fps, upstairs 81 and 77, roof 92 and 80, over the yard 88 and 80, yard 74 and 68, in the tunnel 202. Driving through the city 65, no slower than 4.2.
 
+- **Tests on the finished 5.1.0:** 132 runs alone (all story nights, every older playtest, each upgrade). The failures were two walking faults in the tunnel test itself, corrected since, and `h_load`, which fails the same way in 4.2 and 5.0. Every network test, 14 minutes with four players, and all seven upgrades with two, three and four players on a slow connection, two of them at the same lever and one leaving from inside the tunnel. A copy of a real save from 4.2 opens with everything in it.
+- **Known and left:** a car in traffic about 70 m away or more can jump on the screen of whoever isn't running it, at the moment it is handed from one PC to another. In one run somebody who had just joined had such a car 47 m off for a moment, until the hand-over put it right.
+
 ### Not verified in 5.0 and 5.1
 
 **Linux: nothing was run.** There is no Linux build yet: Godot's official export template for Linux is a download that hasn't been made. The export preset, the start script, the packing script and the update page for Linux are written, but nobody has started the game on a Linux PC, with or without a graphics card.

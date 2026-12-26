@@ -49,6 +49,8 @@ func _ready() -> void:
 	log_ = FileAccess.open("res://.cache/lan_%s_%s.csv" % [Settings.user_args.get("tag", part), Settings.user_args.get("who", Settings.user_args.lan)], FileAccess.WRITE)
 	if part != "fps" and not (part == "late" and host_):
 		await until(func() -> bool: return other() != null and not other().buf.is_empty(), 20.0, "somebody else is there")
+	if Settings.user_args.has("pics"):
+		_pics(float(Settings.user_args.pics))
 	await call("l_" + part)
 	if not is_instance_valid(net):
 		print("LAN %s %s: %d ok, %d BAD, finished" % [part, Settings.user_args.lan, good, bad])
@@ -66,6 +68,22 @@ func _ready() -> void:
 		await mark("end")
 	await get_tree().create_timer(1.0).timeout
 	get_tree().quit()
+
+
+## Every so many seconds two pictures: the friend from outside, and what I see.
+func _pics(every: float) -> void:
+	for i in 14:
+		await secs(every)
+		if not is_instance_valid(net) or other() == null:
+			return
+		var to := other().where() + Vector3.UP
+		if to.distance_to(p.where()) < 60.0:
+			look_from(to + Vector3(3.4, 1.3, 3.0) * (2.2 if other().car else 1.0), to, 60.0)
+			await secs(0.25)
+			await snap("him%d" % i)
+			p.cam.make_current()
+		await secs(0.2)
+		await snap("me%d" % i)
 
 
 func _knobs() -> void:
